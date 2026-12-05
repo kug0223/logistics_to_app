@@ -4,6 +4,60 @@ part of '../firestore_service.dart';
 // 신분증 열람 요청 (ID Card Access Request)
 // ═══════════════════════════════════════════════════════════
 
+/// [bundle7 · 감사317 §5 후보③] 읽기 묶음의 신분증 판정(쓰기 0) 뒤 **만료 승인 문서 정리**를 예전 개별 함수에 맡긴다.
+///
+///   예전에는 개별 callableCheckIdCardAccessBatch 가 판정 중에 만료(approved · expiresAt < now) 문서를 status:expired 로
+///   고쳤다. 묶음 판정은 쓰지 않으므로, 결과에 'expired' 가 보인 사람만 모아 같은 함수를 **비동기 1회** 부른다
+///   (결과는 버린다 · 화면은 묶음 결과로 이미 그렸다 · 표시는 두 경로가 같다). 실패는 무시한다 — 자정
+///   processExpiredIdCardAccess 가 같은 정리를 맡는다(만료 판정·열람 권한은 저장 상태가 아니라 expiresAt 으로 결정).
+///   같은 실행에서 같은 (요청자, 대상)은 한 번만 보낸다(이미 정리된 'expired' 문서도 같은 모양이라 매번 부르지 않게).
+class IdCardExpiryCleanup {
+  IdCardExpiryCleanup._();
+
+  static final Set<String> _sent = {};
+
+  @visibleForTesting
+  static Future<void> Function(String requesterId, List<String> uids)? debugCall;
+  @visibleForTesting
+  static void debugReset() {
+    _sent.clear();
+    debugCall = null;
+  }
+
+  @visibleForTesting
+  static int get debugSentCount => _sent.length;
+
+  /// 묶음 판정 결과([requests] = uid → 응답 원자료)에서 'expired' 를 골라 정리를 1회 보낸다.
+  static void afterView(String requesterId, Map<String, dynamic> requests) {
+    final uids = <String>[];
+    for (final e in requests.entries) {
+      final v = e.value;
+      if (v is Map && v['status'] == 'expired' && _sent.add('$requesterId|${e.key}')) uids.add(e.key);
+    }
+    if (uids.isEmpty) return;
+    unawaited(_send(requesterId, uids));
+  }
+
+  static Future<void> _send(String requesterId, List<String> uids) async {
+    try {
+      final fake = debugCall;
+      if (fake != null) {
+        await fake(requesterId, uids);
+        return;
+      }
+      // [R2-T2] 서버 호출 창구(A2) — 응답은 보지 않는다(callRaw · 20초 그대로).
+      await ApiTransport.instance.callRaw(ApiFns.callableCheckIdCardAccessBatch,
+          {'requesterId': requesterId, 'targetUserIds': uids}, timeout: const Duration(seconds: 20));
+    } catch (e) {
+      // 다음 기회(다음 열기 · 자정 정리)에 다시 — 보낸 표시를 거둔다.
+      for (final u in uids) {
+        _sent.remove('$requesterId|$u');
+      }
+      debugPrint('⚠️ [신분증 만료 정리] 개별 함수 호출 실패(무시 · 자정 정리가 맡는다): $e');
+    }
+  }
+}
+
 extension IdCardFirestore on FirestoreService {
   
   // ═══════════════════════════════════════════════════════════
@@ -29,10 +83,7 @@ extension IdCardFirestore on FirestoreService {
       debugPrint('📄 [createIdCardAccessRequest] 요청 생성');
       final reasonStr = _reasonToString(reason);
 
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableCreateIdCardAccessRequest',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
-      final result = await callable.call<Map<String, dynamic>>({
+      final data = await AlfitApi.instance.profile.createIdCardAccessRequest({
         'requesterId': requesterId,
         'requesterName': requesterName,
         'requesterBusinessId': requesterBusinessId,
@@ -42,8 +93,7 @@ extension IdCardFirestore on FirestoreService {
         'reason': reasonStr,
         'customReason': customReason,
         'applicationId': applicationId,
-      });
-      final data = Map<String, dynamic>.from(result.data as Map? ?? {});
+      }, const ApiCallOptions(timeout: Duration(seconds: 20)));
       final cfReason = data['reason'] as String?;
       final requestId = data['requestId'] as String?;
 
@@ -81,16 +131,13 @@ extension IdCardFirestore on FirestoreService {
     try {
       debugPrint('✅ [approveIdCardAccessRequest] 승인: $requestId');
 
-      final result = await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableRespondIdCardAccessRequest',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 15)))
-          .call<Map<String, dynamic>>({
+      final result = await AlfitApi.instance.profile.respondIdCardAccessRequest({
         'requestId': requestId,
         'action': 'approve',
-      });
+      }, const ApiCallOptions(timeout: Duration(seconds: 15)));
 
-      final success = result.data['success'] as bool? ?? false;
-      final alreadyHandled = result.data['alreadyHandled'] as bool? ?? false;
+      final success = result['success'] as bool? ?? false;
+      final alreadyHandled = result['alreadyHandled'] as bool? ?? false;
 
       if (alreadyHandled) {
         debugPrint('⚠️ [approveIdCardAccessRequest] 이미 처리된 요청이거나 찾을 수 없습니다');
@@ -110,17 +157,14 @@ extension IdCardFirestore on FirestoreService {
     try {
       debugPrint('❌ [rejectIdCardAccessRequest] 거절: $requestId');
 
-      final result = await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableRespondIdCardAccessRequest',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 15)))
-          .call<Map<String, dynamic>>({
+      final result = await AlfitApi.instance.profile.respondIdCardAccessRequest({
         'requestId': requestId,
         'action': 'reject',
         if (reason != null) 'rejectionReason': reason,
-      });
+      }, const ApiCallOptions(timeout: Duration(seconds: 15)));
 
-      final success = result.data['success'] as bool? ?? false;
-      final alreadyHandled = result.data['alreadyHandled'] as bool? ?? false;
+      final success = result['success'] as bool? ?? false;
+      final alreadyHandled = result['alreadyHandled'] as bool? ?? false;
 
       if (alreadyHandled) {
         debugPrint('⚠️ [rejectIdCardAccessRequest] 이미 처리된 요청이거나 찾을 수 없습니다');
@@ -144,40 +188,50 @@ extension IdCardFirestore on FirestoreService {
     required String targetUserId,
   }) async {
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableCheckIdCardAccess',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 15)));
-      final result = await callable.call<Map<String, dynamic>>({
+      final data = await AlfitApi.instance.profile.checkIdCardAccess({
         'requesterId': requesterId,
         'targetUserId': targetUserId,
-      });
-      final data = Map<String, dynamic>.from(result.data as Map? ?? {});
+      }, const ApiCallOptions(timeout: Duration(seconds: 15)));
       final raw = data['request'];
       if (raw == null) return null;
       final hydrated = _cfHydrate(Map<String, dynamic>.from(raw as Map));
       final id = hydrated.remove('id') as String? ?? '';
       return IdCardAccessRequestModel.fromMap(hydrated, id);
     } catch (e) {
+      // [R6 J14] null 은 '요청 없음'만 뜻한다 — 확인 실패는 던진다(근무자 상세가 그 칸만 모름으로 둔다).
       debugPrint('❌ 열람 권한 확인 실패: $e');
-      return null;
+      rethrow;
     }
   }
   /// 신분증 열람 권한 일괄 확인 (N명 → 단일 CF 호출)
   /// [CF-BATCH 2026-07-21] callableCheckIdCardAccessBatch — N × checkIdCardAccess 대체
+  /// [bundle7 · 감사317 §5 후보③] [viaBundle] = 데워진 읽기 묶음 인스턴스로 **판정만**(서버 쓰기 0 · 응답 같음) 받는다.
+  ///   묶음 결과에 만료(expired)가 있으면 그 사람들만 기존 개별 함수를 비동기로 1회 불러 저장 상태 정리(예전 쓰기)를
+  ///   맡긴다([IdCardExpiryCleanup]). 기본 false = 예전 그대로 개별 함수(판정 + 만료 정리).
   Future<Map<String, IdCardAccessRequestModel?>> checkIdCardAccessBatch({
     required String requesterId,
     required List<String> targetUserIds,
+    bool viaBundle = false,
   }) async {
     if (targetUserIds.isEmpty) return {};
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableCheckIdCardAccessBatch',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
-      final result = await callable.call<Map<String, dynamic>>({
+      final req = <String, dynamic>{
         'requesterId': requesterId,
         'targetUserIds': targetUserIds,
-      });
-      final raw = Map<String, dynamic>.from(result.data['requests'] as Map? ?? {});
+      };
+      var individualCalled = false;
+      Future<Map<String, dynamic>> individual() async {
+        individualCalled = true;
+        return AlfitApi.instance.profile.checkIdCardAccessBatch(
+            req, const ApiCallOptions(timeout: Duration(seconds: 20)));
+      }
+      final data = viaBundle
+          ? await ReadBundleHub.instance.viaBundle(ReadBundleHub.idCardViewFn, req, individual,
+              perfCall: 'idCard/readBundle')
+          : await individual();
+      final raw = Map<String, dynamic>.from(data['requests'] as Map? ?? {});
+      // 개별 함수가 이미 정리했으면(직접 호출) 다시 부르지 않는다.
+      if (viaBundle && !individualCalled) IdCardExpiryCleanup.afterView(requesterId, raw);
       return {
         for (final entry in raw.entries)
           entry.key: () {
@@ -188,8 +242,9 @@ extension IdCardFirestore on FirestoreService {
           }(),
       };
     } catch (e) {
+      // [R6 J14] 빈 결과는 '모두 미요청'으로 읽힌다 — 던져서 IdCardHelper.loadStatusBatch 가 '확인 불가'로 표시한다.
       debugPrint('❌ 신분증 일괄 권한 확인 실패: $e');
-      return {};
+      rethrow;
     }
   }
 
@@ -197,11 +252,10 @@ extension IdCardFirestore on FirestoreService {
   /// [CF 이전 2026-07-15] callableGetMyIdCardRequests — targetUserId 서버 검증 강제
   Future<List<IdCardAccessRequestModel>> getPendingIdCardRequestsForUser(String userId) async {
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableGetMyIdCardRequests',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 30)));
-      final result = await callable.call<Map<String, dynamic>>({'status': 'pending'});
-      return _parseMyIdCardRequests(result.data); // [PERF-L9 · impl_15] 근로자 홈 묶음과 같은 해석 함수
+      // [R2-T2] callRaw — 응답이 비면 예전처럼 실패로 올린다(빈 목록으로 바꾸지 않음).
+      final raw = await ApiTransport.instance.callRaw(ApiFns.callableGetMyIdCardRequests, {'status': 'pending'},
+          timeout: const Duration(seconds: 30));
+      return _parseMyIdCardRequests(raw as Map); // [PERF-L9 · impl_15] 근로자 홈 묶음과 같은 해석 함수
     } catch (e) {
       // [PREDEVICE-WORKER-ERROR-NOT-ZERO] 실패를 빈 목록으로 바꾸지 않는다.
       //   빈 목록이면 홈의 신분증 열람 요청 카드가 조용히 사라진다 — 요청이
@@ -216,14 +270,12 @@ extension IdCardFirestore on FirestoreService {
   /// [CF 이전 2026-07-15] callableGetMyApplications — uid 서버 검증 강제
   Future<List<ApplicationModel>> getMyTerminationRequests(String uid) async {
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableGetMyApplications',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 30)));
-      final result = await callable.call<Map<String, dynamic>>({
+      // [R2-T2] callRaw(개별 호출 · 묶음 아님) — 응답이 비면 예전처럼 실패로 올린다.
+      final raw = await ApiTransport.instance.callRaw(ApiFns.callableGetMyApplications, {
         'statuses': ['CONFIRMED', 'CONTRACT_PENDING'],
         'limit': 200,
-      });
-      return (result.data['applications'] as List? ?? [])
+      }, timeout: const Duration(seconds: 30));
+      return ((raw as Map)['applications'] as List? ?? [])
           .whereType<Map>()
           .map((m) {
             final raw = _cfHydrate(Map<String, dynamic>.from(m));
@@ -244,13 +296,12 @@ extension IdCardFirestore on FirestoreService {
   /// 내가 보낸 신분증 열람 요청 조회 (관리자용)
   /// [CF-MIGRATED 2026-07-15] callableGetMyIdCardRequestsAsAdmin CF 이전
   ///   · requesterId 단일 필터도 FILTERS-BROKEN으로 isSuperAdmin only 규칙에 막힘 → Admin SDK 경유
+  // 판정 대기 J42: 시험 전용(앱 호출 0)
   Future<List<IdCardAccessRequestModel>> getMyIdCardRequests(String requesterId) async {
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableGetMyIdCardRequestsAsAdmin',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 15)));
-      final result = await callable.call<Map<String, dynamic>>({'limit': 50});
-      return ((result.data['requests'] as List? ?? [])
+      final result = await AlfitApi.instance.profile.getMyIdCardRequestsAsAdmin(
+          {'limit': 50}, const ApiCallOptions(timeout: Duration(seconds: 15)));
+      return ((result['requests'] as List? ?? [])
           .whereType<Map>()
           .map((m) {
             final raw = _cfHydrate(Map<String, dynamic>.from(m));
@@ -261,8 +312,9 @@ extension IdCardFirestore on FirestoreService {
           .toList()
         ..sort((a, b) => b.requestedAt.compareTo(a.requestedAt)));
     } catch (e) {
+      // [R6 J14] 실패 ≠ 요청 0건 — 던진다(앱 호출 0 · 시험 전용 경로도 같은 계약).
       debugPrint('❌ 내 요청 조회 실패: $e');
-      return [];
+      rethrow;
     }
   }
 
@@ -273,12 +325,12 @@ extension IdCardFirestore on FirestoreService {
   Future<String?> getIdCardSignedUrl(String targetUserId, {bool silent = false}) async {
     try {
       debugPrint('🪪 [getIdCardSignedUrl] 요청: $targetUserId');
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableGetIdCardSignedUrl');
-      final result = await callable.call<Map<String, dynamic>>(
+      // [R2-T2] callRaw — 명세 60초 = 플러그인 기본값(옛 호출) · 응답이 비면 예전처럼 실패 토스트.
+      final raw = await ApiTransport.instance.callRaw(
+        ApiFns.callableGetIdCardSignedUrl,
         {'targetUserId': targetUserId},
       );
-      final signedUrl = result.data['signedUrl'] as String?;
+      final signedUrl = (raw as Map)['signedUrl'] as String?;
       if (signedUrl == null || signedUrl.isEmpty) {
         debugPrint('❌ [getIdCardSignedUrl] signedUrl 없음');
         return null;
@@ -288,7 +340,7 @@ extension IdCardFirestore on FirestoreService {
     } on FirebaseFunctionsException catch (e) {
       debugPrint('❌ [getIdCardSignedUrl] CF 오류: ${e.code} ${e.message}');
       if (!silent) {
-        if (e.code == 'permission-denied') {
+        if (e.code == ApiCode.permissionDenied) {
           ToastHelper.showError('신분증 열람 권한이 없거나 만료되었습니다');
         } else {
           ToastHelper.showError('신분증 이미지 로드 실패');

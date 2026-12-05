@@ -10,9 +10,12 @@ import '../../utils/text_layout.dart';
 
 /// 역할에 따라 적합한 투어 화면을 push하는 헬퍼
 Future<void> pushTourScreen(BuildContext context, {required String role}) async {
-  final pages = (role == 'BUSINESS_ADMIN' || role == 'SUPER_ADMIN')
-      ? _adminTourPages
-      : _userTourPages;
+  // perm-ok: J52 승인 예외 — 역할 문자열로 안내 내용(관리자/근로자 투어)만 고른다 · 인가 아님 · BUSINESS_ADMIN·SUPER_ADMIN=관리자, 그 밖(서브관리자 포함)=근로자 안내 유지 · AdminRole 전환 안 함
+  //   (역할별 분기는 비교식 대신 switch — 인가 판정이 아니라 안내 내용 고르기)
+  final pages = switch (role) {
+    'BUSINESS_ADMIN' || 'SUPER_ADMIN' => _adminTourPages,
+    _ => _userTourPages,
+  };
   await Navigator.push(
     context,
     MaterialPageRoute(
@@ -83,7 +86,7 @@ class _TourScreenState extends State<TourScreen>
     final page = widget.pages[_currentPage];
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface,
       body: SafeArea(
         child: Column(
           children: [
@@ -175,7 +178,7 @@ class _TourScreenState extends State<TourScreen>
                 width: 130, height: 130,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Colors.white,
+                  color: AppColors.surface,
                   boxShadow: [
                     BoxShadow(
                       color: page.color.withValues(alpha: 0.2),
@@ -324,13 +327,13 @@ class _TourScreenState extends State<TourScreen>
                               _currentPage == widget.pages.length - 1 ? '확인' : '다음',
                               textAlign: TextAlign.center,
                               style: ResponsiveHelper.bodyStyle(context).copyWith(
-                                color: Colors.white, fontWeight: FontWeight.w700,
+                                color: AppColors.textOnDark, fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
                           const SizedBox(width: 6),
                           const Icon(Icons.arrow_forward_rounded,
-                              color: Colors.white, size: 17),
+                              color: AppColors.textOnDark, size: 17),
                         ],
                       ),
                     ),

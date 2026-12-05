@@ -61,16 +61,6 @@ class _AdminP extends UserProvider {
       uid: 'OWNER', username: 'owner', name: '관리자',
       email: 'owner@test.local', role: UserRole.BUSINESS_ADMIN,
       managedBusinessIds: const ['BIZ']);
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(
-          String businessId, bool Function(MemberPermissions p) check) =>
-      true;
-  @override
-  PermissionCheck checkForBusiness(
-          String businessId, bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
 }
 
 const _channel =

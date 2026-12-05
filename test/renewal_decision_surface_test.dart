@@ -21,6 +21,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/application_model.dart';
 import 'package:ALfit/utils/renewal_decision_state.dart';
+import 'support/perm_source.dart';
+import 'support/server_source.dart';
 
 const _cfPath = 'functions/src/index.ts';
 const _homePath = 'lib/screens/business_admin/business_admin_home_screen.dart';
@@ -35,7 +37,7 @@ String _src(String p) {
   // [R7-P1-4 후속] 여러 줄을 이어 붙여 대조하는 앵커가 있어서, 내용이 같아도
   //   작업트리가 CRLF 로 체크아웃되면 실패한다 — 읽는 자리에서 정규화한다.
   //   (제품 수정이 아니라 대조 방식의 문제다)
-  return f.readAsStringSync().replaceAll('\r\n', '\n');
+  return readRepoSource(p).replaceAll('\r\n', '\n');
 }
 
 /// 주석 줄을 지운 본문. 앵커는 주석이 아니라 **코드**여야 한다.
@@ -123,11 +125,6 @@ void main() {
     test('01-f D+365 — 오래돼도 미결정은 미결정이다', () {
       // 만료 쪽에 하한을 두면 그때부터 또 조용히 사라진다.
       expect(at(-365), RenewalDecisionState.expired);
-    });
-
-    test('01-g 만료 일수를 센다', () {
-      expect(renewalOverdueDays(_app(end: _today.subtract(const Duration(days: 3))), _today), 3);
-      expect(renewalOverdueDays(_app(end: _today.add(const Duration(days: 3))), _today), isNull);
     });
   });
 
@@ -327,7 +324,9 @@ void main() {
 
     test('06-d 권한 게이트가 유지된다', () {
       expect(cf.contains('hasBizPerm(r.bizId, "canManageContract")'), true);
-      expect(home.contains('_verified(up, (p) => p.canManageContract)'), true);
+      // [R6 J20] 람다 → Perm(같은 플래그 확인).
+      expect(home.contains('_verified(up, Perm.manageContract)'), true);
+      expect(permAllowedByField('manageContract'), 'canManageContract');
     });
 
     test('06-e available 이 ERROR 와 ZERO 를 가른다', () {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'dart:async';
+import '../permissions/admin_permissions.dart';
 import '../providers/user_provider.dart';
 import '../screens/user/user_root_screen.dart';
 import '../screens/business_admin/business_admin_home_screen.dart';
@@ -88,11 +89,6 @@ class NavigationHelper {
     Navigator.pop(context, true);
   }
 
-  /// 변경 없음으로 pop (편의 메서드)
-  static void popWithoutChange(BuildContext context) {
-    Navigator.pop(context, false);
-  }
-
   /// 역할에 맞는 홈 화면으로 이동 — 기존 스택 전체 제거
   /// [ADMIN.NAV.SUBADMIN-HOME-NESTED-SHELL-01]
   /// BusinessAdminShell이 active인 경우 tab 0(홈)으로 전환 — SUB_ADMIN 포함
@@ -120,9 +116,12 @@ class NavigationHelper {
 
     final userProvider = Provider.of<UserProvider>(context, listen: false);
     final Widget home;
-    if (userProvider.isSuperAdmin) {
+    // [R5-T2] 역할 = 권한 장치 PermissionFacts.roleOf(같은 답: isSuperAdmin ⇔ superAdmin · 그 밖 isBusinessAdmin ⇔ owner ·
+    //   사용자 없음 → unknown → 근로자 루트 — 예전 `?? false` 와 같다).
+    final role = PermissionFacts.roleOf(userProvider.currentUser);
+    if (role == AdminRole.superAdmin) {
       home = const AdminHomeScreen();
-    } else if (userProvider.isBusinessAdmin) {
+    } else if (role == AdminRole.owner) {
       home = const BusinessAdminHomeScreen();
     } else {
       home = const UserRootScreen();

@@ -17,6 +17,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 const _fnPath = 'functions/src/index.ts';
 const _storageRules = 'storage.rules';
@@ -26,7 +27,7 @@ const _histScreen = 'lib/screens/business_admin/historical_contract_detail_scree
 const _service = 'lib/services/contract_service.dart';
 const _model = 'lib/models/core/employment_contract_model.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readRepoSource(p);
 
 /// 주석 줄을 지운다 — 표지는 코드에서만 찾는다.
 String _codeOf(String raw) => raw
@@ -135,8 +136,9 @@ void main() {
     });
 
     test('CPA-07 비로그인은 거부된다', () {
-      expect(cfFlat, contains('if (!request.auth)'));
-      expect(cfFlat, contains('unauthenticated'));
+      // [R4-T2] 공용 장치 requireAuth(request) — 장치 본문이 비로그인을 unauthenticated 로 거부한다(common/guard.ts).
+      expect(cfFlat, contains('const callerUid = requireAuth(request);'));
+      expect(File('functions/src/common/guard.ts').readAsStringSync(), contains('if (!request.auth) throw new HttpsError("unauthenticated", "로그인이 필요합니다.");'));
       expect(cf, contains('enforceAppCheck: true'));
     });
 
@@ -148,9 +150,10 @@ void main() {
           'async function srvAssertContractViewAccess(', '\n}');
       final sf = _flat(shared);
       expect(sf, contains('workerId === callerUid'));
-      expect(sf, contains('await assertBizAdmin(callerUid, businessId)'));
-      expect(sf, contains('perms["canManageContract"] !== true'));
-      expect(sf, contains('permission-denied'));
+      // [R6-T2 J01] 관계 + canManageContract 는 공용 인가 한 줄 — 거절은 guard 의 permission-denied.
+      expect(sf, contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageContract"})'));
+      expect(File('functions/src/common/guard.ts').readAsStringSync(),
+          contains('if (flags[p] !== true) throw new HttpsError("permission-denied", opts.deniedMessage ?? SRV_BIZ_PERM_DENIED[p]);'));
       // 서명 callable 도 같은 함수를 쓴다.
       final sig = _sliceOf(fn, 'export const callableGetContractSignatureUrl',
           'export const callableGetContractsByBiz');
@@ -162,9 +165,9 @@ void main() {
       // 같은 capability 를 서로 다르게 해석하면 화면과 링크가 어긋난다.
       final byBiz = _sliceOf(fn, 'export const callableGetContractsByBiz',
           'const cap = Math.min(');
+      // [R6-T2 J01] 두 곳 모두 같은 공용 인가 한 줄(역할 이름 분기 없음).
       for (final token in [
-        'assertBizAdmin',
-        'callerRole === "BUSINESS_ADMIN"',
+        'authorizeBusiness(callerUid, businessId, {perm: "canManageContract"})',
         'canManageContract',
       ]) {
         expect(_flat(byBiz), contains(token));
@@ -357,7 +360,11 @@ void main() {
       final cf = _sliceOf(fn, 'export const callableMigrateContractPdfPaths',
           'export const callableGetContractPdfSignedUrl');
       final f = _flat(cf);
-      expect(f, contains('!== "SUPER_ADMIN"'));
+      // [R4-T2] 공용 장치 requireSuperAdmin — 장치 본문이 role === "SUPER_ADMIN" 아니면 permission-denied(common/guard.ts).
+      // [R6-T2 J07] SUPER 거절 문구 통일('슈퍼관리자 권한이 필요합니다.') — 판정은 그대로.
+      expect(f, contains('await requireSuperAdmin(callerUid, "슈퍼관리자 권한이 필요합니다.");'));
+      expect(File('functions/src/common/guard.ts').readAsStringSync(), contains('if (!isSuperAdmin(data)) throw new HttpsError("permission-denied", deniedMessage);'));
+      expect(File('functions/src/common/guard.ts').readAsStringSync(), contains('return callerData?.role === "SUPER_ADMIN";'));
       expect(f, contains('const dryRun = rawDryRun !== false'),
           reason: '기본이 dryRun 이어야 실수로 회수되지 않는다');
       // 이미 끝난 계약은 건너뛴다(멱등).
@@ -460,7 +467,7 @@ void main() {
       final svc = _codeOf(_read(_service));
       final m = _sliceOf(svc, 'Future<String> fetchContractPdfUrl(', '\n  }');
       final f = _flat(m);
-      expect(f, contains("httpsCallable('callableGetContractPdfSignedUrl'"));
+      expect(f, contains('ApiTransport.instance.callRaw(ApiFns.callableGetContractPdfSignedUrl,')); // [R4-T2] 호출 창구(같은 함수)
       expect(f, contains("data?['signedUrl'] as String?"));
       // copyWith·set·update 로 흘려 보내지 않는다 — 일시 사용이다.
       expect(f.contains('copyWith'), isFalse);

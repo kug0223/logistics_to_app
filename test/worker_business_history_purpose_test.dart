@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 'package:ALfit/services/firestore_service.dart';
+import 'support/app_source.dart';
 
 /// [HISTORY-CLOSEOUT.30] 확정 근로자 상세 '우리 사업장 이력'.
 ///   서버(callableGetApplicationsByBiz)는 purpose 가 필수다(R7-P1-2.3). 확정자 화면이 purpose 없이 불러
@@ -119,7 +120,7 @@ void main() {
   });
 
   test('BH-6 상세 화면 계약 — 확정자는 workerOperation, 실패·거부·없음을 따로 말한다, 키 이름 일치', () {
-    final src = File('lib/widgets/dialogs/worker_detail_dialog.dart').readAsStringSync();
+    final src = readAppSource('lib/widgets/dialogs/worker_detail_dialog.dart');
     expect(src.contains('? FirestoreService.purposeWorkerOperation'), isTrue);
     expect(src.contains("purpose: widget.isConfirmed ? null"), isFalse, reason: '목적 누락 회귀');
     expect(src.contains("_businessHistory?['error'] == 'denied'"), isTrue);

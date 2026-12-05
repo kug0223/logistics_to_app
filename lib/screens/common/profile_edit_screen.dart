@@ -1,6 +1,5 @@
 // lib/screens/common/profile_edit_screen.dart
 
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -18,7 +17,6 @@ import '../../models/core/user_model.dart';
 // Services
 import '../../services/firestore_service.dart';
 import '../../services/auth_service.dart';
-import '../../services/pass_verification_service.dart';
 
 // Utils
 import '../../utils/image_helper.dart';
@@ -35,7 +33,6 @@ import '../../widgets/dialogs/styled_dialog.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/common/loading_widget.dart';
 import '../../widgets/auth/provider_account_card.dart';
-import '../../utils/action_guard.dart';
 
 /// 프로필 관리 화면 (MY 2Depth)
 ///
@@ -63,7 +60,6 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   bool _isLoading = false;
   bool _hasChanges = false;
   bool _isUploadingPhoto = false;
-  bool _isReVerifying = false;
 
   // 주로 일할 지역 — null이면 미수정, 값이 있으면 사용자가 새로 선택한 지역
   UserRegion? _pendingHomeRegion;
@@ -99,72 +95,6 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     _addressController.dispose();
     _detailAddressController.dispose();
     super.dispose();
-  }
-
-  // ── 본인 재인증 ──────────────────────────────────────────────────
-
-  /// PASS 재인증 — 동일 CI 검증 후 이름·전화번호·성별·생년월일·passVerifiedAt 갱신
-  ///
-  /// 흐름:
-  ///   확인 다이얼로그 → PassVerificationService.authenticate(purpose: 'reauth')
-  ///   → CF finalizePassReauth(passToken) → UserProvider 갱신 → 성공 토스트
-  // [I9 · impl_16] 확인·선택 창(첫 await) **전에** 같은 화면의 같은 잠금 묶음을 잠근다 — 창이 뜨기 전 연타의
-  //   두 번째 진입이 창·mutation 을 한 번 더 내지 않게(본문 `_handlePassReVerifyLocked` 은 그대로 · 화면 플래그는 진행 표시로 유지).
-  Future<void> _handlePassReVerify(UserModel user) =>
-      ActionGuard.runVoid(ActionGuard.ownerKey('profileEdit._isReVerifying', this), () => _handlePassReVerifyLocked(user));
-
-  Future<void> _handlePassReVerifyLocked(UserModel user) async {
-    // 확인 다이얼로그
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('본인 재인증'),
-        content: const Text(
-          '현재 계정에 등록된 분의 인증 정보로만 재인증이 가능합니다.\n재인증을 진행할까요?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('취소'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('재인증하기'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-
-    setState(() => _isReVerifying = true);
-    try {
-      final result = await PassVerificationService.authenticate(
-        purpose: 'reauth',
-        role: user.role.name,
-      );
-      if (!mounted) return;
-      if (result == null) return; // 사용자 취소
-
-      await PassVerificationService.finalizePassReauth(result.passToken);
-      if (!mounted) return;
-      await context.read<UserProvider>().refreshCurrentUser();
-      if (!mounted) return;
-      ToastHelper.showSuccess('본인인증 정보가 업데이트되었습니다');
-    } on FirebaseFunctionsException catch (e) {
-      if (!mounted) return;
-      if (e.code == 'permission-denied') {
-        ToastHelper.showError('현재 계정의 본인인증 정보와 다릅니다');
-      } else if (e.code == 'deadline-exceeded') {
-        ToastHelper.showError('인증 세션이 만료되었습니다. 다시 시도해주세요');
-      } else {
-        ToastHelper.showError('재인증에 실패했습니다. 다시 시도해주세요');
-      }
-    } catch (e) {
-      if (!mounted) return;
-      ToastHelper.showError('재인증에 실패했습니다. 다시 시도해주세요');
-    } finally {
-      if (mounted) setState(() => _isReVerifying = false);
-    }
   }
 
   // ── 프로필 사진 ──────────────────────────────────────────────────
@@ -350,7 +280,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               letterSpacing: -0.3,
             ),
           ),
-          backgroundColor: Colors.white,
+          backgroundColor: AppColors.surface,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
           iconTheme: const IconThemeData(color: AppColors.textPrimary),
@@ -374,7 +304,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: AppColors.surface,
                     border:
                         Border(top: BorderSide(color: AppColors.borderLight)),
                   ),
@@ -395,14 +325,14 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                             width: 20,
                             height: 20,
                             child: CircularProgressIndicator(
-                                strokeWidth: 2, color: Colors.white),
+                                strokeWidth: 2, color: AppColors.textOnDark),
                           )
                         : const Text(
                             '변경사항 저장',
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
-                              color: Colors.white,
+                              color: AppColors.surface,
                             ),
                           ),
                   ),
@@ -563,10 +493,10 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
                   decoration: BoxDecoration(
                     color: theme.primaryColor,
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 1.5),
+                    border: Border.all(color: AppColors.textOnDark, width: 1.5),
                   ),
                   child: Icon(Icons.camera_alt_outlined,
-                      size: badgeSize * 0.5, color: Colors.white),
+                      size: badgeSize * 0.5, color: AppColors.textOnDark),
                 ),
               ),
             ],
@@ -676,7 +606,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
 
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.borderLight),
       ),
@@ -718,17 +648,12 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     );
   }
 
-  /// 본인인증 잠금 안내 + 재인증 링크 — 카드 아래 1회만 표시
+  /// 본인인증 잠금 안내 — 카드 아래 1회만 표시
   ///
-  /// [user.passVerifiedAt] 가 있는 내국인 계정(PASS 인증 완료)에만 재인증 링크 노출.
-  /// 외국인 계정은 passVerifiedAt == null → 재인증 링크 숨김.
+  /// [ALFIT-AUTH-KAKAO-ONBOARDING.1 · 판정280 C280-01] PASS 재인증(finalizePassReauth · verifyPassAuth reauth)은
+  ///   서버에서 닫혔다 — 링크는 이미 숨겨져 있었고, [L1 · 12-04] 재인증 분기 코드를 지웠다.
+  ///   (정보 변경이 필요하면 고객센터 — 새 프로필 인증 기능은 이번 범위 밖)
   Widget _buildLockedNote({required UserModel user}) {
-    // [ALFIT-AUTH-KAKAO-ONBOARDING.1 · 판정280 C280-01] PASS 재인증(finalizePassReauth · verifyPassAuth reauth)은
-    //   서버에서 닫혔다 — 새 카카오 계정·옛 아이디 계정 모두 이 링크로 막힌 길에 가지 않게 숨긴다.
-    //   (정보 변경이 필요하면 고객센터 — 새 프로필 인증 기능은 이번 범위 밖)
-    final canReauth = PassVerificationService.closedLegacyPurposes.contains('reauth')
-        ? false
-        : user.passVerifiedAt != null && !user.isProviderAccount;
     return Padding(
       padding: EdgeInsets.only(
         top: ResponsiveHelper.spacing(context, 8),
@@ -753,41 +678,6 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
               ),
             ],
           ),
-          if (canReauth) ...[
-            SizedBox(height: ResponsiveHelper.spacing(context, 6)),
-            GestureDetector(
-              onTap: _isReVerifying ? null : () => _handlePassReVerify(user),
-              child: Padding(
-                padding: EdgeInsets.only(
-                    left: ResponsiveHelper.spacing(context, 17)),
-                child: _isReVerifying
-                    ? Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SizedBox(
-                            width: 11,
-                            height: 11,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 1.5,
-                              color: Theme.of(context).primaryColor,
-                            ),
-                          ),
-                          SizedBox(width: ResponsiveHelper.spacing(context, 5)),
-                          Text(
-                            '재인증 진행 중...',
-                            style: ResponsiveHelper.tinyStyle(context,
-                                color: AppColors.textSecondary),
-                          ),
-                        ],
-                      )
-                    : Text(
-                        '정보가 잘못됐나요?  재인증하기 >',
-                        style: ResponsiveHelper.tinyStyle(context,
-                            color: Theme.of(context).primaryColor),
-                      ),
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -798,7 +688,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
     return Container(
       padding: EdgeInsets.all(ResponsiveHelper.spacing(context, 16)),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.borderLight),
       ),
@@ -824,7 +714,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
           vertical: ResponsiveHelper.spacing(context, 14),
         ),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surface,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: AppColors.borderLight),
         ),
@@ -899,7 +789,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
             hintStyle:
                 ResponsiveHelper.bodyStyle(context, color: AppColors.textTertiary),
             filled: true,
-            fillColor: readOnly ? AppColors.grey50 : Colors.white,
+            fillColor: readOnly ? AppColors.grey50 : AppColors.surface,
             contentPadding: EdgeInsets.symmetric(
               horizontal: ResponsiveHelper.spacing(context, 14),
               vertical: ResponsiveHelper.spacing(context, 12),
@@ -931,7 +821,7 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
   Widget _buildSecurityCard() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.borderLight),
       ),

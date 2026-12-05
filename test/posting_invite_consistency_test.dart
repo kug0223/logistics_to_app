@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/api_source.dart';
+import 'support/server_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // POSTING-V2-01A INVITE-BUSINESS-RESULT-CONSISTENCY
@@ -27,7 +29,7 @@ const _wdDataPath = 'lib/models/core/work_detail_data.dart';
 const _fsServicePath = 'lib/services/firestore_service.dart';
 const _fnPath = 'functions/src/index.ts';
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readRepoSource(p);
 
 /// `//` 주석 줄 제거 — 주석 안의 문자열이 코드로 오탐되는 것을 막는다.
 String _codeOf(String b) =>
@@ -384,8 +386,10 @@ void main() {
             reason: '_workDetailOptions가 $forbidden 로 새 조회를 한다');
       }
       // 다이얼로그 전체의 callable은 초대 발송 1개뿐이어야 한다
+      // [R1-T1 이전 · R1-T2 시험 갱신] 호출은 httpsCallable 또는 A2 장치 AlfitApi.instance.<영역>.<함수>( — 둘 다 센다.
       expect(
-        'httpsCallable'.allMatches(_codeOf(dialog)).length,
+        'httpsCallable'.allMatches(_codeOf(dialog)).length +
+            RegExp(r'AlfitApi\.instance\.\w+\.\w+\(').allMatches(_codeOf(dialog)).length,
         1,
         reason: '초대 다이얼로그에 새로운 callable이 추가됐다',
       );
@@ -496,10 +500,13 @@ void main() {
     });
 
     test('세 경로 모두 동일한 callable 하나를 쓴다', () {
-      expect(_src(_dialogPath).contains("httpsCallable('callableInviteWorker')"),
+      // [R1-T1 이전 · R1-T2 시험 갱신] 대화상자는 A2 장치 AlfitApi(application.inviteWorker = ApiFns.callableInviteWorker).
+      expect(_src(_dialogPath).contains('AlfitApi.instance.application.inviteWorker('), isTrue);
+      expect(_src('lib/api/generated/application_api.dart')
+              .contains('_t.call(ApiFns.callableInviteWorker, data, timeout: options.timeout);'),
           isTrue);
-      expect(_src(_availSvcPath).contains("httpsCallable('callableInviteWorker')"),
-          isTrue);
+      // [R5-T2] 서비스 호출 꼴은 옛 httpsCallable 또는 창구(ApiFns.callableInviteWorker) — 같은 CF(T1 R5 이동).
+      expect(hasApiCall(_src(_availSvcPath), 'callableInviteWorker'), isTrue);
       // 공고 탭 전용 callable이 새로 생기지 않았다
       final clientFiles = Directory('lib')
           .listSync(recursive: true)
@@ -507,8 +514,14 @@ void main() {
           .where((f) => f.path.endsWith('.dart'));
       var inviteCallables = 0;
       for (final f in clientFiles) {
-        inviteCallables +=
-            RegExp(r"httpsCallable\('callableInvite").allMatches(f.readAsStringSync()).length;
+        final text = f.readAsStringSync();
+        inviteCallables += RegExp(r"httpsCallable\('callableInvite").allMatches(text).length;
+        // [R1-T2] AlfitApi 경유 호출도 호출 지점이다(생성 파일의 정의는 세지 않는다).
+        if (!f.path.replaceAll(r'\', '/').contains('lib/api/generated/')) {
+          inviteCallables += RegExp(r'\.application\.invite\w*\(').allMatches(text).length;
+          // [R5-T2] 창구 직접 호출(ApiTransport.instance.call(ApiFns.callableInvite…))도 호출 지점이다.
+          inviteCallables += RegExp(r'ApiFns\.callableInvite\w*[,)]').allMatches(text).length;
+        }
       }
       expect(inviteCallables, 2,
           reason: 'callableInvite* 호출 지점이 2곳(dialog, service)이 아니다');
@@ -751,11 +764,13 @@ void main() {
         reason: '초대 메뉴 항목 수가 바뀌었다 (list 1 + calendar contract 1 + calendar flex 1)',
       );
       final fn = _codeOf(_src(_fnPath));
+      // [R4-T2] 초대 권한 = 공용 장치 authorizeBusiness(canManageTo) — 하위 관리자 플래그가 true 아니면 'TO 관리 권한이 없습니다.'.
       expect(
         fn.contains(
-            'if (!memberPermsForInv.canManageTo) throw new HttpsError("permission-denied", "TO 관리 권한이 없습니다.");'),
+            'const {bizData: invBizData} = await authorizeBusiness(callerUid, businessId, {perm: "canManageTo"});'),
         isTrue,
       );
+      expect(File('functions/src/common/guard.ts').readAsStringSync().contains('canManageTo: "TO 관리 권한이 없습니다."'), isTrue);
     });
 
     test('notification semantics 변경 없음', () {

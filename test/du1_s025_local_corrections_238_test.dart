@@ -78,14 +78,6 @@ class _Owner extends UserProvider {
   bool get isAdminMode => true;
   @override
   bool get permissionsLoaded => true;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => true;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
 }
 
 /// 급여만 가진 SubAdmin(유효 사업장 하나). 권한 판정 값은 시험이 정한 순서로만 바뀌고, 바꿀 때 한 번 알린다.
@@ -112,14 +104,6 @@ class _Sub extends UserProvider {
   String? get effectiveBusinessId => kBizS;
   @override
   Map<String, String> get subAdminBusinessNames => const {kBizS: kSubBizName};
-  @override
-  bool can(bool Function(MemberPermissions p) check) => _check == PermissionCheck.allowed;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => _check == PermissionCheck.allowed;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) => _check;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => _check;
 }
 
 String _kst(DateTime d) {

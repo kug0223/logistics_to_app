@@ -11,8 +11,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readAppSource(p);
 const _day = 'lib/screens/business_admin/dialogs/day_applicants_dialog.dart';
 const _detail = 'lib/widgets/dialogs/worker_detail_dialog.dart';
 
@@ -80,7 +81,7 @@ void main() {
   test('PAA-04 상태 라벨이 관리자의 할 일을 말한다(동의 전 / 확인 가능)', () {
     // [E2-INVITED-SEAT] 라벨 본문은 공용 함수(inviteStateLabelOf)로 옮겼다.
     expect(day.contains('inviteStateLabelOf(app, capacity: capacity)'), isTrue);
-    final label = File('lib/widgets/admin/invite_state_label.dart').readAsStringSync();
+    final label = readAppSource('lib/widgets/admin/invite_state_label.dart');
     expect(label.contains("'초대 중 · 서류 동의 전'"), isTrue);
     expect(label.contains("'초대 중 · 서류 확인 가능'"), isTrue);
     expect(label.contains('app.hasReviewPurposeConsent'), isTrue,

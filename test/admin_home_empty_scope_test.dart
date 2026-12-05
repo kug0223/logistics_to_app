@@ -17,11 +17,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/ui/admin_home_summary_model.dart';
+import 'support/server_source.dart';
 
 String _source(String p) {
   final f = File(p);
   expect(f.existsSync(), true, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// 서버의 빈 scope 응답과 동일한 모양.
@@ -56,8 +57,8 @@ void main() {
     test('FP02-02 빈 scope 응답에서 처리할 액션이 0건으로 해석된다', () {
       final a = AdminHomeActionsData.fromMap(
           _emptyScopeActions(available: true));
-      expect(a.hasAnyAction, false);
-      expect(a.totalActionCount, 0);
+      expect(_anyData(a), false);
+      expect(_countAll(a), 0);
       // 각 섹션은 "사용 가능하지만 0건"이다 — 실패가 아니다.
       expect(a.approval.available, true);
       expect(a.unsentContract.available, true);
@@ -90,7 +91,7 @@ void main() {
     test('FP02-10 처리할 건이 없으면 0건 (실패 아님)', () {
       final a = AdminHomeActionsData.fromMap(
           _emptyScopeActions(available: true));
-      expect(a.hasAnyAction, false);
+      expect(_anyData(a), false);
     });
 
     test('FP02-11 실제 건수가 있으면 그대로 해석된다', () {
@@ -130,8 +131,8 @@ void main() {
           'byBusiness': <dynamic>[],
         },
       });
-      expect(a.hasAnyAction, true);
-      expect(a.totalActionCount, 5);
+      expect(_anyData(a), true);
+      expect(_countAll(a), 5);
       expect(a.approval.hasData, true);
       expect(a.unpaidWage.hasData, false);
     });
@@ -142,7 +143,7 @@ void main() {
     test('FP02-20 available:false 는 여전히 데이터 없음과 구분된다', () {
       final failed = AdminHomeActionsData.fromMap(
           _emptyScopeActions(available: false));
-      expect(failed.hasAnyAction, false);
+      expect(_anyData(failed), false);
       // 0건이 아니라 "확인하지 못함" — 클라이언트가 이 차이로 '조회 실패'를 띄운다.
       expect(failed.approval.available, false);
       expect(failed.unsentContract.available, false);
@@ -210,7 +211,7 @@ void main() {
     test('FP02-33 새 빈 상태 카드를 추가하지 않았다', () {
       // 기존 '처리할 업무가 없어요'가 그대로 처리한다.
       expect(home.contains("'처리할 업무가 없어요'"), true);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
   });
 
   // ── 범위 불변식 ─────────────────────────────────────────────────
@@ -258,3 +259,10 @@ void main() {
     });
   });
 }
+
+// [R6-B J42] AdminHomeActionsData.hasAnyAction · totalActionCount 삭제(앱 호출 0) — 홈은 섹션별 hasData/count 를 읽는다.
+//   같은 뜻: 8 섹션의 hasData 하나라도 · count 합.
+List<dynamic> _sections(AdminHomeActionsData a) => [a.approval, a.unsentContract, a.unpaidWage, a.unclosed,
+      a.wageChangeRequest, a.settlementRequest, a.resignRequest, a.scheduleChangeRequest];
+bool _anyData(AdminHomeActionsData a) => _sections(a).any((s) => s.hasData as bool);
+int _countAll(AdminHomeActionsData a) => _sections(a).fold<int>(0, (n, s) => n + (s.count as int));

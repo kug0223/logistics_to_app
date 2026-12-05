@@ -21,11 +21,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/services/geocoding_service.dart';
 import 'package:ALfit/utils/business_location_status.dart';
+import 'support/app_source.dart';
 
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), isTrue, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync().replaceAll('\r\n', '\n');
+  return readAppSource(p).replaceAll('\r\n', '\n');
 }
 
 const _form = 'lib/screens/business_admin/business_form_screen.dart';

@@ -52,10 +52,6 @@ class HomeRecruitableProjection {
       unknownDateToIds.contains(toId) ||
       byDate.values.any((s) => s.contains(toId));
 
-  /// 그 날짜의 공고 수. 홈의 `일자리 N개` 는 **공고 수**다(업무 수가 아니다).
-  int countOn(DateTime dateKey) =>
-      (byDate[dateKey]?.length ?? 0) + unknownDateToIds.length;
-
   static const _dowLabels = ['월', '화', '수', '목', '금', '토', '일'];
 
   /// [slotsByToId] 는 **관계가 있는 공고에만** 채워 넣는다.

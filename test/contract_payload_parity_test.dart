@@ -26,11 +26,12 @@ import 'package:ALfit/models/core/contract_template_model.dart';
 import 'package:ALfit/models/core/employment_contract_model.dart';
 import 'package:ALfit/models/core/insurance_rate_model.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// DEV `employment_contracts` 문서의 top-level 키 (실측).

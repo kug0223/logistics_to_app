@@ -12,6 +12,7 @@ import '../../../utils/format_helper.dart';
 import '../../../widgets/common/app_checkbox.dart';
 import '../../../widgets/common/loading_widget.dart';
 import '../../../widgets/common/slot_status_badge.dart';
+import '../../../time/time.dart';
 
 /// 다이얼로그가 돌려주는 선택 결과.
 ///
@@ -67,7 +68,7 @@ class SlotBatchSelectDialog extends StatefulWidget {
     this.seedSlots,
   });
 
-  /// [PERF-L27] 여는 쪽이 이미 들고 있는 슬롯(공고 목록 FLEX preload). 있으면 **바로 그 목록을 그리고**
+  /// 여는 쪽이 이미 들고 있는 슬롯(공고 목록 FLEX preload). 있으면 **바로 그 목록을 그리고**
   ///   서버 조회(`getSlotCandidates`)로 다시 확인한다. 확인이 끝날 때까지 실행 버튼은 잠근다 —
   ///   선택은 언제나 서버가 방금 준 목록 기준이다(확인 뒤 사라진 날짜는 선택에서 빠진다).
   final List<SlotModel>? seedSlots;
@@ -118,7 +119,7 @@ class _SlotBatchSelectDialogState extends State<SlotBatchSelectDialog> {
   ///   보여주면 관리자는 날짜가 정말 없다고 믿는다. ERROR != EMPTY.
   bool _loadError = false;
 
-  /// [PERF-L27] 미리 받은 슬롯으로 그린 상태에서 서버 확인 중이다(실행 버튼 잠금).
+  /// 미리 받은 슬롯으로 그린 상태에서 서버 확인 중이다(실행 버튼 잠금).
   bool _verifying = false;
 
   @override
@@ -138,7 +139,7 @@ class _SlotBatchSelectDialogState extends State<SlotBatchSelectDialog> {
   /// 정렬 + 경로별 필터(예전 `_loadSlots` 안의 규칙 그대로).
   List<SlotModel> _filtered(List<SlotModel> source) {
     final slots = [...source]..sort((a, b) => a.date.compareTo(b.date));
-    final today = FormatHelper.toKstDate(DateTime.now());
+    final today = FormatHelper.toKstDate(AppClock.now());
     if (widget.closedOnly) return slots.where((s) => s.isClosed).toList();
     return widget.closedAndReopenable
         ? slots.where((s) {
@@ -169,7 +170,7 @@ class _SlotBatchSelectDialogState extends State<SlotBatchSelectDialog> {
         _malformedIds = result.malformedIds;
         _isLoading = false;
         _loadError = false;
-        // [PERF-L27] 서버 확인 뒤 남지 않은 날짜는 선택에서 뺀다 · 실행 잠금을 푼다.
+        // 서버 확인 뒤 남지 않은 날짜는 선택에서 뺀다 · 실행 잠금을 푼다.
         final valid = {...filtered.map((s) => s.id), ...result.malformedIds};
         _selectedIds.removeWhere((id) => !valid.contains(id));
         _verifying = false;
@@ -344,7 +345,7 @@ class _SlotBatchSelectDialogState extends State<SlotBatchSelectDialog> {
           SizedBox(height: ResponsiveHelper.spacing(context, 12)),
 
           // 슬롯 목록
-          // [PERF-L27] 미리 받은 목록을 보이는 동안 — 최신 날짜를 확인하고 있음을 알린다(실행 버튼 잠금).
+          // 미리 받은 목록을 보이는 동안 — 최신 날짜를 확인하고 있음을 알린다(실행 버튼 잠금).
           if (_verifying)
             const Padding(
               padding: EdgeInsets.only(bottom: 8),
@@ -491,7 +492,7 @@ class _SlotBatchSelectDialogState extends State<SlotBatchSelectDialog> {
           decoration: BoxDecoration(
             color: isSelected
                 ? Theme.of(context).primaryColor.withValues(alpha: 0.06)
-                : Colors.white,
+                : AppColors.textOnDark,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: isSelected
@@ -517,7 +518,7 @@ class _SlotBatchSelectDialogState extends State<SlotBatchSelectDialog> {
                       ),
                     ),
                     SizedBox(height: ResponsiveHelper.spacing(context, 2)),
-                    // [SYSTEM-INTEGRATION-R2.4.2 §1] `대기 N명`을 뺐다.
+                    // `대기 N명`을 뺐다.
                     //
                     //   그 숫자는 `slot.pendingCount`였다. 초대를 보내면 +1 되고
                     //   syncTOStats가 PENDING만 다시 세면서 내려가는 값이라,

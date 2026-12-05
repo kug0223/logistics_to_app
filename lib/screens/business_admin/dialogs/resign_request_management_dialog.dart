@@ -12,6 +12,7 @@ import '../../../widgets/common/loading_button.dart';
 import '../../../widgets/common/loading_widget.dart';
 import '../../../widgets/dialogs/styled_dialog.dart';
 import '../../../widgets/common/app_empty_state.dart';
+import '../../../time/time.dart';
 
 /// 퇴사 요청 관리 다이얼로그 (관리자용)
 class ResignRequestManagementDialog extends StatefulWidget {
@@ -58,7 +59,7 @@ class _ResignRequestManagementDialogState
 
   bool get _reloadingKeepRows => isLoading && _hasLoadedOnce;
 
-  /// [impl_54 · AUD-4 H5] 첫 읽기가 실패했다 — 빈 목록('퇴사 요청이 없습니다')이 아니라 실패 화면 + 다시 시도.
+  /// 첫 읽기가 실패했다 — 빈 목록('퇴사 요청이 없습니다')이 아니라 실패 화면 + 다시 시도.
   ///   이미 보이던 목록이 있으면 그대로 두고 토스트만(기존 errorMessage).
   bool _loadFailed = false;
 
@@ -83,7 +84,7 @@ class _ResignRequestManagementDialogState
     }
 
     final uniqueUids = applications.map((app) => app.uid).toSet().toList();
-    // [PII-DOC-R0.1 / INV-1] 퇴사 요청 목록 — 이름·연락처만 쓴다.
+    // 퇴사 요청 목록 — 이름·연락처만 쓴다.
     final userMap = await _firestoreService.getUsersBatch(
       uniqueUids, businessId: widget.businessId,
       purpose: FirestoreService.purposeWorkerDirectory);
@@ -143,7 +144,7 @@ class _ResignRequestManagementDialogState
               : _requests.isEmpty
                   ? _buildEmptyState()
                   : Builder(builder: (context) {
-                      final now = DateTime.now();
+                      final now = AppClock.now();
                       return ListView.builder(
                         padding: ResponsiveHelper.cardPadding(context),
                         itemCount: _requests.length,
@@ -198,7 +199,7 @@ class _ResignRequestManagementDialogState
         bottom: ResponsiveHelper.spacing(context, 12),
       ),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isUrgent

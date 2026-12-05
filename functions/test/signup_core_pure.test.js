@@ -1,5 +1,5 @@
 /**
- * [ALFIT-AUTH-KAKAO-ONBOARDING.1] signup_core 순수 판정 — 컴파일된 원문(lib/signup_core.js)을 그대로 돌린다.
+ * [ALFIT-AUTH-KAKAO-ONBOARDING.1] signup_core 순수 판정 — 컴파일된 원문(lib/auth/signup_core.js)을 그대로 돌린다.
  *
  *   실행:  npm --prefix functions run build && node --test --test-concurrency=1 test/signup_core_pure.test.js
  *   네트워크 0 · Firestore 0. 모의/합성 입력만 쓴다(PENDING VERIFICATION 대상 아님 — 순수 계약).
@@ -11,7 +11,7 @@
 const assert = require('assert');
 const path = require('path');
 const crypto = require('crypto');
-const C = require(path.join(__dirname, '..', 'lib', 'signup_core.js'));
+const C = require(path.join(__dirname, '..', 'lib', 'auth', 'signup_core.js'));
 
 let pass = 0;
 const fails = [];

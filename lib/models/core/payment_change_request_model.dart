@@ -79,7 +79,7 @@ class PaymentChangeRequestModel {
     return PaymentChangeRequestModel.fromMap(d, doc.id);
   }
 
-  // [SCHEMA-09] 역직렬화 실패 격리 — 손상 문서 1건이 목록 전체 크래시 방지
+  // 역직렬화 실패 격리 — 손상 문서 1건이 목록 전체 크래시 방지
   static PaymentChangeRequestModel? tryFromFirestore(DocumentSnapshot doc) {
     try {
       return PaymentChangeRequestModel.fromFirestore(doc);
@@ -100,7 +100,7 @@ class PaymentChangeRequestModel {
   }
 
   factory PaymentChangeRequestModel.fromMap(Map<String, dynamic> d, String id) {
-    final createdAt = (d['createdAt'] as Timestamp?)?.toDate().toLocal();
+    final createdAt = (d['createdAt'] as Timestamp?)?.toDate();
     if (createdAt == null) {
       throw ArgumentError('PaymentChangeRequestModel: createdAt is missing (id=$id)');
     }
@@ -119,10 +119,10 @@ class PaymentChangeRequestModel {
       effectiveFrom:           d['effectiveFrom']            ?? '',
       status:                  d['status']                   ?? statusPending,
       processedBy:             d['processedBy'],
-      processedAt:            (d['processedAt']  as Timestamp?)?.toDate().toLocal(),
+      processedAt:            (d['processedAt']  as Timestamp?)?.toDate(),
       rejectReason:            d['rejectReason'],
       createdAt:               createdAt,
-      updatedAt:              (d['updatedAt']    as Timestamp?)?.toDate().toLocal(),
+      updatedAt:              (d['updatedAt']    as Timestamp?)?.toDate(),
     );
   }
 

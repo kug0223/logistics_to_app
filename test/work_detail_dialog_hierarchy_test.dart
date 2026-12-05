@@ -23,13 +23,14 @@ import 'support/visible_text.dart'; // [DU255] keepWords 문구는 보이는 글
 import 'package:ALfit/models/core/business_work_type_model.dart';
 import 'package:ALfit/models/core/work_detail_data.dart';
 import 'package:ALfit/widgets/pickers/create_edit_work_detail_dialog.dart';
+import 'support/app_source.dart';
 
 const _dialogPath = 'lib/widgets/pickers/create_edit_work_detail_dialog.dart';
 
 String _source(String p) {
   final f = File(p);
   expect(f.existsSync(), true, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readAppSource(p); // [R2-T1] part 로 나뉜 파일도 한 덩어리로
 }
 
 List<BusinessWorkTypeModel> _workTypes() => [

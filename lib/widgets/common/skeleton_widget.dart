@@ -1,6 +1,8 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
+import '../../theme/app_colors.dart';
 import '../../utils/responsive_helper.dart';
+import '../user/cards/job_image_placeholder.dart';
 
 // ─── 기본 블록 ────────────────────────────────────────────────────────────────
 
@@ -22,7 +24,7 @@ class _Box extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(radius),
       ),
     );
@@ -40,7 +42,7 @@ class _FullBox extends StatelessWidget {
     return Container(
       height: height,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(6),
       ),
     );
@@ -60,8 +62,8 @@ class AppShimmer extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Shimmer.fromColors(
-      baseColor: isDark ? const Color(0xFF2A2A2A) : const Color(0xFFE0E0E0),
-      highlightColor: isDark ? const Color(0xFF3A3A3A) : const Color(0xFFF5F5F5),
+      baseColor: isDark ? AppColors.skeletonDarkBase : AppColors.grey300,
+      highlightColor: isDark ? AppColors.skeletonDarkHighlight : AppColors.grey100,
       child: child,
     );
   }
@@ -108,52 +110,99 @@ class _TOCompactCardSkeleton extends StatelessWidget {
   const _TOCompactCardSkeleton({required this.s});
   final double s;
 
+  // ② 공고 제목 (2줄) · ③ 근무유형 텍스트 (단기 · 일급) · ④ 날짜·시간 Row
+  static List<Widget> _titleRows(double s) => [
+      // ② 공고 제목 (2줄)
+      _FullBox(height: s * 16),
+      SizedBox(height: s * 4),
+      _Box(width: s * 130, height: s * 16),
+      SizedBox(height: s * 6),
+      // ③ 근무유형 텍스트 (단기 · 일급)
+      _Box(width: s * 60, height: s * 11),
+      SizedBox(height: s * 8),
+      // ④ 날짜·시간 Row
+      Row(
+        children: [
+          _Box(width: s * 12, height: s * 12, radius: 2),
+          SizedBox(width: s * 4),
+          _Box(width: s * 80, height: s * 11),
+          SizedBox(width: s * 8),
+          _Box(width: s * 12, height: s * 12, radius: 2),
+          SizedBox(width: s * 3),
+          _Box(width: s * 70, height: s * 11),
+        ],
+      ),
+      ];
+
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: EdgeInsets.only(bottom: s * 7),
+      margin: EdgeInsets.only(bottom: s * 10), // [D316] 실제 compact 카드 간격과 같다
       padding: EdgeInsets.all(s * 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFEEEEEE), width: 1),
+        border: Border.all(color: AppColors.grey200, width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ① topRow: 위치아이콘 + 위치·사업장명 + timeAgo + 하트
-          Row(
-            children: [
+          // [IMG1 → D316 §4.2] ①–④ 실제 카드(JobCardImageLayout.plan)와 같은 세 갈래 — 72·s 왼쪽 · 56·s 왼쪽 · 72·s 상단형
+          //   (로딩 끝 배치 튐 0). ① 머리 = [위치 줄 / 상태행] + 찜 48 칸.
+          LayoutBuilder(builder: (context, c) {
+            final plan = JobCardImageLayout.plan(context, c.maxWidth);
+            final gap = JobCardImageLayout.gap(context);
+            final heart = SizedBox.square(
+              dimension: 48,
+              child: Center(child: _Box(width: s * 22, height: s * 22, radius: 11)),
+            );
+            final location = Row(children: [
               _Box(width: s * 12, height: s * 12, radius: 2),
               SizedBox(width: s * 3),
               Expanded(child: _FullBox(height: s * 12)),
-              SizedBox(width: s * 6),
-              _Box(width: s * 30, height: s * 11),
-              SizedBox(width: s * 4),
-              _Box(width: s * 22, height: s * 22, radius: 11),
-            ],
-          ),
-          SizedBox(height: s * 6),
-          // ② 공고 제목 (2줄)
-          _FullBox(height: s * 16),
-          SizedBox(height: s * 4),
-          _Box(width: s * 130, height: s * 16),
-          SizedBox(height: s * 6),
-          // ③ 근무유형 텍스트 (단기 · 일급)
-          _Box(width: s * 60, height: s * 11),
-          SizedBox(height: s * 8),
-          // ④ 날짜·시간 Row
-          Row(
-            children: [
-              _Box(width: s * 12, height: s * 12, radius: 2),
-              SizedBox(width: s * 4),
-              _Box(width: s * 80, height: s * 11),
-              SizedBox(width: s * 8),
-              _Box(width: s * 12, height: s * 12, radius: 2),
-              SizedBox(width: s * 3),
-              _Box(width: s * 70, height: s * 11),
-            ],
-          ),
+            ]);
+            final status = _Box(width: s * 40, height: s * 11);
+            final rows = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: _titleRows(s),
+            );
+            final image = _Box(width: plan.size, height: plan.size, radius: 12);
+            if (plan.isTop) {
+              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                location,
+                SizedBox(height: s * 6),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  image,
+                  SizedBox(width: gap),
+                  Expanded(child: Align(alignment: Alignment.topLeft, child: status)),
+                  heart,
+                ]),
+                SizedBox(height: s * 6),
+                rows,
+              ]);
+            }
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    location,
+                    SizedBox(height: s * 8),
+                    status,
+                  ]),
+                ),
+                heart,
+              ]),
+              SizedBox(height: s * 6),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  image,
+                  SizedBox(width: gap),
+                  Expanded(child: rows),
+                ],
+              ),
+            ]);
+          }),
           SizedBox(height: s * 10),
           // ⑤ 구분선
           _FullBox(height: s * 1),
@@ -191,11 +240,11 @@ class _TOCardSkeleton extends StatelessWidget {
     return Container(
       margin: EdgeInsets.only(bottom: s * 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE0E0E0), width: 0.8),
+        border: Border.all(color: AppColors.grey300, width: 0.8),
         boxShadow: const [
-          BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 1)),
+          BoxShadow(color: AppColors.shadow12, blurRadius: 4, offset: Offset(0, 1)),
         ],
       ),
       clipBehavior: Clip.antiAlias,
@@ -204,7 +253,7 @@ class _TOCardSkeleton extends StatelessWidget {
           // 좌측 컬러바
           Positioned(
             left: 0, top: 0, bottom: 0,
-            child: Container(width: s * 5, color: Colors.white),
+            child: Container(width: s * 5, color: AppColors.surface),
           ),
           // 콘텐츠
           Padding(
@@ -280,7 +329,7 @@ class _TOCardSkeleton extends StatelessWidget {
                   ),
                 ),
                 // ⑧ expandBar
-                Container(height: s * 21, color: Colors.white),
+                Container(height: s * 21, color: AppColors.surface),
               ],
             ),
           ),
@@ -331,9 +380,9 @@ class _ApplicationCardSkeleton extends StatelessWidget {
     final s = ResponsiveHelper.spacing(context, 1);
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE0E0E0)),
+        border: Border.all(color: AppColors.grey300),
       ),
       padding: EdgeInsets.symmetric(
         horizontal: s * 12,
@@ -423,12 +472,12 @@ class PayrollGridSkeleton extends StatelessWidget {
   Widget _buildCell(double s) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE0E0E0)),
+        border: Border.all(color: AppColors.grey300),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
+            color: AppColors.shadow05,
             blurRadius: 4,
             offset: const Offset(0, 2),
           ),
@@ -495,11 +544,11 @@ class _PayrollWorkerTileSkeleton extends StatelessWidget {
     final s = ResponsiveHelper.spacing(context, 1);
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(10),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
+            color: AppColors.shadow04,
             blurRadius: 4,
             offset: const Offset(0, 1),
           ),
@@ -541,7 +590,7 @@ class _PayrollWorkerTileSkeleton extends StatelessWidget {
           // 좌측 컬러바
           Positioned(
             top: 0, left: 0, bottom: 0,
-            child: Container(width: 4, color: Colors.white),
+            child: Container(width: 4, color: AppColors.surface),
           ),
         ],
       ),

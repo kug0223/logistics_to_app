@@ -20,11 +20,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// `//` 주석 줄 제거 — 주석에 남은 옛 코드가 통과 근거가 되지 않도록.

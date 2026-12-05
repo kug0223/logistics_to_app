@@ -17,6 +17,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/application_model.dart';
+import 'support/server_source.dart';
 
 const _cfPath = 'functions/src/index.ts';
 // [R7-APPLICATION-LIFECYCLE.1C.1] 장기 약속 날짜 규칙의 canonical 위치.
@@ -28,7 +29,7 @@ const _fixedWorkerPath =
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// 주석 줄을 지운 본문. 앵커는 주석이 아니라 **코드**여야 한다.
@@ -287,11 +288,20 @@ void main() {
     });
 
     test('06-d 생성·승인·취소 모두 canManageWorkers 다', () {
-      for (final seg in [create, approve, cancel]) {
-        expect(seg.contains('assertBizAdmin('), true);
-        expect(seg.contains('canManageWorkers'), true);
-        expect(seg.contains('근로자 관리 권한이 없습니다.'), true);
+      // [R4-T2] 생성·승인은 공용 장치 authorizeBusiness(canManageWorkers) = assertBizAdmin(사업장 관계) + 플래그
+      //   (거절 문구 '근로자 관리 권한이 없습니다.' 는 장치 표 · common/guard.ts). 취소는 판정 대기(J01) 손 판정 그대로.
+      for (final seg in [create, approve]) {
+        expect(seg.contains('authorizeBusiness(callerUid, '), true);
+        expect(seg.contains('{perm: "canManageWorkers"}'), true);
       }
+      final guard = File('functions/src/common/guard.ts').readAsStringSync();
+      expect(guard.contains('canManageWorkers: "근로자 관리 권한이 없습니다."'), true);
+      // [R6-T2 J01] 장치는 관계(슈퍼·owner·adminIds) 아니면 배정+현재 멤버 행+플래그(판정표 srvDecideBizAuthz).
+      expect(guard.contains('const rel = srvBizRelationOf(callerUid, callerData, bizData);'), true);
+      expect(guard.contains('if (flags[p] !== true) throw new HttpsError("permission-denied", opts.deniedMessage ?? SRV_BIZ_PERM_DENIED[p]);'), true);
+      //   취소도 같은 장치(canManageWorkers) — 관리자 판정 실패는 근로자 본인 경로로 넘어가고, 둘 다 아니면 거절.
+      expect(cancel.contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageWorkers"});'), true);
+      expect(cancel.contains('throw new HttpsError("permission-denied", "취소 권한이 없습니다.");'), true);
     });
 
     test('06-e 요청자·사업장 식별자는 서버가 쓴다', () {

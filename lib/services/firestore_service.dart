@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuth; // [F317] 이름 조회 캐시 칸의 호출자
 import '../utils/format_helper.dart';
+import '../utils/perf_log.dart';
 import '../utils/request_relation_error.dart'; // [impl_42] SCR 보류 거절 판정
 import '../models/core/user_model.dart';
 import '../models/core/to_model.dart';
@@ -13,7 +15,6 @@ import '../models/core/application_model.dart';
 import '../models/ui/admin_to_list_ui_models.dart';
 import '../models/ui/day_staffing_row.dart';
 import '../models/core/business_model.dart';
-import '../models/core/work_type_model.dart';
 import '../utils/toast_helper.dart';
 // [CONTRACT-PERIOD-RULE] 기간 정정 고지 문구 — 화면에서 렌더해 볼 수 있도록
 //   서비스 밖에 둔다.
@@ -33,13 +34,16 @@ import '../models/core/notification_model.dart';
 import '../models/core/to_filter_state.dart';
 import '../models/core/renewal_proposal_model.dart';
 import '../utils/renewal_decision_state.dart';
-import '../utils/week_helper.dart';
-import '../utils/wage_calculator.dart';
 import '../utils/network_checker.dart';
 import '../utils/notification_retention.dart';
 import '../models/core/legal_readiness.dart' show LegalReadinessSignal, LegalReadiness;
 import '../models/core/employment_contract_model.dart';
 import 'contract_service.dart';
+import 'read_bundle_hub.dart';
+import 'session_epoch.dart'; // [F317-SESSION]
+import '../time/time.dart'; // [R2-T1] to_firestore(part) 의 AppClock·Kst
+import '../api/alfit_api.dart'; // [R2-T1] to_firestore(part) 의 서버 호출 장치
+import 'to_lookup.dart'; // [F318-MYAPP-HIDDEN] 공고 단건 조회 결과 종류
 import '../widgets/dialogs/apply/document_access_consent.dart';
 
 // ═══════════════════════════════════════════════════════════
@@ -48,12 +52,14 @@ import '../widgets/dialogs/apply/document_access_consent.dart';
 part 'firestore/user_firestore.dart';
 part 'firestore/to_firestore.dart';
 part 'firestore/application_firestore.dart';
+part 'firestore/application_status_firestore.dart';
 part 'firestore/business_firestore.dart';
 part 'firestore/attendance_firestore.dart';
 part 'firestore/notification_firestore.dart';
-part 'firestore/review_firestore.dart';
 part 'firestore/id_card_firestore.dart';
-part 'firestore/worker_home_bundle_firestore.dart'; // [PERF-L9 · impl_15]
+part 'firestore/worker_home_bundle_firestore.dart'; //
+part 'firestore/admin_home_bundle_firestore.dart'; //
+part 'firestore/contract_lifecycle_firestore.dart';
 
 /// 배치 처리 결과
 /// failedIds로 부분 실패 시 재처리 대상 applicationId 특정 가능
@@ -70,7 +76,6 @@ class BatchResult {
   }) : failedIds = failedIds ?? [];
 
   int get total => success + failed;
-  bool get hasFailures => failed > 0;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -81,12 +86,12 @@ class BatchResult {
 //   A01/A05  지원자 확정 시 CONTRACT_PENDING 선점 (_confirmWithConflictCheck)
 //            → 두 번째 확정 요청은 alreadyConfirmed=true로 조기 반환
 //   A03      사용자 지원 취소 시 확정 상태 재확인 트랜잭션 (cancelApplication)
-//            → 조회-취소 사이 관리자 확정을 원자적으로 차단 [A03-FIX]
+//            → 조회-취소 사이 관리자 확정을 원자적으로 차단
 //   A05      슬롯 마감 후 확정 시도 → CONTRACT_PENDING 롤백 처리
 //   B01      급여 마감 시 wageStatus 서버 재확인 트랜잭션 (_closeWages)
-//            → 동시 마감 감지 시 skip, totalWorkDays 이중 증가 방지 [B01-FIX]
+//            → 동시 마감 감지 시 skip, totalWorkDays 이중 증가 방지
 //   B02      시간 수정 시 wageConfirmed/wageTransferred 상태 트랜잭션 재확인
-//            → 마감된 급여를 pending으로 덮어쓰는 것 방지 [B02-FIX]
+//            → 마감된 급여를 pending으로 덮어쓰는 것 방지
 //   B05      _isProcessing 플래그로 단일 세션 중복 클릭 방어 (wage_confirm_dialog)
 //   C02      사업주/근무자 동시 서명 → 각 트랜잭션에서 서명 URL 존재 여부 체크
 //   C04      계약서 무효화 + 근무자 서명 race → 트랜잭션 내 voided 상태 재확인
@@ -103,7 +108,7 @@ class BatchResult {
 //   C01      [해소] 동시 계약서 생성 → isNewUnsaved:true로 각자 다른 doc에 set.
 //            "저장 전까지는 안전" 설명은 일괄 발송이 생긴 뒤로는 성립하지 않았다
 //            — 일괄 발송은 각 건마다 곧바로 서명까지 저장한다.
-//            [DUP-CONTRACT-01] 서버가 지원서 기준으로 차단(pre-read + 트랜잭션).
+//            서버가 지원서 기준으로 차단(pre-read + 트랜잭션).
 //   B16      8일 소급 계산 중 동시 마감 → prevDays 오차 가능 (best effort)
 //   D01      알림 중복 발송 → 호출 측 1회 보장 설계, Rules 중복 방어 없음
 //   D02      읽음 처리 동시 요청 → isRead:true 덮어쓰기는 멱등하여 안전
@@ -111,7 +116,7 @@ class BatchResult {
 //   A16~A25  optimistic update → 낙관적 잠금 미사용, 실패 시 UI 리프레시로 복구
 // ═══════════════════════════════════════════════════════════════════════════
 
-/// [DU1 후속21 §1.1] CF 응답 재수화의 공유 진입점 — 같은 구현([_cfHydrate])을 이 라이브러리 밖(격리 급여 일자 loader)에서 쓴다.
+/// CF 응답 재수화의 공유 진입점 — 같은 구현([_cfHydrate])을 이 라이브러리 밖(격리 급여 일자 loader)에서 쓴다.
 ///   새 decoder 가 아니다. 기존 라이브러리 안 호출부는 그대로 [_cfHydrate] 를 쓴다.
 Map<String, dynamic> cfHydrateResponse(Map<String, dynamic> m) => _cfHydrate(m);
 
@@ -143,11 +148,7 @@ Map<String, dynamic> _cfHydrate(Map<String, dynamic> m) {
   });
 }
 
-/// DateTime → 'yyyy-MM-dd' 문자열 (intl 없이 포매팅)
-String _fmtDate(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-'
-    '${d.month.toString().padLeft(2, '0')}-'
-    '${d.day.toString().padLeft(2, '0')}';
+// [R6 J27 D13] 옛 _fmtDate(기기 local 성분 'yyyy-MM-dd') 삭제 — 날짜 키는 Kst.dayKey 하나.
 
 /// [POSTING-V2-02D.1] flex TO 슬롯 1회 조회 결과 — 같은 snapshot의 두 projection.
 ///
@@ -228,7 +229,6 @@ class SlotLoadResult {
   /// 조회된 canonical 문서 수.
   int get documentCount => slots.length + malformedIds.length;
 
-  bool get hasMalformed => malformedIds.isNotEmpty;
 }
 
 class FirestoreService {
@@ -260,7 +260,7 @@ class FirestoreService {
   final Map<String, DateTime> _myAttendanceCacheTimestamps = {};
   static const Duration _myAttendanceCacheTTL = Duration(minutes: 2);
 
-  // [MY-ATT-INFLIGHT] 같은 "${uid}_${year}_${month}" 로 **지금 날아가는** 조회 하나를 공유한다.
+  // 같은 "${uid}_${year}_${month}" 로 **지금 날아가는** 조회 하나를 공유한다.
   //   첫 진입에 홈과 일정 탭(IndexedStack 으로 함께 만들어진다)이 같은 달을 동시에 두 번 보냈다
   //   (위 TTL 캐시는 완료된 뒤에만 채워진다). 실패는 보관하지 않는다 — 끝나면 지우므로 재시도는 새 요청이다.
   //   무효화(출퇴근 성공)하면 세대가 올라가, 그 전에 출발한 응답은 공유·캐시 저장 모두에서 빠진다.
@@ -272,10 +272,43 @@ class FirestoreService {
   final Map<String, DateTime> _confirmedSchedulesCacheTs = {};
   static const Duration _confirmedSchedulesCacheTTL = Duration(minutes: 3);
 
-  // 사용자 정보 캐시 — 키는 '{purpose}|{uid}' (전체본은 접두사 없이 uid)
+  // 사용자 정보 캐시 — 키는 [_userCacheKey]: '세션 세대|호출자|사업장|목적|대상 uid'
+  //   [F317-USERS-SCOPE] 서버 응답은 사업장마다 다르다(personNo 등 사업장별 번호). 사업장을 키에서 빼면
+  //   B1 화면이 B2 의 번호를 꺼내 쓴다. [F317-SESSION] 세션·호출자를 넣어 다른 세션 값이 hit 되지 않게 한다.
   final Map<String, UserModel> _userCache = {};
   final Map<String, DateTime> _userCacheTimestamps = {};
   static const Duration _userCacheTTL = Duration(hours: 1);
+
+  /// [F317] 시험 전용 — 이름 조회 원격 호출 · 호출자 uid 를 바꿔 끼운다(production 은 null).
+  @visibleForTesting
+  static Future<Map<String, dynamic>> Function(Map<String, dynamic> payload)? debugUsersBatchCall;
+  @visibleForTesting
+  static String? Function()? debugCallerUid;
+
+  /// [F317-INVALIDATION] 시험 전용 — 월 근태 원래 호출(getMyMonthlyAttendances)을 바꿔 끼운다(production 은 null).
+  @visibleForTesting
+  static Future<Map<String, dynamic>> Function(Map<String, dynamic> req)? debugMyMonthlyAttendancesCall;
+
+  static String _callerUid() {
+    final f = debugCallerUid;
+    if (f != null) return f() ?? '';
+    try {
+      return FirebaseAuth.instance.currentUser?.uid ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// 이름 조회 캐시 칸 — seed 와 read 가 **같은 경계**를 쓴다.
+  ///   목적 null(전체본)도 같은 꼴 — 목적 칸만 비운다(다른 목적과 섞이지 않는다).
+  static String _userCacheKey({
+    required int sessionEpoch,
+    required String caller,
+    required String businessId,
+    required String? purpose,
+    required String targetUid,
+  }) =>
+      '$sessionEpoch|$caller|$businessId|${purpose ?? ''}|$targetUid';
 
   // ── getUsersBatch purpose 상수 ──────────────────────────────
   // 서버 allowlist와 짝을 이루는 값. 문자열을 호출부마다 적으면 오타 하나가
@@ -330,12 +363,15 @@ class FirestoreService {
   void invalidateMyAttendanceCache(String uid) {
     _myAttendanceCache.removeWhere((k, _) => k.startsWith('${uid}_'));
     _myAttendanceCacheTimestamps.removeWhere((k, _) => k.startsWith('${uid}_'));
-    // [MY-ATT-INFLIGHT] 변경 전에 출발한 조회에 새 호출이 합류하지 않게 끊는다.
+    // 변경 전에 출발한 조회에 새 호출이 합류하지 않게 끊는다.
     _myAttendanceInFlight.removeWhere((k, _) => k.startsWith('${uid}_'));
     _myAttendanceGeneration[uid] = (_myAttendanceGeneration[uid] ?? 0) + 1;
+    // [F317-INVALIDATION] 읽기 묶음이 변경 전에 미리 받은(받는 중인) 월 근태도 같은 순간 버린다 —
+    //   위 세대 검사는 "조회 시작 뒤 무효화"만 막는다. 무효화 **전에** 출발한 묶음 슬롯은 허브의 도메인 세대로 막는다.
+    ReadBundleHub.instance.invalidate(const ['getMyMonthlyAttendances']);
   }
 
-  /// [PERF-P9 · 판정291 §8] 이 사용자의 지원·근태 캐시가 **무효화된 횟수**(읽기 전용).
+  /// 이 사용자의 지원·근태 캐시가 **무효화된 횟수**(읽기 전용).
   ///   화면이 마지막으로 읽은 뒤 이 값이 바뀌었으면 그 사이 관련 변경(지원·취소·확정·출퇴근 등)이 있었다는 뜻이다.
   int myApplicationsGenerationOf(String uid) => _myApplicationsGeneration[uid] ?? 0;
   int myAttendanceGenerationOf(String uid) => _myAttendanceGeneration[uid] ?? 0;
@@ -350,6 +386,10 @@ class FirestoreService {
     // 확정 일정 캐시도 같이 무효화 — 지원 상태 변경 시 날짜별 캐시 오염 방지
     _confirmedSchedulesCache.removeWhere((k, _) => k.startsWith('${uid}_'));
     _confirmedSchedulesCacheTs.removeWhere((k, _) => k.startsWith('${uid}_'));
+    // [F317-INVALIDATION] 지원·취소·확정 전에 출발한 내 지원·계약·변경 제안 미리 받기도 같은 순간 버린다.
+    ReadBundleHub.instance.invalidate(const [
+      'callableGetMyApplications', 'getMyContracts', 'callableGetMyConfirmedReassignmentProposals',
+    ]);
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -371,6 +411,30 @@ class FirestoreService {
   /// 캐시는 **목적별로 나눈다.** 한 캐시에 축약본과 전체본이 섞이면 급여
   /// 화면이 계좌 없는 사용자를 받거나, 반대로 목록 화면이 계좌가 실린
   /// 사용자를 받는다. 목적이 다르면 서로 다른 답이고, 같은 칸에 두면 안 된다.
+  /// 묶음이 미리 받은 이름 조회(callableGetUsersBatch 응답 users 와 같은 형태)를
+  ///   [getUsersBatch] 와 **같은 캐시 칸·같은 해석**으로 넣는다 — 그 뒤 같은 목적의 조회는 이 값을 쓴다.
+  ///   [F317-USERS-SCOPE] 서버 응답은 **사업장별**이다(personNo 등) — 그래서 [businessId] 를 받아 같은 경계의 칸에 넣는다.
+  ///   [F317-SESSION] 넣는 순간의 세션 세대·호출자로 칸을 정한다(다른 세션·호출자에게 hit 0).
+  void seedUsersBatch(Map<dynamic, dynamic> usersRaw,
+      {required String businessId, required String purpose}) {
+    final now = AppClock.now();
+    final epoch = SessionEpoch.current;
+    final caller = _callerUid();
+    for (final entry in usersRaw.entries) {
+      final uid = '${entry.key}';
+      try {
+        final data = _cfHydrate(Map<String, dynamic>.from(entry.value as Map));
+        final user = UserModel.fromMap(data, uid);
+        final key = _userCacheKey(
+            sessionEpoch: epoch, caller: caller, businessId: businessId, purpose: purpose, targetUid: uid);
+        _userCache[key] = user;
+        _userCacheTimestamps[key] = now;
+      } catch (e) {
+        debugPrint('⚠️ seedUsersBatch: uid=$uid 파싱 실패 (건너뜀): $e');
+      }
+    }
+  }
+
   Future<Map<String, UserModel>> getUsersBatch(
     List<String> uids, {
     required String businessId,
@@ -381,12 +445,16 @@ class FirestoreService {
   }) async {
     if (uids.isEmpty) return {};
 
-    // 목적별 캐시 네임스페이스 — null(전체본)은 빈 접두사로 기존 키를 유지한다.
-    String ck(String uid) => purpose == null ? uid : '$purpose|$uid';
+    // [F317] 캐시 칸 = 세션 세대 · 호출자 · 사업장 · 목적 · 대상 — seed 와 같은 경계.
+    //   목적이 다르면 서로 다른 답이고(계좌 유무), 사업장이 다르면 번호가 다르다. 같은 칸에 두지 않는다.
+    final epoch = SessionEpoch.current;
+    final caller = _callerUid();
+    String ck(String uid) => _userCacheKey(
+        sessionEpoch: epoch, caller: caller, businessId: businessId, purpose: purpose, targetUid: uid);
 
     final result = <String, UserModel>{};
     final uncached = <String>[];
-    final now = DateTime.now();
+    final now = AppClock.now();
 
     for (final uid in uids.toSet()) {
       final cached = _userCache[ck(uid)];
@@ -400,9 +468,12 @@ class FirestoreService {
 
     if (uncached.isEmpty) return result;
 
-    final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable('callableGetUsersBatch',
-            options: HttpsCallableOptions(timeout: const Duration(seconds: 15)));
+    Future<Map<String, dynamic>> callChunk(Map<String, dynamic> payload) async {
+      final fake = debugUsersBatchCall;
+      if (fake != null) return fake(payload);
+      // 옛 시간 한도 15초 유지(명세 30초).
+      return AlfitApi.instance.profile.getUsersBatch(payload, const ApiCallOptions(timeout: Duration(seconds: 15)));
+    }
 
     // [PERF] 청크별 CF 호출 병렬화
     final chunks = <List<String>>[];
@@ -414,7 +485,7 @@ class FirestoreService {
         final idx = entry.key;
         final chunk = entry.value;
         try {
-          return await callable.call<Map<String, dynamic>>({
+          return await callChunk({
             'uids': chunk,
             'businessId': businessId,
             if (purpose != null) 'purpose': purpose,
@@ -426,17 +497,22 @@ class FirestoreService {
         }
       }),
     );
+    // [F317-SESSION] 기다리는 사이 세션이 바뀌었으면(로그아웃 · 계정 전환) 옛 세션 응답을 캐시에 두지 않는다 —
+    //   로그아웃의 캐시 비우기 뒤에 다시 채워지는 구멍을 막는다. (반환은 그 요청을 낸 옛 화면에만 간다)
+    final store = epoch == SessionEpoch.current && caller == _callerUid();
     for (final response in responses) {
       if (response == null) continue;
-      final usersRaw = (response.data['users'] as Map?)?.cast<String, dynamic>() ?? {};
+      final usersRaw = (response['users'] as Map?)?.cast<String, dynamic>() ?? {};
       for (final entry in usersRaw.entries) {
         final uid = entry.key;
         try {
           final data = _cfHydrate(Map<String, dynamic>.from(entry.value as Map));
           final user = UserModel.fromMap(data, uid);
-          // 목적별 네임스페이스에만 남긴다 — 다른 목적의 화면이 주워가면 안 된다.
-          _userCache[ck(uid)] = user;
-          _userCacheTimestamps[ck(uid)] = now;
+          // 같은 경계(세션·호출자·사업장·목적)의 칸에만 남긴다 — 다른 사업장·목적의 화면이 주워가면 안 된다.
+          if (store) {
+            _userCache[ck(uid)] = user;
+            _userCacheTimestamps[ck(uid)] = now;
+          }
           result[uid] = user;
         } catch (e) {
           debugPrint('⚠️ getUsersBatch: uid=$uid 파싱 실패 (건너뜀): $e');
@@ -462,10 +538,7 @@ class FirestoreService {
   Future<bool> closeTOManually(String toId, String adminUID) async {
     GlobalLoadingController.show('공고 마감 중...');
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableCloseTOManually',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 60)));
-      await callable.call<Map<String, dynamic>>({'toId': toId});
+      await ApiTransport.instance.callRaw(ApiFns.callableCloseTOManually, {'toId': toId});
       clearCache(toId: toId);
       debugPrint('✅ TO 수동 마감 완료 (CF): $toId');
       return true;
@@ -478,7 +551,7 @@ class FirestoreService {
   }
 
   /// TO 시간만료 자동 마감 — callableUpdateTO CF 위임 (status:CLOSED)
-  /// [D-2 FIX 2026-07-15] 직접 쓰기는 isSuperAdmin() 전용 규칙에 의해 일반 관리자 PERMISSION_DENIED
+  /// 직접 쓰기는 isSuperAdmin 전용 규칙에 의해 일반 관리자 PERMISSION_DENIED
   ///
   /// [POSTING-V2-03E.1] callableUpdateTO는 `expectedEditRevision`을 fail-closed로
   /// 요구한다. 이 raw caller가 그것을 빼먹어 **모든 호출이 invalid-argument로
@@ -490,7 +563,7 @@ class FirestoreService {
   /// 최신 revision을 다시 읽어 강제로 덮어쓰지 않는다. canonical 만료 처리는
   /// 서버 스케줄러이고, 이 경로는 어디까지나 화면 상태를 따라가는 보조 쓰기다.
   ///
-  /// [INVITE-CLOSURE-WRITER] 서버는 이 `{status: CLOSED}` 를 **그대로 쓰지 않는다**.
+  /// 서버는 이 `{status: CLOSED}` 를 **그대로 쓰지 않는다**.
   /// 기기 시계 판단은 요청일 뿐이고, 서버가 슬롯이 실제로 모두 닫혔는지 보고
   /// 스케줄러와 같은 모양(closedReason `ALL_SLOTS_EXPIRED` + closedAt)으로만
   /// 닫는다. 아직 열린 슬롯이 있으면 아무것도 쓰지 않는다(다음 스케줄러가 닫는다).
@@ -500,14 +573,11 @@ class FirestoreService {
     required int expectedEditRevision,
   }) async {
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableUpdateTO',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 15)));
-      await callable.call<Map<String, dynamic>>({
+      await ApiTransport.instance.callRaw(ApiFns.callableUpdateTO, {
         'toId': toId,
         'updates': {'status': TOStatus.closed},
         'expectedEditRevision': expectedEditRevision,
-      });
+      }, timeout: const Duration(seconds: 15));
       clearCache(toId: toId);
     } catch (e) {
       // best-effort — 다음 reload나 서버 스케줄러가 canonical 상태를 복구한다.
@@ -515,9 +585,8 @@ class FirestoreService {
     }
   }
 
-
   /// TO 재오픈 (마감 취소) — CF callableUpdateTO 위임
-  /// [BUG-REOPEN-FIX 2026-07-15] 클라이언트 직접 쓰기 → CF 이전
+  /// 클라이언트 직접 쓰기 → CF 이전
   ///   rules에서 관리자/하위관리자 TO update 차단(callableUpdateTO CF 이전, 2026-07-14)됨에 따라
   ///   reopenTO 클라이언트 직접 쓰기는 PERMISSION_DENIED로 실패함.
   ///   callableUpdateTO가 isManualClosed:false 재오픈 로직을 서버에서 처리:
@@ -539,10 +608,7 @@ class FirestoreService {
   }) async {
     GlobalLoadingController.show('공고 재오픈 중...');
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableUpdateTO',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
-      await callable.call<Map<String, dynamic>>({
+      await ApiTransport.instance.callRaw(ApiFns.callableUpdateTO, {
         'toId': toId,
         'updates': {
           'isManualClosed': false,
@@ -566,21 +632,6 @@ class FirestoreService {
   // ═══════════════════════════════════════════════════════════
   // 통계 재계산
   // ═══════════════════════════════════════════════════════════
-
-  /// TO 통계 재계산 — CF callableRecalculateTOStats 위임 (Admin SDK로 보안 규칙 우회)
-  Future<bool> recalculateTOStats(String toId) async {
-    try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableRecalculateTOStats');
-      await callable.call({'toId': toId});
-      clearCache(toId: toId);
-      debugPrint('✅ TO 통계 재계산 완료 (CF): $toId');
-      return true;
-    } catch (e) {
-      debugPrint('❌ TO 통계 재계산 실패: $e');
-      return false;
-    }
-  }
 
   // ═══════════════════════════════════════════════════════════
   // 하위 호환 메서드 (구 아키텍처 → 신 아키텍처 브리지)
@@ -650,7 +701,7 @@ class FirestoreService {
         slotId: slotId,
         purpose: purposeCapacity,
       );
-      // [SYSTEM-INTEGRATION-R2.4 §4/§19] 좌석을 반납한 확정은 정원을 소모하지 않는다.
+      // 좌석을 반납한 확정은 정원을 소모하지 않는다.
       //
       //   NO_SHOW 대체충원(R5.1)은 `staffingReleasedAt`만 남기고 status는
       //   CONFIRMED로 둔다(이력 보존). canonical `workDetailCounts.confirmedCount`는
@@ -668,7 +719,7 @@ class FirestoreService {
       //   판정식은 `ApplicationModel.occupiesSeatOn` 하나이고, 그 안의
       //   effectiveEnd 는 `srvLongTermEligibleOnDay` 와 같은 식이다.
       tallyWorkDetailSeats(workStats, allApps,
-          slotId: slotId, seatDay: DateTime.now());
+          slotId: slotId, seatDay: AppClock.now());
     } catch (e) {
       debugPrint('⚠️ loadTOWorkDetails stats 조회 실패: $e');
       // [POSTING-V2-01B] 실패를 0으로 확정하지 않는다 — 소비자에게 전달한다
@@ -735,13 +786,13 @@ class FirestoreService {
   }
 
   /// TO 목록 조회 — callableGetAdminTOs CF를 경유하여 server-side 교차검증
-  /// [RULE-FIX-CF 2026-07-13] 직접 Firestore → CF 이전 (businessId 교차검증 강화)
+  /// 직접 Firestore → CF 이전 (businessId 교차검증 강화)
   /// [businessIds] null이면 슈퍼관리자 전체 조회, 빈 리스트이면 빈 결과 반환
   ///
   /// [POSTING-V2-03Q.1] 여기의 createdAt DESC는 **예비 정렬**이다. 화면 순서는
   ///   WorkforceController가 slot preload 후 근무 날짜 기준으로 확정한다.
   ///
-  /// [BACKLOG-POSTING-LIST-PER-BIZ-500-COMPLETENESS] 서버는 사업장당
+  /// 서버는 사업장당
   ///   `orderBy(createdAt desc).limit(500)`으로 자른다. 한 사업장의 TO 문서가
   ///   500건을 넘으면 오래 생성됐지만 아직 유효한 미래 공고가 절단에 걸려
   ///   목록에서 아예 빠질 수 있다. 근무 날짜 정렬은 받아온 것만 줄 세우므로
@@ -754,25 +805,48 @@ class FirestoreService {
     try {
       if (businessIds != null && businessIds.isEmpty) return [];
 
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableGetAdminTOs',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 30)));
-
       final params = <String, dynamic>{
         'activeOnly': activeOnly,
         'closedOnly': closedOnly,
       };
       if (businessIds != null) params['businessIds'] = businessIds;
 
-      final result = await callable.call<Map<String, dynamic>>(params);
-      final items = (result.data['items'] as List<dynamic>?) ?? [];
+      // 묶음 경유는 아래 direct() 가 직접 정한다(계측 이름 adminTOs/readBundle 그대로) — 여기는 개별 호출만.
+      Future<Map<String, dynamic>> callIndividual() =>
+          AlfitApi.instance.posting.getAdminTOs(params, const ApiCallOptions(viaBundle: false));
+
+      // 홈 회차 밖(공고 탭 첫 진입 등)의 단건도 데워진 읽기 묶음 인스턴스로 보낸다 —
+      //   서버는 같은 handler·같은 auth(응답·오류 code 동일). 구서버·묶음 실패면 원래 개별 호출.
+      //   사업장 30곳 초과(묶음 인자 상한 4096자 밖일 수 있음)는 원래 호출 그대로.
+      Future<List<dynamic>> direct() async {
+        if ((businessIds?.length ?? 0) > 30) {
+          final result = await callIndividual();
+          return (result['items'] as List<dynamic>?) ?? [];
+        }
+        final data = await ReadBundleHub.instance.viaBundle(
+            'callableGetAdminTOs', params, callIndividual,
+            perfCall: 'adminTOs/readBundle');
+        return (data['items'] as List<dynamic>?) ?? [];
+      }
+
+      // [BUNDLE1] 관리자 홈 회차가 같은 범위의 목록을 이미 읽고 있으면 그것을 쓴다(같은 handler 응답).
+      //   섹션 실패면 원래 호출로 — scope 회수 경로(FirebaseFunctionsException)가 그대로 돈다.
+      final items = (!activeOnly && !closedOnly && businessIds != null)
+          ? await AdminHomeBundleHub.instance.takeOr<List<dynamic>>('adminTOs',
+              path: const ['adminTOs'],
+              matches: (r) => AdminHomeBundleHub.hasSection(r, 'adminTOs') &&
+                  AdminHomeBundleHub.sameIds(r.req.postingScopeIds, businessIds),
+              parse: (d) => (d is Map ? d['items'] as List<dynamic>? : null) ?? const [],
+              direct: direct,
+              directOnSectionError: true)
+          : await direct();
 
       return items.map((e) {
         final m = Map<String, dynamic>.from(e as Map);
         final id = m.remove('id') as String? ?? '';
         final hydrated = _cfHydrate(m);
         final to = TOModel.tryFromMap(hydrated, id);
-        // [BUG-FIX 2026-08-17] 소프트삭제 TO 방어 필터 — CF 응답에 isDeleted:true가 포함될 경우 클라이언트에서 차단
+        // 소프트삭제 TO 방어 필터 — CF 응답에 isDeleted:true가 포함될 경우 클라이언트에서 차단
         return (to != null && !to.isSoftDeleted) ? TOGroupItem(singleTO: to) : null;
       }).whereType<TOGroupItem>().toList()
         ..sort((a, b) => b.singleTO.createdAt.compareTo(a.singleTO.createdAt));
@@ -787,7 +861,7 @@ class FirestoreService {
   }
 
   /// flex TO 슬롯의 canonical query — 이 한 곳에서만 정의한다.
-  /// [PERF-F4] Source.server 제거(캐시 활용) + 무제한 읽기 차단
+  /// Source.server 제거(캐시 활용) + 무제한 읽기 차단
   /// [POSTING-V2-03C.1] limit이 상한+1이라 "정확히 상한"과 "상한 초과"를 구분할 수 있다.
   Future<QuerySnapshot<Map<String, dynamic>>> _flexSlotSnapshot(String toId) =>
       _firestore
@@ -821,20 +895,21 @@ class FirestoreService {
     for (final data in rawDocs) {
       final raw = data['date'];
       // as 캐스트가 아니라 타입 검사 — 잘못된 타입 하나가 TO 전체를 날리지 않는다
-      if (raw is Timestamp) dates.add(raw.toDate().toLocal());
+      // [R6 J27 D1] 시각 그대로 보관 — 소비처(FormatHelper.toKstDate = Kst.dayOf)가 KST 날로 바꾼다.
+      if (raw is Timestamp) dates.add(raw.toDate());
     }
     return dates;
   }
 
   /// 슬롯 문서 → TOItem. 문서별 try/catch로 malformed 슬롯만 제외한다.
   List<TOItem> _slotItemsFromSnapshot(
-    QuerySnapshot<Map<String, dynamic>> snap,
+    List<({String id, Map<String, dynamic> data})> docs,
     TOModel model,
     String toId,
   ) {
-    return snap.docs.map((d) {
+    return docs.map((d) {
       try {
-        final slot = SlotModel.fromMap(d.data(), d.id, toId);
+        final slot = SlotModel.fromMap(d.data, d.id, toId);
         return TOItem(
           to: model,
           slot: slot,
@@ -853,25 +928,41 @@ class FirestoreService {
   ///
   /// caller: WorkforceController.load          (root, TO별 try/catch 보유)
   ///         WorkforceController.loadGroupDetails (펼침/재시도, try-catch 보유)
-  Future<FlexSlotLoad> loadFlexSlots(String toId, {TOModel? masterTO}) async {
+  ///
+  /// [J10 · R6-C2] [prefetched] = 공고 탭 첫 읽기 묶음(`flexSlotsView`)이 이 공고를 ok 로 읽어 온 원자료.
+  ///   있으면 직접 읽기 대신 쓴다(같은 정렬 · 같은 상한+1 · 같은 Timestamp 복원). 없으면 기존 직접 읽기.
+  Future<FlexSlotLoad> loadFlexSlots(String toId,
+      {TOModel? masterTO, List<({String id, Map<String, dynamic> data})>? prefetched}) async {
     const empty = (groupTOs: <TOItem>[], slotDates: <DateTime>[]);
     try {
-      final snap = await _flexSlotSnapshot(toId);
+      // [BUNDLE1] 관리자 홈 회차가 이 공고 슬롯 원자료(같은 정렬 · 같은 상한+1)를 가져왔으면 그것을 쓴다.
+      //   없거나(상한 밖 · 실패 · 회차 없음) 이미 꺼냈으면 원래대로 직접 읽는다.
+      final docs = await AdminHomeBundleHub.instance.takeOr<List<({String id, Map<String, dynamic> data})>>(
+        'flex:$toId',
+        path: ['adminTOs', 'data', 'flexSlots', toId],
+        rawList: true,
+        matches: (r) => AdminHomeBundleHub.hasSection(r, 'adminTOs'),
+        parse: parseBundleSlotDocs,
+        direct: () async => prefetched ?? (await _flexSlotSnapshot(toId))
+            .docs
+            .map((d) => (id: d.id, data: d.data()))
+            .toList(),
+      );
       // [POSTING-V2-03C.1] 상한을 넘었다 — 잘린 앞부분을 정상 결과로 쓰지 않는다.
       //   caller(WorkforceController.load / loadGroupDetails)가 이미 이 공고만
       //   group detail error로 표시하는 경로를 갖고 있다.
-      if (snap.docs.length > kMaxFlexSlotsPerTO) {
+      if (docs.length > kMaxFlexSlotsPerTO) {
         throw FlexSlotOverflowException(toId, kMaxFlexSlotsPerTO);
       }
-      if (snap.docs.isEmpty) return empty;
+      if (docs.isEmpty) return empty;
 
       final model = masterTO ?? await getTO(toId);
       if (model == null) return empty;
 
       return (
-        groupTOs: _slotItemsFromSnapshot(snap, model, toId),
+        groupTOs: _slotItemsFromSnapshot(docs, model, toId),
         // 같은 snapshot — 추가 조회 없음
-        slotDates: slotDatesFromRaw(snap.docs.map((d) => d.data())),
+        slotDates: slotDatesFromRaw(docs.map((d) => d.data)),
       );
     } catch (e) {
       debugPrint('❌ loadFlexSlots 실패 ($toId): $e');
@@ -880,13 +971,67 @@ class FirestoreService {
     }
   }
 
+  /// [J10 · R6-C2] flexSlotsView 한 항목의 공고 수 상한(서버 AHB_FLEX_MAX_TOS 와 같다).
+  static const int flexSlotsViewMaxTOs = 40;
 
-  /// 구 getActiveTOs — getPublishedTOs 위임
-  Future<List<TOModel>> getActiveTOs({String? businessId, bool publishedOnly = false}) async {
-    if (businessId != null) {
-      return getTOsByBusiness(businessId, activeOnly: true);
+  /// [J10 · R6-C2] flexSlotsView 항목 인자 — 미리 받기와 꺼내기가 같은 맵을 쓰게 한 곳에서 만든다.
+  static Map<String, dynamic> flexSlotsViewParams(String businessId, List<String> toIds) =>
+      {'businessId': businessId, 'toIds': toIds};
+
+  /// [J10 · R6-C2] 공고 탭 flex 슬롯을 사업장별 `flexSlotsView` 로 **한 번의 읽기 묶음**에 미리 받는다(쓰기 0).
+  ///
+  ///   돌려주는 것 = 서버가 그 공고를 ok 로 읽은 원자료만(공고 id → 문서). 아래는 모두 **빠진다** —
+  ///   그 공고는 [loadFlexSlots] 가 기존 직접 읽기로 읽는다(실패를 빈 목록으로 바꾸지 않는다):
+  ///     · 공고별 실패(not-found · unavailable · resource-exhausted) — 그 공고만
+  ///     · 항목 실패(권한 · 입력 · 일시) · 결과 모양 어긋남
+  ///     · 구 서버(새 항목이 허용 목록에 없어 묶음 전체를 invalid-argument 로 거절) · 묶음 함수 없음
+  ///   세션이 바뀌면 [ReadBundleSessionChanged] 를 그대로 던진다(옛 loader 종료 · 새 계정으로 대신 읽지 않음).
+  Future<Map<String, List<({String id, Map<String, dynamic> data})>>> prefetchFlexSlotsView(
+      Map<String, List<String>> toIdsByBusiness) async {
+    final items = <ReadBundleItem>[];
+    for (final e in toIdsByBusiness.entries) {
+      final ids = e.value.toSet().toList();
+      for (var i = 0; i < ids.length; i += flexSlotsViewMaxTOs) {
+        final end = i + flexSlotsViewMaxTOs < ids.length ? i + flexSlotsViewMaxTOs : ids.length;
+        final data = flexSlotsViewParams(e.key, ids.sublist(i, end));
+        if (ApiTransport.bundleFits(data)) items.add(ReadBundleItem(ApiFns.flexSlotsView.name, data));
+      }
     }
-    return getPublishedTOs();
+    if (items.isEmpty) return const {};
+    final hub = ReadBundleHub.instance;
+    final epoch = SessionEpoch.current;
+    final batch = items.take(ReadBundleHub.maxItems).toList();
+    final handle = hub.prefetch(batch, perfCall: 'flexSlotsView/readBundle');
+    final out = <String, List<({String id, Map<String, dynamic> data})>>{};
+    try {
+      for (final it in batch) {
+        Map<String, dynamic> d;
+        try {
+          d = await hub.takeOr(it.fn, it.data, () async => const <String, dynamic>{});
+        } on ReadBundleSessionChanged {
+          rethrow;
+        } catch (e) {
+          debugPrint('ℹ️ [J10] flexSlotsView 항목 실패 — 그 공고들은 직접 읽기: $e');
+          continue;
+        }
+        final results = d['results'];
+        if (results is! Map) continue;
+        for (final toId in (it.data['toIds'] as List).cast<String>()) {
+          final r = results[toId];
+          if (r is! Map || r['ok'] != true || r['slots'] is! List) continue;
+          try {
+            out[toId] = parseBundleSlotDocs(r['slots']);
+          } catch (e) {
+            debugPrint('⚠️ [J10] flexSlotsView 원자료 해석 실패($toId) — 직접 읽기: $e');
+          }
+        }
+      }
+    } finally {
+      handle.release();
+    }
+    // 기다리는 사이 세션이 바뀌었으면(남은 슬롯은 허브가 이미 버렸다) 옛 loader 를 여기서 끝낸다.
+    if (epoch != SessionEpoch.current) throw ReadBundleSessionChanged(ApiFns.flexSlotsView.name);
+    return out;
   }
 
   /// 구 getApplicationsForTO — getApplicationsByTOId 위임
@@ -903,10 +1048,6 @@ class FirestoreService {
     if (app.toId == null) return null;
     return getTO(app.toId!);
   }
-
-  /// 구 syncGroupStats / syncGroupMasterStats — TO 통계 재계산으로 위임
-  Future<bool> syncGroupStats(String toId) async => recalculateTOStats(toId);
-  Future<bool> syncGroupMasterStats(String toId) async => recalculateTOStats(toId);
 
   /// 구 applyToTOWithWorkType — applyToTO 위임 (toId 필수)
   Future<ApplyResult> applyToTOWithWorkType({
@@ -963,24 +1104,7 @@ class FirestoreService {
     );
   }
 
-  /// workDetails 배열에서 특정 업무를 수정하는 공통 헬퍼
-  /// workDetails 배열 수정 후 성공 여부 반환 (실패·대상 없음 시 null)
-  Future<List<WorkDetailData>?> _updateWorkDetailInArray({
-    required String toId,
-    String? slotId,
-    required String workDetailId,
-    required WorkDetailData Function(WorkDetailData d) updater,
-  }) async {
-    final r = await _updateWorkDetailsInArrayAtomic(
-      toId: toId,
-      slotId: slotId,
-      workDetailIds: [workDetailId],
-      updater: updater,
-    );
-    return r.applied.contains(workDetailId) ? r.details : null;
-  }
-
-  /// [F291-C03 · 2026-11-26] 같은 문서(슬롯 또는 TO)의 workDetails 배열에서 **여러 업무를 한 트랜잭션으로** 바꾼다.
+  /// 같은 문서(슬롯 또는 TO)의 workDetails 배열에서 **여러 업무를 한 트랜잭션으로** 바꾼다.
   ///
   ///   예전에는 업무 하나마다 `get → 배열 일부 수정 → 배열 전체 update` 를 따로 했고, 일괄 처리 화면이 이것을
   ///   N개 동시에 돌렸다. 각 체인이 같은 배열의 옛 사본을 통째로 덮어써 **마지막 쓰기만 남는**(갱신 유실) 구조였고,
@@ -1013,7 +1137,7 @@ class FirestoreService {
         if (next.applied.isNotEmpty && next.changed) {
           tx.update(docRef, {
             'workDetails': next.raw,
-            // [impl_21 · Q25] 슬롯 업무의 마감·재오픈·긴급 종료도 슬롯 수정이다 — 수정 토큰을 올린다.
+            // 슬롯 업무의 마감·재오픈·긴급 종료도 슬롯 수정이다 — 수정 토큰을 올린다.
             //   예전에는 이 쓰기가 editRevision 을 그대로 둬, 그 전에 열린 수정 폼이 저장할 때 서버 STALE-EDIT
             //   검사(callableUpdateSlotWorkDetails · callableUpdateTO)를 통과해 옛 사본으로 이 마감을 지웠다.
             // [impl_29 · J1 · 판정292 C292-02] 공고(TO) 문서도 같다 — 공고 업무 마감 뒤 열린 공고 수정 폼의 저장을
@@ -1087,7 +1211,7 @@ class FirestoreService {
     required String adminUID,
     String? slotId,
   }) async {
-    final now = DateTime.now();
+    final now = AppClock.now();
     final r = await _updateWorkDetailsInArrayAtomic(
       toId: toId,
       slotId: slotId,
@@ -1140,36 +1264,6 @@ class FirestoreService {
     return (applied: r.applied, failed: r.failed);
   }
 
-  Future<bool> closeWorkDetail({
-    required String toId,
-    required String workDetailId,
-    required String adminUID,
-    String? slotId,
-  }) async {
-    final r = await closeWorkDetails(
-      toId: toId,
-      workDetailIds: [workDetailId],
-      adminUID: adminUID,
-      slotId: slotId,
-    );
-    return r.applied.contains(workDetailId);
-  }
-
-  Future<bool> reopenWorkDetail({
-    required String toId,
-    required String workDetailId,
-    required String adminUID,
-    String? slotId,
-  }) async {
-    final r = await reopenWorkDetails(
-      toId: toId,
-      workDetailIds: [workDetailId],
-      adminUID: adminUID,
-      slotId: slotId,
-    );
-    return r.applied.contains(workDetailId);
-  }
-
   // ═══════════════════════════════════════════════════════════
   // Cascade 상태 동기화 (단일 진입점)
   //
@@ -1200,14 +1294,9 @@ class FirestoreService {
       if (slotData['closedBy'] != null) return;
 
       // 날짜 경과 슬롯 — 상태 변경 불필요 (TO 레벨에서 날짜 기반으로 처리)
-      // toDate()는 UTC 기준 DateTime → toLocal()로 KST 변환 후 비교
+      // [R6 J27 D2] 저장 시각 → KST 근무일 키 · 오늘 = Kst.today()(기기 시간대 무관).
       final dateTs = slotData['date'] as Timestamp?;
-      if (dateTs != null) {
-        final sd = dateTs.toDate().toLocal();
-        final now = DateTime.now();
-        if (DateTime(sd.year, sd.month, sd.day)
-            .isBefore(DateTime(now.year, now.month, now.day))) { return; }
-      }
+      if (dateTs != null && Kst.dayOf(dateTs.toDate()).isBefore(Kst.today())) return;
 
       final rawList = slotData['workDetails'] as List? ?? [];
       if (rawList.isEmpty) return;
@@ -1263,8 +1352,8 @@ class FirestoreService {
           .get(const GetOptions(source: Source.server));
       if (slotsSnap.docs.isEmpty) return;
 
-      final now = DateTime.now();
-      final todayMidnight = DateTime(now.year, now.month, now.day);
+      // [R6 J27 D2] 오늘 = KST 근무일 키.
+      final today = Kst.today();
 
       final allClosed = slotsSnap.docs.every((d) {
         final data = d.data();
@@ -1273,26 +1362,24 @@ class FirestoreService {
         if (status == SlotStatus.closed || status == SlotStatus.full) return true;
         final dateTs = data['date'] as Timestamp?;
         if (dateTs != null) {
-          final sd = dateTs.toDate().toLocal();
-          if (DateTime(sd.year, sd.month, sd.day).isBefore(todayMidnight)) return true;
+          if (Kst.dayOf(dateTs.toDate()).isBefore(today)) return true;
         }
         return false;
       });
 
       final toStatus = toData['status'] as String? ?? '';
 
-      // [D-3 FIX 2026-07-15] 직접 쓰기 → callableUpdateTO CF 이전 (isSuperAdmin 전용 규칙 우회)
-      final cfUpdateTO = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableUpdateTO',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 15)));
+      // 직접 쓰기 → callableUpdateTO CF 이전 (isSuperAdmin 전용 규칙 우회)
+      Future<Object?> cfUpdateTO(Map<String, dynamic> data) =>
+          ApiTransport.instance.callRaw(ApiFns.callableUpdateTO, data, timeout: const Duration(seconds: 15));
       if (allClosed && toStatus != TOStatus.closed) {
-        await cfUpdateTO.call<Map<String, dynamic>>({
+        await cfUpdateTO({
           'toId': toId,
           'updates': {'status': TOStatus.closed},
         });
         clearCache(toId: toId);
       } else if (!allClosed && (toStatus == TOStatus.closed || toStatus == TOStatus.expired)) {
-        await cfUpdateTO.call<Map<String, dynamic>>({
+        await cfUpdateTO({
           'toId': toId,
           'updates': {'status': TOStatus.active},
         });
@@ -1303,51 +1390,49 @@ class FirestoreService {
     }
   }
 
-  Future<bool> stopEmergencyRecruitment({
-    required String toId,
-    required String workDetailId,
-    String? adminUID,
-    String? slotId,
-  }) async {
-    final result = await _updateWorkDetailInArray(
-      toId: toId,
-      slotId: slotId,
-      workDetailId: workDetailId,
-      updater: (d) => d.copyWith(clearEmergency: true),
-    );
-    return result != null;
-  }
-
   /// 해당 지원서에 출근 기록이 1개 이상 있는지 확인 (관리자 경로)
-  /// [H-CF-1] callableAdminHasAttendanceRecord CF 경유 — assertBizAdmin 서버 교차검증
-  Future<bool> hasAttendanceRecord(
+  /// callableAdminHasAttendanceRecord CF 경유 — assertBizAdmin 서버 교차검증
+  /// [R6 J15] 결과형 — 성공 true/성공 false/확인 실패(권한·시간 초과·응답 꼴 이상)를 나눈다.
+  ///   확인 실패를 '기록 없음(false)'으로 접지 않는다 — 호출부는 성공 false 일 때만 기록없음 경로를 연다.
+  Future<ApiResult<bool>> hasAttendanceRecord(
+    String applicationId, {
+    required String businessId,
+  }) =>
+      adminAttendanceRecordCheck(applicationId, businessId: businessId);
+
+  /// [R6 J15] 관리자 출근 기록 확인 본체(Firestore 인스턴스 없이 시험할 수 있게 정적).
+  static Future<ApiResult<bool>> adminAttendanceRecordCheck(
     String applicationId, {
     required String businessId,
   }) async {
-    try {
-      final result = await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableAdminHasAttendanceRecord')
-          .call({'applicationId': applicationId, 'businessId': businessId});
-      return (result.data as Map)['hasRecord'] == true;
-    } catch (e) {
-      debugPrint('⚠️ hasAttendanceRecord 조회 실패 ($applicationId): $e');
-      return false;
-    }
+    final r = await ApiResult.guard(
+        () async => hasRecordOf(
+            await AlfitApi.instance.attendance
+                .adminHasAttendanceRecord({'applicationId': applicationId, 'businessId': businessId}),
+            'callableAdminHasAttendanceRecord'),
+        fn: 'callableAdminHasAttendanceRecord');
+    if (r is ApiFailure<bool>) debugPrint('⚠️ hasAttendanceRecord 확인 실패 ($applicationId): ${r.error.code}');
+    return r;
+  }
+
+  /// [R6 J15] 출근 기록 응답 해석 — `hasRecord` 가 bool 이 아니면(없음·다른 타입) 응답 꼴 이상으로 던진다(false 로 접지 않는다).
+  static bool hasRecordOf(Map<String, dynamic> data, String fn) {
+    final v = data['hasRecord'];
+    if (v is bool) return v;
+    throw ApiUnexpectedShape(fn, 'hasRecord:${v.runtimeType}');
   }
 
   /// 근무자 본인 확정 지원서 전체 목록 (장기공고 달력 충돌 체크용)
-  /// [CF-MIGRATED 2026-07-15] applications list isSuperAdmin() only
+  /// applications list isSuperAdmin only
   ///   → callableGetMyApplications CF 경유 (uid 서버 검증)
   Future<List<ApplicationModel>> getMyConfirmedApplicationsForConflictCheck() async {
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableGetMyApplications',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
-      final result = await callable.call<Map<String, dynamic>>({
+      // 옛 시간 한도 20초 유지(명세 30초).
+      final result = await AlfitApi.instance.application.getMyApplications({
         'statuses': [AppStatus.confirmed, AppStatus.contractPending],
         'limit': 200,
-      });
-      return ((result.data['applications'] as List? ?? [])
+      }, const ApiCallOptions(timeout: Duration(seconds: 20)));
+      return ((result['applications'] as List? ?? [])
           .whereType<Map>()
           .map((m) {
             final raw = _cfHydrate(Map<String, dynamic>.from(m));
@@ -1365,30 +1450,29 @@ class FirestoreService {
   }
 
   /// 근무자 본인 출근 기록 존재 여부 확인 (USER 경로)
-  /// [CF-MIGRATED 2026-07-15] attendance list isAdminOf only — USER 직접 list 차단
+  /// attendance list isAdminOf only — USER 직접 list 차단
   ///   → callableWorkerHasAttendanceRecord CF 경유 (applicationId 소유권 서버 검증)
-  Future<bool> workerHasAttendanceRecord(String applicationId) async {
-    try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableWorkerHasAttendanceRecord',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 10)));
-      final result = await callable.call<Map<String, dynamic>>({'applicationId': applicationId});
-      final data = Map<String, dynamic>.from(result.data as Map? ?? {});
-      return data['hasRecord'] as bool? ?? false;
-    } catch (e) {
-      debugPrint('⚠️ workerHasAttendanceRecord 조회 실패 ($applicationId): $e');
-      return false;
-    }
+  /// [R6 J15] 결과형 — 확인 실패를 '기록 없음'으로 접지 않는다(관리자 경로와 같다).
+  Future<ApiResult<bool>> workerHasAttendanceRecord(String applicationId) =>
+      workerAttendanceRecordCheck(applicationId);
+
+  /// [R6 J15] 근로자 출근 기록 확인 본체(정적 · 시험용 분리).
+  static Future<ApiResult<bool>> workerAttendanceRecordCheck(String applicationId) async {
+    final r = await ApiResult.guard(
+        () async => hasRecordOf(
+            await AlfitApi.instance.attendance.workerHasAttendanceRecord({'applicationId': applicationId}),
+            'callableWorkerHasAttendanceRecord'),
+        fn: 'callableWorkerHasAttendanceRecord');
+    if (r is ApiFailure<bool>) debugPrint('⚠️ workerHasAttendanceRecord 확인 실패 ($applicationId): ${r.error.code}');
+    return r;
   }
 
   /// workDate가 지난 PENDING 지원서를 AUTO_CANCELED로 일괄 처리
   /// Firestore rules가 클라이언트의 AUTO_CANCELED 전환을 차단 → CF callableExpireApplications 경유
-  /// [A7-FIX] uid 전달 — 전역 스캔 대신 해당 사용자의 지원서만 처리해 불필요한 Firestore 읽기 부하 차단
+  /// uid 전달 — 전역 스캔 대신 해당 사용자의 지원서만 처리해 불필요한 Firestore 읽기 부하 차단
   Future<void> autoExpirePendingApplications(String uid) async {
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableExpireApplications');
-      await callable.call({'uid': uid});
+      await ApiTransport.instance.callRaw(ApiFns.callableExpireApplications, {'uid': uid});
       debugPrint('✅ 만료 PENDING 지원서 자동 취소 (CF)');
     } catch (e) {
       debugPrint('❌ 자동 만료 처리 실패: $e');
@@ -1398,221 +1482,11 @@ class FirestoreService {
   /// 마이그레이션 메서드 — 완료됨, no-op
   Future<Map<String, dynamic>> migrateApplicationWorkDetailIds() async =>
       {'migrated': 0, 'skipped': 0, 'failed': 0};
-  Future<int> migrateAllGroupMasterStats() async => 0;
-
-  /// 계약해지 요청 (관리자 → 근무자) — CF callableRequestTermination 위임 (Admin SDK로 보안 규칙 우회)
-  Future<bool> requestTermination({
-    required String applicationId,
-    String? uid,
-    String? businessId,
-    String? reason,
-  }) async {
-    GlobalLoadingController.show('계약해지 요청 중...');
-    try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableRequestTermination');
-      await callable.call({
-        'applicationId': applicationId,
-        'businessId': businessId,
-        'uid': uid,
-        'reason': reason,
-      });
-      debugPrint('✅ 계약해지 요청 전송 (CF): $applicationId');
-      return true;
-    } catch (e) {
-      debugPrint('❌ requestTermination 실패: $e');
-      // [impl_58 · server_298] 연결 계약을 끝까지 확인하지 못한 거절(CONTRACT_SCAN_TRUNCATED · 처리 0)은 false 로 뭉개지 않고 올린다 —
-      //   화면이 이유('다시 시도')를 말한다. 그 밖의 실패는 예전처럼 false.
-      if (contractScanTruncatedMessageOf(e) != null) rethrow;
-      return false;
-    } finally {
-      GlobalLoadingController.hide();
-    }
-  }
-
-  /// 계약해지 요청 취소 — CF callableCancelTermination 위임 (Admin SDK로 보안 규칙 우회)
-  Future<bool> cancelTerminationRequest(String applicationId) async {
-    GlobalLoadingController.show('처리 중...');
-    try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableCancelTermination');
-      await callable.call({'applicationId': applicationId});
-      debugPrint('✅ 계약해지 요청 취소 (CF): $applicationId');
-      return true;
-    } catch (e) {
-      debugPrint('❌ cancelTerminationRequest 실패: $e');
-      // [impl_58 · server_298] 위 requestTermination 과 같은 처리.
-      if (contractScanTruncatedMessageOf(e) != null) rethrow;
-      return false;
-    } finally {
-      GlobalLoadingController.hide();
-    }
-  }
-
-  /// 계약해지 승인 (근무자 → 관리자 요청 수락)
-  /// CF callableApproveTermination으로 위임 — 트랜잭션·TO 카운터·알림을 서버에서 원자적 처리
-  Future<bool> approveTermination(String applicationId, {String? adminUID}) async {
-    GlobalLoadingController.show('처리 중...');
-    try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableApproveTermination');
-      await callable.call({'applicationId': applicationId});
-      debugPrint('✅ 계약해지 승인 (CF): $applicationId');
-      return true;
-    } catch (e) {
-      debugPrint('❌ approveTermination 실패: $e');
-      return false;
-    } finally {
-      GlobalLoadingController.hide();
-    }
-  }
-
-  /// 계약해지 거절 (근무자 → 관리자 요청 거절)
-  Future<bool> rejectTermination({
-    required String applicationId,
-    String? rejectReason,
-  }) async {
-    GlobalLoadingController.show('처리 중...');
-    try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableRejectTermination');
-      await callable.call({
-        'applicationId': applicationId,
-        if (rejectReason != null) 'rejectReason': rejectReason,
-      });
-      debugPrint('✅ 계약해지 거절 (CF): $applicationId');
-      return true;
-    } catch (e) {
-      debugPrint('❌ rejectTermination 실패: $e');
-      // [impl_63] 연결 계약을 끝까지 읽지 못한 거절(처리 0)은 일반 실패로 접지 않는다 — 호출자가 '다시 시도' 로 안내한다.
-      if (serverRejectCodeOf(e) == ServerRejectCode.contractScanTruncated) rethrow;
-      return false;
-    } finally {
-      GlobalLoadingController.hide();
-    }
-  }
-
-  /// 퇴사 요청 (근무자 → 관리자)
-  Future<bool> requestResignation({
-    required String applicationId,
-    DateTime? resignDate,
-  }) async {
-    GlobalLoadingController.show('퇴사 요청 중...');
-    try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableRequestResignation');
-      await callable.call({
-        'applicationId': applicationId,
-        if (resignDate != null) 'resignDateIso': resignDate.toIso8601String(),
-      });
-      debugPrint('✅ 퇴사 요청 (CF): $applicationId');
-      return true;
-    } catch (e) {
-      // [AUD-5 ②-2] 실패를 false 하나로 접지 않는다 — 호출자가 서버 사유(이미 요청됨 · 해지 진행 중 · 탈퇴 중)와
-      //   결과를 모르는 실패(시간 초과 · 연결 끊김 — 서버는 이미 PENDING 을 기록했을 수 있다)를 구분해 말해야 한다.
-      debugPrint('❌ requestResignation 실패: $e');
-      rethrow;
-    } finally {
-      GlobalLoadingController.hide();
-    }
-  }
-
-  /// 퇴사 요청 취소 (근무자) — CF callableCancelResignRequest 위임
-  /// cancelTerminationRequest와 대칭성 확보, rules 클라이언트 경로 제거를 위해 CF 이전
-  Future<bool> cancelResignRequest(String applicationId) async {
-    GlobalLoadingController.show('처리 중...');
-    try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableCancelResignRequest');
-      await callable.call({'applicationId': applicationId});
-      debugPrint('✅ 퇴사 요청 취소 (CF): $applicationId');
-      return true;
-    } catch (e) {
-      debugPrint('❌ cancelResignRequest 실패: $e');
-      return false;
-    } finally {
-      GlobalLoadingController.hide();
-    }
-  }
-
-  /// 퇴사 승인 (관리자)
-  /// CF callableApproveResignation으로 위임 — 트랜잭션·TO 카운터·scheduled attendance·알림을 서버에서 원자적 처리
-  Future<bool> approveResignation({
-    required String applicationId,
-  }) async {
-    GlobalLoadingController.show('퇴사 승인 중...');
-    try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableApproveResignation');
-      await callable.call({'applicationId': applicationId});
-      debugPrint('✅ 퇴사 승인 (CF): $applicationId');
-      return true;
-    } catch (e) {
-      debugPrint('❌ approveResignation 실패: $e');
-      return false;
-    } finally {
-      GlobalLoadingController.hide();
-    }
-  }
-
-  /// 퇴사 거절 (관리자) — CF callableRejectResignation 위임
-  /// resignRejectedBy를 서버 검증된 callerUid로 기록 — 클라이언트 adminUID 위조 차단
-  Future<bool> rejectResignation({
-    required String applicationId,
-    String? rejectReason,
-  }) async {
-    GlobalLoadingController.show('처리 중...');
-    try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableRejectResignation');
-      await callable.call({
-        'applicationId': applicationId,
-        if (rejectReason != null) 'rejectReason': rejectReason,
-      });
-      debugPrint('✅ 퇴사 거절 (CF): $applicationId');
-      return true;
-    } catch (e) {
-      debugPrint('❌ rejectResignation 실패: $e');
-      return false;
-    } finally {
-      GlobalLoadingController.hide();
-    }
-  }
-
-  /// 퇴사 신청 목록 조회 (resignStatus == PENDING) — CF 경유, 보안 규칙 우회
-  Future<List<ApplicationModel>> getResignRequests(String businessId) async {
-    try {
-      final result = await fetchApplicationsByBizPaged({
-        'businessId': businessId,
-        'resignStatus': AppStatus.pending,
-        // [R7-P1-2.3] 퇴사 요청 처리 — Home 진입 게이트와 같은 canManageWorkers.
-        'purpose': purposeWorkerOperation,
-        'limit': 200,
-      });
-      final raw = (result).whereType<Map>().toList();
-      final apps = raw.map((e) {
-        final hydrated = _cfHydrate(Map<String, dynamic>.from(e));
-        final id = hydrated.remove('id') as String? ?? '';
-        return ApplicationModel.tryFromMap(hydrated, id);
-      }).whereType<ApplicationModel>().toList();
-      // CF는 orderBy 미지원 — 클라이언트에서 resignRequestedAt 기준 정렬
-      apps.sort((a, b) =>
-          (b.resignRequestedAt ?? DateTime(0)).compareTo(a.resignRequestedAt ?? DateTime(0)));
-      return apps;
-    } catch (e) {
-      debugPrint('❌ getResignRequests 실패: $e');
-      // [impl_54 · AUD-4 H5] 실패를 [] 로 돌려주면 화면이 '퇴사 요청이 없습니다'로 말한다(잘림 StateError 도 삼켰다) — 다시 던진다.
-      rethrow;
-    }
-  }
 
   // ═══════════════════════════════════════════════════════════
   // 우리 사업장 근무 이력 (복합 조회)
   // ═══════════════════════════════════════════════════════════
 
-  /// 특정 사용자의 우리 사업장 근무 이력 조회
-  ///
-  /// [R1.2.1] [purpose]를 지정하면 서버가 그 목적의 capability를 재검증한다.
   /// 지원 검토(`'applicantReview'`)는 canManageTo를 요구한다.
   /// [HISTORY-CLOSEOUT.30] 시험 전용 — 이력 조회의 두 원격 호출을 바꿔 끼운다(production 은 null).
   @visibleForTesting
@@ -1622,117 +1496,4 @@ class FirestoreService {
   static Future<Map<String, dynamic>> Function(Map<String, dynamic> payload)?
       debugWorkHistoryReviewsReader;
 
-  Future<Map<String, dynamic>> getBusinessWorkHistory({
-    required String userId,
-    required String businessId,
-    String? purpose,
-  }) async {
-    try {
-      debugPrint('🔍 [getBusinessWorkHistory] 조회: userId=$userId, businessId=$businessId');
-      
-      // [CF-FIX] uid + businessId 다중 equality 쿼리 → PERMISSION_DENIED 우회
-      // callableGetApplicationsByBiz (Admin SDK)로 교체
-      // [PERF] applications + reviews 두 CF 호출 병렬화
-      final appsPayload = <String, dynamic>{
-        'businessId': businessId,
-        'uid': userId,
-        if (purpose != null) 'purpose': purpose,
-      };
-      final reviewsPayload = <String, dynamic>{
-        'targetUserId': userId,
-        'businessId': businessId,
-        'reviewType': 'ADMIN_TO_USER',
-        'publishedOnly': true,
-        'limit': 5,
-      };
-      final appsFuture = (debugWorkHistoryAppsReader ?? fetchApplicationsByBizPaged)(appsPayload);
-      final reviewFuture = debugWorkHistoryReviewsReader != null
-          ? debugWorkHistoryReviewsReader!(reviewsPayload)
-          : FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-              .httpsCallable('callableGetMonthlyReviewsForUser',
-                  options: HttpsCallableOptions(timeout: const Duration(seconds: 30)))
-              .call<Map<String, dynamic>>(reviewsPayload)
-              .then((r) => r.data);
-      // [ADMIN-DOC-REVIEW-UX] appsFuture 가 먼저 실패하면 아래 await 에 닿지
-      //   않아 reviewFuture 의 오류가 **처리되지 않은 비동기 오류**로 샜다.
-      //   ignore() 는 핸들러만 붙인다 — 이어지는 await 은 여전히 오류를 받는다.
-      reviewFuture.ignore();
-      final rawApps = (await appsFuture).whereType<Map>().toList();
-      final reviewResult = await reviewFuture;
-
-      if (rawApps.isEmpty) {
-        return {
-          'workCount': 0,
-          'lastWorkDate': null,
-          'lastWorkType': null,
-          'averageRating': null,
-          'reviews': <ReviewModel>[],
-        };
-      }
-
-      final allFetched = rawApps.map((e) => ApplicationModel.tryFromMap(
-        Map<String, dynamic>.from(e),
-        e['id'] as String? ?? '',
-      )).whereType<ApplicationModel>().toList();
-
-      final applications = allFetched
-          .where((a) => AppStatus.confirmedStatuses.contains(a.status))
-          .toList()
-          ..sort((a, b) => b.workDate.compareTo(a.workDate));
-      final rawReviewItems = (reviewResult['items'] as List? ?? []);
-      final reviews = rawReviewItems
-          .whereType<Map>()
-          .map((m) {
-            final raw = _cfHydrate(Map<String, dynamic>.from(m));
-            final id = raw.remove('id') as String? ?? '';
-            return MonthlyReviewModel.tryFromMap(raw, id);
-          })
-          .whereType<MonthlyReviewModel>()
-          .toList();
-
-      double? avgRating;
-      if (reviews.isNotEmpty) {
-        double total = 0;
-        for (var review in reviews) {
-          total += review.rating;
-        }
-        avgRating = total / reviews.length;
-      }
-      
-      if (applications.isEmpty) {
-        return {
-          'workCount': 0,
-          'lastWorkDate': null,
-          'lastWorkType': null,
-          'averageRating': avgRating,
-          'reviews': reviews,
-        };
-      }
-      final lastApp = applications.first;
-
-      debugPrint('✅ [getBusinessWorkHistory] 조회 완료: ${applications.length}회 근무');
-
-      return {
-        'workCount': applications.length,
-        'lastWorkDate': lastApp.workDate,
-        'lastWorkType': lastApp.selectedWorkType,
-        'averageRating': avgRating,
-        'reviews': reviews,
-        'applications': applications,
-      };
-    } catch (e) {
-      debugPrint('❌ [getBusinessWorkHistory] 실패: $e');
-      // [HISTORY-CLOSEOUT.30] 실패는 '이력 0건'이 아니다 — 화면이 '이력 없음'으로 말하지 않게
-      //   권한 거부(denied)와 그 밖의 실패(failed)를 구분해 돌려준다.
-      final denied = e is FirebaseFunctionsException && e.code == 'permission-denied';
-      return {
-        'error': denied ? 'denied' : 'failed',
-        'workCount': 0,
-        'lastWorkDate': null,
-        'lastWorkType': null,
-        'averageRating': null,
-        'reviews': <ReviewModel>[],
-      };
-    }
-  }
 }

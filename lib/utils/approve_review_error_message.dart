@@ -13,6 +13,8 @@
 //         커밋됐을 수 있으므로 화면이 목록을 다시 읽는다([ApproveReviewError.reload]).
 import 'package:cloud_functions/cloud_functions.dart';
 
+import '../api/alfit_api.dart' show ApiCode, ApiError;
+
 import 'posting_readiness_reason.dart';
 import 'server_reject_codes.dart';
 
@@ -34,17 +36,18 @@ class ApproveReviewError {
   static const String idChangedText =
       '근로자가 신분증을 다시 올려 확인이 필요해요. 지원자 상세에서 신분증을 확인한 뒤 확정해 주세요.';
   static const String genericText = '확정 중 오류가 발생했습니다. 다시 시도해주세요.';
+  /// [J18] 로그인 세션 문제(unauthenticated) — 권한 없음·확정 실패와 구분한다. 확정은 되지 않았다(서버가 받기 전 거절).
+  static const String loginRequiredText = '로그인 정보를 확인하지 못해 확정하지 않았어요. 다시 로그인한 뒤 시도해 주세요.';
 
-  static const Set<String> _uncertainCodes = {
-    'deadline-exceeded', 'unavailable', 'cancelled', 'internal', 'unknown',
-  };
+  /// [R6-C2 · J16] 화면별 집합 0 — 표준 결과 모름 집합(serverOutcomeUnknownCodes · aborted 포함).
+  static const Set<String> _uncertainCodes = serverOutcomeUnknownCodes;
 
   static ApproveReviewError of(Object error, {required bool canSetUp}) {
     if (error is! FirebaseFunctionsException) {
       return const ApproveReviewError(genericText, reload: true);
     }
     switch (error.code) {
-      case 'failed-precondition':
+      case ApiCode.failedPrecondition:
         // [impl_58 · server_297] 확정 이력이 많아 겹침 확인을 끝내지 못함 — 확정 0 · 서버 문구('관리자에게 문의')는 관리자에게 맞지 않다.
         if (overlapCheckIncompleteMessageOf(error) case final overlapMsg?) {
           return ApproveReviewError(overlapMsg, reload: false);
@@ -57,10 +60,14 @@ class ApproveReviewError {
         if (m == serverIdMissing) return const ApproveReviewError(idMissingText, reload: false);
         if (m == serverIdChanged) return const ApproveReviewError(idChangedText, reload: false);
         return ApproveReviewError(m.isEmpty ? genericText : m, reload: false);
-      case 'permission-denied':
+      // [J18] permission-denied = 이 사업장 권한 없음. unauthenticated 는 로그인 문제 — 권한 없음으로 단정하지 않고 재로그인 안내.
+      case ApiCode.permissionDenied:
         return const ApproveReviewError('이 사업장의 공고 관리 권한이 없습니다.', reload: false);
-      case 'not-found':
-        return const ApproveReviewError('지원서를 찾을 수 없습니다. 목록을 다시 불러옵니다.', reload: true);
+      case ApiCode.unauthenticated:
+        return const ApproveReviewError(loginRequiredText, reload: false);
+    }
+    if (ApiError.from(error).isNotFound) {
+      return const ApproveReviewError('지원서를 찾을 수 없습니다. 목록을 다시 불러옵니다.', reload: true);
     }
     return ApproveReviewError(genericText, reload: _uncertainCodes.contains(error.code));
   }

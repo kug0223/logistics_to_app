@@ -50,6 +50,7 @@ process.on('exit', () => {
     process.exitCode = 1;
   }
 });
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -95,7 +96,7 @@ const F = createFakeFirestore({now: () => NOW});
 const {W, Ts} = F;
 
 // ── 원문 폐포 추출 ────────────────────────────────────────────────────────
-const SRC = fs.readFileSync(IDX, 'utf8');
+const SRC = readServerSource();
 const SF = ts.createSourceFile(IDX, SRC, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS);
 const SK = ts.SyntaxKind;
 // [r4c] 목적별 계좌 reader 도 원문 폐포로 실행한다(F-R4B-4 · 로그 대기 중 경계 · 무계좌).
@@ -314,8 +315,8 @@ const EXT = {
 };
 const EXT_WARN = [];
 const LOCAL = new Map();
-function loadLocal(spec) {
-  const file = path.join(SRC_DIR, spec.replace(/^\.\//, '') + '.ts');
+function loadLocal(spec, base = SRC_DIR) {
+  const file = path.resolve(base, spec + '.ts'); // [R1-T2 · J46] 요청한 파일 기준(폴더 안 순수 모듈의 ../ import)
   if (LOCAL.has(file)) return LOCAL.get(file).exports;
   assert.ok(fs.existsSync(file), `[폐포] 로컬 모듈 파일이 없다: ${file}`);
   const js = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
@@ -325,7 +326,7 @@ function loadLocal(spec) {
   const m = {exports: {}, sha: sha(file)};
   LOCAL.set(file, m);
   // [r5 · 판정 consent1121 §3 loader:335] 로컬 모듈 안의 바깥 require 는 순수 내장 허용 목록(crypto)만 실제 require — 그 밖은 차단(throw · R5_NET 기록).
-  const req = (s) => (s.startsWith('.') ? loadLocal(s) : (R5_LOCAL_EXT_OK.has(s) ? require(s) :
+  const req = (s) => (s.startsWith('.') ? loadLocal(s, path.dirname(file)) : (R5_LOCAL_EXT_OK.has(s) ? require(s) :
     (() => { R5_NET.push('require ' + s); throw new Error('[r5 차단] 로컬 모듈의 바깥 require: ' + s); })()));
   // eslint-disable-next-line no-new-func
   new Function('exports', 'require', 'module', '__filename', '__dirname', 'Date', js)(
@@ -738,12 +739,17 @@ let PC = null; // 급여 확정 설정 해석 조각
 let P_ERR = null;
 try {
   P = runTs([...P_VALS.map((n) => pTop(n, 'val')), ...P_FNS.map((n) => pTop(n, 'fn'))].join('\n\n'),
-    [...P_FNS, ...P_VALS], {db: pdb, HttpsError, console: QCON, Date: FakeDate});
+    // [R5-T2] payroll 최저임금 위반 연도가 KST 장치 kstWall(t).year 로 바뀌어 조각에 장치(컴파일 산출)를 넣는다
+    //   — 옛 new Date(t + 9h).getUTCFullYear() 와 같은 값(r5t2_guard_equivalence K9) · 연도 경계는 MW-K05 가 고정.
+    [...P_FNS, ...P_VALS], {db: pdb, HttpsError, console: QCON, Date: FakeDate,
+      kstWall: require(path.join(__dirname, '..', 'lib', 'common', 'kst.js')).kstWall});
   const applyBody = bodyOf('callableApplyToTO');
   RS = runTs('function __restrict(userData: any) {\n' + sliceOnce(applyBody,
     'const restrictedUntilTs = userData["restrictedUntil"] as admin.firestore.Timestamp | undefined;',
     '// [CONFLICT-OF-INTEREST] 서브어드민이 자신이 관리하는 사업장 공고에 지원 차단', 'RS') +
-    '\n  return null;\n}', ['__restrict'], {HttpsError, Date: FakeDate});
+    // [R4-T2] 영구 경계가 KST 장치 kstYmdStartMs(9999,1,1)로 바뀌어 조각에 장치(컴파일 산출)를 넣는다 — 경계 값은 MW-R07/R08 이 고정.
+    '\n  return null;\n}', ['__restrict'],
+    {HttpsError, Date: FakeDate, kstYmdStartMs: require(path.join(__dirname, '..', 'lib', 'common', 'kst.js')).kstYmdStartMs});
   DG = runTs('async function __delGuard(tx: any, toRef: any) {\n' + sliceOnce(applyBody,
     '// [POSTING-RACE-46] 공고 삭제와 같은 문서로 직렬화한다.',
     '// TOCTOU 방지: 트랜잭션 내 최종 마감·정원 재검증', 'DG') +

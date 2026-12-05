@@ -4,11 +4,12 @@ import 'package:flutter/material.dart';
 //   위에서만 읽히는 색이다. 밝은 app bar 에 그대로 두면 라벨이 보이지 않으므로
 //   같은 전환에서 **대비까지 함께** 옮긴다(계약 관리 화면이 쓰는 flat TabBar 계약).
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:provider/provider.dart';
+import '../../api/alfit_api.dart';
+import '../../permissions/admin_permissions.dart';
 import '../../providers/user_provider.dart';
 import '../../services/firestore_service.dart';
+import '../../services/to_limit_settings_service.dart';
 import '../../utils/responsive_helper.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/text_layout.dart';
@@ -20,7 +21,7 @@ import 'to_limit_reads.dart';
 /// - 탭 1 (전역 기본값): settings/app_config.maxActiveTOPerBusiness
 /// - 탭 2 (관리자별 한도): users/{uid}.maxActiveTOs (null이면 전역값 사용)
 class TOLimitSettingsScreen extends StatefulWidget {
-  /// [R7-P3-2 P32-X2] 값을 읽는 경계. production 은 null.
+  /// 값을 읽는 경계. production 은 null.
   final ToLimitReads? reads;
 
   const TOLimitSettingsScreen({super.key, this.reads});
@@ -32,11 +33,7 @@ class TOLimitSettingsScreen extends StatefulWidget {
 class _TOLimitSettingsScreenState extends State<TOLimitSettingsScreen>
     with SingleTickerProviderStateMixin {
   late final ToLimitReads _reads = widget.reads ?? ToLimitReads.of();
-  final _firestore = FirebaseFirestore.instance;
   final _service = FirestoreService();
-  final _setLimitCF = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-      .httpsCallable('callableSetAdminTOLimit',
-          options: HttpsCallableOptions(timeout: const Duration(seconds: 15)));
   late TabController _tabController;
 
   // ── 전역 기본값 탭 ──
@@ -57,7 +54,7 @@ class _TOLimitSettingsScreenState extends State<TOLimitSettingsScreen>
     _tabController = TabController(length: 2, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (!context.read<UserProvider>().isSuperAdmin) {
+      if (AdminPermissions.fromUserProvider(context.read<UserProvider>()).role != AdminRole.superAdmin) {
         Navigator.pop(context);
         return;
       }
@@ -91,7 +88,7 @@ class _TOLimitSettingsScreenState extends State<TOLimitSettingsScreen>
         });
       }
     } catch (e) {
-      // [R7-P3-2 P32-X2] 못 읽은 값을 확정 숫자로 말하지 않는다.
+      // 못 읽은 값을 확정 숫자로 말하지 않는다.
       //   전에는 실패해도 `현재 기본 한도: 4개` 가 그대로 남고 입력칸에 `4` 가
       //   미리 채워졌다 — 그대로 저장하면 실제 값을 4로 덮어쓴다.
       if (mounted) {
@@ -113,10 +110,7 @@ class _TOLimitSettingsScreenState extends State<TOLimitSettingsScreen>
     }
     setState(() => _isSavingGlobal = true);
     try {
-      await _firestore.collection('settings').doc('app_config').set(
-        {'maxActiveTOPerBusiness': value},
-        SetOptions(merge: true),
-      );
+      await saveGlobalTOLimit(value);
       _service.invalidateGlobalTOLimitCache();
       if (mounted) {
         setState(() => _globalLimit = value);
@@ -134,7 +128,7 @@ class _TOLimitSettingsScreenState extends State<TOLimitSettingsScreen>
   Future<void> _loadAdmins() async {
     if (mounted) setState(() => _adminsLoadFailed = false);
     try {
-      // [CF-MIGRATED] USER list CF 정책 — callableGetBusinessAdmins
+      // USER list CF 정책 — callableGetBusinessAdmins
       final rawList = await _reads.businessAdminsRaw();
       final items = rawList.whereType<Map>().map((m) {
         final data = Map<String, dynamic>.from(m);
@@ -160,7 +154,7 @@ class _TOLimitSettingsScreenState extends State<TOLimitSettingsScreen>
         }
       }
     } catch (e) {
-      // [R7-P3-2 P32-X2] 조회 실패를 **관리자 없음**으로 말하지 않는다.
+      // 조회 실패를 **관리자 없음**으로 말하지 않는다.
       if (mounted) {
         setState(() {
           _adminsLoadFailed = true;
@@ -188,8 +182,8 @@ class _TOLimitSettingsScreenState extends State<TOLimitSettingsScreen>
 
     setState(() => admin.isSaving = true);
     try {
-      // [CF-MIGRATED] 타인 users/{uid} write CF 필수
-      await _setLimitCF.call({'targetUid': admin.uid, 'value': value});
+      // 타인 users/{uid} write CF 필수
+      await AlfitApi.instance.business.setAdminTOLimit({'targetUid': admin.uid, 'value': value});
       _service.invalidateAdminTOLimitCache(admin.uid);
       if (mounted) {
         setState(() => admin.customLimit = value);
@@ -206,8 +200,8 @@ class _TOLimitSettingsScreenState extends State<TOLimitSettingsScreen>
   Future<void> _resetAdminLimit(_AdminItem admin) async {
     setState(() => admin.isSaving = true);
     try {
-      // [CF-MIGRATED] 타인 users/{uid} write CF 필수 (null = FieldValue.delete())
-      await _setLimitCF.call({'targetUid': admin.uid, 'value': null});
+      // 타인 users/{uid} write CF 필수 (null = FieldValue.delete)
+      await AlfitApi.instance.business.setAdminTOLimit({'targetUid': admin.uid, 'value': null});
       _service.invalidateAdminTOLimitCache(admin.uid);
       if (mounted) {
         setState(() {
@@ -226,10 +220,10 @@ class _TOLimitSettingsScreenState extends State<TOLimitSettingsScreen>
 
   // ── UI ──
 
-  // [DU597b · 판정119 N119-2] 두 탭 이름 — 한 줄 탭 · 줄바꿈 탭 · 높이 측정이 같은 글을 쓴다.
+  // 두 탭 이름 — 한 줄 탭 · 줄바꿈 탭 · 높이 측정이 같은 글을 쓴다.
   static const _tabLabels = ['전역 기본값', '관리자별 한도'];
 
-  /// [DU597b · 판정119 N119-2] 줄바꿈 탭 높이 — 이름 칸 폭 [labelWidth] 에서 낱말 단위로 줄을 바꾼 두 이름 중 높은 쪽 + 위아래 13씩
+  /// 줄바꿈 탭 높이 — 이름 칸 폭 [labelWidth] 에서 낱말 단위로 줄을 바꾼 두 이름 중 높은 쪽 + 위아래 13씩
   ///   (기본 한 줄 탭 46 의 글 줄 20 위아래 여백과 같다). 렌더와 같은 글(keepWords) · 스타일 · 배율로 잰다(AppPageScaffold 제목 줄과 같은 방식).
   double _wrappedTabHeight(BuildContext context, TextStyle? style, double labelWidth) {
     var h = 0.0;
@@ -253,7 +247,7 @@ class _TOLimitSettingsScreenState extends State<TOLimitSettingsScreen>
     //   (탭 이름은 줄이지 않는다 · DU430 · 근태 · 급여 대시보드와 같은 판정). perTab 120 = '관리자별 한도' 글자 + 좌우 여백.
     final width = MediaQuery.sizeOf(context).width;
     final tabsFit = TextLayout.tabsFit(context, width, 2, perTab: 120);
-    // [DU597b · 판정119 N119-2] 가로 스크롤 탭은 고른 탭 쪽으로 밀려 B 에서 '전역 기본값' 이 '역 기본값' 처럼 반만 보였다(DU507 B 관측).
+    // 가로 스크롤 탭은 고른 탭 쪽으로 밀려 B 에서 '전역 기본값' 이 '역 기본값' 처럼 반만 보였다(DU507 B 관측).
     //   한 줄에 안 들어가면 스크롤 대신 고정 두 탭 · 이름은 낱말 단위 줄바꿈 — 두 이름이 늘 전문으로 보이고 누르는 자리는 탭 반쪽 전체다.
     //   이름 축약 · 글자 축소 0. 한 줄에 들어가면(W · N) 예전과 같다(Tab(text:) · 기본 여백 · 기본 스타일).
     final tabPad = EdgeInsets.symmetric(horizontal: ResponsiveHelper.spacing(context, 12));
@@ -309,7 +303,7 @@ class _TOLimitSettingsScreenState extends State<TOLimitSettingsScreen>
                 SizedBox(width: ResponsiveHelper.spacing(context, 12)),
                 Expanded(
                   child: Text(
-                    // [R7-P3-3 P33-X2] 단위와 적용 시점을 화면이 말하지 않았다.
+                    // 단위와 적용 시점을 화면이 말하지 않았다.
                     //   둘 다 source 에서 확정된 정적 사실이다 —
                     //   scope 는 `ADMIN:{ownerUid}`(계정 단위 합산), 세는 대상은
                     //   `status in [ACTIVE, FULL]` 인 공고, 강제 지점은
@@ -330,7 +324,7 @@ class _TOLimitSettingsScreenState extends State<TOLimitSettingsScreen>
             ),
           ),
           SizedBox(height: ResponsiveHelper.spacing(context, 24)),
-          // [R7-P3-2 P32-X2] 모르는 값을 아는 값처럼 말하지 않는다.
+          // 모르는 값을 아는 값처럼 말하지 않는다.
           _globalLoadFailed
               ? Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -393,11 +387,11 @@ class _TOLimitSettingsScreenState extends State<TOLimitSettingsScreen>
                       width: 20,
                       height: 20,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
+                          strokeWidth: 2, color: AppColors.textOnDark),
                     )
                   : Text('저장',
                       style: ResponsiveHelper.bodyStyle(context,
-                          color: Colors.white)),
+                          color: AppColors.textOnDark)),
             ),
           ),
         ],
@@ -410,7 +404,7 @@ class _TOLimitSettingsScreenState extends State<TOLimitSettingsScreen>
       return const Center(child: CircularProgressIndicator());
     }
     if (_adminsLoadFailed) {
-      // [R7-P3-2 P32-X2] 못 읽은 것은 없는 것이 아니다.
+      // 못 읽은 것은 없는 것이 아니다.
       return Center(
         child: Padding(
           padding: ResponsiveHelper.cardPadding(context),
@@ -452,7 +446,7 @@ class _TOLimitSettingsScreenState extends State<TOLimitSettingsScreen>
                 color: AppColors.textSecondary)),
       );
     }
-    // [R7-P3-3 P33-X2] 카드 한 줄에 `2개 사업장 관리 중` 과 `개별 3개` 가 나란히
+    // 카드 한 줄에 `2개 사업장 관리 중` 과 `개별 3개` 가 나란히
     //   놓인다. 둘 다 숫자 + `개` 라서 무엇의 수인지 문맥이 없었다.
     //   배지를 길게 만들어 320dp 를 위협하는 대신, 목록 앞에서 단위를 못박는다.
     return ListView.separated(
@@ -549,7 +543,7 @@ class _TOLimitSettingsScreenState extends State<TOLimitSettingsScreen>
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   decoration: InputDecoration(
-                    // [DU507 r2] B 에서 힌트가 '비워두…'로 말줄임돼 무엇을 비우면 어떻게 되는지 읽히지 않았다 — 낱말 단위 최대 3줄.
+                    // B 에서 힌트가 '비워두…'로 말줄임돼 무엇을 비우면 어떻게 되는지 읽히지 않았다 — 낱말 단위 최대 3줄.
                     //   괄호 '(7개)' 가 '전역값' 과 한 덩어리가 되어 B 가용폭을 넘었다(r1 정적 대조) — 띄어 써서 덩어리를 나눈다.
                     hintText: TextLayout.keepWords('비워두면 전역값 $_globalLimit개 사용'),
                     hintMaxLines: 3,
@@ -570,7 +564,7 @@ class _TOLimitSettingsScreenState extends State<TOLimitSettingsScreen>
                 ),
               ),
               SizedBox(width: ResponsiveHelper.spacing(context, 8)),
-              // [DU597b · 판정119 N119-1] 관리자별 '저장' 고정 높이 42 → 48 — 누르는 자리 ≥ 48(앱 버튼 테마 최소 48 과 같다). 글 · 동작 · 색 그대로.
+              // 관리자별 '저장' 고정 높이 42 → 48 — 누르는 자리 ≥ 48(앱 버튼 테마 최소 48 과 같다). 글 · 동작 · 색 그대로.
               SizedBox(
                 height: 48,
                 child: ElevatedButton(
@@ -588,11 +582,11 @@ class _TOLimitSettingsScreenState extends State<TOLimitSettingsScreen>
                           width: 16,
                           height: 16,
                           child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white),
+                              strokeWidth: 2, color: AppColors.textOnDark),
                         )
                       : Text('저장',
                           style: ResponsiveHelper.smallStyle(context,
-                              color: Colors.white)),
+                              color: AppColors.textOnDark)),
                 ),
               ),
             ],

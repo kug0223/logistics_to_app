@@ -1,6 +1,6 @@
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // AH-V2-05C HOME-SURFACE-CONSISTENCY
@@ -19,7 +19,7 @@ const _homePath = 'lib/screens/business_admin/business_admin_home_screen.dart';
 //   판정 기준은 낮추지 않았다 — strict variant·같은 로더 재사용을 여전히 요구한다.
 const _readsPath = 'lib/screens/business_admin/admin_home_reads.dart';
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readRepoSource(p);
 String _codeOf(String b) =>
     b.split('\n').where((l) => !l.trimLeft().startsWith('//')).join('\n');
 
@@ -96,7 +96,7 @@ void main() {
       }
       // Hero·공고 준비의 평면 표면에는 그림자가 없다.
       expect(_bodyOf(home, 'static final BoxDecoration _groupSurface').contains('boxShadow'), isFalse);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('관리자 참조 화면과 같은 depth', () {
       for (final f in [
@@ -128,7 +128,7 @@ void main() {
       final a = _bodyOf(home, 'Widget? _buildTodayAttendanceLine(');
       expect(a.contains('출근 현황을 불러오지 못했어요'), isTrue); // [impl_26 · UX Master §150] 해요체
       expect(a.contains('boxShadow'), isFalse);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('다가오는 7일 — 남은 상태 전부 평면', () {
       final f = _bodyOf(home, 'Widget _buildFutureStaffing(');
@@ -152,7 +152,7 @@ void main() {
       expect('decoration: ConceptSurface.raised(),'.allMatches(f).length, 3,
           reason: '로딩 · 에러 · 날짜목록');
       expect(f.contains('decoration: _groupSurface,'), isFalse, reason: '한 섹션 안에서 두 표면이 섞이지 않는다');
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('처리할 일 — 로딩·빈 상태·행 목록 전부 평면', () {
       final d = _bodyOf(home, 'Widget _buildActionDashboard(');
@@ -160,7 +160,7 @@ void main() {
       expect(d.contains('_canonicalSummaryLoading'), isTrue);
       expect(d.contains('처리할 업무가 없어요'), isTrue);
       expect(d.contains('_buildActionRowWidget('), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('데이터 상태 notice도 같은 표면 안에 있다', () {
       // [HOME-V2-08D.5] `조회 실패` 행이 사라지고 section notice가 그 자리를 받았다.
@@ -191,7 +191,9 @@ void main() {
       expect(home.contains('color: AppColors.surface'), isTrue);
       // 남은 Colors.white는 surface가 아니라 전경(버튼 글자·선택된 토글 글자)이다
       expect('color: Colors.white'.allMatches(home).length, 0);
-      expect('foregroundColor: Colors.white'.allMatches(home).length, 1);
+      // [R1-T1 이전 · R1-T2 시험 갱신] 전경 흰색은 토큰 AppColors.textOnDark(0xFFFFFFFF · 같은 값).
+      expect('foregroundColor: Colors.white'.allMatches(home).length, 0);
+      expect('foregroundColor: AppColors.textOnDark'.allMatches(home).length, 1);
     });
 
     test('§9 grouped surface가 단일 데코레이션을 공유한다', () {
@@ -209,7 +211,7 @@ void main() {
           reason: '오늘 · 처리할 일(2) · 다가오는(3)');
       // radius가 s에 곱해져 기기마다 달라지던 것이 사라졌다
       expect(home.contains('BorderRadius.circular(12 * s)'), isFalse);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('§11 flat은 유지하되 경계는 border로 준다', () {
       // shadow는 여전히 0 — 이것이 AH-V2-05C의 본래 의도다
@@ -231,7 +233,7 @@ void main() {
       expect('ConceptSpace.sectionGap'.allMatches(home).length, 2);
       expect('ConceptSpace.sectionGap'.allMatches(sections).length, 2);
       expect('SizedBox(height: 16 * s)'.allMatches(home).length, 0, reason: '옛 배율 간격 재도입 0');
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('§13 typography', () {
       // [HOME-V2-08D.3] 18px w800 KPI 5개가 사라졌다 — 화면 최대 텍스트는
@@ -278,7 +280,7 @@ void main() {
       expect(i.contains('Icons.error_outline'), isFalse);
       expect(i.contains('_shortageDetailRow('), isTrue);
       expect(i.contains('Icons.schedule_outlined'), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('§19 헤더·배너·공고준비는 원래 평면이었고 그대로다', () {
       for (final sig in [
@@ -319,14 +321,14 @@ void main() {
       final issues = _bodyOf(home, 'List<Widget> _buildTodayIssueRows(');
       expect(issues.contains('_navigateToDayApplicantsForDate(context, day)'), isTrue);
       expect(issues.contains('_openTodayAttendanceDialog(context)'), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('향후 부족 tap·충원하기 유지', () {
       final f = _bodyOf(home, 'Widget _buildFutureShortageRow(');
       expect(f.contains('_navigateToDayApplicantsForDate(context, day)'), isTrue);
       expect(f.contains('Icons.chevron_right'), isTrue);
       expect(f.contains('InkWell('), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('재시도 버튼 유지', () {
       // [impl_26 · UX Master §150 「앱 전체 문구 정본과 두 홈 표현」(2026-11-11) · 대표 홈 정본 보충 표 · DU 0fa6948] 행동 문구 `재시도` → `다시 시도`.
@@ -365,7 +367,7 @@ void main() {
       // [impl_26 · UX Master §150 「앱 전체 문구 정본과 두 홈 표현」(2026-11-11) · 대표 홈 정본 보충 표 · DU 0fa6948] 섹션 제목 = 「오늘의 근무 / 처리할 일 / 다가오는 근무 + 앞으로 7일」.
       //   집합 크기 3 · 순서 단언은 그대로 — 이름만 정본으로 바뀌었다.
       expect(titles, {'오늘의 근무', '다가오는 근무', '처리할 일'});
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('§16 05B.3 연체 우선순위 유지', () {
       final rows = _bodyOf(home, '_makeActionRows(BuildContext context');
@@ -413,7 +415,7 @@ void main() {
         '_loadPostingReadiness', '_loadStaffingReadiness', '_loadTodayAttendance',
       });
       expect(home.contains('httpsCallable'), isFalse);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('§17/§18 error·empty 문구 불변', () {
       for (final c in [
@@ -428,7 +430,7 @@ void main() {
       ]) {
         expect(home.contains(c), isTrue, reason: c);
       }
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('AH-V2-03/04 계약 유지', () {
       expect(home.contains('hasUsableData'), isTrue);
@@ -438,7 +440,7 @@ void main() {
       expect(home.contains('workDetailTimes: WorkDetailTimeService.load'), isTrue);
       expect(home.contains('_isMultiBusinessScope'), isTrue);
       expect(home.contains('initialFilter: (approval?.overdueCount ?? 0) > 0'), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('§24 Functions 미변경', () {
       final cf = _src('functions/src/index.ts');

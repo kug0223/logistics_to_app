@@ -8,6 +8,7 @@
 import {Timestamp} from "firebase-admin/firestore";
 // [v2] 장기 시작/종료는 production 모듈을 그대로 쓴다(복제 없음) — confirmedAt 보정 포함
 import {isLongTermCommitment, longTermCommitmentRange, kstDateNum} from "./commitment_dates";
+import {kstEpochDayNum, kstIsMidnightMs} from "./kst_core";
 
 type Doc = Record<string, unknown>;
 
@@ -24,15 +25,14 @@ export const WAGE_DAY_WD_FIELDS = [
   "baseHourlyWage", "baseHourlyWageMode", "nightAllowanceApplied", "nightIncluded", "taxDeductionType",
   "payScheduleType", "payScheduleDay", "payScheduleTime",
 ];
-const KST_MS = 9 * 3600 * 1000;
 const DAY_MS = 24 * 3600 * 1000;
 
 /** [start,end) 가 정확히 KST 자정→다음 KST 자정인가. 길이 24h 만으로는 통과시키지 않는다. */
 export function isKstDayWindow(startMs: unknown, endMs: unknown): boolean {
   return typeof startMs === "number" && typeof endMs === "number" &&
-    Number.isInteger(startMs) && (startMs + KST_MS) % DAY_MS === 0 && endMs - startMs === DAY_MS;
+    Number.isInteger(startMs) && kstIsMidnightMs(startMs) && endMs - startMs === DAY_MS;
 }
-const kstDayKey = (ms: number): number => Math.floor((ms + KST_MS) / DAY_MS);
+const kstDayKey = (ms: number): number => kstEpochDayNum(ms);
 const msOf = (v: unknown): number | undefined =>
   v instanceof Timestamp ? v.toMillis() : (typeof v === "number" ? v : undefined);
 
@@ -42,7 +42,7 @@ export type WageDayReq = {purpose?: unknown; businessId?: unknown; startMs?: unk
 export function wageDayOptIn(req: WageDayReq, caller: {canManageWage: boolean}): {ok: true} | {ok: false; reason: string} {
   if (req.purpose !== "wageDay") return {ok: false, reason: "notWagePurpose"};
   if (req.yearMonthGte !== undefined) return {ok: false, reason: "monthRequest"};
-  if (!caller.canManageWage) return {ok: false, reason: "notWageAuthority"};
+  if (!caller.canManageWage) return {ok: false, reason: "notWageAuthority"}; // srv-common-ok: 호출부가 판정해 넘긴 급여 권한 값(여기서 인가하지 않음)
   if (!isKstDayWindow(req.startMs, req.endMs)) return {ok: false, reason: "notKstDay"};
   return {ok: true};
 }

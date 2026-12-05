@@ -111,7 +111,7 @@ class ApplyConfirmDialog extends StatelessWidget {
                     '지원 후 관리자 승인을 기다려주세요.\n확정 전까지는 자유롭게 취소 가능합니다.',
                   ),
                 // [DOCUMENT-CONSENT] 서류 접근 사전동의 안내 (V3: 신분증+급여계좌+통장사본)
-                // [LEGAL-REVIEW-ID-CONSENT] 동의 문구 및 방식의 법적 적절성은 별도 법무 검토 필요
+                // 동의 문구 및 방식의 법적 적절성은 별도 법무 검토 필요
                 // [R7-PAYROLL-POLICY.4C] `.4` 는 "공고 상세에서 보라"고만 했다.
                 //   그런데 이 시트는 공고 상세를 거치지 않는 경로(카드 →
                 //   지원)에서도 열리고, 지원하는 순간 그 기준이 지원서에
@@ -168,7 +168,7 @@ class ApplyConfirmDialog extends StatelessWidget {
                     child: Text(
                       '지원하기',
                       style: ResponsiveHelper.bodyStyle(context,
-                          color: Colors.white, fontWeight: FontWeight.bold),
+                          color: AppColors.textOnDark, fontWeight: FontWeight.bold),
                     ),
                   ),
                 ),
@@ -466,7 +466,7 @@ class ApplyConfirmDialog extends StatelessWidget {
               Flexible(child: labelW),
             ]),
             SizedBox(height: ResponsiveHelper.spacing(context, 2)),
-            Text(TextLayout.keepWords(value), semanticsLabel: value, style: valueStyle), // [DU264 r2] 낱말 단위
+            Text(TextLayout.keepWords(value), semanticsLabel: value, style: valueStyle), // 낱말 단위
           ],
         ),
       );
@@ -481,7 +481,7 @@ class ApplyConfirmDialog extends StatelessWidget {
           labelW,
           SizedBox(width: ResponsiveHelper.spacing(context, 12)),
           Expanded(
-            // [DU264 r2] 값은 낱말 단위로 줄을 바꾼다(W360 '분/류팀'·B320 '제2물/류동' 끊김)
+            // 값은 낱말 단위로 줄을 바꾼다(W360 '분/류팀'·B320 '제2물/류동' 끊김)
             child: Text(TextLayout.keepWords(value),
                 semanticsLabel: value, style: valueStyle, textAlign: TextAlign.end),
           ),
@@ -505,7 +505,7 @@ class ApplyConfirmDialog extends StatelessWidget {
     // [F293-WAGE-01] 시급 업무는 하루 예상(주) + 시급(보조) — 이 확인창이 보여 주는 업무·시간 그대로 계산.
     final line = ExpectedWageText.combined(ExpectedDailyWage.forWorkDetail(work));
     if (line != null) return line;
-    // [C294-WAGE-C] 알려진 비시급 유형만 여기로 온다 — 누락 단가는 '급여 확인 필요'.
+    // 알려진 비시급 유형만 여기로 온다 — 누락 단가는 '급여 확인 필요'.
     final wageStr = ExpectedWageText.rawWage(work.wage);
     final typeStr = work.wageType == 'hourly' ? '시급' : work.wageType == 'daily' ? '일급' : '월급';
     return '$wageStr/$typeStr';

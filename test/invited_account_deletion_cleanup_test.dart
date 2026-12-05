@@ -37,11 +37,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String src) => src
@@ -112,7 +113,9 @@ void main() {
       expect(_flat(inviteLabel), contains("return ('초대 거절', AppColors.grey600);"));
       // [INVITE-TERMINAL] CANCELED 는 사유별 라벨, 기본값이 그대로 '초대 철회'다.
       expect(_flat(inviteLabel), contains("_ => '초대 철회',"));
-      expect(_flat(inviteLabel), contains("return ('응답 만료', AppColors.grey600);"));
+      // [R6-B J31 · A7 §5] 상태 이름 = 상태 표(의도된 기대 변경) — EXPIRED '응답 만료' → 표 '초대 만료'(neutral 글자 · 같은 자리)
+      expect(_flat(inviteLabel), contains('case AppStatus.expired:'));
+      expect(_flat(inviteLabel), contains('return (StatusPresentations.ofApplication(AppStatus.expired).label, StatusPresentations.ofApplication(AppStatus.expired).fg);'));
       expect(_flat(inviteLabel), contains("'자동 종료',"));
     });
 
@@ -370,7 +373,8 @@ void main() {
       expect(_flat(model), contains(
           r"if (status == 'AUTO_CANCELED' && cancelReason == 'ACCOUNT_DELETED') "
           r"{ return '탈퇴로 종료'; }"));
-      expect(model, contains("case 'AUTO_CANCELED':     return '자동 취소됨';"));
+      // [R6-B J31 · A7 §5] 상태 이름 = 상태 표(의도된 기대 변경) — AUTO_CANCELED generic = 표 '자동 취소'(모르는 값도 '알 수 없음' 아닌 표 '확인 필요')
+      expect(model, contains('return StatusPresentations.ofApplication(status).label;'));
     });
   });
 

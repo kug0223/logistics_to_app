@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // R7-PRE1A  PERSON-IDENTITY-CONTRACT
@@ -29,7 +30,7 @@ const _payrollDash =
 const _statsSvc = 'lib/services/admin_stats_service.dart';
 const _rules = 'firestore.rules';
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readAppSource(p);
 
 String _codeOf(String b) => b
     .split('\n')

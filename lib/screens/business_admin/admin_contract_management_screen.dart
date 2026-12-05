@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -12,9 +11,11 @@ import '../../models/core/user_model.dart';
 import '../../models/core/work_detail_data.dart';
 import '../../services/contract_service.dart';
 import '../../services/firestore_service.dart';
+import '../../services/read_bundle_hub.dart' show ReadBundleHandle, ReadBundleSessionChanged;
 import '../../theme/app_colors.dart';
 import '../../utils/contract_status_visual.dart';
 import '../../utils/text_layout.dart';
+import '../../utils/perf_log.dart';
 import '../../utils/format_helper.dart';
 import '../../utils/work_detail_helper.dart';
 import '../../utils/responsive_helper.dart';
@@ -30,9 +31,11 @@ import '../../widgets/common/app_empty_state.dart';
 import '../../widgets/common/app_search_bar.dart';
 import '../../widgets/common/app_tab_label.dart';
 import '../../providers/user_provider.dart';
-import '../../services/member_service.dart';
 import '../../widgets/dialogs/contract_template_selector_dialog.dart';
 import 'admin_contract_reads.dart';
+import '../../api/alfit_api.dart';
+import '../../permissions/admin_permissions.dart';
+import '../../presentation/money_format.dart' show Money;
 import 'historical_contracts_screen.dart';
 
 /// [R7-P3-3 P33-D] 진입 판정의 네 결과. 거부의 **종류**를 잃지 않기 위해 있다.
@@ -184,7 +187,12 @@ class _AdminContractManagementScreenState
         if (mounted) setState(() => _searchQuery = _searchCtrl.text.trim());
       });
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => _enterScreen());
+    // 계약 관리 첫 진입.
+    final perf = PerfScreen.begin('PERF_SCREEN', 'contracts');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final f = _enterScreen();
+      if (perf != null) f.whenComplete(perf.done).ignore();
+    });
   }
 
   /// [R7-P3-3 P33-D] `다시 시도` 는 같은 진입 판정을 다시 돌린다 —
@@ -200,9 +208,9 @@ class _AdminContractManagementScreenState
   Future<void> _enterScreen() async {
     {
       if (!mounted) return;
-      // [PATCH-CONTRACT-MGMT-PERMISSION-01] target-B 기준 canManageContract 재검증
+      // target-B 기준 canManageContract 재검증
       // — up.can()의 current-selected-A snapshot에서 widget.businessId(B) 기준으로 교체.
-      // [AUDIT.2-M002] screen-level guard — caller가 guard하더라도 직접 진입 경로 방어
+      // screen-level guard — caller가 guard하더라도 직접 진입 경로 방어
       // [R7-P3-3 P33-D] 진입 거부가 **아무 말 없이** 화면을 닫던 자리다.
       //
       //   거부(권한 없음)·미확인(조회 실패)·비소속을 한 덩어리로 pop 했다.
@@ -240,8 +248,9 @@ class _AdminContractManagementScreenState
       up.addListener(_onPermissionChanged);
       // [CROSS-DOMAIN-R5.1F.2] selected와 다를 수 있는 **이 화면의 사업장**을
       //   화면이 살아 있는 동안만 구독한다.
-      _releasePermsWatch = up.watchBusinessPermissions(widget.businessId);
-      _load();
+      _releasePermsWatch ??= up.watchBusinessPermissions(widget.businessId);
+      _startFirstEntryPrefetch();
+      await _load();
     }
   }
 
@@ -252,11 +261,11 @@ class _AdminContractManagementScreenState
   void _onPermissionChanged() {
     if (!mounted) return;
     final up = _userProvider;
-    final user = up?.currentUser;
-    if (up == null || user == null || !user.isSubAdmin) return;
-    final perms = up.permissionsForBusiness(widget.businessId);
-    if (perms == null) return; // UNKNOWN — EMPTY/DENY로 바꾸지 않는다
-    final allowed = perms.canManageContract;
+    if (up == null) return;
+    // [R6 J24·J20] 네 상태 — 확인된 허용/거부만 화면을 바꾼다. 모름·확인 실패는 거부로 바꾸지 않는다.
+    final c = AdminPermissions.fromUserProvider(up).check(Perm.manageContract, widget.businessId);
+    if (c != PermissionCheck.allowed && c != PermissionCheck.denied) return;
+    final allowed = c == PermissionCheck.allowed;
     if (allowed != _accessRevoked) return; // 상태 변화 없음
     setState(() {
       _accessRevoked = !allowed;
@@ -266,64 +275,84 @@ class _AdminContractManagementScreenState
   }
 
   /// widget.businessId(target B) 기준 canManageContract 권한 확인.
-  /// [GAPFIX-CONTRACT-MGMT-IDENTITY-GATE-02] 명시적 positive allow-list 방식.
-  /// 부정형(!isSubAdmin) 기반 admin 판별을 제거하여 null user / 일반 USER 모두 DENY.
-  /// [R7-P3-3 P33-D] 같은 allow-list 를 쓰되 **거부의 종류**를 잃지 않는다.
-  ///   허용 판정 조건은 바뀌지 않았다 — 갈라진 것은 거부의 이유뿐이다.
+  /// [R7-P3-3 P33-D] 거부의 종류(거부 · 미확인 · 비소속)를 잃지 않는다.
+  /// [R6 J24·J25·J23] 판정은 AdminPermissions.check 하나 —
+  ///   · 슈퍼관리자 = 허용(서버 계약 목록이 이미 허용하는 기능 · 통장사본 등 전용 gate 는 이 판정과 무관하게 그대로).
+  ///   · 사장 = 관리 목록 안이면 허용 · 밖이면 모름(권한 없음으로 단정하지 않는다).
+  ///   · 서브관리자 = 배정 밖이면 비소속 · 구독 값 네 상태. 아직 모르면 이 화면이 연 구독의 첫 답을 기다린다
+  ///     (1회 읽기 대신 재사용 구독 — 읽기 실패는 확인 실패로 남기고 과거 값으로 대신하지 않는다).
+  ///   · 사용자 불러오기 전 = 모름 · 그 밖 사용자 = 비소속.
   Future<_EntryAccess> _resolveTargetAccess() async {
     final up = context.read<UserProvider>();
-    final user = up.currentUser;
-
-    // 1. 인증되지 않은 사용자 → DENY
-    if (user == null) return _EntryAccess.notMember;
-
-    // 2. BUSINESS_ADMIN → 서버가 소속 검증하므로 client gate 통과
-    if (user.isBusinessAdmin) return _EntryAccess.allowed;
-
-    // 3. SubAdmin이 아닌 나머지 (일반 USER 포함) → 명시적 DENY
-    if (!user.isSubAdmin) return _EntryAccess.notMember;
-
-    // 4. 이하 SUB_ADMIN 경로
-    final uid = user.uid;
-
-    // SUB_ADMIN: target business 멤버십 확인 (subAdminBusinessIds 포함 여부)
-    if (!user.subAdminBusinessIds.contains(widget.businessId)) {
-      return _EntryAccess.notMember;
+    var perms = AdminPermissions.fromUserProvider(up);
+    switch (perms.role) {
+      case AdminRole.unknown:
+        return _EntryAccess.unknown;
+      case AdminRole.none:
+        return _EntryAccess.notMember;
+      case AdminRole.superAdmin:
+      case AdminRole.owner:
+        break;
+      case AdminRole.subAdmin:
+        if (!perms.facts.assignedIds.contains(widget.businessId)) return _EntryAccess.notMember;
     }
-
-    // 현재 선택 사업장 == target이고 권한이 로드됐으면 캐시 사용 (네트워크 절약)
-    if (up.permissionsLoaded &&
-        up.selectedSubAdminBusinessId == widget.businessId) {
-      // [CROSS-DOMAIN-R5.1F.5] 확인된 허용에서만 캐시 경로를 신뢰한다.
-      //   확인하지 못한 상태면 아래 target-local 조회로 떨어진다.
-      final cached = up.checkCurrentBusiness((p) => p.canManageContract);
-      if (cached != PermissionCheck.error &&
-          cached != PermissionCheck.unknown) {
-        return cached == PermissionCheck.allowed
-            ? _EntryAccess.allowed
-            : _EntryAccess.denied;
-      }
+    var c = perms.check(Perm.manageContract, widget.businessId);
+    if (c == PermissionCheck.unknown && perms.isSubAdmin) {
+      _releasePermsWatch ??= up.watchBusinessPermissions(widget.businessId);
+      c = await _awaitTargetAnswer(up);
+      if (!mounted) return _EntryAccess.unknown;
     }
+    return switch (c) {
+      PermissionCheck.allowed => _EntryAccess.allowed,
+      PermissionCheck.denied => _EntryAccess.denied,
+      PermissionCheck.unknown || PermissionCheck.error => _EntryAccess.unknown,
+    };
+  }
 
-    // 다른 사업장 선택 중이거나 캐시 미로드 → target-local Firestore 직접 조회
+  /// 대상 사업장 구독의 첫 답(허용·거부·확인 실패)을 기다린다 — 정해진 시간 안에 답이 없으면 모름.
+  Future<PermissionCheck> _awaitTargetAnswer(UserProvider up, {Duration timeout = const Duration(seconds: 10)}) async {
+    PermissionCheck now() => AdminPermissions.fromUserProvider(up).check(Perm.manageContract, widget.businessId);
+    if (now() != PermissionCheck.unknown) return now();
+    final done = Completer<PermissionCheck>();
+    void listener() {
+      final c = now();
+      if (c != PermissionCheck.unknown && !done.isCompleted) done.complete(c);
+    }
+    up.addListener(listener);
     try {
-      final perms =
-          await MemberService().getMemberPermissions(widget.businessId, uid);
-      // 멤버 문서가 없으면 이 사업장과의 관계 자체를 확인하지 못한 것이다.
-      if (perms == null) return _EntryAccess.unknown;
-      return perms.canManageContract
-          ? _EntryAccess.allowed
-          : _EntryAccess.denied;
-    } catch (e) {
-      debugPrint('❌ [CONTRACT-MGMT] target business 권한 조회 실패: $e');
-      // fail closed — 계약은 한 줄도 열지 않는다. 다만 "권한 없음"이라고
-      // 단정하지도 않는다. 못 읽은 것과 거부된 것은 다른 사실이다.
-      return _EntryAccess.unknown;
+      return await done.future.timeout(timeout, onTimeout: () => PermissionCheck.unknown);
+    } finally {
+      up.removeListener(listener);
     }
+  }
+
+  /// [J10 · R6-C2] 첫 진입 읽기 묶음 손잡이 — 계약서 목록(첫 탭 · 미발송 탭이면 '전체') + 미발송을 한 왕복에 미리 받는다.
+  ///   각 경계(getByBusinessPaged · getUnsentApplicationsByBusiness)가 같은 인자의 결과를 한 번 꺼내고, 없으면 원래 호출.
+  ///   진입 허용 뒤 1회만(다시 시도해도 새로 보내지 않음) · 주입 대역(시험)이면 보내지 않는다.
+  ///   변경·새로고침으로 캐시를 버리거나 화면이 닫히면 release(남은 미리 받은 값 사용 0).
+  ///   구 서버(새 항목 거절)·묶음 실패 = 각 경계의 원래 개별 호출 · 세션 변경 = 옛 loader 종료(허브 규칙).
+  ReadBundleHandle? _firstEntryPrefetch;
+  bool _firstEntryPrefetchStarted = false;
+
+  void _startFirstEntryPrefetch() {
+    if (widget.reads != null || _firstEntryPrefetchStarted) return;
+    _firstEntryPrefetchStarted = true;
+    final api = AlfitApi.instance;
+    _firstEntryPrefetch = api.readBundle.prefetch([
+      api.contract.getContractsByBizItem(ContractService.contractsPageParams(widget.businessId,
+          statusFilter: _isUnsentTab ? null : _currentFilter)),
+      api.application.getUnsentApplicationsByBizItem({'businessId': widget.businessId}),
+    ], perfCall: 'contracts/readBundle');
+  }
+
+  void _releaseFirstEntryPrefetch() {
+    _firstEntryPrefetch?.release();
+    _firstEntryPrefetch = null;
   }
 
   @override
   void dispose() {
+    _releaseFirstEntryPrefetch();
     _userProvider?.removeListener(_onPermissionChanged);
     _releasePermsWatch?.call();
     _searchDebounce?.cancel();
@@ -409,6 +438,8 @@ class _AdminContractManagementScreenState
       }
     } catch (e) {
       debugPrint('❌ 계약 목록 로드 실패: $e');
+      // [J17 · R6-C2] 세션이 바뀐 옛 응답 — 옛 loader 종료(실패 상태·토스트 0).
+      if (e is ReadBundleSessionChanged) return;
       if (mounted && _tabCtrl.index == tabIdx) {
         ToastHelper.showError('계약서 목록을 불러오는데 실패했습니다.');
         setState(() => _listLoadFailed = true);
@@ -427,6 +458,7 @@ class _AdminContractManagementScreenState
 
   // pull-to-refresh: 현재 탭 캐시만 무효화
   Future<void> _refresh() {
+    _releaseFirstEntryPrefetch();
     if (_isUnsentTab) {
       _unsentCache = null;
     } else {
@@ -437,6 +469,7 @@ class _AdminContractManagementScreenState
 
   // 뮤테이션 후 호출: 전체 탭 캐시 무효화
   void _invalidateAllCaches() {
+    _releaseFirstEntryPrefetch();
     _tabCache.clear();
     _unsentCache = null;
   }
@@ -455,6 +488,7 @@ class _AdminContractManagementScreenState
       });
     } catch (e) {
       debugPrint('❌ 미발송 계약서 조회 실패: $e');
+      if (e is ReadBundleSessionChanged) return; // [J17 · R6-C2] 옛 세션 응답 — 실패 상태 0
       if (mounted) setState(() => _unsentLoadFailed = true);
     }
   }
@@ -493,7 +527,15 @@ class _AdminContractManagementScreenState
     ));
     if (!mounted) return;
     // 단건 갱신 — 전체 탭 재조회 대신 해당 계약서만 업데이트
-    final updated = await _contractService.getById(c.id);
+    // [R6-C2 · J14] getById 는 읽기 실패를 던진다 — 실패면 행을 그대로 두고 알린다(예전: 실패 = 행 삭제).
+    final EmploymentContractModel? updated;
+    try {
+      updated = await _contractService.getById(c.id);
+    } catch (e) {
+      debugPrint('⚠️ 계약서 단건 갱신 실패 (${c.id}): $e');
+      if (mounted) ToastHelper.showWarning('계약서 상태를 새로 불러오지 못했어요. 목록을 새로고침해 주세요.');
+      return;
+    }
     if (!mounted) return;
     setState(() {
       final idx = _items.indexWhere((item) => item.id == c.id);
@@ -538,7 +580,7 @@ class _AdminContractManagementScreenState
       _load(useCache: false);
     } catch (e) {
       if (!mounted) return;
-      // [CONTRACT-VOID-ATOMIC] 단일 CF atomic 처리 — 부분 실패 분기 제거
+      // 단일 CF atomic 처리 — 부분 실패 분기 제거
       ToastHelper.showError('무효 처리에 실패했습니다. 다시 시도해주세요.');
       _invalidateAllCaches();
       _load(useCache: false);
@@ -548,7 +590,7 @@ class _AdminContractManagementScreenState
   }
 
   /// voidFailedAppIds 재처리 — 패치 이전 부분 실패 레코드 복구용 (레거시 경로)
-  /// [CONTRACT-VOID-ATOMIC] 새 callableVoidContractWithApplications CF는 voidFailedAppIds를
+  /// 새 callableVoidContractWithApplications CF는 voidFailedAppIds를
   /// 생성하지 않으므로 이 메서드는 기존 데이터 복구 목적으로만 유지.
   Future<void> _retryVoidFailedApps(EmploymentContractModel c) async {
     if (_isRetrying) return;
@@ -582,41 +624,35 @@ class _AdminContractManagementScreenState
     try {
       // ① 템플릿 선택 — null이면 사용자 취소
       if (!mounted) return;
-      final articles = await ContractTemplateSelectorDialog.show(
+      final templatePick = await ContractTemplateSelectorDialog.pick(
         context,
         businessId: widget.businessId,
       );
+      final articles = templatePick?.articles;
       if (articles == null || !mounted) return;
 
       // ②③④⑤ 모두 독립적 — 병렬 조회
-      // [SEC-FIX 2026-08-10] getUser(app.uid) 직접 호출 제거 →
+      // getUser(app.uid) 직접 호출 제거 →
       //   callableGetWorkerBasicProfile CF 경유 (assertBizAdmin + 지원자 재검증)
       final toId = app.toId ?? '';
-      final workerProfileCallable =
-          FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-              .httpsCallable('callableGetWorkerBasicProfile');
 
       final fetchResults = await Future.wait([
         toId.isNotEmpty
             ? _firestoreService.getWorkDetails(toId)
             : Future<dynamic>.value(<WorkDetailData>[]),
-        _firestoreService.getBusinessById(widget.businessId),
-        workerProfileCallable.call<Map<String, dynamic>>({
+        // [R6-C2 · J14] 던지는 변형 — 실패는 바깥 catch 의 '계약서 생성 실패' 안내(사업장 정보 빈 계약서 0).
+        _firestoreService.getBusinessByIdOrThrow(widget.businessId),
+        AlfitApi.instance.profile.getWorkerBasicProfile({
           'workerUid': app.uid,
           'businessId': widget.businessId,
         }),
-        FirebaseFirestore.instance
-            .collection('applications')
-            .doc(app.id)
-            .get(const GetOptions(source: Source.server)),
+        AdminContractReads.applicationFromServer(app.id),
       ]);
       if (!mounted) return;
 
       final workDetails = fetchResults[0] as List<WorkDetailData>;
       final business = fetchResults[1] as BusinessModel?;
-      final workerResult =
-          fetchResults[2] as HttpsCallableResult<Map<String, dynamic>>;
-      final workerData = workerResult.data;
+      final workerData = fetchResults[2] as Map<String, dynamic>;
       // CF 반환값으로 최소 UserModel 구성 (계약서 작성에 필요한 필드만)
       final worker = UserModel(
         uid: app.uid,
@@ -662,6 +698,7 @@ class _AdminContractManagementScreenState
         worker: worker,
         workDetail: workDetail,
         articles: articles,
+        templateId: templatePick?.templateId, // [DEFECT1-TEMPLATE]
       );
       if (!mounted) return;
 
@@ -712,7 +749,7 @@ class _AdminContractManagementScreenState
           ),
         ),
         // 보관된 계약서 — BUSINESS_ADMIN 전용 (이 사업장의 전 소유자 계약 아카이브)
-        if (user?.isBusinessAdmin == true)
+        if (PermissionFacts.roleOf(user) == AdminRole.owner)
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert, color: AppColors.textSecondary),
             onSelected: (value) {
@@ -918,7 +955,7 @@ class _ContractCard extends StatelessWidget {
         border: Border.all(color: AppColors.grey200),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
+            color: AppColors.shadow04,
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -940,7 +977,7 @@ class _ContractCard extends StatelessWidget {
               children: [
                 // 헤더: 이름 · 업무 + 상태 배지
                 // [DU342] '무효' 글자 버튼은 카드 아래 왼쪽 행으로 옮겼다(320 · 2.0 머리 27px 넘침 · 터치 높이 · 위험색 진입).
-                // [DU342 r2] 320 · 2.0 에서 배지가 이름 칸을 46px 로 좁혀 이름이 한 글자씩 세로로 쌓였다. 배지 폭(실제 글자 배율 ·
+                // 320 · 2.0 에서 배지가 이름 칸을 46px 로 좁혀 이름이 한 글자씩 세로로 쌓였다. 배지 폭(실제 글자 배율 ·
                 //   스타일)과 이름 최소 폭(본문 굵은 글자 6자)을 재서, 한 줄에 같이 못 두면 배지를 이름 아래 줄로 내린다.
                 LayoutBuilder(builder: (ctx, cons) {
                   final nameStyle = ResponsiveHelper.bodyStyle(ctx)
@@ -975,7 +1012,7 @@ class _ContractCard extends StatelessWidget {
                   final iconGap = ResponsiveHelper.spacing(ctx, 8);
                   // [TEXT-LAYOUT-CONSUMER.29] 이름 · 업무는 식별 정보 — 말줄임('합성 초대 · …') 대신
                   //   구분점 뒤에서 줄을 바꾼다.
-                  // [DU342 r3] joinParts → phrases — 조각 안 공백에서도 줄을 바꿀 수 있게('검수 보 / 조' 해소)
+                  // joinParts → phrases — 조각 안 공백에서도 줄을 바꿀 수 있게('검수 보 / 조' 해소)
                   final name = Text(
                     TextLayout.phrases(
                         '${contract.snapshot.workerName} · ${contract.snapshot.workType}'),
@@ -1047,7 +1084,7 @@ class _ContractCard extends StatelessWidget {
                     _InfoChip(
                       icon: Icons.attach_money,
                       text:
-                          '${FormatHelper.formatNumber(contract.snapshot.wage)}원'
+                          '${Money.won(contract.snapshot.wage)}'
                           ' / ${contract.snapshot.wageType == 'hourly' ? '시급' : '일급'}',
                     ),
                     _InfoChip(
@@ -1162,7 +1199,7 @@ class _ContractCard extends StatelessWidget {
     return FormatHelper.formatDateDot(c.createdAt);
   }
 
-  // [R8-INTEGRATED §7] 상태 색은 `ContractStatusVisual.badgeColors` 가 소유한다.
+  // 상태 색은 `ContractStatusVisual.badgeColors` 가 소유한다.
   //   같은 사건을 지난 계약 화면군과 다른 색으로 말하고 있었다
   //   (`pending_worker`: 여기 파랑 / 거기 주황). 라벨처럼 색도 한 곳에서 온다.
   Color _statusColor(ContractStatus s) => s.badgeColors.fg;
@@ -1181,7 +1218,7 @@ class _SignProgressBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // [R8P6-STAGE-B] 서명 **여부**는 서명한 시각이 말한다 — URL 이 아니다.
+    // 서명 **여부**는 서명한 시각이 말한다 — URL 이 아니다.
     //
     //   예전에는 `employerSignatureUrl != null` 로 판정했다. 그런데 레거시
     //   토큰 이관이 그 필드를 **지우므로**, 이관이 끝난 계약은 멀쩡히 서명돼
@@ -1329,7 +1366,7 @@ class _UnsentAppCard extends StatelessWidget {
         border: Border.all(color: AppColors.grey200),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
+            color: AppColors.shadow04,
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -1365,7 +1402,7 @@ class _UnsentAppCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       // [TEXT-LAYOUT-CONSUMER.29] 계약 카드와 같은 규칙 — 말줄임 없이 구분점 뒤 줄바꿈.
-                      // [DU342 r3] joinParts → phrases(계약 카드와 같은 규칙)
+                      // joinParts → phrases(계약 카드와 같은 규칙)
                       Text(
                         TextLayout.phrases('$name · ${app.selectedWorkType}'),
                         semanticsLabel: '$name · ${app.selectedWorkType}',

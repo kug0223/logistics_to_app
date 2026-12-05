@@ -24,8 +24,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/application_model.dart';
-import 'package:ALfit/utils/format_helper.dart';
 import 'package:ALfit/utils/renewal_effective_date.dart';
+import 'support/server_source.dart';
 
 const _cfPath = 'functions/src/index.ts';
 // [R7-APPLICATION-LIFECYCLE.1C.1] 장기 약속 날짜 규칙의 canonical 위치.
@@ -38,7 +38,7 @@ const _contractSvcPath = 'lib/services/contract_service.dart';
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// 주석 줄을 지운 본문. 앵커는 주석이 아니라 **코드**여야 한다.
@@ -284,7 +284,8 @@ void main() {
 
     test('06-b 일괄 연장도 같은 helper 를 쓴다', () {
       expect(fixedWorker,
-          contains('defaultRenewalPeriod(app, FormatHelper.toKstDate(DateTime.now()))'));
+          // [R1-T1 이전 · R1-T2 시험 갱신] 지금 = A6 시계 장치 AppClock.now().
+          contains('defaultRenewalPeriod(app, FormatHelper.toKstDate(AppClock.now()))'));
     });
 
     test('06-c 어디에도 지역 D+1 계산이 남아 있지 않다', () {
@@ -398,7 +399,8 @@ void main() {
       //   writer 가 강제한다. 수락 writer 의 주체는 근로자 본인이다.
       final propose =
           _after(cf, 'export const callableCreateRenewalProposal', 3000);
-      expect(propose, contains('perms.canManageContract'));
+      // [R6-T2 J01] 관계 + canManageContract = 공용 인가 한 줄.
+      expect(propose, contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageContract"});'));
       expect(fixedWorker, contains('_canManageContract()'));
     });
 

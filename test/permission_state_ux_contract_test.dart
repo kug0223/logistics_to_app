@@ -14,6 +14,7 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/providers/user_provider.dart';
+import 'support/app_source.dart';
 
 String _codeOf(String src) => src
     .split('\n')
@@ -30,7 +31,7 @@ void main() {
       'lib/screens/business_admin/business_admin_shell.dart',
     ).readAsStringSync());
     settings = _codeOf(
-        File('lib/screens/common/settings_screen.dart').readAsStringSync());
+        readAppSource('lib/screens/common/settings_screen.dart'));
     provider =
         _codeOf(File('lib/providers/user_provider.dart').readAsStringSync());
   });
@@ -160,46 +161,55 @@ void main() {
 
     test('E 소유자 경로는 그대로다', () {
       // 소유자는 member 문서와 무관하게 통과한다 — 기존 첫 절을 유지했다.
-      expect(settings.contains("user?.isBusinessAdmin == true ||"), isTrue);
+      // [R2-T2] 소유자 판정 = 공용 장치 PermissionFacts.roleOf(소유자 = AdminRole.owner · isBusinessAdmin 과 같은 역할).
+      expect(settings.contains("isOwner ||"), isTrue);
+      expect(settings.contains('final isOwner = role == AdminRole.owner;'), isTrue);
     });
   });
 
   // ───────────────────────────────────────────────────────────
   group('G-5x 앞선 권한 계약 보존 (§2·§7·§8)', () {
+    // [R6-C2 · 사실 교정 5] 옛 provider 판정(checkCurrentBusiness · checkForBusiness · can · canForBusiness) 삭제 —
+    //   같은 계약을 판정 장치 한 곳(AdminPermissions._check)의 원문으로 확인한다.
+    String apCheck() {
+      final ap = _codeOf(File('lib/permissions/admin_permissions.dart').readAsStringSync())
+          .replaceAll(RegExp(r'\s+'), ' ');
+      final i = ap.indexOf('PermissionCheck _check(String? businessId,');
+      return ap.substring(i, ap.indexOf('case AdminRole.subAdmin:', i) + 1200);
+    }
+
     test('E2 소유자·SUPER_ADMIN 은 판정 첫 줄에서 허용된다', () {
-      final i = provider.indexOf('PermissionCheck checkCurrentBusiness(');
-      final body = provider.substring(i, i + 700);
-      expect(
-        body.contains(
-            'if (user.isBusinessAdmin || user.isSuperAdmin) return PermissionCheck.allowed;'),
-        isTrue,
-        reason: 'SubAdmin 구독 실패가 소유자 메뉴를 흔들면 안 된다',
-      );
+      final body = apCheck();
+      expect(body.contains('case AdminRole.superAdmin: return PermissionCheck.allowed;'), isTrue,
+          reason: 'SubAdmin 구독 실패가 소유자 메뉴를 흔들면 안 된다');
+      expect(body.indexOf('case AdminRole.owner:') < body.indexOf('facts.watch[businessId]'), isTrue);
     });
 
     test('F2 구독이 죽으면 마지막 값으로 허용하지 않는다', () {
-      final i = provider.indexOf('PermissionCheck checkCurrentBusiness(');
-      final body = provider.substring(i, i + 900);
-      final errIdx = body.indexOf('return PermissionCheck.error;');
-      final permIdx = body.indexOf('_memberPermissions');
+      final body = apCheck();
+      final errIdx = body.indexOf('if (w == PermissionWatchState.error) return PermissionCheck.error;');
+      final permIdx = body.indexOf('final p = facts.byBusiness[businessId]');
       expect(errIdx, greaterThan(-1));
       expect(permIdx, greaterThan(errIdx),
           reason: '캐시된 값을 보기 **전에** 실패를 판정해야 한다');
     });
 
     test('I 사업장별로 구독 상태를 따로 본다', () {
-      expect(provider.contains('permissionWatchStateFor(businessId)'), isTrue);
-      final i = provider.indexOf('PermissionCheck checkForBusiness(');
-      final body = provider.substring(i, i + 900);
-      expect(body.contains('_subAdminPermissionsByBusinessView[businessId]'),
-          isTrue,
+      expect(provider.contains('PermissionWatchState permissionWatchStateFor(String businessId)'), isTrue);
+      expect(File('lib/permissions/admin_permissions.dart').readAsStringSync().contains('watch[id] = up.permissionWatchStateFor(id);'),
+          isTrue, reason: '사실 주입이 사업장별 구독 상태를 그대로 옮긴다');
+      final body = apCheck();
+      expect(body.contains('final w = facts.watch[businessId] ?? PermissionWatchState.unknown;'), isTrue);
+      expect(body.contains('final p = facts.byBusiness[businessId] ??'), isTrue,
           reason: '다른 사업장의 검증값을 대체 진실로 쓰지 않는다');
     });
 
-    test('bool API 를 없애지 않았다 — 다른 화면 계약은 그대로다', () {
-      expect(provider.contains('bool can(bool Function(MemberPermissions p) check)'),
+    test('bool 질문은 장치의 검증된 허용 하나 — 옛 provider bool API 는 지웠다(lib 호출 0)', () {
+      expect(provider.contains('bool can(bool Function(MemberPermissions p) check)'), isFalse);
+      expect(provider.contains('bool canForBusiness('), isFalse);
+      final ap = File('lib/permissions/admin_permissions.dart').readAsStringSync().replaceAll(RegExp(r'\s+'), ' ');
+      expect(ap.contains('bool can(Perm perm, String? businessId) => check(perm, businessId) == PermissionCheck.allowed;'),
           isTrue);
-      expect(provider.contains('bool canForBusiness('), isTrue);
     });
 
     test('새 capability 를 만들지 않았다', () {

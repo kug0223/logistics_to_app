@@ -10,7 +10,7 @@ class OcrVerificationDialog {
   
   /// ✅ OCR 이미지-입력 일치 확인 다이얼로그
   ///
-  /// [PRODUCT-POLICY 2026-08-21] OCR 정책:
+  /// OCR 정책:
   ///   - OCR = 금융기관 실명조회/계좌인증이 아님
   ///   - OCR = 입력 정보와 제출 이미지의 1차 일치 확인 보조 수단
   ///   - "검증 완료", "신뢰도 N%" 등 공적 인증처럼 보이는 표현 금지
@@ -146,7 +146,7 @@ class OcrVerificationDialog {
             child: Text(
               '등록하기',
               style: ResponsiveHelper.bodyStyle(context).copyWith(
-                color: Colors.white,
+                color: AppColors.textOnDark,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -285,7 +285,7 @@ class OcrVerificationDialog {
             child: Text(
               '계속 진행',
               style: ResponsiveHelper.bodyStyle(context).copyWith(
-                color: Colors.white,
+                color: AppColors.textOnDark,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -427,7 +427,7 @@ class OcrVerificationDialog {
             child: Text(
               '다시 시도',
               style: ResponsiveHelper.bodyStyle(context).copyWith(
-                color: Colors.white,
+                color: AppColors.textOnDark,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -488,7 +488,7 @@ class OcrVerificationDialog {
           ),
           SizedBox(width: ResponsiveHelper.spacing(context, 8)),
           // [F275-OVF-OCR] 큰 글자에서 팁 글이 행 폭을 넘음 → 남은 폭 안에서 줄바꿈
-          // [F275-OCR-TIP-WRAP] 줄바꿈은 낱말 단위(음절 중간 '전체적으/로' 금지) — 3b1 과 같은 TextLayout.keepWords
+          // 줄바꿈은 낱말 단위(음절 중간 '전체적으/로' 금지) — 3b1 과 같은 TextLayout.keepWords
           Flexible(
             child: Text(
               TextLayout.keepWords(tip),

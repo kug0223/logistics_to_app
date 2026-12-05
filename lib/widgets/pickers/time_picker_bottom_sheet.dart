@@ -7,6 +7,8 @@ import '../../utils/text_layout.dart';
 import '../../theme/app_colors.dart';
 import '../dialogs/styled_dialog.dart';
 import '../calendar/carrot_style_calendar.dart';
+import '../../time/app_clock.dart';
+import '../../time/kst.dart';
 
 /// ⏰ 시간 선택 바텀시트 (휠 피커)
 /// 
@@ -721,7 +723,7 @@ class _DateTimePickerBottomSheetState extends State<DateTimePickerBottomSheet> {
   @override
   void initState() {
     super.initState();
-    final initial = widget.initialDateTime ?? DateTime.now();
+    final initial = widget.initialDateTime ?? AppClock.now();
     _selectedDate = initial;
     _selectedTime = TimeOfDay.fromDateTime(initial);
 
@@ -1270,12 +1272,10 @@ class _DateTimePickerBottomSheetState extends State<DateTimePickerBottomSheet> {
       setState(() => _currentStep = 1);
     } else {
       // 완료
-      final result = DateTime(
-        _selectedDate!.year,
-        _selectedDate!.month,
-        _selectedDate!.day,
-        _selectedTime.hour,
-        _selectedTime.minute,
+      // [R6-B J27 · D11] 고른 날(civil) + 고른 시각 = KST 시각(기기 시간대와 무관 · 저장 epoch 가 KST 기기와 같다).
+      final result = Kst.atMinutes(
+        Kst.dayOfCivil(_selectedDate!),
+        _selectedTime.hour * 60 + _selectedTime.minute,
       );
       Navigator.pop(context, result);
     }

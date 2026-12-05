@@ -16,6 +16,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 const _listPath =
     'lib/screens/business_admin/workforce_management/workforce_list_view.dart';
@@ -25,7 +26,7 @@ const _svcPath = 'lib/services/firestore_service.dart';
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), true, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// `//` 주석 줄 제거 — 설명 주석이 코드로 오탐되는 것을 막는다.

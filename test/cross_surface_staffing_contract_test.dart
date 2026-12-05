@@ -17,6 +17,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/perm_source.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
@@ -26,7 +28,7 @@ String _src(String p) {
   //   되는데, 아래 단정 중 일부는 `\n` 리터럴로 여러 줄을 대조한다. 그러면
   //   제품 코드가 멀쩡해도 clone 한 사람에 따라 실패했다 — 테스트가 환경을
   //   보고 있었던 것이다.
-  return f.readAsStringSync().replaceAll('\r\n', '\n');
+  return readRepoSource(p).replaceAll('\r\n', '\n');
 }
 
 String _codeOf(String b) =>
@@ -153,8 +155,7 @@ void main() {
     // [R7-P1-3] 종료 판정은 canonical `staffingShortageOf` 안으로 옮겨 갔다.
     //   당일명단·업무명단이 같은 함수를 쓰므로 한쪽만 종료를 읽는 일이 없다.
     test('03-b 부족 계산이 종료를 읽는다 — 두 명단이 같은 함수를 쓴다', () {
-      final canon = File('lib/models/ui/invite_capacity_state.dart')
-          .readAsStringSync();
+      final canon = readRepoSource('lib/models/ui/invite_capacity_state.dart');
       final g = _after(canon, 'int? staffingShortageOf(', 500);
       expect(g.contains('capacity == InviteCapacityState.closed'), isTrue);
       expect(g.contains('return 0;'), isTrue);
@@ -166,7 +167,7 @@ void main() {
         'lib/screens/business_admin/dialogs/day_applicants_dialog.dart',
         'lib/screens/business_admin/dialogs/work_applicants_dialog.dart',
       ]) {
-        expect(File(p).readAsStringSync().contains('staffingShortageOf('),
+        expect(readRepoSource(p).contains('staffingShortageOf('),
             isTrue,
             reason: p);
       }
@@ -331,7 +332,9 @@ void main() {
 
     test('07-b 근무 탭도 canonical destination을 연다 (§11)', () {
       final wf = _codeOf(_src(_wfPath));
-      expect(wf.contains('DayApplicantsDialog('), isTrue);
+      // [R6 J11] 근무 탭은 공용 열기 장치(AdminScopedDialogs)로 같은 DayApplicantsDialog 를 연다.
+      expect(wf.contains('AdminScopedDialogs.openDayApplicants('), isTrue);
+      expect(_codeOf(_src('lib/business_scope/admin_scoped_dialogs.dart')).contains('DayApplicantsDialog('), isTrue);
       // 별도 invitation management 화면을 만들지 않았다
       final dir = Directory('lib/screens');
       final invScreens = dir
@@ -553,17 +556,24 @@ void main() {
         'export const callableGetDayStaffingDetail',
       ]) {
         final s = _after(cfRaw, fn, 3000);
+        // [R3-T2] 당일 충원 상세는 공용 장치 authorizeBusiness(perm canManageTo · 기본 문구 'TO 관리 권한이 없습니다.')로 옮겨 갔다.
+        if (s.contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageTo"});')) continue;
         expect(s.contains('canManageTo !== true'), isTrue, reason: fn);
         expect(s.contains('TO 관리 권한이 없습니다.'), isTrue, reason: fn);
       }
+      final guard = File('functions/src/common/guard.ts').readAsStringSync();
+      expect(guard.contains('if (flags[p] !== true) throw new HttpsError("permission-denied", opts.deniedMessage ?? SRV_BIZ_PERM_DENIED[p]);'), isTrue);
+      expect(guard.contains('canManageTo: "TO 관리 권한이 없습니다."'), isTrue);
       final invite = _tsSliceOf(cfRaw, 'export const callableInviteWorker',
           'export const callableAcceptTOInvitation');
       expect(invite.contains('canManageTo'), isTrue);
     });
 
     test('09-b 알림 deep link도 같은 capability를 본다', () {
+      // [R2-T2] 손 람다 (p) => p.canManageX → 같은 플래그를 그대로 읽는 공용 장치 Perm.X.flagOf.
+      expect(permFlagOfField('manageTo'), 'canManageTo');
       final n = _codeOf(_src('lib/screens/common/notification_screen.dart'));
-      expect(n.contains('targetPermissions.canManageTo'), isTrue);
+      expect(n.contains('Perm.manageTo.flagOf(targetPermissions)'), isTrue);
     });
   });
 }

@@ -20,6 +20,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/employment_contract_model.dart';
+import 'support/server_source.dart';
 
 const _cfPath = 'functions/src/index.ts';
 // [R7-APPLICATION-LIFECYCLE.1C.1] 장기 약속 날짜 규칙의 canonical 위치.
@@ -30,7 +31,7 @@ const _svcPath = 'lib/services/contract_service.dart';
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// 주석 줄을 지운 본문. 앵커는 주석이 아니라 **코드**여야 한다.
@@ -296,14 +297,14 @@ void main() {
 
     test('04-b 계약 권한은 canManageContract 다', () {
       // 사업장 관리자이거나, SubAdmin 이면 이 capability 를 가져야 한다.
-      expect(emp.contains('assertBizAdmin(callerUid, bizId)'), true);
-      expect(emp.contains('memberPerms.canManageContract'), true);
-      expect(emp.contains('계약서 관리 권한이 없습니다.'), true);
+      // [R6-T2 J01·J07] 관계 + capability = 공용 인가 한 줄 · 거절 문구 = 공용 기본 문구(같은 플래그 동의어 통일).
+      expect(emp.contains('await authorizeBusiness(callerUid, bizId, {perm: "canManageContract"});'), true);
+      expect(File('functions/src/common/guard.ts').readAsStringSync().contains('canManageContract: "계약 관리 권한이 없습니다."'), true);
     });
 
     test('04-c 인가가 Storage 업로드보다 먼저다', () {
       // 순서가 뒤집히면 권한 없는 호출자가 남의 서명 이미지를 덮어쓴다.
-      final auth = emp.indexOf('assertBizAdmin(callerUid, bizId)');
+      final auth = emp.indexOf('await authorizeBusiness(callerUid, bizId, {perm: "canManageContract"});');
       final upload = emp.indexOf('_saveContractArtifact(');
       expect(auth, greaterThan(-1));
       expect(upload, greaterThan(-1));

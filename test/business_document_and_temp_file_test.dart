@@ -25,10 +25,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/utils/ocr_verification_helper.dart';
 
+import 'support/server_source.dart';
+
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), isTrue, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync().replaceAll('\r\n', '\n');
+  // [R1-T2] lib 화면은 본 파일 + part(readAppSource) · 서버 index.ts 는 이어 붙인 원문.
+  return readRepoSource(p).replaceAll('\r\n', '\n');
 }
 
 const _form = 'lib/screens/business_admin/business_form_screen.dart';
@@ -400,9 +403,13 @@ void main() {
 
     test('SAVE-01g 사업장 문서와 소유 관계는 한 batch 다', () {
       // 하나만 남는 상태(사업장은 있는데 관리 목록에는 없음)를 만들지 않는다.
-      final i = s.indexOf('final batch = FirebaseFirestore.instance.batch();');
+      // [R1-T1 이전 · R1-T2 시험 갱신] 쓰기는 화면에서 services/business_form_service.dart commitCreate 로 옮겼다(같은 batch).
+      expect(s.contains('await _formService.commitCreate('), isTrue);
+      final svc = _src('lib/services/business_form_service.dart');
+      expect(svc.contains('FirebaseFirestore get _db => _firestore ?? FirebaseFirestore.instance;'), isTrue);
+      final i = svc.indexOf('final batch = _db.batch();');
       expect(i, greaterThan(-1));
-      final body = s.substring(i, i + 700);
+      final body = svc.substring(i, (i + 700) > svc.length ? svc.length : i + 700);
       expect(body.contains('batch.set(bizRef, businessData);'), isTrue);
       expect(body.contains("'managedBusinessIds': FieldValue.arrayUnion"), isTrue);
       expect(body.contains('batch.commit()'), isTrue);

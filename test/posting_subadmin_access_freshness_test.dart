@@ -18,6 +18,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/business_member_model.dart';
+import 'support/perm_source.dart';
+import 'support/server_source.dart';
+import 'support/posting_scope_contract.dart'; // [F2]
 
 const _providerPath = 'lib/providers/user_provider.dart';
 const _listPath =
@@ -34,11 +37,17 @@ const _ctrlPath = 'lib/controllers/workforce_controller.dart';
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), true, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
-String _codeOf(String b) =>
-    b.split('\n').where((l) => !l.trimLeft().startsWith('//')).join('\n');
+// [R5-T2] 선택 사업장 권한 구독 본문은 T1 이 user_provider_session.dart(part · `_startMemberPermsListenerImpl`)로 옮겼다 —
+//   클래스의 `_startMemberPermsListener` 는 같은 인자로 넘기는 껍데기다(동작 동일). 본문 단언은 Impl 을 본다.
+// [R2-T2] 판정 대기 표식(`// judgment-pending: Jxx …`)은 줄 끝 주석이다 — 코드가 아니므로 함께 뺀다(코드 글은 그대로).
+String _codeOf(String b) => b
+    .split('\n')
+    .where((l) => !l.trimLeft().startsWith('//'))
+    .map((l) => l.replaceFirst(RegExp(r'\s*// judgment-pending:.*$'), ''))
+    .join('\n');
 
 String _flat(String b) => b.replaceAll(RegExp(r'\s+'), ' ');
 
@@ -154,7 +163,7 @@ void main() {
 
     test('01-d listener가 같은 snapshot으로 map을 정렬한다', () {
       final body = _flat(_codeOf(
-          _bodyOf(_src(_providerPath), 'void _startMemberPermsListener(')));
+          _bodyOf(_src(_providerPath), 'void _startMemberPermsListenerImpl(')));
       expect(body.contains('_setBusinessPermission(businessId, _memberPermissions);'),
           true, reason: 'listener가 map을 갱신하지 않으면 02G.1 회귀가 남는다');
       expect(body.contains('_setBusinessPermission(businessId, null);'), true,
@@ -383,29 +392,37 @@ void main() {
   // ── §8, §9 open surface ─────────────────────────────────────────
   group('FRESH-06 열린 dialog가 stale snapshot을 쓰지 않는다', () {
     test('06-a WorkApplicants: LOADED면 provider가 canonical', () {
+      // [R6-T1 J20] 판정 = AdminPermissions.check(대상 사업장) — 확인된 답(하이드레이션 뒤)이면 그것이 canonical.
       final body = _flat(
-          _codeOf(_bodyOf(_src(_workPath), 'bool _permissionFor(')));
-      expect(body.contains('if (up.subAdminPermissionsLoaded) { '
-          'return up.canForBusiness(widget.toItem.to.businessId, check); }'), true,
+          _codeOf(_bodyOf(_src(_workPath), 'PermissionCheck _permCheck(')));
+      expect(body.contains('final r = perms.check(perm, widget.toItem.to.businessId); '
+          'if (r != PermissionCheck.unknown || !perms.isSubAdmin) return r;'), true,
           reason: '생성자 snapshot이 최신 값을 덮으면 안 된다');
     });
 
     test('06-b UNKNOWN일 때만 알림 snapshot으로 폴백 (tri-state 유지)', () {
       final body = _flat(
-          _codeOf(_bodyOf(_src(_workPath), 'bool _permissionFor(')));
-      final loadedIdx = body.indexOf('if (up.subAdminPermissionsLoaded)');
+          _codeOf(_bodyOf(_src(_workPath), 'PermissionCheck _permCheck(')));
+      final loadedIdx = body.indexOf('if (r != PermissionCheck.unknown || !perms.isSubAdmin) return r;');
       final targetIdx = body.indexOf('final target = widget.targetPermissions;');
       expect(loadedIdx, greaterThan(-1));
       expect(targetIdx, greaterThan(loadedIdx),
           reason: 'UNKNOWN ≠ DENIED — 폴백이 LOADED 판정보다 앞서면 안 된다');
-      expect(body.contains('return false; '), true, reason: 'fail-closed 기본값');
+      // fail-closed 기본값: snapshot 도 없으면 모름 그대로 → 허용(allowed)이 아니면 false.
+      expect(body.contains('if (target == null) return r;'), true, reason: 'fail-closed 기본값');
+      expect(_flat(_codeOf(_src(_workPath))).contains(
+          'bool _permissionFor(Perm perm) => _permCheck(perm) == PermissionCheck.allowed;'), true);
     });
 
     test('06-c owner/super는 그대로 통과', () {
+      // [R6-T1 J20] owner·superAdmin 통과는 AdminPermissions 판정표 안(슈퍼 = 허용 · 사업주 = 자기 사업장 허용) —
+      //   화면은 서브관리자가 아니면 그 답을 그대로 쓴다.
       final body = _flat(
-          _codeOf(_bodyOf(_src(_workPath), 'bool _permissionFor(')));
-      expect(body.contains('if (user.isBusinessAdmin || user.isSuperAdmin) return true;'),
-          true);
+          _codeOf(_bodyOf(_src(_workPath), 'PermissionCheck _permCheck(')));
+      expect(body.contains('if (r != PermissionCheck.unknown || !perms.isSubAdmin) return r;'), true);
+      final ap = File('lib/permissions/admin_permissions.dart').readAsStringSync();
+      expect(ap.contains('case AdminRole.superAdmin:\n        return PermissionCheck.allowed;'), true);
+      expect(ap.contains('return facts.ownedIds.contains(businessId) ? PermissionCheck.allowed : PermissionCheck.unknown;'), true);
     });
 
     test('06-d 두 dialog가 권한 변경에 rebuild한다', () {
@@ -414,20 +431,22 @@ void main() {
         expect(build.contains('context.watch<UserProvider>();'), true, reason: p);
       }
       // 평가 자체는 read — 이벤트 핸들러에서도 호출되기 때문
-      final work = _codeOf(_bodyOf(_src(_workPath), 'bool _permissionFor('));
-      expect(work.contains('context.read<UserProvider>()'), true);
+      final work = _codeOf(_bodyOf(_src(_workPath), 'PermissionCheck _permCheck('));
+      expect(work.contains('AdminPermissions.of(context, listen: false)'), true);
       final day = _codeOf(_bodyOf(_src(_dayPath), 'bool _canForSelectedBiz('));
       expect(day.contains('listen: false'), true);
     });
 
     test('06-e canManageContract도 같은 경로를 쓴다 (§9)', () {
       final code = _flat(_codeOf(_src(_workPath)));
-      expect(code.contains('bool _canManageTo() => _permissionFor((p) => p.canManageTo);'),
+      // [R6-T1 J20] 람다 → Perm(같은 플래그 확인).
+      expect(code.contains('bool _canManageTo() => _permissionFor(Perm.manageTo);'),
           true);
       expect(
           code.contains(
-              'bool _canManageContract() => _permissionFor((p) => p.canManageContract);'),
+              'bool _canManageContract() => _permissionFor(Perm.manageContract);'),
           true);
+      expect(permAllowedByField('manageContract'), 'canManageContract');
     });
 
     test('06-f contract-only 사업장이 정확히 갈린다', () {
@@ -500,7 +519,7 @@ void main() {
 
     test('09-d listener가 즉시 종료하지 않고 최신 배정을 확인한다', () {
       final body = _flat(_codeOf(
-          _bodyOf(_src(_providerPath), 'void _startMemberPermsListener(')));
+          _bodyOf(_src(_providerPath), 'void _startMemberPermsListenerImpl(')));
       expect(body.contains('_recoverFromSelectedMembershipLoss(businessId)'), true);
       // 무조건 종료하던 코드가 남아 있으면 안 된다
       expect(
@@ -526,7 +545,7 @@ void main() {
       expect(body.contains('_isAdminMode = false;'), true);
       expect(body.contains('_permissionsLoaded = false;'), true);
       expect(body.contains('FCMService().updateAdminStatus(false);'), true);
-      expect(body.contains('prefs.setBool(_kSubAdminIsAdminModeKey, false);'), true);
+      expect(body.contains('prefs.setBool(subAdminIsAdminModeKeyFor(modeUid), false);'), true);
     });
 
     test('09-g 새 selected는 기존 canonical resolver가 정한다 (§4)', () {
@@ -548,10 +567,10 @@ void main() {
       final body = _flat(_codeOf(
           _bodyOf(_src(_providerPath), 'void _normalizeSelectedContext(')));
       expect(body.contains('_startMemberPermsListener(active, uid);'), true);
-      expect(body.contains('prefs.setString(_kSubAdminLastBizKey, active);'), true);
+      expect(body.contains('prefs.setString(subAdminLastBizKeyFor(uid), active);'), true);
       // 중복 구독 방지: 연결 전 cancel은 listener 정의에 그대로 있다
       final listener = _flat(_codeOf(
-          _bodyOf(_src(_providerPath), 'void _startMemberPermsListener(')));
+          _bodyOf(_src(_providerPath), 'void _startMemberPermsListenerImpl(')));
       expect(listener.contains('_memberPermsSub?.cancel();'), true);
     });
   });
@@ -634,7 +653,7 @@ void main() {
           reason: 'refresh가 stale ids로 삭제된 사업장에 다시 붙었을 수 있다');
       // 구독 대상 추적이 존재한다
       final listener = _flat(_codeOf(
-          _bodyOf(_src(_providerPath), 'void _startMemberPermsListener(')));
+          _bodyOf(_src(_providerPath), 'void _startMemberPermsListenerImpl(')));
       expect(listener.contains('_memberPermsBusinessId = businessId;'), true);
     });
 
@@ -646,7 +665,7 @@ void main() {
           body.contains(
               'if (_memberPermsSub != null && _memberPermsBusinessId == active) return;'),
           true);
-      expect(body.contains('prefs.setString(_kSubAdminLastBizKey, active);'), true);
+      expect(body.contains('prefs.setString(subAdminLastBizKeyFor(uid), active);'), true);
       // 남은 배정이 없으면 구독을 끊는다
       expect(
           body.contains('if (active == null) { _memberPermsSub?.cancel(); '
@@ -666,17 +685,21 @@ void main() {
       // 기존 SM-05 정리도 그대로
       expect(body.contains('_isAdminMode = false;'), true);
       expect(body.contains('FCMService().updateAdminStatus(false);'), true);
-      expect(body.contains('prefs.setBool(_kSubAdminIsAdminModeKey, false);'), true);
+      expect(body.contains('prefs.setBool(subAdminIsAdminModeKeyFor(modeUid), false);'), true);
     });
 
     test('12-i Posting scope가 canonical ids를 그대로 쓴다 (§6)', () {
       // client가 보내는 ids = subAdminBusinessIds. prune이 그것을 줄인다.
       // [POSTING-V2-03N.1] 결정 위치만 _scopeOf로 옮겨졌다.
+      // [R6 J24] 결정 위치가 AdminPermissions.scope(Perm.manageTo) 로 — 허용 배정 + 확인 못 한 배정(unresolved).
       final body = _flat(_codeOf(
-          _bodyOf(_src(_ctrlPath), '({List<String>? ids, List<String> unresolved}) _scopeOf(')));
-      expect(body.contains('final s = up.subAdminBusinessesFor((p) => p.canManageTo); '
-          'return (ids: s.allowed, unresolved: s.unresolved);'),
+          _bodyOf(_src(_ctrlPath), '({List<String>? ids, List<String> unresolved}) _scopeOfStatic(')));
+      expect(body.contains('final s = AdminPermissions.fromUserProvider(up).scope(Perm.manageTo); '
+          'return (ids: s.ids, unresolved: s.unresolved);'),
           true);
+      final ap = _flat(File('lib/permissions/admin_permissions.dart').readAsStringSync());
+      expect(ap.contains('for (final id in facts.assignedIds) { final c = check(perm, id); '
+          'if (c == PermissionCheck.allowed) { allowed.add(id); } else if (c.isPending) { unresolved.add(id); } }'), true);
       // 서버 정책은 건드리지 않았다
       final fns = _src('functions/src/index.ts');
       // [R5-D2] 자격만 canManageTo 로 올라갔다 — scope 결정 방식은 그대로다.
@@ -721,7 +744,7 @@ void main() {
       final body = _flat(
           _codeOf(_bodyOf(_src(_createToPath), 'Set<String> _computeEligible(')));
       expect(body.contains('up.currentUser?.subAdminBusinessIds'), true);
-      expect(body.contains('up.canForBusiness(id, (p) => p.canManageTo)'), true);
+      expect(body.contains('AdminPermissions.fromUserProvider(up).check(Perm.manageTo, id) == PermissionCheck.allowed'), true);
     });
 
     test('10-e picker 필터가 같은 규칙을 쓴다 (02G.1 무회귀)', () {
@@ -729,7 +752,7 @@ void main() {
           _bodyOf(_src(_createToPath), 'Future<void> _loadMyBusinesses(')));
       expect(
           body.contains('membershipBusinesses .where((b) => '
-              'userProvider.canForBusiness(b.id, (p) => p.canManageTo)) .toList();'),
+              '(AdminPermissions.fromUserProvider(userProvider).check(Perm.manageTo, b.id) == PermissionCheck.allowed)) .toList();'),
           true);
     });
   });
@@ -741,7 +764,7 @@ void main() {
           true);
       expect(
           body.contains(
-              'submitUp.canForBusiness(targetBizId, (p) => p.canManageTo);'),
+              '(AdminPermissions.fromUserProvider(submitUp).check(Perm.manageTo, targetBizId) == PermissionCheck.allowed);'),
           true);
       expect(body.contains('subAdminBusinessIds.contains(targetBizId)'), true,
           reason: 'membership도 함께 확인해야 한다');
@@ -812,14 +835,14 @@ void main() {
     });
 
     test('08-c 02G canonical 무변경', () {
-      final code = _codeOf(_src(_providerPath));
-      expect(code.contains('bool canForBusiness('), true);
-      expect(code.contains('bool canForAnyBusiness('), true);
-      expect(code.contains('bool get canManagePostingAnywhere =>'), true);
-      // 기존 can()도 그대로
-      final can = _flat(_codeOf(_bodyOf(_src(_providerPath), 'bool can(')));
-      expect(can.contains('if (_currentUser?.isBusinessAdmin == true) return true;'),
-          true);
+      // [R6 J20] 02G canonical(대상 사업장 판정 · 배정 중 하나라도 · 선택 사업장)이 옛 provider API 에서
+      //   AdminPermissions 로 옮겨 갔다(옛 API 는 T1 이 지운다) — 같은 세 질문이 그대로 있다.
+      final code = _codeOf(_src('lib/permissions/admin_permissions.dart'));
+      expect(code.contains('PermissionCheck check(Perm perm, String? businessId)'), true);
+      expect(code.contains('PermissionCheck checkAny(Perm perm)'), true);
+      expect(code.contains('PermissionCheck checkFocus(Perm perm, [String? focusId])'), true);
+      // 사장 판정은 PermissionFacts.roleOf(...) == AdminRole.owner(= isBusinessAdmin == true).
+      expect(code.contains('if (u.isBusinessAdmin) return AdminRole.owner;'), true);
     });
 
     test('08-d 03A notification route 무변경', () {
@@ -831,16 +854,21 @@ void main() {
 
     test('08-e read scope 계약 무변경', () {
       // [POSTING-V2-03N.1] 결정 위치만 _scopeOf로 옮겨졌다.
+      // [R6 J24] 결정 위치가 AdminPermissions.scope(Perm.manageTo) 로 — 허용 배정 + 확인 못 한 배정(unresolved).
       final body = _flat(_codeOf(
-          _bodyOf(_src(_ctrlPath), '({List<String>? ids, List<String> unresolved}) _scopeOf(')));
-      expect(body.contains('final s = up.subAdminBusinessesFor((p) => p.canManageTo); '
-          'return (ids: s.allowed, unresolved: s.unresolved);'),
+          _bodyOf(_src(_ctrlPath), '({List<String>? ids, List<String> unresolved}) _scopeOfStatic(')));
+      expect(body.contains('final s = AdminPermissions.fromUserProvider(up).scope(Perm.manageTo); '
+          'return (ids: s.ids, unresolved: s.unresolved);'),
           true);
+      final ap = _flat(File('lib/permissions/admin_permissions.dart').readAsStringSync());
+      expect(ap.contains('for (final id in facts.assignedIds) { final c = check(perm, id); '
+          'if (c == PermissionCheck.allowed) { allowed.add(id); } else if (c.isPending) { unresolved.add(id); } }'), true);
       // [SUBADMIN-SCOPE.40] 서브관리자 범위 = 공고 권한이 확인된 배정(서버 R5-D2 가 canManageTo 를 요구한다).
       //   예전 계약(좁히지 않는다)은 서버가 소속만 보던 때의 것이다. 지금 서버는
       //   사업장마다 canManageTo 를 보고 전부 아니면 거절하므로, 좁히지 않으면
       //   권한이 섞인 순간 허용된 사업장 공고까지 못 본다.
-      expect(body.contains('canManageTo'), true,
+      // [F2 · R6 J24 — 컨트롤러 본문은 Perm.manageTo 로 묻고, 그 플래그가 canManageTo 인 것은 정본(AdminPermissions)이 정한다]
+      expect(body.contains('scope(Perm.manageTo)') && PostingScopeContract.read().subAdminByCanManageTo, true,
           reason: 'READ scope는 서버 guard 와 같은 권한으로 좁힌다');
     });
 

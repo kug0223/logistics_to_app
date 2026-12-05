@@ -1,8 +1,9 @@
 import 'package:cloud_functions/cloud_functions.dart';
+import '../api/alfit_api.dart';
 
 import '../utils/encryption_helper.dart';
 
-/// [CONSENT-R4b · C-R4-4] 관리자 근로자 상세 '급여 정보'의 목적별 현재 계좌 reader.
+/// 관리자 근로자 상세 '급여 정보'의 목적별 현재 계좌 reader.
 ///
 /// 목적 미지정 batch(callableGetUsersBatch)에서 계좌 3필드가 빠진 뒤(H11) 같은 화면을
 /// 서버 `callableGetWorkerPayrollAccount` 로 다시 잇는다. 서버가 권한·관계·확정·동의·판본·
@@ -107,8 +108,8 @@ String? payrollAccountStatusText({
     case WorkerPayrollAccountKind.notRegistered:
       return '등록된 급여계좌가 없어요.';
     case WorkerPayrollAccountKind.error:
-      if (errorCode == 'permission-denied') return '급여 정보를 볼 권한이 없어요.';
-      if (errorCode == 'not-found') return '근무 정보를 찾을 수 없어요.';
+      if (errorCode == ApiCode.permissionDenied) return '급여 정보를 볼 권한이 없어요.';
+      if (errorCode == ApiCode.notFound) return '근무 정보를 찾을 수 없어요.';
       return '급여 정보를 불러오지 못했어요.';
     case WorkerPayrollAccountKind.denied:
       switch (reason) {
@@ -140,21 +141,15 @@ String bankWindowClosedText(String? closedKind) {
 }
 
 class WorkerPayrollAccountService {
-  WorkerPayrollAccountService({FirebaseFunctions? functions})
-      : _functions = functions ?? FirebaseFunctions.instanceFor(region: 'asia-northeast3');
-
-  final FirebaseFunctions _functions;
-
   /// 서버 판정 결과. 예외를 던지지 않는다 — 실패도 상태로 돌려준다.
   Future<WorkerPayrollAccountResult> fetch({
     required String businessId,
     required String applicationId,
   }) async {
     try {
-      final res = await _functions
-          .httpsCallable('callableGetWorkerPayrollAccount')
-          .call({'businessId': businessId, 'applicationId': applicationId});
-      return WorkerPayrollAccountResult.fromResponse(res.data);
+      final res = await ApiTransport.instance
+          .callRaw(ApiFns.callableGetWorkerPayrollAccount, {'businessId': businessId, 'applicationId': applicationId});
+      return WorkerPayrollAccountResult.fromResponse(res);
     } on FirebaseFunctionsException catch (e) {
       return WorkerPayrollAccountResult.fromError(e.code);
     } catch (_) {

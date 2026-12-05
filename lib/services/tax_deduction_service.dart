@@ -1,4 +1,4 @@
-import 'package:cloud_functions/cloud_functions.dart';
+import '../api/alfit_api.dart';
 import 'package:flutter/foundation.dart';
 import '../models/core/attendance_model.dart';
 import '../models/core/insurance_rate_model.dart';
@@ -150,7 +150,7 @@ class TaxDeductionService {
     // (소득세3% × 10% = 0.3%)이며, round() 시 1원 차이가 발생하는 경우를 소득세 계산
     // 이후 10% 적용으로 통일하는 방식이다. (세법상 지방소득세 = 소득세의 10%)
     // businessIncomeLocalRate 필드는 슈퍼관리자 설정화면 표시용으로만 사용된다.
-    // [BUG-TAX-02 수정] 음수 gross 방어 — additionalAmount 음수로 totalAmount < 0인 경우
+    // 음수 gross 방어 — additionalAmount 음수로 totalAmount < 0인 경우
     final safeGross = gross < 0 ? 0 : gross;
     final incomeTax = (safeGross * rates.businessIncomeRate / 100).round();
     final localTax = (incomeTax * rates.localIncomeTaxRate / 100).round();
@@ -187,7 +187,7 @@ class TaxDeductionService {
         : 0;
     final totalTax = incomeTax + localTax;
     final employment = (safeGross * rates.employmentInsuranceRate / 100).round();
-    // [BUG-AID-01 수정] gross 음수 시 netWage가 더 큰 음수가 되는 버그 — safeGross 사용
+    // gross 음수 시 netWage가 더 큰 음수가 되는 버그 — safeGross 사용
     return base.copyWith(
       taxDeductionType: InsuranceRateModel.typeDailyWorker,
       employmentInsuranceDeduction: employment,
@@ -214,7 +214,7 @@ class TaxDeductionService {
         ? (incomeTax * rates.localIncomeTaxRate / 100).round()
         : 0;
     final totalTax = incomeTax + localTax;
-    // [BUG-AID-01 수정] gross 음수 시 netWage가 더 큰 음수가 되는 버그 — safeGross 사용
+    // gross 음수 시 netWage가 더 큰 음수가 되는 버그 — safeGross 사용
     return base.copyWith(
       taxDeductionType: InsuranceRateModel.typeDailyAuto8,
       employmentInsuranceDeduction: employment,
@@ -239,7 +239,7 @@ class TaxDeductionService {
     InsuranceRateModel rates,
     int gross,
   ) {
-    // [BUG-TAX-01 수정] 음수 gross 방어 — additionalAmount 음수로 totalAmount < 0인 경우
+    // 음수 gross 방어 — additionalAmount 음수로 totalAmount < 0인 경우
     final safeGross  = gross < 0 ? 0 : gross;
     final pension    = (safeGross * rates.nationalPensionRate / 100).round();
     final health     = (safeGross * rates.healthInsuranceRate / 100).round();
@@ -281,7 +281,7 @@ class TaxDeductionService {
 
     // 1~7일치: 이미 고용보험(0.9%)만 공제했음
     // 소급분 = 1~7일 기준 (국민연금 + 건강보험 + 장기요양) 공제액
-    // [BUG-TAX-02 fix] prevGrossTotal 음수 방어 — 구버전 데이터에서 totalAmount<0 저장 시
+    // prevGrossTotal 음수 방어 — 구버전 데이터에서 totalAmount<0 저장 시
     // retroactive가 음수 → totalDeduction 감소 → netWage 의도치 않게 증가하는 버그 방지.
     final safePrev = prevGrossTotal < 0 ? 0 : prevGrossTotal;
     final prevPension    = (safePrev * rates.nationalPensionRate / 100).round();
@@ -339,7 +339,7 @@ class TaxDeductionService {
   /// [userId], [businessId], [yearMonth] ('yyyy-MM') 기준
   /// wageStatus가 'pending'이 아닌(= 이미 확정 처리된) attendance 수를 반환.
   ///
-  /// [B16 동시성 한계] 두 관리자가 같은 근무자의 서로 다른 날짜를 동시에 급여 확정할 때:
+  /// 두 관리자가 같은 근무자의 서로 다른 날짜를 동시에 급여 확정할 때:
   /// A가 7번째 날짜를 확정하는 도중, B가 8번째 날짜를 확정하면서
   /// getMonthlyWorkDays를 호출하면 A의 wageStatus 변경이 아직 반영 안 된 상태에서
   /// prevDays=6으로 읽혀 B가 8일차임을 못 알아볼 수 있다 (소급 공제 누락).
@@ -347,7 +347,7 @@ class TaxDeductionService {
   /// 반대로 A의 확정이 B보다 먼저 커밋되고 B가 조회하면 prevDays=7 → 8일차 정확히 감지.
   /// Firestore는 eventual consistency이므로 완전한 방어는 Cloud Functions에서
   /// 트랜잭션 단위로 처리해야 한다. 현재는 클라이언트 최선 노력(best effort) 수준 허용.
-  static Future<int> getMonthlyWorkDays({
+  static Future<int> getMonthlyWorkDays({ // 판정 대기 J42: 시험 전용(앱 호출 0)
     required String userId,
     required String businessId,
     required String yearMonth,
@@ -361,7 +361,7 @@ class TaxDeductionService {
       );
       return monthlyWorkDaysFromItems(cfItems,
           excludeAttendanceId: excludeAttendanceId);
-    } catch (e) {
+    } catch (e) { // err-ok: J14 앱 호출 0 helper(시험 전용 · J42 처분 연동) — 지울 코드를 먼저 개조하지 않는다(판정 A)
       // 0 반환(silent fail): 조회 실패 시 8일차 소급이 누락되는 방향으로 처리.
       // _getPrevGrossTotal()은 소급 금액 계산에 필수이므로 rethrow(확정 전체 차단)하는 반면,
       // 여기서는 소급 미적용(근무자에게 유리한 방향)으로 처리해 확정 자체는 완료되도록 허용.
@@ -370,7 +370,7 @@ class TaxDeductionService {
     }
   }
 
-  /// [PERF-L50 · 2026-11-26] 그 근무자·사업장·달의 근태 원장(callableGetAdminAttendances yearMonth+userId).
+  /// 그 근무자·사업장·달의 근태 원장(callableGetAdminAttendances yearMonth+userId).
   ///   근무일수(8일차 판정)와 이전 세전 합계(소급 금액)가 **같은 응답**으로 계산되도록 한 번만 읽는다
   ///   (예전에는 같은 조회를 차례로 두 번 불렀다). 실패는 throw — 호출부가 기존 의미대로 처리한다.
   static Future<List<dynamic>> fetchMonthAttendanceItems({
@@ -380,18 +380,18 @@ class TaxDeductionService {
   }) async {
     // CF 경유: callableGetAdminAttendances yearMonth 모드 (Admin SDK 서버사이드 검증)
     // wageStatus 3종 병렬 쿼리 → 단일 CF 호출 후 클라이언트 필터로 단순화
-    final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable('callableGetAdminAttendances',
-            options: HttpsCallableOptions(timeout: const Duration(seconds: 30)));
-    final cfResult = await callable.call<Map<String, dynamic>>({
-      'businessId': businessId,
-      'yearMonth': yearMonth,
-      'userId': userId,
-    });
-    return (cfResult.data['items'] as List<dynamic>? ?? []);
+    final data = await ApiTransport.instance.call(
+        ApiFns.callableGetAdminAttendances,
+        {
+          'businessId': businessId,
+          'yearMonth': yearMonth,
+          'userId': userId,
+        },
+        viaBundle: false);
+    return (data['items'] as List<dynamic>? ?? []);
   }
 
-  /// [PERF-L50] [getMonthlyWorkDays] 의 계산부 — 원장 항목에서 이미 확정 처리된 근무일 수(날짜 중복 제거).
+  /// [getMonthlyWorkDays] 의 계산부 — 원장 항목에서 이미 확정 처리된 근무일 수(날짜 중복 제거).
   static int monthlyWorkDaysFromItems(
     List<dynamic> cfItems, {
     String? excludeAttendanceId,
@@ -407,7 +407,7 @@ class TaxDeductionService {
             .contains(att.wageStatus))
         .toList();
 
-    // [TAX-01 수정] workDate 기준으로 날짜 중복 제거
+    // workDate 기준으로 날짜 중복 제거
     // 같은 날 오전·오후 등 복수 attendance 문서가 있으면 단순 length 카운트는
     // 실제 근무 일수보다 크게 집계되어 8일차 소급 공제가 오작동함.
     final uniqueDates = records
@@ -416,7 +416,7 @@ class TaxDeductionService {
     return uniqueDates.length;
   }
 
-  /// [PERF-L50] 8일차 소급용 이전 근무일 세전 총액 합계 — 원장 항목에서 계산.
+  /// 8일차 소급용 이전 근무일 세전 총액 합계 — 원장 항목에서 계산.
   ///   wage_confirm_dialog 의 `_getPrevGrossTotal` 계산부와 같은 식이다(그 달 · 자기 자신 제외 ·
   ///   NO_SHOW 제외 · calculated/confirmed/transferred 의 wageDetail.totalAmount 합).
   static int prevGrossTotalFromItems(List<dynamic> cfItems, String excludeId) {

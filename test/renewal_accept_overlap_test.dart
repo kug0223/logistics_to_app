@@ -27,13 +27,14 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 const _cf = 'functions/src/index.ts';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// 주석을 지운 코드만 — 주석 문구가 바뀌어도 깨지지 않게.

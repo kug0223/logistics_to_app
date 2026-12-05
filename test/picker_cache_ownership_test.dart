@@ -18,6 +18,7 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 'package:ALfit/utils/image_helper.dart';
 import 'package:ALfit/utils/picker_cache_scope.dart';
+import 'support/app_source.dart';
 import 'support/visible_text.dart'; // [impl_21] TextLayout 문구는 보이는 글자로 찾는다
 
 class _FakePaths extends PathProviderPlatform with MockPlatformInterfaceMixin {
@@ -396,8 +397,7 @@ void main() {
   });
 
   group('SOURCE — 인감·외국인 신분증 정리 시점', () {
-    String code(String p) => File(p)
-        .readAsStringSync()
+    String code(String p) => readAppSource(p)
         .split('\n')
         .where((l) => !l.trimLeft().startsWith('//'))
         .join('\n');
@@ -432,18 +432,5 @@ void main() {
           reason: '취소·선택 예외 경로');
     });
 
-    test('FRN-1 외국인 신분증: 채택 2곳·재사용·dispose 에서만 놓고, 업로드 경로는 놓지 않는다', () {
-      final s = code('lib/screens/auth/foreign_register_screen.dart');
-      expect('_adoptPickedImage(picked.path, scope)'.allMatches(s).length, 2);
-      final dispose = s.substring(s.indexOf('void dispose()'), s.indexOf('super.dispose()', s.indexOf('void dispose()')));
-      expect(dispose, contains('_releaseHeldPick()'));
-      // 업로드(putFile) 가 있는 함수 본문엔 놓는 호출이 없다
-      for (final m in RegExp(r'putFile\(File\(imagePath\)\)').allMatches(s)) {
-        final fnStart = s.lastIndexOf('Future<void> _', m.start);
-        final body = s.substring(fnStart, m.start);
-        expect(body, isNot(contains('_releaseHeldPick()')), reason: '업로드 전에 놓으면 업로드가 깨진다');
-        expect(body, isNot(contains('scope.release()')));
-      }
-    });
   });
 }

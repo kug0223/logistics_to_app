@@ -71,16 +71,6 @@ class _Owner extends UserProvider {
   bool get permissionsLoaded => true;
   // BUSINESS_ADMIN 은 production 에서도 항상 허용(user_provider 각 판정의 첫 분기 `isBusinessAdmin → allowed/true`).
   //   대역은 private _currentUser 를 못 채워 같은 값을 직접 돌려준다.
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForAnyBusiness(bool Function(MemberPermissions p) check, {required bool whenUnknown}) => true;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
 }
 
 String _kst(DateTime d) {
@@ -220,7 +210,7 @@ void main() {
             params['endMs'] == dayEnd.millisecondsSinceEpoch && params.length == 3;
         key = 'fn callableGetAdminAttendances ${ok ? 'day' : '?unexpected'}';
       } else if (const {'callableGetMyBusiness', 'callableGetAdminTOs', 'callableGetAdminHomeSummary',
-          'callableGetStaffingReadiness', 'callableGetLegalReadiness'}.contains(name)) {
+          'callableGetStaffingReadiness', 'callableGetLegalReadiness', 'callableGetDayStaffingDetail'}.contains(name)) {
         key = 'fn $name';
       } else {
         key = 'functions.other $name@$region';
@@ -269,6 +259,10 @@ void main() {
     'fn callableGetAdminHomeSummary': 1,
     'fn callableGetStaffingReadiness': 1,
     'fn callableGetLegalReadiness': 1,
+    // [R6-C2 · F du1_s037] U304b 관리자 홈의 의도된 새 읽기 — 공고 현황(공유 posting controller 읽기 전용 load ·
+    //   callableGetAdminTOs1) · 오늘의 업무 회차(callableGetDayStaffingDetail1 · 홈 전용 reader 라 LOCAL 오류 응답).
+    'fn callableGetAdminTOs': 1,
+    'fn callableGetDayStaffingDetail': 1,
     'fn callableGetAdminAttendances day': 1,
     'fn workerOperation day-short': 1,
     'fn workerOperation day-long': 1,
@@ -276,8 +270,8 @@ void main() {
   //   근무 진입: WorkforceRootScreen initState → 공유 posting controller 최초 load(callableGetAdminTOs1, 공고0이라 slots0).
   //     WorkforceOperationalView initState postFrame → _loadDayData + _loadMarkerRange 가 같은 _ensureBusinesses in-flight 공유 →
   //     callableGetMyBusiness1 → day 단기1·장기1·AdminAttendances1 + marker 단기1·장기1. 근무자 0이라 getUsersBatch 0.
+  // [R6-C2 · F du1_s037] U304b-D — 공유 posting controller 목록은 홈(공고 현황)이 이미 읽었다 → 근무 진입에서 AdminTOs 다시 읽기 0.
   const expectedEntry = {
-    'fn callableGetAdminTOs': 1,
     'fn callableGetMyBusiness': 1,
     'fn workerOperation day-short': 1,
     'fn workerOperation day-long': 1,
@@ -475,9 +469,9 @@ void main() {
       out('① 홈 단계 calls=${phaseCalls['home']}');
       expect(view, findsNothing, reason: '근무 탭 미방문 — 운영 화면 미생성');
       expect(phaseCalls['home'], expectedHome, reason: '홈 단계 정확 사전');
-      final navLabel = find.text('근무');
+      final navLabel = findVisibleText('근무') /* [R6-C2] 하단 탭 표시값 = keepWords(U+2060) */;
       expect(navLabel, findsOneWidget, reason: 'bottom-nav 근무 라벨');
-      final navItem = find.ancestor(of: navLabel, matching: find.byType(InkResponse)).first;
+      final navItem = find.ancestor(of: navLabel, matching: find.byWidgetPredicate((w) => w is InkResponse /* AppBottomTabBar = InkWell */)).first;
       out('   근무 탭 ${rr(navItem)}');
       await vqCapture(t, key, '${c.id}_1_home', conditions: cond('shell 진입 · 홈 · 근무 탭 전'));
 
@@ -489,7 +483,7 @@ void main() {
       out('   그림 ${rendered()}');
       expect(find.byType(WorkforceRootScreen), findsOneWidget);
       expect(view, findsOneWidget);
-      expect(phaseCalls['entry'], {'fn callableGetAdminTOs': 1, 'fn callableGetMyBusiness': 1},
+      expect(phaseCalls['entry'], {'fn callableGetMyBusiness': 1},
           reason: '사업장 보류 중 — day/marker 가 한 in-flight 를 공유(근무자 조회 0)');
       expect(bizGates.length, 1);
       final ctl = Provider.of<WorkforceController>(t.element(view), listen: false);

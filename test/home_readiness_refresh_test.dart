@@ -17,6 +17,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/services/business_posting_readiness.dart';
+import 'support/server_source.dart';
 
 const _homePath =
     'lib/screens/business_admin/business_admin_home_screen.dart';
@@ -24,7 +25,7 @@ const _homePath =
 String _source(String p) {
   final f = File(p);
   expect(f.existsSync(), true, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// 주석을 제외한 실제 코드만 본다 —
@@ -170,9 +171,11 @@ void main() {
           src.contains('unregisterHomeReactivation(_onHomeReactivated)'), true);
     });
 
-    test('HRR-31b 헤더 버튼은 관리 탭으로 가고 root를 다시 쌓지 않는다', () {
+    test('HRR-31b 관리 도달은 하단 관리 탭 — 홈은 root를 다시 쌓지 않는다(판정304b §8 K)', () {
       final src = _source(_homePath);
-      expect(src.contains('switchToTab(AdminTabSwitcher.settingsTab)'), true);
+      // [U304b-B] 헤더 관리 버튼 제거(대표 확정). 관리 4 → 홈 0 의 갱신 owner 는 HRR-31 그대로.
+      expect(src.contains('switchToTab(AdminTabSwitcher.settingsTab)'), false);
+      expect(src.contains('registerHomeReactivation(_onHomeReactivated)'), true);
       // 같은 top-level root 를 push 하던 자리는 사라졌다.
       expect(src.contains('builder: (_) => const SettingsScreen()));'), false,
           reason: '제목은 관리인데 하단 탭은 홈이던 상태로 돌아가면 안 된다');

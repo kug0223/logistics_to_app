@@ -34,7 +34,6 @@ import 'package:ALfit/screens/user/my_reviews_screen.dart';
 import 'package:ALfit/screens/user/subadmin_leave_screen.dart';
 import 'package:ALfit/screens/user/user_tab_scope.dart';
 import 'package:ALfit/widgets/common/app_page_scaffold.dart';
-import 'package:ALfit/widgets/common/gradient_scaffold.dart';
 import 'package:ALfit/widgets/user/pending_contract_bar.dart';
 
 class _FakeApp extends Fake
@@ -180,12 +179,10 @@ void main() {
 
   // ══ 소스 사실 ══════════════════════════════════════════════════════════════
 
-  test('[SHU-0] lib 에 GradientScaffold 실제 호출부가 0 이다', () {
+  test('[SHU-0] lib 에 GradientScaffold 실제 호출부가 0 이다(A0 에서 컴포넌트 삭제 — 다시 생기지 않게)', () {
     final offenders = <String>[];
     for (final f in Directory('lib').listSync(recursive: true)) {
       if (f is! File || !f.path.endsWith('.dart')) continue;
-      if (f.path.replaceAll('\\', '/').endsWith(
-          'lib/widgets/common/gradient_scaffold.dart')) continue;
       final code = f
           .readAsStringSync()
           .split('\n')
@@ -196,11 +193,6 @@ void main() {
     expect(offenders, isEmpty);
   });
 
-  test('[SHU-0b] 컴포넌트 파일은 남겨 둔다 — 호출부 0 이 삭제 사유가 아니다', () {
-    expect(File('lib/widgets/common/gradient_scaffold.dart').existsSync(),
-        isTrue);
-  });
-
   // ══ 출퇴근 ════════════════════════════════════════════════════════════════
 
   testWidgets('[SHU-1] 출퇴근 — flat shell 에서 새로고침·홈·알림이 모두 산다',
@@ -209,7 +201,6 @@ void main() {
         up: _Worker());
 
     expect(find.byType(AppPageScaffold), findsOneWidget);
-    expect(find.byType(GradientScaffold), findsNothing);
     expect(findVisibleText('출퇴근 체크'), findsOneWidget);
 
     // 우상단 버튼 세 개 — 당겨서 새로고침으로 의미가 바뀌지 않았다.
@@ -317,7 +308,6 @@ void main() {
         up: _Worker(pending: true));
 
     expect(find.byType(AppPageScaffold), findsOneWidget);
-    expect(find.byType(GradientScaffold), findsNothing);
     expect(findVisibleText('설정'), findsWidgets);
     // 본문 메뉴에도 같은 아이콘이 있으므로 **AppBar 안**만 센다.
     expect(_appBarIcon(Icons.home_outlined), findsOneWidget);

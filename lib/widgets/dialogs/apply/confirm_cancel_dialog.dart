@@ -7,6 +7,7 @@ import '../../../../theme/app_colors.dart';
 import '../../../../utils/text_layout.dart';
 import '../../../../services/schedule_conflict_service.dart';
 import '../styled_dialog.dart';
+import '../../../time/time.dart';
 
 /// 확정 취소 다이얼로그 결과
 enum ConfirmCancelResult {
@@ -72,7 +73,7 @@ class ConfirmCancelDialog extends StatelessWidget {
     //   이 확인창이 **경고 없이** 취소를 진행시켰다 — 사용자는 노쇼가
     //   기록되는 줄 모르고 결정하게 된다.
     //   시각을 못 읽으면 기존 당일 기준 fallback 그대로다.
-    final at = now ?? DateTime.now();
+    final at = now ?? AppClock.now();
     final hasPenalty = ScheduleConflictService().isNoShowEquivalentCancel(
           workDate: workDate,
           startTime: scheduledStartTime ?? '',
@@ -135,7 +136,7 @@ class ConfirmCancelDialog extends StatelessWidget {
           text: '취소 진행',
           // [DU265] error(#F44336, 흰 글자 3.68) → errorDark(약 6.6)
           backgroundColor: AppColors.errorDark,
-          foregroundColor: Colors.white,
+          foregroundColor: AppColors.textOnDark,
           onPressed: () => Navigator.pop(context, ConfirmCancelResult.proceed),
         ),
       ],
@@ -248,7 +249,7 @@ class ConfirmCancelDialog extends StatelessWidget {
     return Container(
       padding: ResponsiveHelper.cardPadding(context),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(
           ResponsiveHelper.spacing(context, 12),
         ),
@@ -433,7 +434,7 @@ class ConfirmCancelDialog extends StatelessWidget {
                 vertical: ResponsiveHelper.spacing(context, 6),
               ),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.surface,
                 borderRadius: BorderRadius.circular(
                   ResponsiveHelper.spacing(context, 8),
                 ),
@@ -476,7 +477,7 @@ class ConfirmCancelDialog extends StatelessWidget {
                           ),
                           child: Text(
                             '주의',
-                            style: ResponsiveHelper.tinyStyle(context, color: Colors.white),
+                            style: ResponsiveHelper.tinyStyle(context, color: AppColors.textOnDark),
                           ),
                         ),
                       ],

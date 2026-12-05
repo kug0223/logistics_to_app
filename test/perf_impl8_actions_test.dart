@@ -39,6 +39,7 @@ import 'package:ALfit/utils/location_helper.dart';
 
 import 'support/checkin_contract_fixture.dart';
 import 'support/visible_text.dart'; // [impl_21] TextLayout 문구는 보이는 글자로 찾는다
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake
     with MockPlatformInterfaceMixin
@@ -103,7 +104,7 @@ ApplicationModel _work() => ApplicationModel(
       appliedAt: _kst(2026, 10, 17, 17, 57).toLocal(),
     );
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readAppSource(p);
 
 /// 주석을 뺀 코드(줄 주석만) — 문구 대조가 주석에 속지 않게 한다.
 String _code(String s) => s
@@ -351,8 +352,10 @@ void main() {
     test('E1 독립 읽기는 동시에 시작하고 판정은 예전 순서(업무 → 사업장 → 지원서) · 진행 표시', () {
       final f = _code(_src('lib/screens/business_admin/contract_dispatch_flow.dart'));
       final wdStart = f.indexOf('final workDetailsFuture =');
-      final bizStart = f.indexOf('final businessFuture = fs.getBusinessById(businessId);');
-      final appStart = f.indexOf('final freshDocFuture = FirebaseFirestore.instance');
+      // [R6 J14] 사업장 읽기는 던지는 변형(실패 ≠ 없음) — 시작 위치 계약은 그대로.
+      final bizStart = f.indexOf('final businessFuture = fs.getBusinessByIdOrThrow(businessId);');
+      // R4-T1: 서버 최신 지원서 읽기는 읽기 경계(AdminContractReads.applicationFromServer · 같은 호출)로 옮겼다.
+      final appStart = f.indexOf('final freshDocFuture = AdminContractReads.applicationFromServer(');
       final wdAwait = f.indexOf('await workDetailsFuture;');
       final bizAwait = f.indexOf('await businessFuture;');
       final appAwait = f.indexOf('await freshDocFuture;');

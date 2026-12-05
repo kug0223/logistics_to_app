@@ -20,11 +20,13 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/perm_source.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -126,9 +128,9 @@ void main() {
     });
 
     test('canManageTo 게이트 — 공고 관리와 같은 권한이다', () {
-      expect(offer.contains('await assertBizAdmin(callerUid, offerBizId)'), true);
-      expect(offer.contains('if (offerPerms.canManageTo !== true) {'), true);
-      expect(offer.contains('"TO 관리 권한이 없습니다."'), true);
+      // [R6-T2 J01·J07] 대상 사업장 관계 + canManageTo 를 공통 판정표 한 번에(거절 문구 = 플래그 기본 문구 'TO 관리').
+      expect(offer.contains('await authorizeBusiness(callerUid, offerBizId, {perm: "canManageTo"})'), true);
+      expect(offer.contains('assertBizAdmin'), false, reason: '역할 이름 통과 경로 0');
     });
 
     test('source는 PENDING만 — 확정된 약속은 대상이 아니다', () {
@@ -480,12 +482,14 @@ void main() {
     });
 
     test('결과 알림은 관리자 경로 — canManageTo 게이트를 탄다', () {
+      // [R2-T2] 손 람다 (p) => p.canManageX → 같은 플래그를 그대로 읽는 공용 장치 Perm.X.flagOf.
+      expect(permFlagOfField('manageTo'), 'canManageTo');
       expect(
           s.contains('case NotificationType.workReassignmentAccepted: '
               'case NotificationType.workReassignmentDeclined:'),
           true);
       expect(
-          s.contains('requiredPermission: (p) => p.canManageTo,'), true);
+          s.contains('requiredPermission: Perm.manageTo.flagOf,'), true);
       expect(
           f.contains("case 'workReassignmentAccepted': "
               "case 'workReassignmentDeclined': case 'toInviteAccepted':"),
@@ -667,18 +671,12 @@ void main() {
   // ══════════════════════════════════════════════════════════════════
 
   group('대기 카운터는 건수이지 사람 수가 아니다', () {
+    // [U304b-B · 판정304b §4.3] 다가오는 근무의 `지원 대기 N건` 알약은 제거됐다(지원 검토는 처리할 일 한 곳).
+    //   이 대기 카운터를 사람 수로 부르는 홈 문구가 다시 생기지 않는지만 본다.
     test('관리자 홈 일자 요약', () {
-      expect(
-          _load('lib/screens/business_admin/business_admin_home_screen.dart')
-              .contains(r"parts.add('지원 대기 ${day.pendingCount}건');"),
-          true);
-    });
-
-    test('승인 대기 캘린더', () {
-      expect(
-          _load('lib/screens/business_admin/dialogs/pending_approval_calendar_dialog.dart')
-              .contains(r"'$count건 대기',"),
-          true);
+      final home = _load('lib/screens/business_admin/business_admin_home_screen.dart');
+      expect(home.contains(r"'지원 대기 ${day.pendingCount}명'"), false);
+      expect(home.contains('pendingCount}명'), false);
     });
 
     test('날짜별 지원자 섹션', () {

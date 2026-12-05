@@ -36,8 +36,16 @@ void main() {
   });
 
   test('E7-3 진입점은 릴리스 모드에서 바로 멈춘다', () {
-    final entry = File('integration_test/e6_local_main.dart').readAsStringSync();
-    expect(entry, contains("if (kReleaseMode) throw StateError('E6 LOCAL 진입점은 디버그 전용이다');"));
+    // [L1 · 12-04] E6 진입점(e6_local_main · 옛 외국인 가입 화면 하네스)은 그 화면과 함께 지웠다.
+    //   남은 · 새로 생기는 LOCAL 진입점(integration_test/*_main.dart)도 같은 릴리스 차단을 가져야 한다.
+    expect(File('integration_test/e6_local_main.dart').existsSync(), isFalse);
+    final dir = Directory('integration_test');
+    final entries = dir.existsSync()
+        ? dir.listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('_main.dart')).toList()
+        : <File>[];
+    for (final f in entries) {
+      expect(RegExp(r'if \(kReleaseMode\) throw StateError\(').hasMatch(f.readAsStringSync()), isTrue, reason: f.path);
+    }
   });
 
   test('E7-4 기기 실행용 임시 평문 허용 설정이 남아 있지 않다', () {

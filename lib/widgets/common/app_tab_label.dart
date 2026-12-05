@@ -71,7 +71,7 @@ class AppTabLabel extends StatelessWidget {
             '${FormatHelper.formatNumber(displayCount)}$countSuffix',
             style: ResponsiveHelper.tinyStyle(
               context,
-              color: urgent ? Colors.white : effectiveColor,
+              color: urgent ? AppColors.textOnDark : effectiveColor,
               fontWeight: FontWeight.bold,
             ),
           ),

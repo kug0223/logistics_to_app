@@ -11,6 +11,7 @@ import '../../models/core/application_model.dart';
 import '../../models/core/business_model.dart' show AttendanceRules;
 import '../../utils/attendance_policy_disclosure.dart';
 import '../../utils/text_layout.dart';
+import '../../utils/perf_log.dart';
 import '../../utils/worker_reject_messages.dart';
 import '../../models/core/attendance_model.dart';
 import '../../models/core/employment_contract_model.dart';
@@ -25,6 +26,8 @@ import '../../widgets/dialogs/long_term_work_management_dialog.dart';
 import '../../screens/common/job_posting_screen.dart';
 import '../../services/contract_service.dart';
 import '../../services/firestore_service.dart';
+import '../../services/read_bundle_hub.dart';
+import '../../services/to_lookup.dart'; // [F318-MYAPP-HIDDEN]
 import '../../services/monthly_review_service.dart';
 import '../../services/tax_identity_service.dart' show TaxIdentityStatus;
 import '../../widgets/dialogs/business_review_dialog.dart';
@@ -51,6 +54,15 @@ import '../../utils/responsive_helper.dart';
 import '../../models/core/confirmed_reassignment_proposal.dart';
 import '../../services/confirmed_reassignment_service.dart';
 import '../../widgets/dialogs/confirmed_reassignment_sheet.dart';
+import '../../time/time.dart';
+import '../../presentation/presentation.dart';
+import '../../api/alfit_api.dart';
+
+part 'my_applications_screen_cards.dart';
+part 'my_applications_screen_context.dart';
+part 'my_applications_screen_status.dart';
+part 'my_applications_screen_actions.dart';
+part 'my_applications_screen_states.dart';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // Presentation-layer enums — DB status / ApplicationModel 변경 없음
@@ -133,13 +145,17 @@ class MyApplicationsScreen extends StatefulWidget {
 
 class _MyApplicationsScreenState extends State<MyApplicationsScreen>
     with AutomaticKeepAliveClientMixin {
-  // [L21 · 탭 분석 §2-1] 일자리 탭의 '내 지원'(TabBarView 안 · onBack 있음)으로 들어 있을 때는 탭을 오가도 상태를 버리지 않는다.
+  // [R4-T1 분할] part 파일의 extension 이 setState 를 부를 수 있게 한다(동작 그대로 · protected 경고 회피).
+  @override
+  void setState(VoidCallback fn) => super.setState(fn);
+
+  // 일자리 탭의 '내 지원'(TabBarView 안 · onBack 있음)으로 들어 있을 때는 탭을 오가도 상태를 버리지 않는다.
   //   예전에는 탭을 바꿀 때마다 화면이 버려져 돌아오면 첫 로드(목록·공고·계약·후기·근태)를 처음부터 다시 했다.
   //   새로고침·재시도·다시 지원 뒤 갱신은 그대로 다시 읽는다. 단독 화면(route)에는 영향이 없다.
   @override
   bool get wantKeepAlive => widget.onBack != null;
 
-  DateTime _now() => (widget.clock ?? DateTime.now)();
+  DateTime _now() => (widget.clock ?? AppClock.now)();
   /// [R5.3E.2] 나에게 온 진행 중인 근무 변경 제안.
   List<ConfirmedReassignmentProposal> _reassignProposals = const [];
   // ─── 포맷터 캐싱 ──────────────────────────────────────────────────────────
@@ -163,9 +179,15 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
   Map<String, MonthlyReviewModel?>      _reviewMap     = {};
   final Map<String, TOModel>            _toCache       = {};
 
-  /// [SYSTEM-INTEGRATION-POSTING-1] 조회에 실패한 공고 id — 삭제된 공고와 다르다.
+  /// 조회에 실패한 공고 id — 삭제된 공고와 다르다.
   final Set<String>                     _toLoadFailedIds = {};
+
+  /// 읽기 권한 거절(permission-denied)을 받은 공고 id — 일시 실패([_toLoadFailedIds])와 다르다.
+  ///   '새로고침하면 다시 보여요' 같은 복구 약속을 하지 않고, 지금 볼 수 없다는 사실만 말한다.
+  final Set<String>                     _toDeniedIds = {};
   final Map<String, MonthlyReviewModel?> _reviewKeyCache = {};
+  /// [R6 J14] 리뷰 작성 여부를 못 읽은 지원서 id — '리뷰 없음'(작성 권유)과 다르다. 다음 읽기가 성공하면 빠진다.
+  final Set<String> _reviewUnknownAppIds = {};
   bool _contractsLoaded = false;
 
   /// [E1-MYA] 확정 근무가 실제로 어떻게 끝났는지 — applicationId 로 건다.
@@ -213,7 +235,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
   static const int _maxAutoLoad = 5;
   static const int _pageSize    = 20;
 
-  // ── [PERF-L18 같은 패턴 · 판정291 §1] 고른 묶음이 비면 다음 페이지를 이어 읽는 자동 연쇄의 예산 ─────
+  // ── 고른 묶음이 비면 다음 페이지를 이어 읽는 자동 연쇄의 예산 ─────
   //   예전에는 페이지 상한(5)만 있었고, 상한에 닿으면 `_hasMore = false` 로 **끝이라고 단정**해
   //   '이 묶음에 해당하는 지원이 없다'를 말했다(서버는 끝이라고 하지 않았다). 이제 페이지·시간 두 상한 중
   //   먼저 닿으면 자동 요청만 멈추고 hasMore 는 서버 값 그대로 — 목록 끝에서 "여기까지 확인했어요 · 더 찾아보기".
@@ -236,7 +258,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
   /// 당겨서 새로고침·다시 시도 — 공고 정보까지 새로 읽는다(변경 뒤 자동 재조회는 공고 캐시를 둔다).
   Future<void> _refreshByUser() => _loadApplications(refreshTOs: true);
 
-  // ── [PERF-L44 · 판정291 §4] 초대 수락의 세무 축 미리 읽기(공고 상세 `_takeTaxStatus` 와 같은 규칙) ─────
+  // ── 초대 수락의 세무 축 미리 읽기(공고 상세 `_takeTaxStatus` 와 같은 규칙) ─────
   //   목록에 초대가 있으면 목록을 받은 직후 출발시킨다. 60초 안·성공일 때만 쓰고 아니면 누를 때 다시 읽는다.
   //   판정은 그대로 — 최종 판단은 callableAcceptTOInvitation 이다.
   static const Duration _taxPrefetchMaxAge = Duration(seconds: 60);
@@ -279,23 +301,79 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
 
   // ─── 생명주기 ─────────────────────────────────────────────────────────────
 
+  /// [impl_27b · L48 같은 꼴] 변경 제안 읽기 차례 — 늦게 끝난 옛 목록이 응답 뒤 새 목록을 덮지 않게.
+  int _proposalsGen = 0;
+
   @override
   void initState() {
     super.initState();
     // 구 initialTabIndex(최대 6) → 새 그룹 인덱스(최대 4)로 clamp
     _selectedGroupIdx = widget.initialTabIndex.clamp(0, _UiGroup.values.length - 1);
     _scrollController.addListener(_onScroll);
+    // 내 지원 첫 진입 — 첫 내용 = 지원 목록(공고·계약·후기·근태 합류) · 완료 = + 재배치 제안.
+    final perf = PerfScreen.begin('PERF_SCREEN', 'myApplications');
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _loadApplications();
+      // [bundle3] 첫 진입 읽기(지원 목록 첫 쪽 · 변경 제안 · 계약 · 근태 달)를 한 왕복으로 미리 받는다 — loader 는 그대로.
+      final prefetch = _prefetchFirstEntry();
+      final a = _loadApplications().whenComplete(() => perf?.first(n: _applications.length));
       // [R5.3E.2] 지원서 목록과 독립이다 — 제안은 별도 entity이고,
       //   Application 목록에는 나타나지 않는다(아직 좌석을 잡지 않았다).
-      _loadReassignProposals();
+      final b = _loadReassignProposals();
+      Future.wait([a, b]).whenComplete(() {
+        perf?.done();
+        prefetch?.release();
+      }).ignore();
     });
   }
 
+  /// [bundle3] 내 지원 첫 진입 읽기 묶음 — `_loadApplications`·`_loadReassignProposals` 가 부를 호출과 같은 이름·인자.
+  ///   계약·근태 달은 홈이 받아 둔 내 지원 내역(캐시)으로 짐작한다 — 확정 근무가 없으면 계약을 받지 않고,
+  ///   근태는 첫 쪽에 들 지원서의 지난 확정 근무 달만(이미 받아 둔 달 제외). 짐작이 틀린 항목은 쓰이지 않는다.
+  ///   시험 대역(widget.reads)이 있으면 하지 않는다.
+  ReadBundleHandle? _prefetchFirstEntry() {
+    if (widget.reads != null) return null;
+    final uid = Provider.of<UserProvider>(context, listen: false).currentUser?.uid;
+    if (uid == null) return null;
+    final svc = FirestoreService();
+    final cached = svc.peekMyApplications(uid);
+    final items = <ReadBundleItem>[
+      const ReadBundleItem('callableGetMyApplications', {'limit': _pageSize}),
+      const ReadBundleItem('callableGetMyConfirmedReassignmentProposals', {}),
+    ];
+    if (cached != null) {
+      final page = [...cached]..sort((a, b) => b.appliedAt.compareTo(a.appliedAt));
+      final first = page.take(_pageSize).toList();
+      if (first.any((a) => a.status == AppStatus.confirmed || a.status == AppStatus.contractPending)) {
+        items.add(const ReadBundleItem('getMyContracts', {'pageSize': 200}));
+      }
+      final today = FormatHelper.toKstDate(_now());
+      final months = <String, DateTime>{};
+      for (final app in first) {
+        if (!AppStatus.confirmedStatuses.contains(app.status)) continue;
+        final rd = _reviewDate(app);
+        if (rd == null) continue;
+        final d = FormatHelper.toKstDate(rd);
+        if (d.isAfter(today)) continue;
+        months['${d.year}-${d.month}'] = d;
+      }
+      for (final d in months.values.take(6)) {
+        if (svc.hasMyMonthlyAttendancesReady(userId: uid, year: d.year, month: d.month)) continue;
+        items.add(ReadBundleItem('getMyMonthlyAttendances', {'year': d.year, 'month': d.month}));
+      }
+    }
+    // [F317-INVALIDATION] 손잡이를 남겨 첫 로드 전에 화면을 떠나면 dispose 에서 버린다.
+    return _firstEntryPrefetch = ReadBundleHub.instance.prefetch(items, perfCall: 'myApplications/readBundle');
+  }
+
+  /// [F317-INVALIDATION] 첫 진입 읽기 묶음 손잡이 — 첫 로드가 끝나거나 화면이 닫히면 release.
+  ReadBundleHandle? _firstEntryPrefetch;
+
   @override
   void dispose() {
+    // [F317-INVALIDATION] 떠난 화면이 미리 받아 둔(받는 중인) 지원·근태 응답을 남기지 않는다 —
+    //   첫 페이지를 기다리던 loader 가 늦게 깨어나 옛 슬롯을 소비·캐시 저장하는 경로를 끊는다.
+    _firstEntryPrefetch?.release();
     _scrollController.dispose();
     super.dispose();
   }
@@ -324,7 +402,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
     _fetchInProgress = true;
     final uid = Provider.of<UserProvider>(context, listen: false).currentUser?.uid;
     if (uid == null) {
-      // [AUD-5 ①-2] 잠금을 켠 채 돌아가면 스켈레톤이 끝나지 않고 새로고침 · 다시 시도도 영구히 막혔다(finally 를 거치지 않음).
+      // 잠금을 켠 채 돌아가면 스켈레톤이 끝나지 않고 새로고침 · 다시 시도도 영구히 막혔다(finally 를 거치지 않음).
       //   잠금을 풀고 실패 본문(다시 시도)으로 간다 — 다시 로그인한 뒤 다시 시도하면 읽는다.
       _fetchInProgress = false;
       ToastHelper.showError('로그인이 필요합니다.');
@@ -341,9 +419,12 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
         ? null
         : (apps: _applications, lastDocId: _lastDocId, hasMore: _hasMore, moreFailed: _moreFailed,
             contractsLoaded: _contractsLoaded, contractsFailed: _contractsFailed, attFailed: _attendanceFailed,
-            toCache: Map.of(_toCache), toFailed: Set.of(_toLoadFailedIds), reviewKeys: Map.of(_reviewKeyCache),
+            toCache: Map.of(_toCache), toFailed: Set.of(_toLoadFailedIds), toDenied: Set.of(_toDeniedIds),
+            reviewKeys: Map.of(_reviewKeyCache),
             attMonths: Set.of(_attendanceMonths), attByApp: Map.of(_attendanceByApp));
-    // [PERF-L46 · 판정291 §3] 받은 목록이 있으면 **비우지 않고**(뼈대·깜빡임 0) 다시 읽어 성공하면 바꾼다(SWR).
+    // 사용자가 직접 새로고침했다 — 이 계정의 '권한 거절' 세션 기억을 버리고 다시 확인한다.
+    if (refreshTOs) TODeniedSessionCache.clearFor(uid);
+    // 받은 목록이 있으면 **비우지 않고**(뼈대·깜빡임 0) 다시 읽어 성공하면 바꾼다(SWR).
     //   공고 정보 캐시는 둔다(사용자 새로고침이면 비운다). 근태는 다시 읽는다(달 표시만 비운다 — 보이는 값은 성공 때 바뀐다).
     //   실패는 위 DU554 그대로 — 직전 목록 + 안내. 최초·이전 0건·이전 실패는 예전 경로(뼈대 → 결과/실패 본문)다.
     final swr = prev != null;
@@ -388,16 +469,31 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
         debugPrint('⚠️ autoExpirePendingApplications 실패 (무시): $e');
       }));
 
-      final page = await _reads.myApplicationsPaged(
+      final page = await PerfLog.timed('PERF_SCREEN.call', 'myApplications/page', () => _reads.myApplicationsPaged(
         uid: uid, pageSize: _pageSize,
-      );
+      ));
+      // [F317-INVALIDATION] 첫 페이지를 기다리는 사이 화면을 떠났으면(또는 로그아웃으로 계정이 바뀌었으면)
+      //   계약·근태 등 뒤따르는 읽기를 출발시키지 않는다 — 폐기된 loader 가 옛 미리 받기를 소비하거나
+      //   새 세션 계정으로 다시 읽지 않게. (finally 가 잠금을 푼다)
+      if (!mounted) return;
+      if (Provider.of<UserProvider>(context, listen: false).currentUser?.uid != uid) {
+        // 이 회차는 옛 계정 것이다 — 그 목록을 새 계정 화면에 남기지 않고 다시 시도 본문으로.
+        setState(() {
+          _applications = [];
+          _isLoading = false;
+          _loadFailed = true;
+          _stale = false;
+          _cachedFiltered = null;
+        });
+        return;
+      }
       final items      = page['items'] as List<ApplicationModel>;
       // [L21] 계약·후기·근태는 지원서 필드만 본다(공고 불필요) — 공고 읽기(R2)와 **동시에** 출발한다.
       //   예전에는 공고를 다 읽은 뒤에야 출발해 한 왕복이 더 걸렸다. 실패 처리·판정은 그대로다.
       final bare = _withoutTO(items);
 
       final initResults = await Future.wait([
-        _attachTOInfo(items),
+        PerfLog.timed('PERF_SCREEN.call', 'myApplications/tos', () => _attachTOInfo(items)),
         // 계약 조회가 실패해도 지원 목록 자체는 유효하다 — 전체를 ERROR 로
         // 만들지 않는다. 대신 실패했다는 사실을 남겨 "계약 없음"과 구분한다.
         _loadContracts(uid, bare).catchError((e) {
@@ -425,7 +521,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
           _loadFailed    = false;
           _cachedFiltered = null;
         });
-        _maybePrefetchTax(); // [PERF-L44]
+        _maybePrefetchTax(); //
         // [발견·수정] 처음 연 묶음(예: 홈 초대 배너 → '초대')이 첫 페이지에 없으면 화면이 빈 채 멈췄다 —
         //   이어읽기는 묶음을 바꿀 때·다음 페이지 뒤에만 걸렸고, 빈 목록에서는 스크롤도 생기지 않는다.
         //   묶음 전환과 같은 방식으로 이어 읽는다(자동 예산 안 · 서버 hasMore 그대로).
@@ -459,6 +555,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
             _attendanceFailed = prev.attFailed;
             _toCache..clear()..addAll(prev.toCache);
             _toLoadFailedIds..clear()..addAll(prev.toFailed);
+            _toDeniedIds..clear()..addAll(prev.toDenied);
             _reviewKeyCache..clear()..addAll(prev.reviewKeys);
             _attendanceMonths..clear()..addAll(prev.attMonths);
             _attendanceByApp..clear()..addAll(prev.attByApp);
@@ -523,7 +620,8 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
     //   초대가 아닌 건은 지금처럼 목록의 삭제 카드가 canonical 표현이다.
     if (to == null || to.isSoftDeleted) {
       if (app.status != 'INVITED') {
-        ToastHelper.showWarning('해당 공고가 삭제되어 상세를 열 수 없습니다.');
+        // 공고를 못 읽는 이유는 삭제만이 아니다(비공개·권한·연결) — 약속은 목록 카드에 남아 있다.
+        ToastHelper.showWarning('공고 상세를 열 수 없어요 · 목록에서 내 근무 약속을 확인해 주세요');
         return;
       }
       await Navigator.push(
@@ -559,11 +657,11 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
   String _firestoreErrMsg(dynamic e, String fallback) {
     if (e is FirebaseException) {
       return switch (e.code) {
-        'unavailable' || 'network-request-failed' => '네트워크 연결을 확인해 주세요.',
-        'permission-denied'                        => '권한이 없습니다. 관리자에게 문의하세요.',
-        'not-found'                                => '데이터를 찾을 수 없습니다.',
-        'deadline-exceeded' || 'cancelled'         => '요청 시간이 초과되었습니다.',
-        _                                          => fallback,
+        ApiCode.unavailable || ApiCode.networkRequestFailed => '네트워크 연결을 확인해 주세요.',
+        ApiCode.permissionDenied => '권한이 없습니다. 관리자에게 문의하세요.',
+        ApiCode.notFound => '데이터를 찾을 수 없습니다.',
+        ApiCode.deadlineExceeded || ApiCode.cancelled => '요청 시간이 초과되었습니다.',
+        _ => fallback,
       };
     }
     return fallback;
@@ -618,7 +716,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
         });
         final filtered = _filteredApplications;
         if (filtered.isEmpty && _hasMore && !_isLoadingMore) {
-          // [PERF-L18 같은 패턴] 페이지·시간 두 상한 안에서만 자동으로 잇는다. 닿으면 멈추기만 한다 —
+          // 페이지·시간 두 상한 안에서만 자동으로 잇는다. 닿으면 멈추기만 한다 —
           //   hasMore 를 false 로 바꿔 '없다'고 단정하지 않는다(서버가 끝이라고 한 때만 끝).
           final started = _autoLoadStartedAt ??= _now();
           if (_autoLoadCount < _maxAutoLoad &&
@@ -653,6 +751,23 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
   List<_ApplicationWithTO> _withoutTO(List<ApplicationModel> apps) =>
       [for (final a in apps) _ApplicationWithTO(application: a)];
 
+  /// 공고 한 건 — 못 읽은 이유까지. 예전 모양만 준 읽기 경계는 '못 읽음 = 일시 실패'.
+  Future<TOLookup> _lookupTO(String toId) {
+    final f = _reads.toLookup;
+    if (f != null) return f(toId);
+    return _reads.toOrFailure(toId).then(TOLookup.fromLegacy);
+  }
+
+  /// 지금 로그인한 계정 — 권한 거절 세션 기억의 칸. 모르면 null(기억을 쓰지 않고 읽는다).
+  String? _sessionUidOrNull() {
+    if (!mounted) return null;
+    try {
+      return Provider.of<UserProvider>(context, listen: false).currentUser?.uid;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<List<_ApplicationWithTO>> _attachTOInfo(List<ApplicationModel> apps) async {
     final toIds = apps.map((a) => a.toId).whereType<String>().toSet().toList();
     if (toIds.isEmpty) {
@@ -660,19 +775,41 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
     }
     final uncachedIds = toIds.where((id) => !_toCache.containsKey(id)).toList();
     if (uncachedIds.isNotEmpty) {
-      // [SYSTEM-INTEGRATION-POSTING-1] 못 읽은 공고를 '삭제된 공고'로 말하지 않는다.
-      //   근로자에게는 자기 약속이 사라진 것처럼 읽힌다.
-      final fetched = await Future.wait(
-          uncachedIds.map((id) => _reads.toOrFailure(id)));
-      for (var i = 0; i < uncachedIds.length; i++) {
-        final r = fetched[i];
-        if (r.to != null) {
-          _toCache[r.to!.id] = r.to!;
-          _toLoadFailedIds.remove(uncachedIds[i]);
-        } else if (r.failed) {
-          _toLoadFailedIds.add(uncachedIds[i]);
+      // 이 세션 · 이 계정에서 이미 권한 거절을 받은 공고는 진입할 때마다 다시 묻지 않는다
+      //   (세션이 바뀌거나 사용자가 직접 새로고침하면 다시 확인 — 영구 저장 0).
+      final uid = _sessionUidOrNull();
+      final fetchIds = <String>[];
+      for (final id in uncachedIds) {
+        if (uid != null && TODeniedSessionCache.isDenied(uid, id)) {
+          _toDeniedIds.add(id);
+          _toLoadFailedIds.remove(id);
         } else {
-          _toLoadFailedIds.remove(uncachedIds[i]);
+          fetchIds.add(id);
+        }
+      }
+      // 못 읽은 공고를 '삭제된 공고'로 말하지 않는다.
+      //   근로자에게는 자기 약속이 사라진 것처럼 읽힌다.
+      final fetched = await Future.wait(fetchIds.map(_lookupTO));
+      for (var i = 0; i < fetchIds.length; i++) {
+        final id = fetchIds[i];
+        final r = fetched[i];
+        switch (r.kind) {
+          case TOLookupKind.found:
+            _toCache[r.to!.id] = r.to!;
+            _toLoadFailedIds.remove(id);
+            _toDeniedIds.remove(id);
+            if (uid != null) TODeniedSessionCache.forget(uid, id);
+          case TOLookupKind.denied:
+            _toDeniedIds.add(id);
+            _toLoadFailedIds.remove(id);
+            if (uid != null) TODeniedSessionCache.markDenied(uid, id);
+          // [J18] 인증 실패는 권한 거절 기억에 넣지 않는다 — 재인증·새로고침 때 다시 읽는다(일시 실패와 같은 표시).
+          case TOLookupKind.failed || TOLookupKind.unauthenticated:
+            _toLoadFailedIds.add(id);
+            _toDeniedIds.remove(id);
+          case TOLookupKind.missing:
+            _toLoadFailedIds.remove(id);
+            _toDeniedIds.remove(id);
         }
       }
     }
@@ -692,7 +829,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
         a.application.status == AppStatus.confirmed ||
         a.application.status == AppStatus.contractPending);
     if (!hasConfirmed) return {};
-    final contracts = await _reads.contractsByWorker(uid);
+    final contracts = await PerfLog.timed('PERF_SCREEN.call', 'myApplications/contracts', () => _reads.contractsByWorker(uid));
     final result = <String, EmploymentContractModel>{};
     for (final c in contracts) {
       final ids = c.applicationIds.isNotEmpty ? c.applicationIds : [c.applicationId];
@@ -734,13 +871,15 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
         .where((entry) => !_attendanceMonths.contains(entry.key))
         .map((entry) async {
       try {
-        final list = await _reads.monthlyAttendances(
+        final list = await PerfLog.timed('PERF_SCREEN.call', 'myApplications/monthAttendances', () => _reads.monthlyAttendances(
           userId: uid, year: entry.value.year, month: entry.value.month,
-        );
+        ));
         for (final att in list) {
           if (att.userId != uid) continue;      // self-uid 계약을 화면에서도 지킨다
           if (att.applicationId.isEmpty) continue;
-          _attendanceByApp[att.applicationId] = att;
+          // [N7] (지원서, KST 근무일) 로 둔다 — 장기 지원서의 여러 날 근태가 한 칸을 덮어쓰지 않는다
+          //   (예전: 달 안 마지막 문서·여러 달 동시 조회의 완료 순서가 이겼다).
+          _attendanceByApp[_attKey(att.applicationId, att.workDate)] = att;
         }
         _attendanceMonths.add(entry.key);
       } catch (e) {
@@ -750,24 +889,80 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
     }));
   }
 
+  /// [N7] 근태 칸 키 = (applicationId, KST 근무일 'YYYY-MM-DD').
+  static String _attKey(String appId, DateTime workDate) =>
+      '$appId|${FormatHelper.toKstDateKey(workDate)}';
+
   /// [E1-MYA] 그 지원서의 근태. 못 읽었으면 **null 이 아니라 UNKNOWN** 이므로
   ///   호출부가 `_attendanceFailed` 를 먼저 본다.
-  AttendanceModel? _attendanceOf(ApplicationModel app) =>
-      _attendanceByApp[app.id];
+  ///
+  ///   행이 말하는 **정확한 날짜 하나**의 근태만 고른다.
+  ///   · 단기 = 그 근무일의 근태.
+  ///   · 장기 = 이 행이 말하는 날(계약 마지막 날 `_reviewDate`)의 근태. 그 이전 날짜 중 '읽힌 날의 가장 늦은 것'을 쓰지 않는다 —
+  ///     어느 달이 읽혔는지는 다른 지원서가 정해 같은 행의 결말이 목록 구성에 따라 달라졌다(303r 반례).
+  ///     그 근태가 노쇼·결근이어도 계약 전체를 노쇼로 바꾸지 않는다: 배지는 계약 상태 그대로([_attendanceStatusInfo]),
+  ///     문장은 날짜를 붙인 하루의 사실로 말한다([_dayFactPrefix]).
+  AttendanceModel? _attendanceOf(ApplicationModel app) {
+    if (!app.isLongTermApplication) {
+      return _attendanceByApp[_attKey(app.id, app.workDate)];
+    }
+    final rd = _reviewDate(app);
+    if (rd == null) return null;
+    return _attendanceByApp[_attKey(app.id, rd)];
+  }
+
+  /// 이 행의 달(행이 말하는 날의 KST 월) 근태를 읽지 못했는가 — 그 달이 읽히지 않았으면 UNKNOWN.
+  ///   다른 달의 성공·실패는 이 행의 판정에 쓰지 않는다(예전: 한 달이라도 실패하면 모든 행이 같은 표식을 봤다).
+  bool _attendanceUnknownFor(ApplicationModel app) {
+    final rd = _reviewDate(app);
+    if (rd == null) return false;
+    final d = FormatHelper.toKstDate(rd);
+    return !_attendanceMonths.contains('${d.year}-${d.month}');
+  }
+
+  /// [N7] 장기 행의 하루 사실 문장(노쇼·결근·출근 기록 없음·근무 중·정산 중) 앞에 붙이는 날짜('11/30 ') — 계약 전체가 아니라
+  ///   그 날의 사실임을 밝힌다. 단기는 ''(행 자체가 그 근무일).
+  String _dayFactPrefix(ApplicationModel app, AttendanceModel att) {
+    if (!app.isLongTermApplication) return '';
+    final d = FormatHelper.toKstDate(att.workDate);
+    return '${d.month}/${d.day} ';
+  }
 
   // ── [DEVICE-MISMATCH-FIX] 근태 결말이 지원서 상태보다 먼저다 ────────────
-  // [DU557 · T2-b] 문맥 행 상태 문장 = 판단 본문 16/1.5/400 · 의미색 그대로 · 중립 textPrimary(R-6) · 낱말 사이에서만 줄바꿈(KeepWordsText — data 원문 그대로).
+  // 문맥 행 상태 문장 = 판단 본문 16/1.5/400 · 의미색 그대로 · 중립 textPrimary(R-6) · 낱말 사이에서만 줄바꿈(KeepWordsText — data 원문 그대로).
   static final _missedShiftText = KeepWordsText(
     '근무 시간이 지났어요 · 출근 기록이 없어요',
     style: AppTextStyles.roleBody(color: AppColors.warningDark),
   );
   // [DU544] 행동 없는 상태 문장에는 상태 색을 주지 않는다 — 상태 색은 위 배지 하나가 말한다.
-  // [DU556 · F147] 판단 본문 16/1.5/400 · 중립 = 판단 글 textPrimary(감사148 R-6) · [DU557] 수집 도우미 이관(w is Text) 뒤 KeepWordsText(낱말 구조 보장).
+  // 판단 본문 16/1.5/400 · 중립 = 판단 글 textPrimary(감사148 R-6) · [DU557] 수집 도우미 이관(w is Text) 뒤 KeepWordsText(낱말 구조 보장).
   static final _settlingText = KeepWordsText('근무가 끝났어요 · 정산 중', style: AppTextStyles.roleBody());
+
+  /// [B2 · 2026-12-02] 출근만 있고 퇴근이 없는 근무. 그 날 예정 종료 전이면 `근무 중`,
+  ///   지났으면 `퇴근 기록이 없어요`(출근 기록 없음과 같은 warning 문장) — 끝난 근무를 진행 중이라고 말하지 않는다.
+  ///   근태를 바꾸지 않는다(퇴근 처리는 출퇴근 화면·서버 몫).
+  Widget _checkedInNoCheckoutText(ApplicationModel app, AttendanceModel att, DateTime now) {
+    final prefix = _dayFactPrefix(app, att);
+    if (app.hasShiftEndedOn(att.workDate, now)) {
+      return KeepWordsText('$prefix퇴근 기록이 없어요',
+          style: AppTextStyles.roleBody(color: AppColors.warningDark));
+    }
+    return KeepWordsText('$prefix근무 중이에요', style: AppTextStyles.roleBody());
+  }
+
+  /// [B2 · 2026-12-02] 근무일이 지난 계약 미완료(CONTRACT_PENDING) — 근태 결말이 없을 때의 문장.
+  ///   `관리자가 계약서를 준비 중이에요`·`계약 진행 중이에요` 처럼 앞으로의 일로 말하지 않는다. 서버 상태는 그대로다.
+  static String _contractIncompletePastText(ApplicationModel app) =>
+      app.isLongTermApplication
+          ? '시작일이 지났어요 · 계약이 완료되지 않았어요'
+          : '근무일이 지났어요 · 계약이 완료되지 않았어요';
 
   /// 노쇼·결근으로 마감된 근무의 상태 배지. 그 외에는 null(지원서 상태를 쓴다).
   _StatusInfo? _attendanceStatusInfo(ApplicationModel app) {
     if (!AppStatus.confirmedStatuses.contains(app.status)) return null;
+    // [N7 · 판정302] 장기 계약 행의 배지는 계약 상태다 — 어느 하루의 노쇼·결근으로 계약 전체 배지를 바꾸지 않는다
+    //   (날짜별 사실은 상태 문장이 날짜와 함께 말한다).
+    if (app.isLongTermApplication) return null;
     final att = _attendanceOf(app);
     if (att == null) return null;
     if (att.isNoShow) {
@@ -796,21 +991,21 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
     }
     final att = _attendanceOf(app);
     if (att == null) {
-      if (_attendanceFailed) return null;
+      if (_attendanceUnknownFor(app)) return null;
       return app.hasShiftEndedAt(now) ? _missedShiftText : null;
     }
     if (att.isNoShow) {
-      return KeepWordsText('노쇼 처리됐어요', style: AppTextStyles.roleBody(color: AppColors.errorDark));
+      return KeepWordsText('${_dayFactPrefix(app, att)}노쇼 처리됐어요', style: AppTextStyles.roleBody(color: AppColors.errorDark));
     }
     if (att.isAbsent) {
       // [DU610b] 결근 결과 문장 = errorDark(판정139 :44 · 배지와 같은 짝) — 위 미출근 문장(_missedShiftText)은 warning 그대로.
-      return KeepWordsText('결근 처리됐어요', style: AppTextStyles.roleBody(color: AppColors.errorDark));
+      return KeepWordsText('${_dayFactPrefix(app, att)}결근 처리됐어요', style: AppTextStyles.roleBody(color: AppColors.errorDark));
     }
     if (!att.hasCheckedIn) {
       return app.hasShiftEndedAt(now) ? _missedShiftText : null;
     }
     if (!att.hasCheckedOut) {
-      return KeepWordsText('근무 중이에요', style: AppTextStyles.roleBody());
+      return _checkedInNoCheckoutText(app, att, now);
     }
     if (att.isWageConfirmed || att.isWageTransferred) {
       return KeepWordsText('근무 완료', style: AppTextStyles.roleBody());
@@ -826,7 +1021,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
       final app = item.application;
       if (app.status != AppStatus.confirmed) return false;
       final rd = _reviewDate(app);
-      return rd != null && rd.isBefore(DateTime.now());
+      return rd != null && rd.isBefore(AppClock.now());
     }).toList();
     if (relevant.isEmpty) return {};
 
@@ -846,18 +1041,34 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
     final uncachedKeys = keyToAppIds.keys
         .where((k) => !_reviewKeyCache.containsKey(k))
         .toList();
+    final failedKeys = <String>{};
     if (uncachedKeys.isNotEmpty) {
+      // [R6 J14] 키마다 따로 — 한 건 실패가 다른 행의 리뷰 사실을 지우지 않는다. 실패 키는 캐시하지 않아 다음에 다시 읽는다.
       final fetched = await Future.wait(
-        uncachedKeys.map((key) => _reads.reviewById(key)),
+        uncachedKeys.map((key) => _reads.reviewById(key).then<({bool ok, MonthlyReviewModel? r})>(
+            (r) => (ok: true, r: r),
+            onError: (Object e) { // err-ok: J14 선택 필드(리뷰 작성 여부)만 '확인 불가 · 다시 시도' 행 — 근무·지원 본문은 그대로
+              debugPrint('⚠️ 리뷰 작성 여부 조회 실패($key): $e');
+              return (ok: false, r: null);
+            })),
       );
       for (var i = 0; i < uncachedKeys.length; i++) {
-        _reviewKeyCache[uncachedKeys[i]] = fetched[i];
+        if (fetched[i].ok) {
+          _reviewKeyCache[uncachedKeys[i]] = fetched[i].r;
+        } else {
+          failedKeys.add(uncachedKeys[i]);
+        }
       }
     }
 
     final result = <String, MonthlyReviewModel?>{};
     for (final entry in keyToAppIds.entries) {
       for (final appId in entry.value) {
+        if (failedKeys.contains(entry.key)) {
+          _reviewUnknownAppIds.add(appId);
+          continue;
+        }
+        _reviewUnknownAppIds.remove(appId);
         result[appId] = _reviewKeyCache[entry.key];
       }
     }
@@ -914,14 +1125,14 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
     final totalIsZero = !_isLoading && _applications.isEmpty && !_hasMore;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface,
       appBar: isEmbedded
           ? null
           : AppBar(
               title: const Text('내 지원 내역'),
-              backgroundColor: Colors.white,
+              backgroundColor: AppColors.surface,
               foregroundColor: AppColors.textPrimary,
-              // [E2-APPBAR-ON-LIGHT] foregroundColor 만으로는 테마의 흰
+              // foregroundColor 만으로는 테마의 흰
               //   titleTextStyle·iconTheme 를 못 이긴다 — 제목·뒤로가기가 사라졌다.
               titleTextStyle: LightAppBarStyle.title(context),
               iconTheme: LightAppBarStyle.iconTheme,
@@ -981,7 +1192,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
               if (_selectedGroupIdx == i) return;
               setState(() {
                 _selectedGroupIdx = i;
-                _resetAutoLoad(); // [PERF-L18 같은 패턴] 새 묶음 = 새 예산
+                _resetAutoLoad(); // 새 묶음 = 새 예산
                 _cachedFiltered   = null;
               });
               WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1004,7 +1215,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
               alignment: Alignment.center,
               child: Text(
                 label,
-                style: AppTextStyles.roleAction(color: selected ? Colors.white : AppColors.grey700)
+                style: AppTextStyles.roleAction(color: selected ? AppColors.textOnDark : AppColors.grey700)
                     .copyWith(fontWeight: selected ? FontWeight.w700 : FontWeight.w400),
               ),
             ),
@@ -1062,2113 +1273,10 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
     );
   }
 
-  // ─── [DU547] 목록 조회 실패 ─────────────────────────────────────────────────
-  //   공용 빈 상태 위젯 — 관리자 지원 검토 · 고정근무자 관리 조회 실패와 같은 아이콘 · 색 · 버튼.
-  //   '다시 시도' = 같은 읽기(_loadApplications) — 누르면 곧 로딩으로 바뀌어 버튼이 빠진다(중복 탭 방지).
-  //   당겨 새로고침은 보조로 그대로 둔다(내용이 짧아도 끌 수 있는 스크롤).
-  Widget _buildLoadErrorState() {
-    return RefreshIndicator(
-      onRefresh: _refreshByUser,
-      color: AppColors.brand,
-      child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          AppEmptyState(
-            icon: Icons.error_outline,
-            iconColor: AppColors.error,
-            title: '지원 내역을 불러오지 못했어요',
-            action: TextButton(
-              onPressed: _refreshByUser,
-              // [DU610b] '다시 시도' = 조작 16/700(판정149 :47 ⑦ retry16 · 같은 화면 카드 조작 글과 같은 역할) — 누를 때 동작 그대로.
-              child: Text('다시 시도', style: AppTextStyles.roleAction()),
-            ),
-            asSliver: true,
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ─── [DU553] 다음 페이지 조회 실패 — 목록 끝 행 ──────────────────────────────
-  //   받은 목록 · 더 있음(필터 빈 상태로 가지 않음)은 그대로 두고 그 페이지만 다시 읽는다(_loadMore · 같은 커서).
-  //   누르면 곧 로딩 표시로 바뀌어 버튼이 빠진다(중복 탭 방지). 실패 뒤에는 스크롤 끝 자동 재호출을 멈춘다(_onScroll).
-  Widget _buildLoadMoreErrorRow() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Column(
-        children: [
-          KeepWordsText(
-            '지원 내역을 더 불러오지 못했어요',
-            textAlign: TextAlign.center,
-            // [DU610b] 목록 끝 실패 안내 = 판단 본문 16 · 중립 textSecondary 그대로(판정149 :47 ⑦ · 끝 행 중립 유지).
-            style: AppTextStyles.roleBody(color: AppColors.textSecondary),
-          ),
-          TextButton(
-            onPressed: _loadMore,
-            child: Text('다시 시도', style: AppTextStyles.roleAction()),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ─── [PERF-L18 같은 패턴] 자동 이어읽기 예산이 다 됐다 — 끝이 아니다 ───────────────────
-  //   목록 끝 실패 행(DU553)과 같은 배치·글 위계. "없다"·"0건"이라고 하지 않는다.
-  Widget _buildAutoLoadStoppedRow() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Column(
-        children: [
-          KeepWordsText(
-            '여기까지 확인했어요 · 더 찾아볼 수 있어요',
-            textAlign: TextAlign.center,
-            style: AppTextStyles.roleBody(color: AppColors.textSecondary),
-          ),
-          TextButton(
-            onPressed: _loadMoreByUser,
-            child: Text('더 찾아보기', style: AppTextStyles.roleAction()),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ─── [DU554] 다시 읽기 실패 — 이전에 받은 목록 위 안내 ───────────────────────────
-  //   글 · 면 · 아이콘 · 적응 행(좁으면 버튼 아래) = 고정근무자 관리 재조회 실패 띠(DU543). '다시 시도' = 같은 읽기(_loadApplications) —
-  //   누르면 읽는 동안 안내가 내려가 버튼이 빠진다(중복 탭 방지). 칩 아래 고정 자리라 필터 빈 문구 위에도 그대로 보인다.
-  Widget _buildStaleNotice() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-      padding: EdgeInsets.symmetric(horizontal: ResponsiveHelper.spacing(context, 12), vertical: ResponsiveHelper.spacing(context, 8)),
-      decoration: BoxDecoration(color: AppColors.warningBg, borderRadius: BorderRadius.circular(8)),
-      child: AdaptiveActionRow(
-        minRowWidth: 260,
-        gap: ResponsiveHelper.spacing(context, 8),
-        leading: Row(children: [
-          const Icon(Icons.sync_problem, size: 16, color: AppColors.warningDark),
-          SizedBox(width: ResponsiveHelper.spacing(context, 8)),
-          Expanded(
-            child: KeepWordsText('최신 정보를 불러오지 못했어요. 아래는 이전에 받은 내용입니다.',
-                // [DU610b] 이전 자료 안내 = 판단 본문 16 · warningDark 그대로(판정149 :47 ⑦ · stale 의미색 유지).
-                style: AppTextStyles.roleBody(color: AppColors.warningDark)),
-          ),
-        ]),
-        actions: [TextButton(onPressed: _refreshByUser, child: Text('다시 시도', style: AppTextStyles.roleAction()))],
-      ),
-    );
-  }
-
-  // ─── 빈 상태 (CASE A) — 전체 지원 0건 ──────────────────────────────────────
-  //
-  // SizedBox(width: double.infinity) 필수:
-  // SingleChildScrollView → SizedBox 에 LOOSE 폭 전달 → width 미지정 시
-  // Column 이 intrinsic width(~220dp)로 축소되어 좌측으로 쏠리는 현상 방지.
-
-  Widget _buildNoApplicationEmptyState() {
-    return RefreshIndicator(
-      onRefresh: _refreshByUser,
-      color: AppColors.brand,
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        child: SizedBox(
-          width: double.infinity,  // ← 폭을 available max로 고정
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 130, 24, 60),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                const Icon(
-                  Icons.work_outline,
-                  size: 52,
-                  color: AppColors.grey300,
-                ),
-                const SizedBox(height: 22),
-                // [DU462] B(320 · 2.0)에서 '일자 / 리가'로 음절이 끊겼다 — 낱말 사이에서만 줄바꿈(읽기는 원문).
-                Text(
-                  TextLayout.keepWords('아직 지원한 일자리가 없어요'),
-                  semanticsLabel: '아직 지원한 일자리가 없어요',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.grey700,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                // [DU462] B 에서 '선 / 택하고'로 끊겼다 — 줄바꿈 문자는 두고 낱말 사이에서만(TextLayout.phrases).
-                Text(
-                  TextLayout.phrases('일하고 싶은 날짜를 선택하고\n나에게 맞는 일자리를 찾아보세요.'),
-                  semanticsLabel: '일하고 싶은 날짜를 선택하고\n나에게 맞는 일자리를 찾아보세요.',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    height: 1.4,
-                    // [DU461] 빈 상태 부제 grey500(2.68) → textTertiary(AppEmptyState 기본 부제 · DU248).
-                    color: AppColors.textTertiary,
-                  ),
-                ),
-                const SizedBox(height: 32),
-                SizedBox(
-                  height: 52,
-                  width: 220,
-                  child: FilledButton(
-                    onPressed: () => widget.onBack?.call(),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.brand,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                    ),
-                    child: const Text(
-                      '날짜 선택하기',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ─── 빈 상태 (CASE C) — 필터 결과 0건 (전체 > 0) ───────────────────────────
-
-  Widget _buildFilterEmptyState() {
-    final group = _UiGroup.values[_selectedGroupIdx];
-    final String title = switch (group) {
-      _UiGroup.inProgress => '진행 중인 지원이 없어요',
-      _UiGroup.confirmed  => '확정된 일자리가 없어요',
-      _UiGroup.ended      => '종료된 지원 내역이 없어요',
-      _UiGroup.invited    => '받은 초대가 없어요',
-      _UiGroup.all        => '일치하는 지원 내역이 없어요',
-    };
-    final IconData icon = group == _UiGroup.invited
-        ? Icons.mail_outline
-        : Icons.search_off_outlined;
-
-    return RefreshIndicator(
-      onRefresh: _refreshByUser,
-      color: AppColors.brand,
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        child: SizedBox(
-          width: double.infinity,  // ← 동일 이유로 width 고정
-          child: Padding(
-            padding: const EdgeInsets.only(top: 100),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Icon(icon, size: 44, color: AppColors.grey300),
-                const SizedBox(height: 14),
-                Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    color: AppColors.grey600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   // ═══════════════════════════════════════════════════════════════════════════
   // 지원서 카드
   // ═══════════════════════════════════════════════════════════════════════════
 
-  Widget _buildApplicationCard(_ApplicationWithTO item) {
-    final app = item.application;
-    final to  = item.to;
-
-    // TO 소프트 삭제 / 하드 삭제 카드
-    if (to == null || to.isSoftDeleted) {
-      return _buildDeletedCard(app, to);
-    }
-
-    final contract   = _contractMap[app.id];
-    // [DEVICE-MISMATCH-FIX] 근태가 노쇼·결근으로 마감된 근무는 지원서 상태
-    //   (계약 진행 중·확정)보다 그 결말을 먼저 말한다.
-    final statusInfo = _attendanceStatusInfo(app) ??
-        _statusInfo(app.status, app: app);
-    final now        = _now();
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => JobPostingScreen(
-                to: to,
-                workDetails: to.workDetails,
-                myApplication: app,
-                myContract: contract,
-              ),
-            ),
-          ).then((changed) {
-            if (changed == true && mounted) _loadApplications();
-          }),
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.grey200),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.grey300.withValues(alpha: 0.3),
-                  blurRadius: 4,
-                  offset: const Offset(0, 1),
-                ),
-              ],
-              color: Colors.white,
-            ),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // ── 1행: 사업장명 + 상태 배지 ──────────────────────
-                // [DU556 · F147] 사업장 이름 = 필수 식별(보조 14) — 말줄임 없이 낱말 사이에서만 줄바꿈 · 한 줄에 둘이 안 들어가면 배지가 이름 아래로(Wrap).
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    KeepWordsText(app.businessName, style: AppTextStyles.roleSupport()),
-                    _buildStatusBadge(statusInfo),
-                  ],
-                ),
-                const SizedBox(height: 4),
-
-                // ── 2행: 업무명 (TO 제목) ────────────────────────────
-                // [DU556] 카드 제목 17/1.3/700 — 일자리 이름도 식별이라 말줄임 없이 낱말 단위로.
-                KeepWordsText(to.title, style: AppTextStyles.roleCardTitle()),
-                const SizedBox(height: 8),
-
-                // ── 3행: 날짜·시간 ────────────────────────────────────
-                _buildDateTimeRow(app, to, now: now),
-                const SizedBox(height: 4),
-
-                // ── 4행: 급여 ─────────────────────────────────────────
-                _buildWageRow(app),
-
-                // [CROSS-DOMAIN-R5.3E.2] 이 확정에 근무 변경 제안이 와 있는가.
-                //   확정 표시는 그대로 둔다 — 아직 바뀐 것이 없기 때문이다.
-                //   제안은 카드 아래에 별도 줄로 붙는다.
-                _buildReassignmentBanner(app),
-
-                // [R7-CONTRACT-PERIOD-DISCLOSURE] 지원 당시 본 종료일과
-                //   적용된 종료일이 다르면 그 사실을 당사자에게 말한다.
-                //
-                //   서버는 확정할 때 이미 이것을 알고 저장했고, 관리자에게는
-                //   알려 주면서 "지원자에게 안내가 필요할 수 있습니다" 라고
-                //   적어 뒀다. 그런데 지원자 쪽 reader 가 하나도 없었다 —
-                //   날짜가 바뀐 당사자만 그 사실을 몰랐다.
-                //
-                //   공고의 **현재** 종료일을 쓰지 않는다. 지원서에 남은
-                //   snapshot 만 본다 — 공고가 나중에 수정돼도 그 사람의
-                //   약속은 그때 그대로다.
-                PeriodRevisionNoticeCard(
-                  disclosure: PeriodRevisionDisclosure.of(app),
-                ),
-
-                // ── 장기 공고 전용 섹션 ───────────────────────────────
-                if (app.isLongTermApplication &&
-                    AppStatus.confirmedStatuses.contains(app.status)) ...[
-                  _buildLongTermStatusSection(app),
-                  _buildInterimSettlementButton(app),
-                  // [DEFERRED-RESIGN] 퇴사 신청이 없거나 거절된 상태 + CANCELED 아직 아닌 경우만 버튼 표시
-                  // APPROVED 상태여도 status!=CANCELED이면 D+1까지 고용 유지 → 버튼 숨김
-                  if ((app.resignStatus == null ||
-                       app.resignStatus == AppStatus.rejected) &&
-                      app.status != AppStatus.canceled)
-                    _buildResignButton(app),
-                ],
-
-                // ── 구분선 + 컨텍스트 행 ─────────────────────────────
-                // [DU556] 묶음 사이 12(§5 출발값).
-                const SizedBox(height: 12),
-                Container(height: 1, color: AppColors.grey100),
-                const SizedBox(height: 12),
-                _buildContextRow(app, contract, now: now),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ─── 삭제된 공고 카드 (간소화) ─────────────────────────────────────────────
-
-  Widget _buildDeletedCard(ApplicationModel app, TOModel? to) {
-    // [SYSTEM-INTEGRATION-POSTING-1] 못 읽은 것과 없어진 것을 가른다.
-    final loadFailed =
-        to == null && app.toId != null && _toLoadFailedIds.contains(app.toId);
-    final isDeleted = to == null && !loadFailed;
-    final statusInfo = _statusInfo(app.status, app: app);
-    // [DU462] B(320 · 2.0)에서 제목이 '공고 정보를 불…'로 잘리고 부제가 '지원 검 / 토 중'으로 끊겼다 —
-    //   말줄임 대신 낱말 사이에서만 줄바꿈(제목 keepWords · 부제 phrases · 읽기는 원문).
-    final titleText = loadFailed
-        ? '공고 정보를 불러오지 못했어요'
-        : (to == null ? '삭제된 공고' : to.title);
-    final subText = '${app.businessName} · ${statusInfo.label}'
-        '${isDeleted ? ' · 공고 삭제됨' : ''}'
-        '${loadFailed ? ' · 새로고침하면 다시 보여요' : ''}';
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: AppColors.grey50,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.grey200),
-        ),
-        child: Row(children: [
-          Icon(Icons.info_outline, color: AppColors.grey400, size: 18),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(
-                TextLayout.keepWords(titleText),
-                semanticsLabel: titleText,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  // [DU462] grey600(grey50 위 4.41) → textSecondary — 제목 textSecondary · 부제 textTertiary 위계.
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                TextLayout.phrases(subText),
-                semanticsLabel: subText,
-                // [DU461] 부제 grey400(grey50 위 1.79) → textTertiary(같은 화면 카드 보조 줄 · DU459).
-                style: const TextStyle(fontSize: 12, color: AppColors.textTertiary),
-              ),
-            ]),
-          ),
-        ]),
-      ),
-    );
-  }
-
-  // ─── 날짜·시간 행 ────────────────────────────────────────────────────────────
-
-  Widget _buildDateTimeRow(ApplicationModel app, TOModel to, {required DateTime now}) {
-    final String dateText;
-    if (app.isLongTermApplication) {
-      final start = app.desiredStartDate ?? to.startDate ?? app.workDate;
-      final end   = app.actualResignDate ?? app.workEndDate ?? to.endDate;
-      dateText = end != null
-          ? '${FormatHelper.formatDateCompact(start)} ~ ${FormatHelper.formatDateCompact(end)}'
-          : FormatHelper.formatDateLong(start);
-    } else {
-      // [R1.2] workDate = 사업장 운영 날짜(KST calendar date).
-      //   _mdFmt/weekday는 기기 timezone을 따라 UTC 기기에서 하루 전으로 표시됐다.
-      final dt  = app.workDate;
-      final time = (app.startTime.isNotEmpty && app.endTime.isNotEmpty)
-          ? ' · ${app.startTime}~${app.endTime}'
-          : '';
-      dateText = '${FormatHelper.formatDateKorean(dt)}$time';
-    }
-
-    // D-day 배지 (장기 공고 + 확정)
-    final effectiveEnd = app.isLongTermApplication
-        ? (app.actualResignDate ?? app.workEndDate ?? to.endDate)
-        : null;
-
-    return Row(
-      children: [
-        const Icon(Icons.calendar_today_outlined,
-            size: 13, color: AppColors.grey500),
-        const SizedBox(width: 4),
-        // [E2-NARROW] 근무 시각은 사실이라 자르지 않는다 — 320dp × 1.3 에서
-        //   `14:00~1…` 로 종료 시각이 사라졌다. 좁으면 다음 줄로 흐른다
-        //   (`14:00~15:00` 은 공백이 없어 한 덩어리로 넘어간다).
-        Flexible(
-          child: Text(
-            dateText,
-            style: AppTextStyles.roleBody(),
-          ),
-        ),
-        if (app.isLongTermApplication &&
-            AppStatus.confirmedStatuses.contains(app.status) &&
-            effectiveEnd != null) ...[
-          const SizedBox(width: 6),
-          _buildDdayBadge(effectiveEnd, now: now),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildDdayBadge(DateTime endDate, {required DateTime now}) {
-    final end       = FormatHelper.toKstDate(endDate);
-    final todayOnly = FormatHelper.toKstDate(now);
-    final remaining = end.difference(todayOnly).inDays;
-
-    final String label;
-    final Color  color;
-    // [DU477] 글자는 진한 짝(면 · 테두리는 color 그대로). 이전에는 글자도 color 라 10% 면 위 1.99–3.23 이었다.
-    final Color  ink;
-    if (remaining < 0)       { label = '만료';        color = AppColors.grey500; ink = AppColors.textSecondary; }
-    else if (remaining == 0) { label = 'D-Day';       color = AppColors.error;   ink = AppColors.errorDark; }
-    else if (remaining <= 7) { label = 'D-$remaining'; color = AppColors.error;   ink = AppColors.errorDark; }
-    else if (remaining <= 14){ label = 'D-$remaining'; color = AppColors.warning; ink = AppColors.warningDark; }
-    // [DU575] 정상 남은 기간(>14일)은 중립 grey500 10% 면(= grey100) · textSecondary 글(판정139 §4 544-4) — 임박 · 오늘 · 만료 분기와 숫자 · 기준일 그대로.
-    else                     { label = 'D-$remaining'; color = AppColors.grey500; ink = AppColors.textSecondary; }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-      ),
-      child: Text(label, style: AppTextStyles.roleBadge(color: ink)),
-    );
-  }
-
-  // ─── 급여 행 ──────────────────────────────────────────────────────────────────
-
-  /// [F293-WAGE-01] 지원 약속(금액·유형·휴게) + 이 카드가 보여 주는 지원서 시각으로 하루 예상 한 줄. 시급이 아니면 null.
-  ///   약속 휴게 null 은 모름 → '예상 금액 확인 필요'(임의 0 금지).
-  static String? _expectedLine(ApplicationModel a) =>
-      ExpectedWageText.combined(ExpectedDailyWage.forPromise(
-          wageType: a.wageType,
-          rate: a.wage,
-          startTime: a.startTime,
-          endTime: a.endTime,
-          breakMinutes: a.breakMinutes));
-
-  Widget _buildWageRow(ApplicationModel app) {
-    final wageLabel = _expectedLine(app) ??
-        // [C294-WAGE-C] 누락 단가(모델 0)는 '급여 확인 필요'(큰 '0원' 금지).
-        (app.wageTypeLabel.isNotEmpty
-            ? '${app.wageTypeLabel} ${ExpectedWageText.rawWage(app.wage)}'
-            : ExpectedWageText.rawWage(app.wage));
-    // [DU556] 목록 급여 18/1.3/700/0(음수 자간 없음) — 색은 이 화면 급여 강조 brand 그대로(판정 필요 · R-6 textPrimary 대안).
-    return Text(wageLabel, style: AppTextStyles.roleListValue().copyWith(color: AppColors.brand));
-  }
-
-  // ─── 상태 배지 ───────────────────────────────────────────────────────────────
-
-  Widget _buildStatusBadge(_StatusInfo info) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: info.bgColor,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Text(info.label, style: AppTextStyles.roleBadge(color: info.color)),
-    );
-  }
-
-  // ─── 컨텍스트 행 ─────────────────────────────────────────────────────────────
-  // 현재 상태에서 사용자가 다음에 알아야 할 정보 1가지 + 필요 시 액션
-
-  Widget _buildContextRow(
-    ApplicationModel app,
-    EmploymentContractModel? contract, {
-    required DateTime now,
-  }) {
-    switch (app.status) {
-      // ── 대기 중 ─────────────────────────────────────────────────────────────
-      case AppStatus.pending:
-        // [DU556] 좁거나 글자가 크면 '취소'를 문장 아래로(AdaptiveActionRow · stale 안내와 같은 기준 260) · 받는 자리 48 · 조작 16.
-        return AdaptiveActionRow(
-          minRowWidth: 260,
-          leading: KeepWordsText('지원 결과를 기다리고 있어요', style: AppTextStyles.roleBody()),
-          actions: [
-            // 취소 버튼
-            GestureDetector(
-              onTap: _cancellingIds.contains(app.id)
-                  ? null
-                  : () => _cancelApplication(app.id),
-              // [DU544] 확인창을 여는 진입이라 중립 — 같은 카드 줄의 거절 버튼(DU469)과 같은 짝. 빨강은 확인창에서만.
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 48),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-                decoration: BoxDecoration(
-                  color: AppColors.grey100,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Center(
-                  widthFactor: 1,
-                  // [PERF-P12] 처리 중에는 글자만 흐려지던 것을 진행 표시와 함께 보인다(누른 뒤 무반응 0 · 다시 누르기 잠금은 그대로).
-                  child: _cancellingIds.contains(app.id)
-                      ? Row(mainAxisSize: MainAxisSize.min, children: [
-                          const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.grey400),
-                          ),
-                          const SizedBox(width: 6),
-                          Text('취소 중', style: AppTextStyles.roleAction(color: AppColors.grey400)),
-                        ])
-                      : Text('취소', style: AppTextStyles.roleAction(color: AppColors.textSecondary)),
-                ),
-              ),
-            ),
-          ],
-        );
-
-      // ── 계약 진행 중 ─────────────────────────────────────────────────────────
-      case AppStatus.contractPending:
-        // [DEVICE-MISMATCH-FIX] 지난 근무는 계약 진행보다 근태 결말이 먼저다.
-        //   DEV 실측: NO_SHOW 로 마감된 CONTRACT_PENDING 3건이 모두
-        //   `관리자가 계약서를 준비 중이에요`로 보였다(그중 1건은 좌석 반납으로
-        //   관리자 미발송 목록에서도 빠져 계약서가 오지 않는다).
-        final pastOutcome = _pastShiftOutcome(app, now: now);
-        if (pastOutcome != null) return pastOutcome;
-
-        final String ctxText;
-        final VoidCallback? action;
-
-        if (contract == null && _contractsFailed) {
-          // [R8-P7.3] 계약이 없는 것과 계약을 못 읽은 것은 다르다.
-          //   못 읽었는데 "준비 중"이라고 말하면, 서명을 기다리는 계약이
-          //   있어도 근로자는 그 사실도 서명 버튼도 보지 못한다.
-          ctxText = '계약 정보를 불러오지 못했어요. 다시 시도해주세요';
-          action  = () => _refreshContracts();
-        } else if (contract == null) {
-          ctxText = '관리자가 계약서를 준비 중이에요';
-          action  = null;
-        } else {
-          switch (contract.status) {
-            case ContractStatus.pendingWorker:
-              ctxText = '계약서를 확인하고 서명해주세요';
-              action  = _isContractSignOpening
-                  ? null
-                  : () => _openContractSign(contract);
-            case ContractStatus.pendingEmployer:
-              ctxText = '관리자 서명을 기다리고 있어요';
-              action  = null;
-            case ContractStatus.completed:
-              ctxText = '계약이 완료되었어요';
-              action  = null;
-            default:
-              ctxText = '계약 진행 중이에요';
-              action  = null;
-          }
-        }
-        return _contextTextRow(
-          text: ctxText,
-          // [DU544] 누를 수 있을 때(서명 · 다시 시도)만 brand — 기다리는 문장은 중립.
-          color: action != null ? AppColors.brand : AppColors.textPrimary,
-          action: action,
-        );
-
-      // ── 확정 ─────────────────────────────────────────────────────────────────
-      case AppStatus.confirmed:
-        final rd     = _reviewDate(app);
-        final review = _reviewMap[app.id];
-        final today  = FormatHelper.toKstDate(now);
-
-        if (rd != null) {
-          final rdDate = FormatHelper.toKstDate(rd);
-          if (!rdDate.isAfter(today)) {
-            // ── [E1-MYA] 오늘이거나 지난 확정 근무 ───────────────────────
-            //
-            //   예전에는 `rdDate.isBefore(today)` 하나로 `근무 완료`를 말하고
-            //   리뷰까지 권했다. **날짜가 지났다는 것은 근무를 마쳤다는 뜻이
-            //   아니다** — DEV 실측에서 노쇼로 기록된 근무 3건이 모두
-            //   `리뷰를 작성해 주세요`로 보였다.
-            //
-            //   여기서부터는 실제 근태가 말한다. 판정식은 새로 만들지 않고
-            //   출퇴근 화면·홈과 같은 술어를 쓴다(노쇼/결근 → 출근 → 퇴근),
-            //   완료 여부는 리뷰 자격이 이미 쓰던 기준(`isWageConfirmed ||
-            //   isWageTransferred`)을 그대로 따른다.
-            final att = _attendanceOf(app);
-
-            // 못 읽었으면 완료도 노쇼도 말하지 않는다(ERROR ≠ ZERO).
-            if (att == null && _attendanceFailed) {
-              return _contextTextRow(
-                text: '근무 상태를 확인하지 못했어요',
-                color: AppColors.brand,
-                action: () => _loadApplications(),
-              );
-            }
-
-            if (att != null && att.isNoShow) {
-              return KeepWordsText(
-                '노쇼 처리됐어요',
-                style: AppTextStyles.roleBody(
-                    color: AppColors.errorDark),
-              );
-            }
-            if (att != null && att.isAbsent) {
-              return KeepWordsText(
-                '결근 처리됐어요',
-                style: AppTextStyles.roleBody(
-                    color: AppColors.errorDark),
-              );
-            }
-
-            if (att == null) {
-              // 근태 문서가 없다. 오늘이면 아직 근무 전일 수 있고, 지난 날이면
-              //   완료라고 말할 근거가 없다.
-              // [DEVICE-MISMATCH-FIX] 오늘이어도 예정 시간이 끝났으면 "예정"이
-              //   아니다 — DEV 실측 Zdn7(10:00~11:00, 근태 없음)이 14시 넘어서도
-              //   `오늘 근무 예정이에요`였다.
-              if (rdDate == today && app.hasShiftEndedAt(now)) {
-                return _missedShiftText;
-              }
-              return rdDate == today
-                  ? KeepWordsText(
-                      '오늘 근무 예정이에요',
-                      style: AppTextStyles.roleBody(),
-                    )
-                  : KeepWordsText(
-                      '근무 기록이 없어요',
-                      style: AppTextStyles.roleBody(),
-                    );
-            }
-            if (!att.hasCheckedIn) {
-              return KeepWordsText(
-                '출근 기록이 없어요',
-                style: AppTextStyles.roleBody(
-                    color: AppColors.warningDark),
-              );
-            }
-            if (!att.hasCheckedOut) {
-              return KeepWordsText(
-                '근무 중이에요',
-                style: AppTextStyles.roleBody(),
-              );
-            }
-            if (!(att.isWageConfirmed || att.isWageTransferred)) {
-              // 퇴근까지 했지만 근태·급여 확정 전이다. 둘을 같은 말로 합치지
-              //   않는다 — 리뷰도 이 단계에서는 권하지 않는다.
-              // [DEVICE-MISMATCH-FIX] 홈·수입의 `정산 중`과 같은 이름으로 부른다.
-              return _settlingText;
-            }
-
-            // ── 여기부터가 기존 완료 분기 — 근태가 확정된 근무뿐이다 ──
-            if (review != null) {
-              return KeepWordsText(
-                '근무 완료 · 리뷰 작성 완료',
-                style: AppTextStyles.roleBody(),
-              );
-            }
-            // 리뷰 작성 가능 윈도우
-            final monthEnd = DateTime(rd.year, rd.month + 1, 0);
-            final withinWindow = now.isBefore(monthEnd.add(const Duration(days: 15)));
-            if (withinWindow) {
-              return _contextTextRow(
-                text: '리뷰를 작성해 주세요',
-                color: AppColors.brand,
-                action: _reviewDialogOpenIds.contains(app.id)
-                    ? null
-                    : () => _openReviewDialog(app, rd),
-              );
-            }
-            return KeepWordsText(
-              '근무 완료',
-              style: AppTextStyles.roleBody(),
-            );
-          }
-        }
-
-        // 출근 예정 (미래 또는 장기 공고 진행 중)
-        {
-          final workDate = app.isLongTermApplication
-              ? (app.desiredStartDate ?? app.workDate)
-              : app.workDate;
-          // [R1.2] KST calendar date — device timezone 무관
-          final dateStr  = FormatHelper.formatDateKorean(workDate);
-          // [DU610b] 시작일이 지난 장기 근무는 '출근 예정'이 아니다 — 시작일 정보로만 말한다(판정139 :65 544-10 장기 시작일 문구 ·
-          //   실근태 없이 출근 완료/근무 중 단정 0 · 오늘/앞날 시작과 단기 근무는 아래 문장 그대로).
-          if (app.isLongTermApplication && FormatHelper.toKstDate(workDate).isBefore(today)) {
-            return KeepWordsText('시작일 $dateStr', style: AppTextStyles.roleBody());
-          }
-          return KeepWordsText(
-            '$dateStr 출근 예정이에요',
-            style: AppTextStyles.roleBody(),
-          );
-        }
-
-      // ── 거절 ─────────────────────────────────────────────────────────────────
-      case AppStatus.rejected:
-        // [SYSTEM-INTEGRATION-R2.2] REJECTED에는 서로 다른 두 사건이 들어 있다.
-        //
-        //   관리자가 지원을 거절한 경우와, 근로자가 받은 초대를 스스로 거절한
-        //   경우다. 같은 값이라서 둘 다 `거절 / 이번 지원은 확정되지 않았어요`로
-        //   보였고, 자기가 거절한 초대가 거절당한 것처럼 읽혔다.
-        //
-        //   새 status를 만들지 않는다. `invitedAt`은 초대로 생긴 지원서에만
-        //   있고(callableInviteWorker가 기록, callableApplyToTO는 쓰지 않는다)
-        //   후보 자격 검사도 이미 같은 신호로 둘을 구분하고 있다.
-        if (app.invitedAt != null) {
-          return KeepWordsText(
-            '초대를 거절했어요',
-            style: AppTextStyles.roleBody(),
-          );
-        }
-        return KeepWordsText(
-          app.rejectMessage?.isNotEmpty == true
-              ? app.rejectMessage!
-              : '이번 지원은 확정되지 않았어요',
-          // [DU557] 거절 사유 = 판단 정보 — 두 줄 말줄임 없이 전문(§6.3).
-          style: AppTextStyles.roleBody(),
-        );
-
-      // ── 취소 / 자동취소 ──────────────────────────────────────────────────────
-      case AppStatus.canceled:
-      case AppStatus.autoCanceled:
-        // [R7-APPLICATION-LIFECYCLE.1E] 문구는 canonical 사전 하나에서 온다.
-        //   일정 겹침이면 **내 다른 약속**의 맥락을 한 줄 더 보여준다 —
-        //   내 일정이므로 사업장명·시간을 말할 수 있다.
-        final conflictContext = app.scheduleConflictContext;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            KeepWordsText(
-              app.workerEndReasonSentence,
-              style: AppTextStyles.roleBody(),
-            ),
-            if (conflictContext != null) ...[
-              const SizedBox(height: 4),
-              KeepWordsText(
-                conflictContext,
-                // [DU557 · 판정149 ⑤] 겹친 내 다른 약속(사업장 · 시간) = 판단 정보 16 — 보조 14 미채택.
-                style: AppTextStyles.roleBody(),
-              ),
-            ],
-          ],
-        );
-
-      // ── 초대받음 ─────────────────────────────────────────────────────────────
-      case AppStatus.invited:
-        // [SYSTEM-INTEGRATION-R2.2] 이미 인원이 찬 초대에는 수락 버튼을 두지 않는다.
-        //
-        //   남은 자리 1에 두 명을 초대하면 한 명이 수락한 순간 나머지는 수락할 수
-        //   없다. 서버는 정확히 막지만(`정원이 초과되어…`), 화면은 `수락하기`를
-        //   그대로 띄워 눌러야 실패를 아는 action이었다.
-        //   상태는 INVITED 그대로 두고 — 자리가 다시 열리면 되살아나야 한다 —
-        //   지금 할 수 있는 것만 보여준다. 거절은 계속 가능하다.
-        //
-        // [SYSTEM-INTEGRATION-R2.2.1 CORRECTION] 세 갈래다.
-        //
-        //   `찼다`와 `모른다`는 다르다. 서버가 slot을 읽지 못했거나 wdId 계약이
-        //   깨졌을 때 이전에는 필드가 없었고, 그것이 false로 읽혀 `수락하기`가
-        //   떴다. 읽지 못한 것은 자리가 있다는 뜻이 아니다.
-        //   관리자 화면과 같은 어휘(InviteCapacityState)를 쓴다.
-        if (app.workInstanceCapacityState == InviteCapacityState.full) {
-          // [INVITE-CLOSURE-PROJECTION] 정원이 찬 초대는 **끝난 초대가 아니다** —
-          //   INVITED 그대로이고 자리가 다시 생기면 수락할 수 있다(R2.2).
-          //   그래서 `초대 정리`(=끝난 것을 치우는 말)가 아니라 근로자 자신의
-          //   결정인 `거절`을 그 이름 그대로 둔다.
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // [DU558 · 판정149 ⑤ · 판정153 §6] 초대 판단 정보 = 본문 16/1.5/400(중립 textPrimary · 의미색 그대로) · 낱말 사이에서만 줄바꿈.
-              KeepWordsText(
-                '모집 인원이 찼어요',
-                style: AppTextStyles.roleBody(),
-              ),
-              const SizedBox(height: 2),
-              KeepWordsText(
-                '자리가 다시 생기면 수락할 수 있어요',
-                style: AppTextStyles.roleBody(),
-              ),
-              const SizedBox(height: 8),
-              _inviteActionButton(
-                label: '거절',
-                // [DU469] grey600/grey100(4.23) → textSecondary(5.43 · 중립 배지 DU468 과 같은 짝).
-                color: AppColors.textSecondary,
-                bgColor: AppColors.grey100,
-                loading: _decliningIds.contains(app.id),
-                onTap: () => _declineInvite(app.id),
-              ),
-            ],
-          );
-        }
-        if (app.workInstanceCapacityState == InviteCapacityState.closed) {
-          // [INVITE-CLOSURE-PROJECTION] `closed` 는 이제 **초대 효력이 끝난 것**만
-          //   말한다(수동 마감·공고 삭제·사업장 비활성 등 — 서버 수락 tx 와 같은
-          //   판정). 공개 지원 접수의 자동 마감은 여기 오지 않는다.
-          //
-          //   정리 버튼을 두지 않는다. 그 버튼은 거절(REJECTED, `근로자가
-          //   거절함`)을 썼는데 실제 사건은 사업장 쪽 종료다 — 원장의 사유와
-          //   다른 기록이 남는다. 초대는 유효 기한에 만료(EXPIRED)로 정리되고
-          //   그때 대기 인원도 돌려준다.
-          final deleted = app.inviteEndedReason == 'POSTING_DELETED';
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // [DU558 · 판정149 ⑤ · 판정153 §6] 초대 판단 정보 = 본문 16/1.5/400(중립 textPrimary · 의미색 그대로) · 낱말 사이에서만 줄바꿈.
-              KeepWordsText(
-                deleted ? '삭제된 공고의 초대예요' : '모집이 마감된 초대예요',
-                style: AppTextStyles.roleBody(),
-              ),
-              const SizedBox(height: 2),
-              KeepWordsText(
-                deleted
-                    ? '이 근무는 더 이상 진행되지 않아요'
-                    : '사업장이 모집을 마감해 수락할 수 없어요',
-                style: AppTextStyles.roleBody(),
-              ),
-              const SizedBox(height: 2),
-              KeepWordsText(
-                '초대 기한이 지나면 목록에서 자동으로 정리돼요',
-                // [DU558 · 판정149 ⑤] 수락 불가를 16 으로 말한 뒤의 목록 관리 부연만 보조 14/1.45/400 textSecondary.
-                style: AppTextStyles.roleSupport(),
-              ),
-            ],
-          );
-        }
-        if (app.workInstanceCapacityState == InviteCapacityState.unknown) {
-          // 찼다고도 비었다고도 말하지 않는다. 수락 CTA는 내리되 초대 자체는
-          // 그대로 둔다 — 다시 조회되면 available/full 어느 쪽으로든 돌아온다.
-          // 거절은 남긴다: 자리 상태와 무관하게 근로자가 언제나 할 수 있는
-          // 자기 결정이고, 서버도 capacity를 보지 않는다.
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // [DU558 · 판정149 ⑤ · 판정153 §6] 초대 판단 정보 = 본문 16/1.5/400(중립 textPrimary · 의미색 그대로) · 낱말 사이에서만 줄바꿈.
-              KeepWordsText(
-                '근무 가능 여부를 확인하지 못했어요',
-                style: AppTextStyles.roleBody(),
-              ),
-              const SizedBox(height: 2),
-              KeepWordsText(
-                '새로고침 후 다시 확인해 주세요',
-                style: AppTextStyles.roleBody(),
-              ),
-              const SizedBox(height: 8),
-              _inviteActionButton(
-                label: '거절',
-                // [DU469] grey600/grey100(4.23) → textSecondary(5.43 · 중립 배지 DU468 과 같은 짝).
-                color: AppColors.textSecondary,
-                bgColor: AppColors.grey100,
-                loading: _decliningIds.contains(app.id),
-                onTap: () => _declineInvite(app.id),
-              ),
-            ],
-          );
-        }
-        // [CROSS-DOMAIN-R5.3B] 제안은 초대와 다르다 — 원래 지원(A)이 살아 있다.
-        //   `근무 초대가 도착했어요`라고만 하면 근로자는 이것이 **기존 지원을
-        //   대신하는 선택**이라는 것을 모른다. 무엇을 포기하는지 먼저 말한다.
-        final isOffer = app.isAlternativeWorkOffer;
-        // [ISG2] 수락 가능 여부는 이 화면의 시계로 본다 — 목록의 다른
-        //   날짜 판정과 같은 시각을 써야 한 화면 안에서 말이 엇갈리지 않는다.
-        final inviteDeadline = app.effectiveInviteDeadline;
-        final acceptable =
-            inviteDeadline == null || _now().isBefore(inviteDeadline);
-        // [ISG2] 마감 표기는 **KST 고정**이다. `DateFormat.format` 은 받은
-        //   DateTime 의 자기 성분을 쓰므로 기기 시간대에 따라 다른 시각이
-        //   찍힌다(실측: KST 20:00 마감이 11:00 으로 렌더).
-        final inviteDeadlineLabel = inviteDeadline == null
-            ? ''
-            : FormatHelper.formatKstMonthDayTime(inviteDeadline);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // [DU558 · 판정149 ⑤ · 판정153 §6] 초대 판단 정보 = 본문 16/1.5/400(중립 textPrimary · 의미색 그대로) · 낱말 사이에서만 줄바꿈.
-            KeepWordsText(
-              isOffer ? '다른 업무 제안이 도착했어요' : '근무 초대가 도착했어요',
-              style: AppTextStyles.roleBody(),
-            ),
-            if (isOffer) ...[
-              // [CROSS-DOMAIN-R5.3C.1] 실제 수락할 조건이 primary다.
-              //   공고 기본급은 경쟁하는 또 하나의 진실로 띄우지 않는다 —
-              //   근로자가 답할 수 없는 "왜 나는 다른가"를 만들지 않는다.
-              if (app.hasIndividualCompensation) ...[
-                const SizedBox(height: 2),
-                KeepWordsText(
-                  '${_expectedLine(app) ?? ExpectedWageText.rawWage(app.wage)} · 회원님께 제안된 급여입니다',
-                  style: AppTextStyles.roleBody(color: AppColors.brand),
-                ),
-              ],
-              const SizedBox(height: 2),
-              KeepWordsText(
-                '수락하면 기존 지원'
-                '${app.sourceWorkType != null ? "(${app.sourceWorkType})" : ""}'
-                '은 자동으로 정리돼요',
-                style: AppTextStyles.roleBody(),
-              ),
-            ],
-            // [ISG2] 표시하는 마감은 **실제로 수락 가능한 마지막 시각**이다.
-            //   저장된 inviteExpiresAt 만 읽으면, 그 계약 이전에 만들어진
-            //   초대에서 근무가 끝난 다음 날까지 수락 가능한 것처럼 보인다.
-            //   데이터를 고치지 않고 읽는 쪽에서 같은 계약을 적용한다.
-            if (app.effectiveInviteDeadline != null) ...[
-              const SizedBox(height: 2),
-              KeepWordsText(
-                acceptable
-                    ? '~$inviteDeadlineLabel 만료'
-                    : '수락 기한이 지났어요 (~$inviteDeadlineLabel)',
-                // [DU558] 기한 = 판단 정보 16 · 중립 textPrimary · 지남 errorDark('노쇼 처리됐어요'와 같다).
-                style: AppTextStyles.roleBody(color: acceptable ? AppColors.textPrimary : AppColors.errorDark),
-              ),
-            ],
-            // [INVITE-PREACCEPT] 기한 안에서는 **수락 준비 상태**를 말한다.
-            //   판정은 서버 값 그대로다. [INVITE-PARITY] 모르면(unknown·
-            //   unavailable) 이유를 말하고 수락을 막는다 — 다시 확인이 먼저다.
-            // [INVITE-CLOSURE-PROJECTION] 공개 지원은 끝났어도 이 초대는 유효하다 —
-            //   공고 목록에서 사라진 근무라 근로자가 헷갈리지 않게 한 줄로 말한다.
-            if (acceptable && app.publicIntakeClosed) ...[
-              const SizedBox(height: 2),
-              KeepWordsText(
-                '공개 모집은 마감됐지만, 받은 초대는 기한까지 수락할 수 있어요',
-                style: AppTextStyles.roleBody(),
-              ),
-            ],
-            if (acceptable) ..._inviteReadinessLine(app),
-            const SizedBox(height: 8),
-            // [INVITE-PREACCEPT] 좁은 화면·큰 글자에서 버튼이 줄 밖으로 나가지
-            //   않게 Row 대신 Wrap — 넘치면 다음 줄로 내려간다.
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                // [ISG2] 마감이 지난 초대는 눌러도 서버가 거절한다.
-                //   누를 수 있게 두고 실패 토스트를 보여 주는 대신,
-                //   버튼을 비활성으로 두고 이유를 위에서 말한다.
-                ..._invitePrimaryActions(app, isOffer: isOffer, acceptable: acceptable),
-                _inviteActionButton(
-                  label: '거절',
-                  // [DU469] grey600/grey100(4.23) → textSecondary(5.43).
-                  color: AppColors.textSecondary,
-                  bgColor: AppColors.grey100,
-                  loading: _decliningIds.contains(app.id),
-                  onTap: () => _declineInvite(app.id),
-                ),
-              ],
-            ),
-          ],
-        );
-
-      // ── 초대 만료 ────────────────────────────────────────────────────────────
-      case AppStatus.expired:
-        return KeepWordsText(
-          '초대 유효기간이 종료되었어요',
-          style: AppTextStyles.roleBody(),
-        );
-
-      default:
-        return const SizedBox.shrink();
-    }
-  }
-
-  /// 텍스트 + 선택적 chevron 행
-  Widget _contextTextRow({
-    required String text,
-    required Color color,
-    VoidCallback? action,
-  }) {
-    final child = Row(
-      children: [
-        Expanded(
-          child: KeepWordsText(
-            text,
-            style: AppTextStyles.roleBody(
-              color: color,
-            ),
-          ),
-        ),
-        if (action != null)
-          Icon(Icons.chevron_right, size: 16, color: color),
-      ],
-    );
-    if (action == null) return child;
-    return GestureDetector(
-      onTap: action,
-      behavior: HitTestBehavior.opaque,
-      // [DU556] 받는 자리 48(문장 · 꺾쇠 줄 전체).
-      child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: child),
-    );
-  }
-
-  /// 초대 수락/거절 버튼
-  /// [INVITE-PREACCEPT] 기한 안의 초대가 지금 어느 단계인지 한 줄로 말한다.
-  ///
-  /// 서버가 준 [InviteAcceptReadiness] 그대로다. ready·unknown 은 덧붙이지
-  /// 않는다 — 수락 버튼이 곧 다음 행동이다.
-  List<Widget> _inviteReadinessLine(ApplicationModel app) {
-    final String? text;
-    switch (app.inviteAcceptReadiness) {
-      case InviteAcceptReadiness.consentRequired:
-        text = '사업장이 서류를 확인해야 수락할 수 있어요. 먼저 서류 열람에 동의해 주세요.';
-        break;
-      case InviteAcceptReadiness.reviewPending:
-        text = '사업장이 서류를 확인하고 있어요. 확인이 끝나면 수락할 수 있어요.';
-        break;
-      case InviteAcceptReadiness.documentRequired:
-        text = '신분증을 등록해야 수락할 수 있어요.';
-        break;
-      case InviteAcceptReadiness.unavailable:
-        // 서버가 확인하려다 못 했다 — READY 가 아니다. 다시 확인하게 한다.
-        text = '수락할 수 있는지 확인하지 못했어요. 다시 확인해 주세요.';
-        break;
-      case InviteAcceptReadiness.unknown:
-        // [INVITE-PARITY] 서버가 이 값을 아예 주지 않았다(구버전 서버). 조회
-        //   실패와 다른 이유다 — 근로자가 할 수 있는 일은 같다(다시 확인).
-        text = '지금은 수락 가능 여부를 확인할 수 없어요. 잠시 후 다시 확인해 주세요.';
-        break;
-      case InviteAcceptReadiness.ready:
-        text = null;
-        break;
-    }
-    if (text == null) return const [];
-    return [
-      const SizedBox(height: 4),
-      // [DU558] 수락 준비 상태 = 판단 정보 16 · 중립 textPrimary · 낱말 사이에서만 줄바꿈.
-      KeepWordsText(text, style: AppTextStyles.roleBody()),
-    ];
-  }
-
-  /// [INVITE-PREACCEPT] 단계별 주 버튼.
-  ///
-  ///   동의 필요   → `서류 열람 동의` (수락이 아니다)
-  ///   확인 대기   → `수락하기` 비활성(서버가 거절할 버튼을 열어 두지 않는다)
-  ///   신분증 없음 → `서류 등록하기`
-  ///   수락 가능   → `수락하기`
-  ///   조회 실패·모름 → `다시 확인` + `수락하기` 비활성
-  ///   기한 종료   → `수락하기` 비활성
-  List<Widget> _invitePrimaryActions(
-    ApplicationModel app, {
-    required bool isOffer,
-    required bool acceptable,
-  }) {
-    final acceptLabel = isOffer ? '제안 조건으로 수락' : '수락하기';
-    Widget accept({required bool enabled}) => _inviteActionButton(
-          label: acceptLabel,
-          // [DU544] 주 행동 = brand 채움 + 흰 글(공고 상세 초대 수락 버튼과 같다) — 동의 · 서류 등록 · 다시 확인도 같다.
-          color: Colors.white,
-          bgColor: AppColors.brand,
-          loading: _acceptingIds.contains(app.id),
-          onTap: enabled ? () => _acceptInvite(app.id) : null,
-        );
-    if (!acceptable) return [accept(enabled: false)];
-    switch (app.inviteAcceptReadiness) {
-      case InviteAcceptReadiness.consentRequired:
-        return [
-          _inviteActionButton(
-            label: '서류 열람 동의',
-            color: Colors.white,
-            bgColor: AppColors.brand,
-            loading: _consentingIds.contains(app.id),
-            onTap: () => _giveInviteConsent(app),
-          ),
-        ];
-      case InviteAcceptReadiness.reviewPending:
-        return [accept(enabled: false)];
-      case InviteAcceptReadiness.documentRequired:
-        return [
-          _inviteActionButton(
-            label: '서류 등록하기',
-            color: Colors.white,
-            bgColor: AppColors.brand,
-            loading: false,
-            onTap: () async {
-              await ApplyPrerequisitesScreen.show(context, isFlexType: true);
-              if (mounted) _loadApplications();
-            },
-          ),
-        ];
-      case InviteAcceptReadiness.unavailable:
-      case InviteAcceptReadiness.unknown:
-        // [INVITE-PARITY] 모르면 수락하지 않게 한다. 확인되지 않은 상태로
-        //   누르게 두면 서버 거절을 사용자가 처음 듣는 자리가 된다.
-        //   다시 확인이 다음 행동이다.
-        return [
-          _inviteActionButton(
-            label: '다시 확인',
-            color: Colors.white,
-            bgColor: AppColors.brand,
-            loading: false,
-            onTap: _loadApplications,
-          ),
-          accept(enabled: false),
-        ];
-      case InviteAcceptReadiness.ready:
-        return [accept(enabled: true)];
-    }
-  }
-
-  Widget _inviteActionButton({
-    required String label,
-    required Color color,
-    required Color bgColor,
-    required bool loading,
-    // [ISG2] null 이면 비활성 — 마감이 지난 초대의 `수락하기`가 그렇다.
-    //   누를 수 있게 두고 서버 실패 토스트로 알리는 대신 미리 막는다.
-    required VoidCallback? onTap,
-  }) {
-    final disabled = loading || onTap == null;
-    return GestureDetector(
-      onTap: disabled ? null : onTap,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-        decoration: BoxDecoration(
-          color: disabled ? AppColors.grey100 : bgColor,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        // [INVITE-PREACCEPT] 진행 중이면 **보이는** 표시를 준다 — 글자색만
-        //   흐려지면 눌렸는지 알 수 없어 다시 누르게 된다.
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (loading) ...[
-              const SizedBox(
-                width: 12,
-                height: 12,
-                child: CircularProgressIndicator(
-                    strokeWidth: 2, color: AppColors.grey400),
-              ),
-              const SizedBox(width: 6),
-            ],
-            Flexible(child: Text(label, style: AppTextStyles.roleAction(color: disabled ? AppColors.grey400 : color))),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ─── cancelReason → 사용자 문장 ──────────────────────────────────────────────
-  //
-  // [R7-APPLICATION-LIFECYCLE.1E] 이 화면에 있던 사전을 지웠다. 같은 이유
-  //   코드의 문장이 화면마다 복제되면 한쪽만 고쳐지는 날이 온다 — canonical
-  //   은 `ApplicationModel.workerEndReasonSentence` 하나다.
-
-  // ─── 상태 정보 헬퍼 ──────────────────────────────────────────────────────────
-
-  /// [SYSTEM-INTEGRATION-R2.2] [app]을 함께 받는다 — REJECTED 하나에 관리자 거절과
-  /// 근로자의 초대 거절이 같이 들어 있어 상태 값만으로는 라벨을 정할 수 없다.
-  _StatusInfo _statusInfo(String status, {ApplicationModel? app}) {
-    switch (status) {
-      case AppStatus.pending:
-        return const _StatusInfo(
-          label: '지원 검토 중',
-          color: AppColors.warningDark,
-          bgColor: AppColors.warningBg,
-        );
-      case AppStatus.contractPending:
-        return const _StatusInfo(
-          label: '계약 진행 중',
-          // [DU610b] 일반정보 상태 = brandSurface/brand(판정139 :40 PP-STATUS-PAIR · infoBg/infoDark 4.03 미달) — 상태명 · 분기 그대로.
-          color: AppColors.brand,
-          bgColor: AppColors.brandSurface,
-        );
-      case AppStatus.confirmed:
-        return const _StatusInfo(
-          label: '확정',
-          color: AppColors.successDark,
-          bgColor: AppColors.successBg,
-        );
-      case AppStatus.rejected:
-        // 내가 거절한 초대를 '거절당함'으로 읽히게 두지 않는다.
-        if (app?.invitedAt != null) {
-          return const _StatusInfo(
-            label: '초대 거절',
-            // [DU468] 중립 배지 grey600/grey100(4.23) → textSecondary/grey100(중립 상태 칩 짝 · DU274 · 소급8 · DU466 과 같다).
-            color: AppColors.textSecondary,
-            bgColor: AppColors.grey100,
-          );
-        }
-        return const _StatusInfo(
-          label: '거절',
-          // [DU544] 종료 상태 = 중립 칩 짝(공고 상세 지원 종료 칩 · DU466e 와 같다) — 빨강은 확인 순간에만.
-          color: AppColors.textSecondary,
-          bgColor: AppColors.grey100,
-        );
-      case AppStatus.canceled:
-        return const _StatusInfo(
-          label: '취소',
-          // [DU468] 중립 배지 grey600/grey100(4.23) → textSecondary/grey100(중립 상태 칩 짝 · DU274 · 소급8 · DU466 과 같다).
-          color: AppColors.textSecondary,
-          bgColor: AppColors.grey100,
-        );
-      case AppStatus.autoCanceled:
-        // [CROSS-DOMAIN-R5.3D.1] 제안을 받아들여 접힌 지원은 취소가 아니다.
-        //   generic '자동 취소' 배지로 보이면 근로자 이력에 없는 사건이
-        //   있는 것처럼 읽힌다 — 판정은 cancelReason 하나로 한다.
-        if (app?.isReassignedAway ?? false) {
-          return const _StatusInfo(
-            label: '다른 업무로 확정됨',
-            color: AppColors.successDark,
-            bgColor: AppColors.successBg,
-          );
-        }
-        return const _StatusInfo(
-          label: '자동 취소',
-          // [DU468] 중립 배지 grey600/grey100(4.23) → textSecondary/grey100(중립 상태 칩 짝 · DU274 · 소급8 · DU466 과 같다).
-          color: AppColors.textSecondary,
-          bgColor: AppColors.grey100,
-        );
-      case AppStatus.invited:
-        return const _StatusInfo(
-          label: '근무 초대',
-          // [DU610b] 일반정보 상태 = brandSurface/brand(판정139 :40 PP-STATUS-PAIR · infoBg/infoDark 4.03 미달) — 상태명 · 분기 그대로.
-          color: AppColors.brand,
-          bgColor: AppColors.brandSurface,
-        );
-      case AppStatus.expired:
-        return const _StatusInfo(
-          label: '초대 종료',
-          // [DU468] 중립 배지 grey600/grey200(3.97) → textSecondary/grey100(중립 상태 칩 짝 · DU274 · 소급8 · DU466 과 같다).
-          color: AppColors.textSecondary,
-          bgColor: AppColors.grey100,
-        );
-      default:
-        return const _StatusInfo(
-          label: '알 수 없음',
-          // [DU468] 중립 배지 grey600/grey200(3.97) → textSecondary/grey100(중립 상태 칩 짝 · DU274 · 소급8 · DU466 과 같다).
-          color: AppColors.textSecondary,
-          bgColor: AppColors.grey100,
-        );
-    }
-  }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // [CROSS-DOMAIN-R5.3E.2] 확정 근무 변경 제안
-  //
-  //   제안이 왔다고 이 카드의 확정 표시가 바뀌지는 않는다. 근로자가 고르기
-  //   전까지 근무는 지금 조건 그대로이고, 카드가 먼저 바뀌면 "이미 변경됐다"로
-  //   읽힌다. 그래서 확정 정보는 손대지 않고 아래에 한 줄을 더한다.
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  Widget _buildReassignmentBanner(ApplicationModel app) {
-    final p = _reassignProposals
-        .where((e) => e.sourceApplicationId == app.id && e.isActionable)
-        .firstOrNull;
-    if (p == null) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: InkWell(
-        onTap: () => _openReassignmentSheet(p),
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          decoration: BoxDecoration(
-            color: AppColors.brandSurface,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.swap_horiz,
-                  size: ResponsiveHelper.iconSize(context, 18),
-                  color: AppColors.brand),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '근무 변경 제안이 왔어요 · 확인 전까지 지금 근무 그대로예요',
-                  style: ResponsiveHelper.smallStyle(context,
-                      color: AppColors.brand),
-                ),
-              ),
-              Icon(Icons.chevron_right,
-                  size: ResponsiveHelper.iconSize(context, 18),
-                  color: AppColors.brand),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _openReassignmentSheet(ConfirmedReassignmentProposal p) async {
-    final decision = await ConfirmedReassignmentSheet.decide(context, p);
-    if (!mounted || decision == ReassignmentDecision.dismissed) return;
-    ToastHelper.showSuccess(decision == ReassignmentDecision.changed
-        ? '변경된 근무로 확정됐습니다.'
-        : '기존 근무 조건을 유지합니다.');
-    await _loadReassignProposals();
-    if (!mounted) return;
-    await _loadApplications();
-  }
-
-  /// [impl_27b · L48 같은 꼴] 변경 제안 읽기 차례 — 늦게 끝난 옛 목록이 응답 뒤 새 목록을 덮지 않게.
-  int _proposalsGen = 0;
-
-  Future<void> _loadReassignProposals() async {
-    final gen = ++_proposalsGen;
-    try {
-      final list = await ConfirmedReassignmentService.instance.myProposals();
-      if (!mounted || gen != _proposalsGen) return;
-      setState(() => _reassignProposals = list);
-    } catch (e) {
-      // 못 읽은 것을 "제안 없음"으로 바꾸지 않는다 — 직전 목록을 유지한다.
-      debugPrint('[R5.3E.2] 변경 제안 조회 실패: $e');
-    }
-  }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // 장기 공고 전용 섹션 — 기존 로직 그대로 유지
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  Widget _buildLongTermStatusSection(ApplicationModel app) {
-    final resignStatus      = app.resignStatus;
-    final terminationStatus = app.terminationStatus;
-    if (resignStatus == null && terminationStatus == null) {
-      return const SizedBox.shrink();
-    }
-
-    final banners = <Widget>[];
-    final mdFmt   = DateFormat('MM.dd');
-
-    if (resignStatus != null) {
-      final (icon, color, bgColor, label) = switch (resignStatus) {
-        'PENDING' => (
-            Icons.exit_to_app_outlined, AppColors.warningDark, AppColors.warningBg,
-            app.resignRequestDate != null
-                ? '퇴사 신청 중 · 희망일 ${mdFmt.format(app.resignRequestDate!)}'
-                : '퇴사 신청 중',
-          ),
-        'APPROVED' || 'AUTO_APPROVED' => (
-            Icons.check_circle_outline, AppColors.successDark, AppColors.successBg,
-            app.actualResignDate != null
-                ? '퇴사 확정 · ${mdFmt.format(app.actualResignDate!)}'
-                : '퇴사 확정',
-          ),
-        'REJECTED' => (
-            Icons.cancel_outlined, AppColors.errorDark, AppColors.errorBg,
-            app.resignRejectReason?.isNotEmpty == true
-                ? '퇴사 신청 거절 · ${app.resignRejectReason}'
-                : '퇴사 신청이 거절되었습니다',
-          ),
-        _ => (Icons.info_outline, AppColors.grey600, AppColors.grey100, '퇴사 신청 처리 중'),
-      };
-      banners.add(_longTermBanner(icon, color, bgColor, label));
-    }
-
-    if (terminationStatus != null) {
-      final (icon, color, bgColor, label) = switch (terminationStatus) {
-        'PENDING' => (
-            Icons.warning_amber_outlined, AppColors.warningDark, AppColors.warningBg,
-            app.terminationReason?.isNotEmpty == true
-                ? '계약해지 요청 수신 · ${app.terminationReason}'
-                : '계약해지 요청이 접수되었습니다',
-          ),
-        'APPROVED' || 'AUTO_APPROVED' => (
-            Icons.assignment_turned_in_outlined, AppColors.infoDark, AppColors.infoBg,
-            app.terminationEffectiveDate != null
-                ? '계약해지 완료 · ${mdFmt.format(app.terminationEffectiveDate!)}'
-                : '계약해지 완료',
-          ),
-        'REJECTED' => (
-            Icons.block_outlined, AppColors.grey600, AppColors.grey100,
-            app.terminationRejectReason?.isNotEmpty == true
-                ? '계약해지 거절 · ${app.terminationRejectReason}'
-                : '계약해지 거절 처리됨',
-          ),
-        _ => (Icons.info_outline, AppColors.grey600, AppColors.grey100, '계약해지 처리 중'),
-      };
-      banners.add(_longTermBanner(icon, color, bgColor, label));
-    }
-
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: banners);
-  }
-
-  Widget _longTermBanner(
-    IconData icon, Color color, Color bgColor, String label,
-  ) {
-    return Container(
-      margin: const EdgeInsets.only(top: 8),
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Row(children: [
-        Icon(icon, size: 14, color: color),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: color,
-            ),
-          ),
-        ),
-      ]),
-    );
-  }
-
-  Widget _buildInterimSettlementButton(ApplicationModel app) {
-    return Container(
-      margin: const EdgeInsets.only(top: 6),
-      width: double.infinity,
-      child: OutlinedButton.icon(
-        onPressed: () async {
-          final requested = await Navigator.push<bool>(
-            context,
-            MaterialPageRoute(
-              builder: (_) => InterimSettlementRequestScreen(app: app),
-            ),
-          );
-          if (requested == true && mounted) _loadApplications();
-        },
-        icon: const Icon(Icons.account_balance_wallet_outlined, size: 15),
-        label: const Text('중간정산 요청', style: TextStyle(fontSize: 13)),
-        style: OutlinedButton.styleFrom(
-          // [DU575] 일반 실행 진입 = brand 외곽선 · brand 글 · 중립 면(판정139 §4 544-2 · teal 식별색 제거 · 이 한 단추).
-          foregroundColor: AppColors.brand,
-          side: const BorderSide(color: AppColors.brand),
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildResignButton(ApplicationModel app) {
-    final isRejected = app.resignStatus == 'REJECTED';
-    return Container(
-      margin: const EdgeInsets.only(top: 6),
-      width: double.infinity,
-      child: OutlinedButton.icon(
-        onPressed: () async {
-          final allApps = _applications.map((a) => a.application).toList();
-          await showDialog<void>(
-            context: context,
-            barrierDismissible: false,
-            builder: (_) => LongTermWorkManagementDialog(
-              applications: allApps,
-              onChanged: _loadApplications,
-            ),
-          );
-        },
-        icon: const Icon(Icons.logout_outlined, size: 15),
-        label: Text(
-          isRejected ? '퇴사 재신청' : '퇴사 신청',
-          style: const TextStyle(fontSize: 13),
-        ),
-        // [DU544] 관리 창을 여는 진입이라 중립(감사114 §6) — 빨강은 최종 확인에서만.
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.textSecondary,
-          side: const BorderSide(color: AppColors.border),
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
-      ),
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // 액션 핸들러 — 비즈니스 로직 변경 없음
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  /// [CROSS-DOMAIN-R5.3B] 제안 비교 한 줄 — A와 B를 같은 축으로 보여준다.
-  ///
-  /// 값을 모르면 **비워 둔다**. 모르는 조건을 `-`나 `0원`으로 채우면
-  /// 근로자가 없는 사실을 근거로 고르게 된다.
-  /// [R7-PAYROLL-POLICY.4B] 이 약속에 고정된 근태·급여 기준 — **7개 전부**.
-  ///
-  ///   `.4A` 는 네 항목만 보여줬다. 그런데 급여에 영향하는 숫자는 7개이고,
-  ///   빠진 셋(일찍 도착·조출 단위·늦게 퇴근 인정 범위)도 실제 지급액을
-  ///   바꾼다. 항목·문구는 `attendance_policy_disclosure` 한 곳에서 온다 —
-  ///   계약서·PDF·관리자 확인 시트가 같은 목록을 쓴다.
-  ///
-  ///   값은 전달받은 snapshot 만 쓴다. 사업장 문서를 다시 읽지 않는다.
-  /// 수락 확인창 맨 위 — 이 초대가 어느 근무인지(날짜·업무·시간·급여).
-  Widget _inviteAcceptSummary(ApplicationModel app) {
-    final day = app.isLongTermApplication ? (app.desiredStartDate ?? app.workDate) : app.workDate;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.grey100,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('${FormatHelper.formatDateKorean(day)} · ${app.selectedWorkType}',
-              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 2),
-          Text('${app.startTime} ~ ${app.endTime} · ${_expectedLine(app) ?? ExpectedWageText.rawWage(app.wage)}',
-              style: const TextStyle(fontSize: 13, color: AppColors.grey700)),
-        ],
-      ),
-    );
-  }
-
-  Widget _acceptDialogSectionTitle(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Text(text,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
-      );
-
-  /// [ATTENDANCE-RULE-GUIDE.29-A1] 초대 수락 — 이 약속(지원서 snapshot)의 '근태 인정 기준'.
-  ///   공고·계약과 같은 형식: 근무시간 → 출근/퇴근 기준, 기준 설명은 늘 보이고 이 근무 시각의
-  ///   사례는 '시간 예시 보기' 로 편다. 예전의 따로 떨어진 회색 사례 묶음(같은 내용)을 합쳤다.
-  ///   기록이 없으면 **사업장 현재 기준으로 채우지 않는다.**
-  Widget _attendancePolicyBlock(AttendanceRules? rules, ApplicationModel app) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.grey50,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.grey200),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(kAttendanceRuleGuideTitle,
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 4),
-          if (rules == null)
-            const Text(kAttendancePolicyUnknownNote,
-                style: TextStyle(fontSize: 12, color: AppColors.grey700))
-          else ...[
-            AttendanceRuleGuideView(
-              guide: attendanceRuleGuide(rules,
-                  startHHmm: app.startTime, endHHmm: app.endTime),
-              collapsibleExamples: true,
-            ),
-            const SizedBox(height: 4),
-            // 근로자에게 가는 문구다 — 폰트 하한(12px)을 지킨다.
-            const Text(kAttendancePolicyEffectNote,
-                style: TextStyle(fontSize: 12, color: AppColors.grey600)),
-            const Text(kAttendancePolicyFrozenNote,
-                style: TextStyle(fontSize: 12, color: AppColors.grey600)),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _offerComparisonRow({
-    required String label,
-    required String workType,
-    required String? timeText,
-    required String? wageText,
-    required String? wageTypeText,
-    required bool muted,
-  }) {
-    final fg = muted ? AppColors.grey500 : AppColors.textPrimary;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: muted ? AppColors.grey100 : AppColors.grey100,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: muted ? AppColors.grey500 : AppColors.brand,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            workType,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: fg,
-              decoration: muted ? TextDecoration.lineThrough : null,
-            ),
-          ),
-          if (timeText != null) ...[
-            const SizedBox(height: 2),
-            Text(timeText, style: TextStyle(fontSize: 12, color: fg)),
-          ],
-          if (wageText != null && wageText.isNotEmpty) ...[
-            const SizedBox(height: 2),
-            Text(
-              wageTypeText != null && wageTypeText.isNotEmpty ?
-                  '$wageTypeText $wageText' : wageText,
-              style: TextStyle(fontSize: 12, color: fg),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Future<void> _acceptInvite(String applicationId) async {
-    // [INVITE-PREACCEPT] 누른 **즉시** 진행 중으로 표시하고 중복 탭을 막는다.
-    //   예전에는 세무 상태 읽기·확인창 준비가 끝난 뒤(DEV 실측 2.4~6.4초)에야
-    //   표시가 바뀌어, 반응 없는 버튼을 다시 누르면 확인창이 겹칠 수 있었다.
-    if (_acceptingIds.contains(applicationId)) return;
-    setState(() => _acceptingIds.add(applicationId));
-    try {
-      await _acceptInviteFlow(applicationId);
-    } finally {
-      if (mounted) setState(() => _acceptingIds.remove(applicationId));
-    }
-  }
-
-  /// [DU575] 서류 열람 동의 · 초대/제안 수락 확인창의 행동 두 개(취소 글자 단추 · 채운 주 행동).
-  ///   큰 글자(배율>1.0)에서 반 칸에 든 주 행동 글이 '동의/하고/제안/수락' 4줄로 낱말 안에서 끊겼다(320·2.0 · DU573 관측) —
-  ///   공용 확인창 행동(DialogHelper F48-1 · StyledDialog SD4)과 같이 그때는 세로 전체 폭으로 쌓고 주 행동을 위에 둔다.
-  ///   기본 배율(1.0)은 지금 가로 두 칸 그대로(셸 showCustom 이 행동마다 반 칸). 반환값 · 누를 때 동작은 각 단추가 그대로 가진다.
-  List<Widget> _acceptDialogActions({required Widget cancel, required Widget accept}) {
-    if (MediaQuery.textScalerOf(context).scale(1) <= 1.0) return [cancel, accept];
-    return [
-      Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [accept, SizedBox(height: ResponsiveHelper.spacing(context, 8)), cancel],
-      ),
-    ];
-  }
-
-  /// [INVITE-PREACCEPT] 이 초대에 서류 열람 동의**만** 기록한다.
-  ///
-  /// 수락이 아니다 — 상태·자리·계약은 그대로다. 동의가 있어야 사업장이
-  /// 서류를 확인할 수 있고, 확인이 끝나야 수락할 수 있다. 수락은 근로자가
-  /// 따로 한다. 문구와 버전은 [DocumentAccessConsent] 한 곳에서 온다.
-  Future<void> _giveInviteConsent(ApplicationModel app) async {
-    if (_consentingIds.contains(app.id)) return;
-    setState(() => _consentingIds.add(app.id));
-    try {
-      final ok = await DialogHelper.showCustom<bool>(
-        context,
-        title: '서류 열람 동의',
-        icon: Icons.assignment_ind_outlined,
-        iconColor: AppColors.brand,
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              '사업장이 서류를 확인해야 이 초대를 수락할 수 있어요.\n'
-              '동의만으로 근무가 확정되지는 않아요. 확인이 끝나면 '
-              '수락은 따로 해 주세요.',
-              style: TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            DocumentAccessConsent.inviteCard(app.businessName),
-          ],
-        ),
-        actions: _acceptDialogActions(
-          cancel: TextButton(
-            onPressed: () => Navigator.of(context, rootNavigator: true).pop(false),
-            child: const Text('취소'),
-          ),
-          accept: ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.brand),
-            onPressed: () => Navigator.of(context, rootNavigator: true).pop(true),
-            child: const Text('동의하기', style: TextStyle(color: Colors.white)),
-          ),
-        ),
-      );
-      if (ok != true || !mounted) return;
-      await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableGiveApplicationDocumentConsent')
-          .call({
-        'applicationId': app.id,
-        // [CONSENT-R4b · C-R4-1] 동의 전용 writer 는 실제 동의값을 읽는다 — '동의하기'를 눌러
-        //   ok == true 인 이 경로에서만 true 를 보낸다(취소는 위에서 return · 요청 0).
-        'documentAccessConsentGiven': true,
-        'documentAccessConsentVersion': DocumentAccessConsent.inviteVersion,
-      });
-      if (!mounted) return;
-      ToastHelper.showSuccess('동의했어요. 사업장이 서류를 확인하면 수락할 수 있어요.');
-      _loadApplications();
-    } on FirebaseFunctionsException catch (e) {
-      if (mounted) {
-        ToastHelper.showError(e.message ?? '동의를 기록하지 못했어요. 다시 시도해 주세요.');
-        _loadApplications();
-      }
-    } catch (_) {
-      if (mounted) ToastHelper.showError('동의를 기록하지 못했어요. 다시 시도해 주세요.');
-    } finally {
-      if (mounted) setState(() => _consentingIds.remove(app.id));
-    }
-  }
-
-  Future<void> _acceptInviteFlow(String applicationId) async {
-    final uid = Provider.of<UserProvider>(context, listen: false).currentUser?.uid;
-    if (uid == null) { ToastHelper.showError('로그인이 필요합니다.'); return; }
-
-    // [CROSS-DOMAIN-R5.2] 수락은 근무 확정이다 — 직접 지원과 같은 문턱을 둔다.
-    //
-    //   1) 서류가 없으면 좌석을 잡기 전에 등록으로 보낸다(서버도 같은 조건으로
-    //      막지만, 여기서 막아야 근로자가 이유를 알고 고칠 수 있다).
-    //   2) 동의는 **이 초대 건에 대해** 지금 받는다. 다른 지원서의 동의를
-    //      가져다 쓰지 않는다. 문구는 지원 경로의 canonical 카드를 그대로 쓴다.
-    final item = _applications.firstWhere(
-      (e) => e.application.id == applicationId,
-      orElse: () => _applications.first,
-    );
-    final isFlex = item.to?.isFlexType ?? true;
-    final user = context.read<UserProvider>().currentUser;
-    if (user == null) return;
-    // [PII-B4-R1.4 §39] 지원·수락 모든 진입점이 같은 축을 본다.
-    // [R7-PREDEVICE-DISCLOSURE-RENDER.1] 읽기 경계 경유 — 판정은 그대로다.
-    //   [PERF-L44] 목록을 받을 때 미리 출발한 같은 조회를 쓴다(60초 안·성공일 때만).
-    final acceptTax = await _takeTaxStatus();
-    if (!mounted) return;
-    if (!meetsApplyPrerequisites(user,
-        isFlexType: isFlex, taxStatus: acceptTax)) {
-      ToastHelper.showWarning('근무 확정을 위해 서류 등록이 필요합니다.');
-      final ok = await ApplyPrerequisitesScreen.show(context, isFlexType: isFlex);
-      if (!ok || !mounted) return;
-    }
-
-    // [R7-PAYROLL-POLICY.4A §30] 이 약속에 **고정된** 근태·급여 기준.
-    //
-    //   숫자를 전부 늘어놓지 않는다 — 급여에 가장 자주 영향하는 네 항목만
-    //   보여주고, 그 기준이 이 약속에 묶여 있다는 사실을 말한다.
-    //   값의 출처는 `Application.attendancePolicySnapshot` 하나다.
-    //   사업장의 현재 설정을 읽어 보여주면 수락 뒤 실제 계산과 달라진다.
-
-    // [CROSS-DOMAIN-R5.3B] 제안이면 A와 B를 **나란히** 보여주고 고르게 한다.
-    //   "업무를 바로 변경합니다"가 아니다 — 근로자가 B를 확정하고 A를 접는 것이다.
-    //   A는 같은 목록에 PENDING으로 함께 있다. 못 찾으면 비교를 생략하되
-    //   "기존 지원이 정리된다"는 사실은 그대로 말한다(모름을 없음으로 읽지 않는다).
-    final offerApp = item.application;
-    final isOfferAccept = offerApp.isAlternativeWorkOffer;
-    ApplicationModel? sourceApp;
-    if (isOfferAccept && offerApp.sourceApplicationId != null) {
-      for (final e in _applications) {
-        if (e.application.id == offerApp.sourceApplicationId) {
-          sourceApp = e.application;
-          break;
-        }
-      }
-      if (sourceApp == null) {
-        // [CROSS-DOMAIN-R5.3B.1] 목록은 페이지 단위라 A가 첫 페이지 밖일 수 있다.
-        //   비교를 보여줄 수 없으면 근로자는 무엇을 포기하는지 모르고 고른다.
-        //   그 한 건만 읽고, **본인 소유일 때만** 쓴다.
-        try {
-          final one = await _firestoreService
-              .getApplicationOnce(offerApp.sourceApplicationId!);
-          if (one != null && one.uid == uid) sourceApp = one;
-        } catch (e) {
-          // 읽지 못한 것은 '기존 지원이 없다'가 아니다 — 비교만 생략한다.
-          debugPrint('⚠️ [R5.3B.1] 원 지원서 조회 실패: $e');
-        }
-        if (!mounted) return;
-      }
-    }
-
-    final confirmed = await DialogHelper.showCustom<bool>(
-      context,
-      title: isOfferAccept ? '다른 업무 제안 수락' : '초대 수락',
-      icon: isOfferAccept ? Icons.swap_horiz : Icons.check_circle_outline,
-      // [DU575] 머리 아이콘 = grey600(판정139 §4 544-7 · 초대 · 제안 모두) — 확정 의미 초록을 확인창에 쓰지 않는다.
-      iconColor: AppColors.grey600,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (isOfferAccept) ...[
-            _offerComparisonRow(
-              label: '기존 지원',
-              workType: sourceApp?.selectedWorkType ??
-                  offerApp.sourceWorkType ?? '기존 업무',
-              timeText: sourceApp == null ? null :
-                  '${sourceApp.startTime} ~ ${sourceApp.endTime}',
-              // [C294-WAGE-C] 누락 단가는 '급여 확인 필요'.
-              wageText: sourceApp == null ? null : (_expectedLine(sourceApp) ?? ExpectedWageText.rawWage(sourceApp.wage)),
-              wageTypeText: sourceApp == null || _expectedLine(sourceApp) != null ? null : sourceApp.wageTypeLabel,
-              muted: true,
-            ),
-            const SizedBox(height: 6),
-            const Icon(Icons.arrow_downward,
-                size: 18, color: AppColors.grey400),
-            const SizedBox(height: 6),
-            _offerComparisonRow(
-              label: offerApp.hasIndividualCompensation
-                  ? '제안받은 업무 · 회원님께 제안된 급여'
-                  : '제안받은 업무',
-              workType: offerApp.selectedWorkType,
-              timeText: '${offerApp.startTime} ~ ${offerApp.endTime}',
-              wageText: _expectedLine(offerApp) ?? ExpectedWageText.rawWage(offerApp.wage),
-              wageTypeText: _expectedLine(offerApp) != null ? null : offerApp.wageTypeLabel,
-              muted: false,
-            ),
-            const SizedBox(height: 12),
-            // [R5.3D.1] 이력은 남는다 — 사라지는 것은 불이익이다.
-            const KeepWordsText(
-              "수락하면 제안받은 업무로 확정되고, 기존 지원은 '다른 업무로 확정됨'으로 정리돼요.\n"
-              '이 정리는 노쇼로 기록되지 않아요.',
-              style: TextStyle(fontSize: 13),
-            ),
-          ] else ...[
-            // [INVITE-ACCEPT-READABILITY] 무엇을 수락하는지가 맨 위 — 질문만 있고
-            //   어느 근무인지가 없어 아래 긴 고지 속에서 찾아야 했다(Pixel 5 10-23).
-            _inviteAcceptSummary(offerApp),
-            const SizedBox(height: 8),
-            const Text('이 근무 초대를 수락할까요?\n확정된 다른 근무와 시간이 겹치면 수락할 수 없어요. 수락이 완료되면 근무가 확정돼요.',
-                style: TextStyle(fontSize: 13, height: 1.45)),
-          ],
-          // [R7-PAYROLL-POLICY.4A §22·§23·§30] 수락 전에 **이 약속에 고정된**
-          //   근태·급여 기준을 볼 수 있어야 한다. 사업장의 현재 설정이 아니다 —
-          //   초대·제안을 보낸 시점의 기준이고, 사업장이 그 뒤에 기준을 바꿔도
-          //   이 약속에는 적용되지 않는다. 지원서 문서에 이미 있으므로
-          //   사업장 문서를 다시 읽지 않는다.
-          // [R7-PAYROLL-POLICY.4B] 기록이 없어도 **그 사실을 말한다** —
-          //   아무것도 보여주지 않으면 근로자는 기준이 없는지 화면이 빠뜨린
-          //   것인지 알 수 없고, 사업장 현재 설정으로 대신 채우는 것은 금지다.
-          // [INVITE-ACCEPT-READABILITY] 버튼이 말하는 '동의'의 내용을 기준표보다 먼저,
-          //   제목으로 나눠 보인다. 동의 문구는 그대로다(버전 토큰이 문장을 가리킨다).
-          const SizedBox(height: 16),
-          _acceptDialogSectionTitle('서류 열람 동의'),
-          DocumentAccessConsent.inviteCard(item.application.businessName),
-          const SizedBox(height: 16),
-          _attendancePolicyBlock(offerApp.attendancePolicySnapshot, offerApp),
-        ],
-      ),
-      // [INVITE-ACCEPT-POP] 확인창은 루트 Navigator 에 뜨는데 이 화면은 탭 안의 중첩 Navigator 에 있다 —
-      //   `Navigator.pop(context)` 는 탭 Navigator 를 닫으려 해서 버튼이 아무것도 하지 않았다(Pixel 5 10-23).
-      actions: _acceptDialogActions(
-        cancel: TextButton(
-          onPressed: () => Navigator.of(context, rootNavigator: true).pop(false),
-          child: const Text('취소'),
-        ),
-        accept: ElevatedButton(
-          // [DU575] 주 행동 = brand 채움 + 흰 글(판정139 §4 544-7 · 같은 카드 수락 단추 DU544 · 동의 창 '동의하기'와 같다).
-          style: ElevatedButton.styleFrom(backgroundColor: AppColors.brand),
-          onPressed: () => Navigator.of(context, rootNavigator: true).pop(true),
-          // [.29-A1] 좁은 폭·큰 글자에서 '동의하 / 고 초대 / 수락' 으로 낱말이 갈렸다 — 띄어쓰기에서만 줄바꿈.
-          child: Text(
-              TextLayout.keepWords(isOfferAccept ? '동의하고 제안 수락' : '동의하고 초대 수락'),
-              semanticsLabel: isOfferAccept ? '동의하고 제안 수락' : '동의하고 초대 수락',
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white)),
-        ),
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-
-    // 진행 표시·중복 탭 방지는 [_acceptInvite] 가 이미 켰다.
-    try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableAcceptTOInvitation');
-      // [CROSS-DOMAIN-R5.2] 이 건에 대한 동의를 함께 보낸다 — 서버가 CONFIRMED와
-      //   같은 트랜잭션에 기록한다. 버전은 방금 보여준 문구의 버전이다.
-      await callable.call({
-        'applicationId': applicationId,
-        'documentAccessConsentGiven': true,
-        'documentAccessConsentVersion': DocumentAccessConsent.inviteVersion,
-      });
-      if (!mounted) return;
-      ToastHelper.showSuccess('수락했어요. 근무가 확정됐어요.');
-      _loadApplications();
-    } on FirebaseFunctionsException catch (e) {
-      if (!mounted) return;
-      // [INVITE-PREACCEPT] 서버가 근로자용 문구와 상태 코드를 준다.
-      //   목록을 다시 읽어 카드가 그 상태(동의 필요·확인 대기 등)로
-      //   바뀌게 한다 — 근로자가 다음에 무엇을 해야 하는지가 카드에 보인다.
-      // [MW-52] 서버 문장이 길다(최저임금 미달 초대 안내) — 기기에서 '요/청해'로 낱말 가운데가 끊겼다.
-      // [impl_63] OVERLAP_CHECK_INCOMPLETE — 겹침 확인을 끝내지 못해 수락하지 않았다(확정 0) · 다시 시도 안내.
-      ToastHelper.showError(TextLayout.keepWords(inviteAcceptRejectMessageOf(e) ?? e.message ?? '수락하지 못했어요.'));
-      final details = e.details;
-      if (details is Map && details['inviteAcceptReadiness'] != null) {
-        _loadApplications();
-      }
-    } catch (e) {
-      if (mounted) ToastHelper.showError('수락하지 못했어요.');
-    }
-  }
-
-  /// [I9 · impl_18] 확인 창이 먼저 떠도 터치 차단막은 **다음 프레임**에 덮인다 — 같은 프레임의 두 번째 탭이
-  ///   창을 하나 더 띄우고 처리까지 한 번 더 갈 수 있다. 첫 await 전에 같은 화면·같은 잠금 묶음을 잠근다.
-  Future<void> _declineInvite(String applicationId) => ActionGuard.runVoid(
-      // [impl_20] 항목 단위 — 같은 초대의 연타만 막고, 다른 초대의 거절은 서로 막지 않는다(Set 잠금과 같은 단위).
-      ActionGuard.ownerKey('myApplications._decliningIds#$applicationId', this),
-      () => _declineInviteLocked(applicationId));
-
-  Future<void> _declineInviteLocked(String applicationId) async {
-    if (_decliningIds.contains(applicationId)) return;
-    final uid = Provider.of<UserProvider>(context, listen: false).currentUser?.uid;
-    if (uid == null) { ToastHelper.showError('로그인이 필요합니다.'); return; }
-
-    final confirmed = await DialogHelper.showDeclineInviteConfirm(context);
-    if (!confirmed || !mounted) return;
-
-    setState(() => _decliningIds.add(applicationId));
-    try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableDeclineTOInvitation');
-      // [INVITE-DECLINE-INTENT] 상태를 보여 준 뒤의 명시 거절임을 서버에 알린다.
-      await callable.call({'applicationId': applicationId, 'declineIntent': 'EXPLICIT'});
-      if (!mounted) return;
-      ToastHelper.showInfo('초대를 거절했어요.');
-      _loadApplications();
-    } on FirebaseFunctionsException catch (e) {
-      if (mounted) ToastHelper.showError(e.message ?? '거절하지 못했어요.');
-    } catch (e) {
-      if (mounted) ToastHelper.showError('거절하지 못했어요.');
-    } finally {
-      if (mounted) setState(() => _decliningIds.remove(applicationId));
-    }
-  }
-
-  Future<void> _cancelApplication(String applicationId) async {
-    if (_cancellingIds.contains(applicationId)) return;
-    final uid = Provider.of<UserProvider>(context, listen: false).currentUser?.uid;
-    if (uid == null) { ToastHelper.showError('로그인이 필요합니다.'); return; }
-
-    setState(() => _cancellingIds.add(applicationId));
-    try {
-      final confirmed = await DialogHelper.showCancelConfirm(
-        context,
-        title: '지원 취소',
-        message: '지원을 취소할까요?',
-      );
-      if (!confirmed || !mounted) return;
-
-      final success = await _firestoreService.cancelApplication(applicationId, uid);
-      if (!mounted) return;
-      if (success) {
-        final idx = _applications.indexWhere((item) => item.application.id == applicationId);
-        if (idx >= 0) {
-          final old = _applications[idx];
-          setState(() {
-            _applications = List.from(_applications)
-              ..[idx] = _ApplicationWithTO(
-                application: old.application.copyWith(status: AppStatus.canceled),
-                to: old.to,
-              );
-            _contractMap.remove(applicationId);
-            _cachedFiltered = null;
-            _cancellingIds.remove(applicationId);
-          });
-        } else {
-          _loadApplications();
-        }
-      }
-    } catch (e) {
-      debugPrint('❌ 지원 취소 오류: $e');
-      if (mounted) ToastHelper.showError('지원을 취소하지 못했어요.');
-    } finally {
-      if (mounted && _cancellingIds.contains(applicationId)) {
-        setState(() => _cancellingIds.remove(applicationId));
-      }
-    }
-  }
-
-  Future<void> _openContractSign(EmploymentContractModel contract) async {
-    if (_isContractSignOpening || !mounted) return;
-    setState(() => _isContractSignOpening = true);
-    try {
-      await Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => ContractSignScreen(contract: contract, role: 'worker'),
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _isContractSignOpening = false);
-    }
-    if (!mounted) return;
-    await _refreshContracts();
-  }
-
-  /// 계약 맵만 다시 읽는다.
-  ///
-  ///   [R8-P7.3] 실패를 삼키지 않는다 — 실패하면 _contractsFailed 를 세워
-  ///   화면이 "계약 없음"이 아니라 "불러오지 못했다"라고 말하게 한다.
-  ///   지원 목록 자체는 유효하므로 화면 전체를 오류로 만들지는 않는다.
-  Future<void> _refreshContracts() async {
-    if (!mounted) return;
-    final uid = Provider.of<UserProvider>(context, listen: false).currentUser?.uid;
-    if (uid == null) return;
-    _contractsLoaded = false;
-    try {
-      final updated = await _loadContracts(uid, _applications);
-      if (!mounted) return;
-      setState(() {
-        _contractMap = {..._contractMap, ...updated};
-        _contractsFailed = false;
-      });
-    } catch (e) {
-      debugPrint('⚠️ 계약 재조회 실패: $e');
-      if (!mounted) return;
-      setState(() => _contractsFailed = true);
-      ToastHelper.showError('계약 정보를 불러오지 못했습니다');
-    }
-  }
-
-  Future<void> _openReviewDialog(ApplicationModel app, DateTime reviewDate) async {
-    if (_reviewDialogOpenIds.contains(app.id)) return;
-    final uid = Provider.of<UserProvider>(context, listen: false).currentUser?.uid;
-    if (uid == null) return;
-    setState(() => _reviewDialogOpenIds.add(app.id));
-    try {
-      ReviewRequestModel? reviewRequest;
-      List<AttendanceModel> attendances = [];
-      await Future.wait([
-        _reviewService.getReviewRequest(
-          ReviewRequestModel.generateKey(
-            businessId: app.businessId,
-            workerId: uid,
-            year: reviewDate.year,
-            month: reviewDate.month,
-          ),
-        ).then((r) => reviewRequest = r),
-        _firestoreService.getMyMonthlyAttendances(
-          userId: uid,
-          year: reviewDate.year,
-          month: reviewDate.month,
-        ).then((a) => attendances = a),
-      ]);
-      if (!mounted) return;
-
-      // [R7-RER.2 §5] 자격 보류 중이면 빈 폼을 열지 않는다.
-      //   요청을 못 읽은 경우(null)는 보류가 아니다 — 기존 동작을 유지한다.
-      if (reviewRequest?.isEligibilitySuspended == true) {
-        ToastHelper.showInfo(MonthlyReviewService.eligibilitySuspendedMessage);
-        return;
-      }
-
-      final workDaysInMonth = attendances
-          .where((a) =>
-              a.businessId == app.businessId &&
-              (a.isWageConfirmed || a.isWageTransferred))
-          .length;
-
-      final result = await showBusinessReviewDialog(
-        context,
-        reviewerId: uid,
-        businessId: app.businessId,
-        businessName: app.businessName,
-        reviewYear: reviewDate.year,
-        reviewMonth: reviewDate.month,
-        workDaysInMonth: workDaysInMonth,
-        requestId: reviewRequest?.id,
-      );
-      if (result == true && mounted) {
-        final key = MonthlyReviewModel.generateKeyForBusiness(
-          businessId: app.businessId,
-          reviewerId: uid,
-          year: reviewDate.year,
-          month: reviewDate.month,
-        );
-        final review = await _reviewService.getReviewById(key);
-        if (!mounted) return;
-        setState(() => _reviewMap[app.id] = review);
-      }
-    } catch (e) {
-      debugPrint('❌ 리뷰 다이얼로그 오류: $e');
-      if (mounted) ToastHelper.showError('리뷰 데이터를 불러오는데 실패했습니다.');
-    } finally {
-      if (mounted) setState(() => _reviewDialogOpenIds.remove(app.id));
-    }
-  }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════

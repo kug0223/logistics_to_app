@@ -122,14 +122,6 @@ class _Owner extends UserProvider {
   bool get isAdminMode => true;
   @override
   bool get permissionsLoaded => true;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => true;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
 }
 
 Object? _wire(Object? v) {

@@ -19,6 +19,7 @@ module.exports = {
   },
   ignorePatterns: [
     "/lib/**/*", // Ignore built files.
+    "/dist/**/*", // 배포 번들(A3a · bundle.build.js 산출).
     "/generated/**/*", // Ignore generated files.
   ],
   plugins: [

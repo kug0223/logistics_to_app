@@ -33,11 +33,9 @@ extension NotificationFirestore on FirestoreService {
   /// [D02 읽음 처리 동시성] markNotificationAsRead는 멱등이므로 동시 요청 안전.
   Future<String?> createNotification(NotificationModel notification) async {
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('createNotification',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 10)));
-      final result = await callable.call(notification.toMap());
-      final id = (result.data as Map<dynamic, dynamic>?)?['id'] as String?;
+      final result = await AlfitApi.instance.notification.createNotification(
+          notification.toMap(), const ApiCallOptions(timeout: Duration(seconds: 10)));
+      final id = result['id'] as String?;
       debugPrint('✅ 알림 생성 (CF): $id');
       return id;
     } on FirebaseFunctionsException catch (e) {
@@ -46,43 +44,6 @@ extension NotificationFirestore on FirestoreService {
     } catch (e) {
       debugPrint('❌ 알림 생성 실패: $e');
       return null;
-    }
-  }
-
-  /// 사용자 알림 목록 조회
-  Future<List<NotificationModel>> getUserNotifications(
-    String userId, {
-    int limit = 50,
-    bool unreadOnly = false,
-  }) async {
-    try {
-      Query query = _notificationsFor(userId);
-      if (unreadOnly) {
-        query = query.where('isRead', isEqualTo: false);
-      }
-      query = query.orderBy('createdAt', descending: true).limit(limit);
-      final snapshot = await query.get();
-      return snapshot.docs
-          .map(NotificationModel.tryFromFirestore)
-          .whereType<NotificationModel>()
-          .toList();
-    } catch (e) {
-      debugPrint('❌ 알림 조회 실패: $e');
-      return [];
-    }
-  }
-
-  /// 읽지 않은 알림 개수
-  Future<int> getUnreadNotificationCount(String userId) async {
-    try {
-      final snapshot = await _notificationsFor(userId)
-          .where('isRead', isEqualTo: false)
-          .count()
-          .get();
-      return snapshot.count ?? 0;
-    } catch (e) {
-      debugPrint('❌ 읽지 않은 알림 개수 조회 실패: $e');
-      return 0;
     }
   }
 
@@ -152,7 +113,7 @@ extension NotificationFirestore on FirestoreService {
   /// 정책에 맞춘다 — 방향은 더 오래 보관하는 쪽이다.
   Future<int> deleteOldNotifications(String userId) async {
     try {
-      final cutoffDate = NotificationRetention.cutoffFrom(DateTime.now());
+      final cutoffDate = NotificationRetention.cutoffFrom(AppClock.now());
       int totalDeleted = 0;
 
       while (true) {

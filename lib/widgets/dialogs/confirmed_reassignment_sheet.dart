@@ -159,11 +159,11 @@ class _DecisionSheetState extends State<_DecisionSheet> {
               ),
             ],
             const SizedBox(height: 10),
-            // [R7-PAYROLL-POLICY.4A §25·§27A] 이 제안이 바꾸는 것은 업무·시간·
+            // 이 제안이 바꾸는 것은 업무·시간·
             //   임금이다(위 두 칸이 그것만 비교한다). 근태·급여 처리 기준은
             //   지금 확정된 근무의 것이 그대로 따라간다 — 사업장이 그 사이
             //   기준을 바꿨더라도 이 변경을 계기로 적용되지 않는다.
-            // [R7-PAYROLL-POLICY.4B §31] 숫자를 다시 보여주지 않는 대신
+            // 숫자를 다시 보여주지 않는 대신
             //   **어디서 볼 수 있는지** 말한다.
             _note(
               context,

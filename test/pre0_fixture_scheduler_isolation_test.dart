@@ -21,6 +21,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/application_model.dart';
+import 'support/server_source.dart';
 
 const _cfPath = 'functions/src/index.ts';
 // [R7-APPLICATION-LIFECYCLE.1C.1] 장기 약속 날짜 규칙의 canonical 위치.
@@ -34,7 +35,7 @@ const _repairPath = 'scripts/pre0-fixture-scheduler-isolation.js';
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String s) =>

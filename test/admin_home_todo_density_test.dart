@@ -70,12 +70,6 @@ class _AdminProvider extends UserProvider {
   bool get subAdminPermissionsLoaded => true;
   @override
   PermissionWatchState get currentBusinessPermissionHealth => PermissionWatchState.verified;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForAnyBusiness(bool Function(MemberPermissions p) check, {required bool whenUnknown}) => true;
 }
 
 class _Template extends Fake implements ContractTemplateModel {
@@ -131,7 +125,7 @@ AdminHomeReads _reads(AdminHomeSummaryModel summary) {
     summary: ({String? selectedBusinessId}) async => summary,
     businessesByIds: (ids) async => [biz()],
     staffingReadiness: ({String? selectedBusinessId}) async => StaffingReadinessModel(
-      available: true, partial: false, failedBusinessCount: 0, publishedPostingCount: 1,
+      available: true, partial: false, failedBusinessCount: 0,
       days: [
         StaffingDayData.fromMap({
           'date': _todayStr, 'requiredCount': 0, 'confirmedCount': 0, 'shortageCount': 0,

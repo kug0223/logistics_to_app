@@ -200,7 +200,6 @@ void main() {
     test('CK-16 통계 소비처가 work.id 단독으로 찾지 않는다', () {
       const consumers = [
         'lib/widgets/admin/cards/admin_to_group_card.dart',
-        'lib/widgets/admin/cards/admin_to_item_card.dart',
         'lib/widgets/admin/cards/admin_work_detail.dart',
         'lib/models/ui/admin_to_list_ui_models.dart',
         'lib/screens/business_admin/dialogs/work_detail_management_dialog.dart',

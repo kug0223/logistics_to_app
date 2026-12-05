@@ -25,8 +25,10 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ALfit/utils/server_reject_codes.dart' show serverOutcomeUnknownCodes;
+import 'support/app_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readAppSource(p);
 
 /// 주석을 지운다 — 왜 바꿨는지 적은 문장에 옛 표현이 그대로 남아 있다.
 String _codeOf(String dart) => dart
@@ -211,7 +213,7 @@ void main() {
 
     test('BDI-11 already-exists 를 FirebaseFunctionsException 으로 집는다', () {
       expect(_flat(path1), contains('on FirebaseFunctionsException catch'));
-      expect(_flat(path1), contains("e.code == 'already-exists'"));
+      expect(_flat(path1), contains("e.code == ApiCode.alreadyExists"));
       expect(workRaw, contains("import 'package:cloud_functions/cloud_functions.dart';"));
     });
 
@@ -219,7 +221,7 @@ void main() {
       // 'already' 를 돌려주는 지점까지의 코드에 롤백이 없어야 한다.
       //   여기서 PENDING 으로 되돌리면 계약서는 살아 있는데 지원서만
       //   되돌아가 **계약과 지원서 상태가 어긋난다.**
-      final already = _slice(path1, "e.code == 'already-exists'", "return 'already';");
+      final already = _slice(path1, "e.code == ApiCode.alreadyExists", "return 'already';");
       expect(already.contains('updateApplicationStatus'), isFalse,
           reason: '중복 발송 차단이 확정 취소의 이유가 될 수 없다');
       expect(already.contains('batchRollbackWithCollateral'), isFalse);
@@ -236,8 +238,10 @@ void main() {
           '} catch (itemErr)');
       expect(unknown.contains('updateApplicationStatus'), isFalse);
       expect(_flat(unknown), contains('mayRollback: false'));
-      expect(_flat(work), contains("const Set<String> _indeterminateCfCodes = { 'deadline-exceeded', "
-          "'unavailable', 'internal', 'cancelled', 'aborted', };"));
+      // [R6-C2 · J16] 화면별 집합 → 표준 결과 모름 집합(옛 5 코드 + unknown).
+      expect(_flat(work), contains('const Set<String> _indeterminateCfCodes = serverOutcomeUnknownCodes;'));
+      expect(serverOutcomeUnknownCodes.containsAll(
+          ['deadline-exceeded', 'unavailable', 'internal', 'cancelled', 'aborted']), isTrue);
       // 집계·문구에서 실패와 섞이지 않는다.
       expect(_flat(path1Tail), contains("results.where((r) => r == 'unknown')"));
       expect(_flat(path1Tail),
@@ -263,7 +267,7 @@ void main() {
 
     test('BDI-14 두 번째 경로(확정자 일괄작성)도 3분기다', () {
       expect(_flat(path2), contains('Future<String> processOne'));
-      expect(_flat(path2), contains("e.code == 'already-exists'"));
+      expect(_flat(path2), contains("e.code == ApiCode.alreadyExists"));
       expect(_flat(path2), contains("return 'already';"));
       expect(_flat(path2), contains("results[j] == 'sent'"));
       expect(_flat(path2), contains("results[j] == 'already'"));
@@ -272,7 +276,7 @@ void main() {
     test('BDI-15 당일 명단 경로의 기존 3분기는 유지된다', () {
       final dayPath = _slice(day, 'Future<String> processOne(ApplicationModel app) async {',
           'Future<bool?> _showBatchContractPreview');
-      expect(_flat(dayPath), contains("e.code == 'already-exists'"));
+      expect(_flat(dayPath), contains("e.code == ApiCode.alreadyExists"));
       expect(_flat(dayPath), contains("return 'already';"));
       expect(_flat(dayPath), contains('final failedCount = toProcess.length'));
     });

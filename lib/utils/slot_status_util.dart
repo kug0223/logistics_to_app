@@ -1,6 +1,7 @@
 import '../models/core/slot_model.dart';
 import '../models/core/to_model.dart';
 import '../models/ui/admin_to_list_ui_models.dart';
+import '../time/time.dart';
 
 enum SlotDisplayStatus { draft, closed, scheduled, recruiting }
 
@@ -24,7 +25,7 @@ class SlotStatusUtil {
     // to.isManualClosed: CF 슬롯 갱신 전에도 TO 레벨 수동마감 즉시 반영
     if (to.isManualClosed || slot.isEffectivelyClosed) return SlotDisplayStatus.closed;
     // 3. 슬롯 레벨 예약 공개 대기
-    final now = DateTime.now();
+    final now = AppClock.now();
     if (slot.visibleFrom != null && slot.visibleFrom!.isAfter(now)) {
       return SlotDisplayStatus.scheduled;
     }
@@ -36,7 +37,7 @@ class SlotStatusUtil {
 
   /// 슬롯의 예약 배지에 표시할 시각 (슬롯 visibleFrom 우선, 없으면 TO publishAt)
   static DateTime? slotScheduledAt(SlotModel slot, TOModel to) {
-    final now = DateTime.now();
+    final now = AppClock.now();
     if (slot.visibleFrom != null && slot.visibleFrom!.isAfter(now)) {
       return slot.visibleFrom;
     }
@@ -64,7 +65,7 @@ class SlotStatusUtil {
     }
 
     // 2. 공개된 TO가 있으면 슬롯 visibleFrom 기준 판단
-    final now = DateTime.now();
+    final now = AppClock.now();
     final publishedTOs = targetTOs.where((ti) => ti.to.isPublished).toList();
     if (publishedTOs.isNotEmpty) {
       final allSlotScheduled = publishedTOs.every((ti) =>
@@ -90,7 +91,7 @@ class SlotStatusUtil {
   }) {
     if (targetTOs.isEmpty) return masterTO.publishAt;
 
-    final now = DateTime.now();
+    final now = AppClock.now();
     // 공개된 슬롯들의 가장 이른 미래 visibleFrom
     final slotEarliest = targetTOs
         .where((ti) => ti.to.isPublished)

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../utils/responsive_helper.dart';
+import '../../theme/app_colors.dart';
 
 /// [R7-P1-2 DEVICE.1H.1] 지원자/근무자 한 행의 **표면**.
 ///
@@ -39,8 +40,8 @@ class ApplicantRowSurface extends StatelessWidget {
   const ApplicantRowSurface({
     super.key,
     required this.child,
-    this.background = Colors.white,
-    this.border = const Color(0xFFE0E0E0),
+    this.background = AppColors.textOnDark,
+    this.border = AppColors.grey300,
     this.borderWidth = 1.0,
     this.onTap,
     this.padding,
@@ -106,7 +107,7 @@ ApplicantRowColors dayApplicantRowColors({
   }
   if (!isPending) {
     // [DEVICE.1H] 배경 tint 없음 — 테두리만.
-    return (background: Colors.white, border: confirmedBorder, width: 1.0);
+    return (background: AppColors.textOnDark, border: confirmedBorder, width: 1.0);
   }
-  return (background: Colors.white, border: plainBorder, width: 1.0);
+  return (background: AppColors.textOnDark, border: plainBorder, width: 1.0);
 }

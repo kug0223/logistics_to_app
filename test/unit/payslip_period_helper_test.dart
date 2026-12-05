@@ -1,6 +1,9 @@
 // test/unit/payslip_period_helper_test.dart
 //
 // weeksOfMonth() — 이체현황(_calcWeekRanges)과 동일한 월요일 기준인지 검증
+//
+// [R6-A J27 A6-D14 · 2026-12-05] 주 경계 = 근무일 키(DateTime.utc) — 기기 시간대·일광절약 무관.
+//   같은 연·월·일 기대를 UTC 키로 바꿨다(의도된 기대 변경 · R6_A_report.md J27 대응표).
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/screens/payroll/payslip_period_helper.dart';
@@ -17,24 +20,24 @@ void main() {
       test('주차 수 4개', () => expect(weeks.length, 4));
 
       test('1주차: 7/6~7/12', () {
-        expect(weeks[0].start, DateTime(2026, 7, 6));
-        expect(weeks[0].end, DateTime(2026, 7, 12));
+        expect(weeks[0].start, DateTime.utc(2026, 7, 6));
+        expect(weeks[0].end, DateTime.utc(2026, 7, 12));
         expect(weeks[0].weekNo, 1);
       });
 
       test('2주차: 7/13~7/19', () {
-        expect(weeks[1].start, DateTime(2026, 7, 13));
-        expect(weeks[1].end, DateTime(2026, 7, 19));
+        expect(weeks[1].start, DateTime.utc(2026, 7, 13));
+        expect(weeks[1].end, DateTime.utc(2026, 7, 19));
       });
 
       test('3주차: 7/20~7/26', () {
-        expect(weeks[2].start, DateTime(2026, 7, 20));
-        expect(weeks[2].end, DateTime(2026, 7, 26));
+        expect(weeks[2].start, DateTime.utc(2026, 7, 20));
+        expect(weeks[2].end, DateTime.utc(2026, 7, 26));
       });
 
       test('4주차: 7/27~8/2 (다음 달 포함)', () {
-        expect(weeks[3].start, DateTime(2026, 7, 27));
-        expect(weeks[3].end, DateTime(2026, 8, 2));
+        expect(weeks[3].start, DateTime.utc(2026, 7, 27));
+        expect(weeks[3].end, DateTime.utc(2026, 8, 2));
       });
 
       test('7/1~7/5는 어느 주차에도 포함 안 됨', () {
@@ -61,13 +64,13 @@ void main() {
       test('주차 수 5개', () => expect(weeks.length, 5));
 
       test('1주차: 6/1~6/7', () {
-        expect(weeks[0].start, DateTime(2026, 6, 1));
-        expect(weeks[0].end, DateTime(2026, 6, 7));
+        expect(weeks[0].start, DateTime.utc(2026, 6, 1));
+        expect(weeks[0].end, DateTime.utc(2026, 6, 7));
       });
 
       test('5주차: 6/29~7/5 (다음 달 포함)', () {
-        expect(weeks[4].start, DateTime(2026, 6, 29));
-        expect(weeks[4].end, DateTime(2026, 7, 5));
+        expect(weeks[4].start, DateTime.utc(2026, 6, 29));
+        expect(weeks[4].end, DateTime.utc(2026, 7, 5));
       });
     });
 
@@ -81,8 +84,8 @@ void main() {
       test('최소 4주차 보장', () => expect(weeks.length, greaterThanOrEqualTo(4)));
 
       test('1주차: 2/2~2/8', () {
-        expect(weeks[0].start, DateTime(2026, 2, 2));
-        expect(weeks[0].end, DateTime(2026, 2, 8));
+        expect(weeks[0].start, DateTime.utc(2026, 2, 2));
+        expect(weeks[0].end, DateTime.utc(2026, 2, 8));
       });
 
       test('2/1은 어느 주차에도 포함 안 됨', () {

@@ -4330,15 +4330,16 @@ void main() {
     print('DU195 done taps=$taps home_moves=$homeMoves sheet_moves=$sheetMoves cases=${done.length}');
   }
 
-  testWidgets('DU195 S080 8사례 before/after — a 날짜선택 공고0 · b 지원 행 · c 날짜 시트 drag·월 이동 · d 근무 기록 보기', (t) async {
+  // [F2 · E] DU 캡처 전용 — DU1_VQ_PHASE(before|after) 없으면 아래 DU195 셋 건너뜀(env 있을 때 동작 그대로)
+  testWidgets('DU195 S080 8사례 before/after — a 날짜선택 공고0 · b 지원 행 · c 날짜 시트 drag·월 이동 · d 근무 기록 보기', skip: !const {'before', 'after'}.contains(Platform.environment['DU1_VQ_PHASE']), (t) async {
     await du195Body(t);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  testWidgets('DU195-DATE-B 날짜 시트 현재·다음 달 일수·선택 · 주간 숫자 · 월 링크 320×640@2.0 · D394DATE', (t) async {
+  testWidgets('DU195-DATE-B 날짜 시트 현재·다음 달 일수·선택 · 주간 숫자 · 월 링크 320×640@2.0 · D394DATE', skip: !const {'before', 'after'}.contains(Platform.environment['DU1_VQ_PHASE']), (t) async {
     await du195Body(t, dateView: 'B');
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  testWidgets('DU195-DATE-N 날짜 시트 현재·다음 달 일수·선택 · 주간 숫자 · 월 링크 390×844@1.0 · D394DATE', (t) async {
+  testWidgets('DU195-DATE-N 날짜 시트 현재·다음 달 일수·선택 · 주간 숫자 · 월 링크 390×844@1.0 · D394DATE', skip: !const {'before', 'after'}.contains(Platform.environment['DU1_VQ_PHASE']), (t) async {
     await du195Body(t, dateView: 'N');
   }, timeout: const Timeout(Duration(minutes: 3)));
 

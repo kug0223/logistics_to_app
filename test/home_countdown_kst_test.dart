@@ -20,7 +20,6 @@
 //   통과해야 한다. 수정 전 코드는 TZ=UTC 에서 실패한다(실측).
 //   Dart 는 IANA 이름을 무시하고 POSIX TZ 만 읽는다 — `TZ=UTC` 로 offset 이
 //   0 이 되는 것을 확인했다(`timeZoneName` 은 캐시된 옛 이름이 남는다).
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -47,6 +46,7 @@ import 'package:ALfit/screens/user/user_tab_scope.dart';
 import 'package:ALfit/services/payroll_correction_service.dart';
 import 'support/checkin_contract_fixture.dart';
 import 'package:ALfit/utils/format_helper.dart';
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake
     with MockPlatformInterfaceMixin
@@ -308,8 +308,7 @@ void main() {
 
   group('[TZ-C] 계산식을 화면에 다시 적지 않는다', () {
     test('TZ-11 Home 은 기기 local 자정으로 근무 시각을 만들지 않는다', () {
-      final src = File('lib/screens/user/user_home_screen.dart')
-          .readAsStringSync()
+      final src = readAppSource('lib/screens/user/user_home_screen.dart')
           .replaceAll('\r\n', '\n');
       expect(src.contains('DateTime(now.year, now.month, now.day)'), isFalse,
           reason: '기기 local 자정 + KST 벽시계 조합이 이번 결함이었다');

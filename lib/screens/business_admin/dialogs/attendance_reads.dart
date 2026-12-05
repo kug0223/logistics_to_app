@@ -11,7 +11,7 @@
 //   주지 않으면 전부 기존 구현으로 간다(`AttendanceReads.of`).
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+import '../../../api/alfit_api.dart';
 
 import '../../../models/core/business_model.dart';
 import '../../../models/core/user_model.dart';
@@ -20,6 +20,7 @@ import '../../../services/contract_service.dart';
 // `fetchApplicationsByBizPaged` 는 `firestore_service.dart` 의 part 다.
 import '../../../services/firestore_service.dart';
 import '../../../services/work_detail_time_service.dart';
+import '../../../utils/perf_log.dart';
 import '../../../models/core/application_model.dart';
 
 class AttendanceReads {
@@ -80,9 +81,12 @@ class AttendanceReads {
   /// 기존 구현 — 제품 기본값.
   factory AttendanceReads.of(FirestoreService svc, {ContractService? contracts}) {
     final contractSvc = contracts ?? ContractService();
+    // 호출마다 소요·성공·건수 한 줄(ALFIT_PERF 빌드에서만 · 꺼지면 그대로 통과).
+    const ev = 'PERF_DLG.att.call';
     return AttendanceReads(
-      applicationsPaged: (payload) => fetchApplicationsByBizPaged(payload),
-      workTypeDocs: (businessId) async {
+      applicationsPaged: (payload) => PerfLog.timed(ev, 'applicationsPaged',
+          () => fetchApplicationsByBizPaged(payload), count: (r) => r.length),
+      workTypeDocs: (businessId) => PerfLog.timed(ev, 'workTypeDocs', () async {
         final snapshot = await FirebaseFirestore.instance
             .collection('businesses')
             .doc(businessId)
@@ -90,37 +94,43 @@ class AttendanceReads {
             .where('isActive', isEqualTo: true)
             .get();
         return {for (final d in snapshot.docs) d.id: d.data()};
-      },
+      }, count: (r) => r.length),
       adminAttendances: ({
         required String businessId,
         required int startMs,
         required int endMs,
-      }) async {
-        final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-            .httpsCallable('callableGetAdminAttendances',
-                options: HttpsCallableOptions(
-                    timeout: const Duration(seconds: 30)));
-        final r = await callable.call<Map<String, dynamic>>({
+      }) => PerfLog.timed(ev, 'adminAttendances', () async {
+        final r = await AlfitApi.instance.attendance.getAdminAttendances({
           'businessId': businessId,
           'startMs': startMs,
           'endMs': endMs,
-        });
-        return ((r.data['items'] as List<dynamic>?) ?? const [])
+        }, const ApiCallOptions(viaBundle: false));
+        return ((r['items'] as List<dynamic>?) ?? const [])
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
-      },
-      workDetailTimes: (workers) => WorkDetailTimeService.load(workers),
-      usersBatch: ({required uids, required businessId}) => svc.getUsersBatch(
-          uids,
-          businessId: businessId,
-          purpose: FirestoreService.purposeWorkerDirectory),
-      contractStatus: ({required appIds, required businessId}) =>
-          contractSvc.getContractStatusBatch(appIds, businessId: businessId),
-      dayStaffing: ({required businessId, required dayStartMs}) =>
-          svc.getDayStaffingDetail(
+      }, count: (r) => r.length),
+      workDetailTimes: (workers) => PerfLog.timed(ev, 'workDetailTimes',
+          () => WorkDetailTimeService.load(workers), count: (r) => r.length),
+      usersBatch: ({required uids, required businessId}) => PerfLog.timed(
+          ev, 'usersBatch',
+          () => svc.getUsersBatch(
+              uids,
+              businessId: businessId,
+              purpose: FirestoreService.purposeWorkerDirectory),
+          count: (r) => r.length),
+      contractStatus: ({required appIds, required businessId}) => PerfLog.timed(
+          ev, 'contractStatus',
+          () => contractSvc.getContractStatusBatch(appIds, businessId: businessId)),
+      dayStaffing: ({required businessId, required dayStartMs}) => PerfLog.timed(
+          ev, 'dayStaffing',
+          () => svc.getDayStaffingDetail(
               businessId: businessId, dayStartMs: dayStartMs),
-      businessById: (businessId) => svc.getBusinessById(businessId),
-      businessNames: (ids) => svc.getBusinessNames(ids),
+          count: (r) => r.length),
+      businessById: (businessId) => PerfLog.timed(
+          ev, 'businessById', () => svc.getBusinessByIdOrThrow(businessId)), // [R6 J14] 실패는 던짐 — 당일 명단이 '정책 모름'으로 받는다
+      businessNames: (ids) => PerfLog.timed(
+          ev, 'businessNames', () => svc.getBusinessNames(ids),
+          count: (r) => r.length),
     );
   }
 }

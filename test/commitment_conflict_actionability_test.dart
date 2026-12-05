@@ -30,6 +30,8 @@ import 'package:ALfit/models/core/to_model.dart';
 import 'package:ALfit/models/core/work_detail_data.dart';
 import 'package:ALfit/screens/user/home_recruitable_projection.dart';
 import 'package:ALfit/widgets/dialogs/apply/commitment_conflict.dart';
+import 'support/api_source.dart';
+import 'support/server_source.dart';
 
 // ── fixture ────────────────────────────────────────────────────────────────
 const kTo = 'to_candidate';
@@ -204,7 +206,7 @@ HomeRecruitableProjection _home({
 String _read(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('없는 파일: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 const _kResolver = 'lib/widgets/dialogs/apply/commitment_conflict.dart';
@@ -455,16 +457,16 @@ void main() {
 
     test('H1 약속이 없으면 전부 지원 가능', () {
       final p = _home(apps: const [], to: flexWithWds);
-      expect(p.countOn(d(10)), 1);
-      expect(p.countOn(d(11)), 1);
+      expect(_countOn(p, d(10)), 1);
+      expect(_countOn(p, d(11)), 1);
     });
 
     test('H2 하루만 겹치면 그 하루만 빠진다', () {
       final p = _home(
           apps: [_commitment(day: 10, start: '09:00', end: '18:00')],
           to: _flexTo(workDetails: [_wd(wdId: 'wdA')]));
-      expect(p.countOn(d(10)), 0, reason: '서버가 거부하는 날짜는 세지 않는다');
-      expect(p.countOn(d(11)), 1);
+      expect(_countOn(p, d(10)), 0, reason: '서버가 거부하는 날짜는 세지 않는다');
+      expect(_countOn(p, d(11)), 1);
       expect(p.hasAnyDate(kTo), isTrue, reason: '공고를 숨기지 않는다');
     });
 
@@ -475,8 +477,8 @@ void main() {
             _commitment(day: 11, start: '09:00', end: '18:00'),
           ],
           to: _flexTo(workDetails: [_wd(wdId: 'wdA')]));
-      expect(p.countOn(d(10)), 0);
-      expect(p.countOn(d(11)), 0);
+      expect(_countOn(p, d(10)), 0);
+      expect(_countOn(p, d(11)), 0);
       expect(p.hasAnyDate(kTo), isFalse);
     });
 
@@ -484,7 +486,7 @@ void main() {
       final p = _home(
           apps: [_commitment(day: 10, start: '09:00', end: '18:00')],
           to: flexWithWds);
-      expect(p.countOn(d(10)), 1,
+      expect(_countOn(p, d(10)), 1,
           reason: '19:00~22:00 주방은 지원할 수 있다 — 공고 단위 수치는 1');
     });
 
@@ -504,7 +506,7 @@ void main() {
           ],
         },
       );
-      expect(p.countOn(d(10)), 0,
+      expect(_countOn(p, d(10)), 0,
           reason: 'wdA 는 일정 겹침, wdB 는 정원 충족 — 지원할 수 있는 것이 없다');
     });
 
@@ -513,15 +515,15 @@ void main() {
           apps: const [],
           to: _flexTo(workDetails: [_wd(wdId: 'wdA')]),
           known: false);
-      expect(p.countOn(d(10)), 1);
-      expect(p.countOn(d(11)), 1);
+      expect(_countOn(p, d(10)), 1);
+      expect(_countOn(p, d(11)), 1);
     });
 
     test('H7 업무 시간을 모르는 공고는 남긴다', () {
       final p = _home(
           apps: [_commitment(day: 10, start: '09:00', end: '18:00')],
           to: _flexTo()); // workDetails 비어 있음
-      expect(p.countOn(d(10)), 1, reason: '모르는 것을 0 으로 바꾸지 않는다');
+      expect(_countOn(p, d(10)), 1, reason: '모르는 것을 0 으로 바꾸지 않는다');
     });
 
     test('H8 슬롯 시간이 공고 템플릿과 다르면 슬롯이 canonical 이다', () {
@@ -536,7 +538,7 @@ void main() {
           ],
         },
       );
-      expect(p.countOn(d(10)), 1);
+      expect(_countOn(p, d(10)), 1);
     });
 
     test('H10 두 공고 중 하나만 겹치면 수치는 2 가 아니라 1 이다', () {
@@ -569,7 +571,7 @@ void main() {
         today: d(1),
         cutoff: d(31),
       );
-      expect(p.countOn(d(10)), 1);
+      expect(_countOn(p, d(10)), 1);
       // 추천 후보도 같은 projection 을 지난다 — 겹치는 쪽이 빠진다.
       expect(p.hasAnyDate(kTo), isFalse);
       expect(p.hasAnyDate('to_eligible'), isTrue);
@@ -583,7 +585,7 @@ void main() {
                 status: AppStatus.pending),
           ],
           to: _flexTo(workDetails: [_wd(wdId: 'wdA')]));
-      expect(p.countOn(d(10)), 1);
+      expect(_countOn(p, d(10)), 1);
     });
   });
 
@@ -627,11 +629,10 @@ void main() {
     test('S4 충돌 출처는 workEndDate 로 걸러진 CF 가 아니다', () {
       final svc = _read(_kService);
       // 호출 자리에 없어야 한다(주석에서 **왜** 버렸는지는 설명한다).
-      expect(
-          svc.contains("httpsCallable('callableGetApplicationsForConflictCheck'"),
-          isFalse,
+      // [R5-T2] 호출 꼴은 옛 httpsCallable 또는 창구(ApiFns.…) — 같은 CF(T1 R5 이동 · test/support/api_source.dart).
+      expect(hasApiCall(svc, 'callableGetApplicationsForConflictCheck'), isFalse,
           reason: '그 쿼리는 workEndDate 가 없는 단기 약속을 보지 못한다');
-      expect(svc.contains("httpsCallable('callableGetMyApplications'"), isTrue);
+      expect(hasApiCall(svc, 'callableGetMyApplications'), isTrue);
       expect(svc.contains('AppStatus.confirmedStatuses'), isTrue);
     });
 
@@ -698,3 +699,6 @@ void main() {
     });
   });
 }
+
+// [R6-B J42] HomeRecruitableProjection.countOn 삭제(앱 호출 0) — 같은 뜻: 그 날짜 공고 수 + 날짜 모름 공고 수.
+int _countOn(HomeRecruitableProjection p, DateTime d) => (p.byDate[d]?.length ?? 0) + p.unknownDateToIds.length;

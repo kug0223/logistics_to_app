@@ -10,11 +10,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 String _read(String path) {
   final f = File(path);
   if (!f.existsSync()) throw StateError('파일을 찾지 못했다: $path');
-  return f.readAsStringSync();
+  return readAppSource(path); // 나눈 파일(part)까지 이어 읽는다(R4-T1)
 }
 
 /// 주석을 지운 코드만 남긴다 — 표지를 주석에 두지 않기 위해.
@@ -85,7 +86,8 @@ void main() {
       // 표지는 반드시 코드여야 한다 — _codeOf 가 주석 줄을 지운다.
       // [R8-P7.1] 관리자 경로가 페이징 헬퍼로 바뀌어 끝 표지를 옮겼다.
       final body = _flat(_slice(code,
-          "httpsCallable('callableGetMyApplications'",
+          // R4-T1: 호출을 창구(AlfitApi.application.getMyApplications)로 옮겼다 — 같은 USER 경로 시작.
+          'AlfitApi.instance.application.getMyApplications({',
           'fetchApplicationsByBizPaged({'));
       expect(body.contains('rethrow'), isTrue,
           reason: '조회 실패를 "지원 내역 없음"으로 표시하면 안 된다');

@@ -20,12 +20,13 @@
  *     IL-E  삭제 — 관계 가드가 상태 무관(INVITED 포함)이라 INVITED 가 남지 않는다
  */
 'use strict';
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const ts = require('typescript');
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+const SRC = readServerSource();
 const AST = ts.createSourceFile('index.ts', SRC, ts.ScriptTarget.ES2020, true);
 const FN_DECLS = new Map();
 for (const st of AST.statements) {

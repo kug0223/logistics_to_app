@@ -80,14 +80,6 @@ class _Owner extends UserProvider {
   bool get permissionsLoaded => true;
   // BUSINESS_ADMIN 은 production 에서도 항상 허용(user_provider canForBusiness/checkForBusiness/checkCurrentBusiness 첫 분기).
   //   대역은 private _currentUser 를 못 채워 같은 값을 직접 돌려준다.
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => true;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
 }
 
 /// Firestore 대역 응답에 쓰는 Timestamp/DateTime → callable wire({_seconds,_nanoseconds}).

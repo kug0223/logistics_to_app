@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import '../../../../utils/responsive_helper.dart';
 import '../../../../utils/text_layout.dart';
 import '../../../../utils/format_helper.dart';
 import 'to_section_container.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../widgets/app_select_field.dart';
+import '../../../../time/time.dart';
 
 /// ✨ TO 공개 설정 섹션
 /// create_to_screen, edit_to_screen에서 공통으로 사용
 class TOPublishSection extends StatelessWidget {
   // ─── 포맷터 캐싱 (.map() 루프 안 재생성 방지) ────────────────
-  static final _publishFmt = DateFormat('M/d (E) HH:mm', 'ko_KR');
+  static const _publishPattern = 'M/d (E) HH:mm';
 
   /// 공개 모드: 'immediate' (즉시) | 'scheduled' (예약) | 'draft' (미공개)
   final String publishMode;
@@ -332,6 +332,7 @@ class TOPublishSection extends StatelessWidget {
           
           ...displayDates.map((date) {
             final publishAt = _calculatePublishAt(date);
+            if (publishAt == null) return const SizedBox.shrink();
 
             return Padding(
               padding: EdgeInsets.only(
@@ -351,7 +352,7 @@ class TOPublishSection extends StatelessWidget {
                   ),
                   SizedBox(width: ResponsiveHelper.spacing(context, 8)),
                   Text(
-                    '${_publishFmt.format(publishAt)} 공개',
+                    '${Kst.format(publishAt, _publishPattern, 'ko_KR')} 공개',
                     style: ResponsiveHelper.smallStyle(
                       context,
                       color: AppColors.warningDark,
@@ -384,7 +385,7 @@ class TOPublishSection extends StatelessWidget {
   ];
 
   Widget _buildPostingDurationSection(BuildContext context, ThemeData theme) {
-    final now = DateTime.now();
+    final now = AppClock.now();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -444,7 +445,7 @@ class TOPublishSection extends StatelessWidget {
     final textColor = isDisabled
         ? AppColors.grey400
         : isSelected
-            ? Colors.white
+            ? AppColors.textOnDark
             : AppColors.grey700;
 
     return GestureDetector(
@@ -474,16 +475,8 @@ class TOPublishSection extends StatelessWidget {
     );
   }
 
-  /// publishAt 계산
-  DateTime _calculatePublishAt(DateTime workDate) {
-    final targetDate = workDate.subtract(Duration(days: publishDaysBefore));
-    final timeParts = publishTime.split(':');
-    return DateTime(
-      targetDate.year,
-      targetDate.month,
-      targetDate.day,
-      int.parse(timeParts[0]),
-      int.parse(timeParts[1]),
-    );
-  }
+  /// publishAt 계산 — [R6 J27 D6] [workDate] = 근무일 키 또는 저장 시각(둘 다 Kst.dayOf 로 같은 KST 근무일) ·
+  ///   공개 시각 = 그 근무일 − N일의 KST 벽시계(기기 시간대 무관). 형식이 어긋나면 null(미리보기 행 생략).
+  DateTime? _calculatePublishAt(DateTime workDate) =>
+      Kst.at(Kst.dayOf(workDate).subtract(Duration(days: publishDaysBefore)), publishTime);
 }

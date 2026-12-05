@@ -13,8 +13,9 @@
 
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readRepoSource(p);
 
 /// 주석을 걷어낸다 — 고지가 주석에만 있으면 사용자는 못 본다.
 String _codeOf(String dart) => dart

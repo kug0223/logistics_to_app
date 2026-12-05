@@ -24,6 +24,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 const _fnsPath = 'functions/src/index.ts';
 const _wageDialogPath =
@@ -34,10 +35,13 @@ const _calendarPath = 'lib/utils/calendar_helper.dart';
 const _homePath = 'lib/screens/user/user_home_screen.dart';
 const _incomePath = 'lib/screens/user/income_detail_screen.dart';
 
-String _src(String p) {
+String _src(String p) =>
+    p == _userHomeMain ? _userHomeFiles.map(_srcOne).join('\n') : _srcOne(p);
+
+String _srcOne(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -159,3 +163,15 @@ void main() {
     });
   });
 }
+
+// [R1-T2 · 근로자 홈 분할] user_home_screen.dart 는 part 5개(머리·약속·카드·추천·배치)로 나뉘었다 —
+//   같은 화면(같은 라이브러리) 원문으로 이어 읽어 기존 대조의 뜻을 그대로 유지한다.
+const _userHomeMain = 'lib/screens/user/user_home_screen.dart';
+const _userHomeFiles = [
+  _userHomeMain,
+  'lib/screens/user/user_home_header.dart',
+  'lib/screens/user/user_home_hero.dart',
+  'lib/screens/user/user_home_cards.dart',
+  'lib/screens/user/user_home_recommend.dart',
+  'lib/screens/user/user_home_layout.dart',
+];

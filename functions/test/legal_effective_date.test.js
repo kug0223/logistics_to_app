@@ -20,6 +20,7 @@
 //     E-8  공개 웹과 CF 가 같은 규칙으로 시행 판을 고른다
 //     E-9  서버 시각을 모르면 승격하지 않는다 (기기 시계 금지)
 'use strict';
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -40,8 +41,7 @@ function t(id, fn) {
   }
 }
 
-const indexSrc = () => fs
-  .readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8')
+const indexSrc = () => readServerSource()
   .split('\n').filter((l) => !l.trimStart().startsWith('//')).join('\n');
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -716,12 +716,19 @@ t('E10-1 Dart kstMidnightOfDate 가 서버가 요구하는 KST 자정을 만든�
 });
 
 t('E10-2 Dart 소스가 그 식을 그대로 들고 있다', () => {
+  // [R1-T2 · A6] 모델은 앱 KST 장치(lib/time/kst.dart Kst.midnightOf)에 맡긴다 — 식은 장치에 그대로 있다.
   const src = fs.readFileSync(
     path.join(ROOT, 'lib', 'models', 'core', 'legal_terms_model.dart'),
     'utf8');
   assert.ok(
     src.includes(
-      'DateTime.utc(year, month, day).subtract(const Duration(hours: 9))'),
+      'DateTime kstMidnightOfDate(int year, int month, int day) => Kst.midnightOf(year, month, day);'),
+    'canonical 변환이 장치를 거치지 않는다 — E10-1 의 가정이 깨진다');
+  const kst = fs.readFileSync(path.join(ROOT, 'lib', 'time', 'kst.dart'), 'utf8');
+  assert.ok(kst.includes('static const Duration offset = Duration(hours: 9);'), 'KST 오프셋이 9시간이 아니다');
+  assert.ok(
+    kst.includes(
+      'static DateTime midnightOf(int year, int month, int day) => DateTime.utc(year, month, day).subtract(offset);'),
     'canonical 변환 식이 바뀌었다 — E10-1 의 가정이 깨진다');
 });
 
@@ -785,7 +792,7 @@ t('E12-3 사용자별 동의 이력을 돌려주지 않는다', () => {
     assert.ok(!body.includes(leak), `비인증 응답에 ${leak} 가 섞였다`);
   }
   // 그쪽은 인증을 요구하는 readiness 가 담당한다.
-  assert.ok(callableBody('callableGetLegalReadiness').includes('request.auth'));
+  assert.ok(callableBody('callableGetLegalReadiness').includes('requireAuth(request)')); // [R1-T2] 인증 장치
 });
 
 t('E12-4 발행본을 한 번에 읽고, 글 고르기는 순수 함수에 맡긴다', () => {

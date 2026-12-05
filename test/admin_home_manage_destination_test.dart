@@ -26,13 +26,14 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 import 'package:ALfit/utils/admin_tab_switcher.dart';
 
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), isTrue, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync().replaceAll('\r\n', '\n');
+  return readAppSource(p).replaceAll('\r\n', '\n');
 }
 
 const _home = 'lib/screens/business_admin/business_admin_home_screen.dart';
@@ -51,39 +52,37 @@ void main() {
           isTrue);
     });
 
-    test('DEST-01b 헤더는 이제 push 하지 않고 그 탭으로 간다', () {
+    // [U304b-B · 판정304b §8 K] 대표 확정으로 헤더의 관리(settings_outlined) 버튼을 제거했다.
+    //   아래 b/c/d 는 '헤더에 관리 버튼이 있다' 를 고정하던 역사 시험(P4.2C-NAV-01)이었고,
+    //   그 헤더 존재 기대만 이 결정으로 정확히 재정의한다. 지키던 의도 — 관리 목적지가 하단
+    //   관리 탭 root 하나이고, 같은 root 를 push 로 다시 쌓지 않으며, 알림은 그대로 — 는 유지한다.
+    test('DEST-01b 홈은 관리 root 를 push 로 다시 쌓지 않는다(헤더 진입 제거 후에도)', () {
       final s = _src(_home);
-      final i = s.indexOf('[P4.2C-NAV-01]');
-      expect(i, greaterThan(-1));
-      final block = s.substring(i, i + 1600);
-      expect(block.contains('switchToTab(AdminTabSwitcher.settingsTab)'),
-          isTrue);
-      expect(block.contains('MaterialPageRoute(builder: (_) => const SettingsScreen())'),
+      expect(s.contains('MaterialPageRoute(builder: (_) => const SettingsScreen())'),
           isFalse, reason: '같은 root 를 한 번 더 쌓지 않는다');
+      expect(s.contains('switchToTab(AdminTabSwitcher.settingsTab)'), isFalse,
+          reason: '헤더 관리 진입은 제거 — 관리 도달은 하단 관리 탭 하나(판정304b §8)');
+      expect(s.contains('[U304b-B · 판정304b §8 K]'), isTrue, reason: '제거 근거가 소스에 남아 있다');
     });
 
-    test('DEST-01c 아이콘이 목적지를 따라간다', () {
+    test('DEST-01c 관리 아이콘은 하단 관리 탭에만 — 헤더 settings_outlined 0', () {
       final s = _src(_home);
-      // person_outline 은 이 제품에서 '프로필 관리'(지원자 MY 탭 →
-      // ProfileEditScreen)를 뜻한다. 여기 목적지는 프로필이 아니라
-      // 관리 영역 전체이므로 관리 탭과 같은 아이콘을 쓴다.
-      expect(s.contains('_headerBtn(context, s, Icons.settings_outlined,'),
-          isTrue);
-      expect(s.contains('_headerBtn(context, s, Icons.person_outline,'),
-          isFalse);
+      expect(s.contains('Icons.settings_outlined'), isFalse);
+      expect(s.contains('_headerBtn(context, s, Icons.person_outline,'), isFalse);
       expect(_src(_shell).contains('Icon(Icons.settings_outlined)'), isTrue,
-          reason: '관리 탭 아이콘과 같은 것을 쓴다');
+          reason: '관리 탭 아이콘·목적지는 하단 탭에 그대로');
     });
 
-    test('DEST-01d 버튼을 숨기거나 지우지 않았다', () {
-      // 증상(탭 불일치)을 없애는 가장 쉬운 방법은 버튼을 빼는 것이다.
-      // 그건 진입점을 잃는 것이지 고친 것이 아니다.
+    test('DEST-01d 헤더 helper·알림 진입은 보존한다(관리 버튼만 제거)', () {
       final s = _src(_home);
-      final i = s.indexOf('[P4.2C-NAV-01]');
-      final block = s.substring(i, i + 1600);
-      expect(block.contains('_headerBtn('), isTrue);
+      // _headerBtn 은 알림이 계속 쓴다 — helper 를 통째로 지우지 않았다.
+      expect(s.contains('Widget _headerBtn('), isTrue);
+      expect(s.contains('_headerBtn(context, s, Icons.notifications_outlined,'), isTrue);
+      expect(s.contains("label: '알림'"), isTrue);
       // 알림 버튼은 그대로 push 다 — 알림은 top-level 탭이 아니다.
       expect(s.contains('builder: (_) => const NotificationScreen()'), isTrue);
+      // 관리 4 → 홈 0 준비 상태 재조회 owner 는 헤더가 아니라 재활성 콜백이다.
+      expect(s.contains('registerHomeReactivation(_onHomeReactivated)'), isTrue);
     });
   });
 

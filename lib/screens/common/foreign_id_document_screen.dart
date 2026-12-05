@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../api/alfit_api.dart';
 import '../../providers/user_provider.dart';
 import '../../services/auth/signup_api.dart';
 import '../../theme/app_colors.dart';
@@ -64,10 +65,9 @@ class _ForeignIdDocumentScreenState extends State<ForeignIdDocumentScreen> {
 
   static Future<String?> _serverRegistrar(Map<String, dynamic> payload) async {
     try {
-      await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableRegisterForeignIdDocument',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 20)))
-          .call(payload);
+      // [R2-T2] 서버 호출 창구(A2) — 응답 모양은 보지 않는다(callRaw · 명세 20초 = 옛 값).
+      await ApiTransport.instance.callRaw(ApiFns.callableRegisterForeignIdDocument, payload,
+          timeout: const Duration(seconds: 20));
       return null;
     } on FirebaseFunctionsException catch (e) {
       final d = e.details;

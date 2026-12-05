@@ -10,11 +10,11 @@
 //      archiveCascade 를 위조하고, 종료 사업장의 슬롯을 직접 다시 열 수 있게 했다.
 //
 // 이 파일은 그 경계가 코드에 남아 있는지 고정한다(실행 검증은 위 스크립트).
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _read(String p) => File(p).readAsStringSync().replaceAll('\r\n', '\n');
+String _read(String p) => readRepoSource(p).replaceAll('\r\n', '\n');
 
 void main() {
   final cf = _read('functions/src/index.ts');
@@ -67,7 +67,9 @@ void main() {
     test('AW-16 재실행 callable: App Check·인증·소유자/슈퍼관리자·종료 사업장만', () {
       final b = callable('callableRetryBusinessArchiveCascade');
       expect(b, contains('{region: "asia-northeast3", enforceAppCheck: true, timeoutSeconds: 540},'));
-      expect(b, contains('if (!request.auth) throw new HttpsError("unauthenticated"'));
+      // [R1-T2] 인증 확인은 장치 requireAuth(common/guard.ts) — 장치 본문이 같은 거절을 한다.
+      expect(b, contains('const callerUid = requireAuth(request);'));
+      expect(cf, contains('if (!request.auth) throw new HttpsError("unauthenticated", "로그인이 필요합니다.");'));
     });
   });
 

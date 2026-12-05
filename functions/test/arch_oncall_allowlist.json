@@ -1,0 +1,94 @@
+{
+  "applyRestartProgram": {
+    "category": "닫힘 tombstone(J39 유지)",
+    "reason": "[J39 유지] 재시작 프로그램 종료 — application/apply.ts · 항상 unimplemented 거절 · 쓰기 0 · 옛 앱 거절 계약"
+  },
+  "callableConfirmWage": {
+    "category": "닫힘 tombstone(J39 유지)",
+    "reason": "[J39 유지] SEC-70 레거시 급여 확정 — wage/wage_calculate.ts · 항상 permission-denied · 쓰기 0"
+  },
+  "callableExtendTOPosting": {
+    "category": "닫힘 tombstone(J39 유지)",
+    "reason": "[J39 유지] 게시기간 연장 종료 — posting/to_update.ts · 항상 거절 · 쓰기 0 · 호환 tombstone"
+  },
+  "callableDecrementSlotConfirmed": {
+    "category": "닫힘 tombstone(J39 유지)",
+    "reason": "[J39 유지] DECREMENT-DEAD-BLOCK — posting/slots.ts · 본문 진입 전 failed-precondition · 쓰기 0"
+  },
+  "recordDeletedAccount": {
+    "category": "닫힘 tombstone(J39 유지)",
+    "reason": "[J39 유지] 판정278 §2 닫힘(LEGACY_SIGNUP_CLOSED) — profile/account_deletion.ts · 거절만 · 시험 auth_kakao_index_integration"
+  },
+  "resetPasswordWithPass": {
+    "category": "닫힘 tombstone(J39 유지)",
+    "reason": "[J39 유지] CLAUDE.md 정책2 닫힘 경로 — auth/password.ts · 거절만 · 시험 auth_kakao_index_integration·portone_secret_binding"
+  },
+  "callableChangeApplicationWorkType": {
+    "category": "닫힘 tombstone(J39 유지)",
+    "reason": "[J39 유지] 파트 변경 종료 — application/apply.ts · 항상 거절 · 쓰기 0 · 옛 앱 거절 계약"
+  },
+  "callableMigratePhoneFields": {
+    "category": "운영 도구(이주 · J41 유지)",
+    "reason": "[J41 유지] profile/users.ts — SUPER_ADMIN phone→authPhone 이주 · cursor/dryRun · 완료 증거 없음"
+  },
+  "migrateAddressFields": {
+    "category": "운영 도구(이주 · J41 유지)",
+    "reason": "[J41 유지] profile/users.ts — SUPER_ADMIN 주소 필드 이주 · 완료 표식 읽기 가드 · 완료 증거 없음 → 삭제로 추정하지 않음"
+  },
+  "callableMigrateIdCardPaths": {
+    "category": "운영 도구(이주 · J41 유지)",
+    "reason": "[J41 유지] profile/documents.ts — SUPER_ADMIN 신분증 경로 이주 · cursor/dryRun · 완료 증거 없음"
+  },
+  "callableRevertNoShowPenaltyDay": {
+    "category": "운영 도구(복구 · J41 유지)",
+    "reason": "[J41 유지] SUPER_ADMIN 노쇼 벌점 단건 되돌림 · UI 없음 · 운영 복구 수단"
+  },
+  "callableSetManualRestriction": {
+    "category": "운영 도구(관리 · J41 유지)",
+    "reason": "[J41 유지] SUPER_ADMIN 수동 이용 제한 · UI 없음 · 시험 server_merge_1"
+  },
+  "adminResetForeignPassword": {
+    "category": "운영 도구(관리 · J41 유지)",
+    "reason": "[J41 유지] CLAUDE.md 정책2 구 QA 관리자 초기화 · 시험 auth_kakao_index_integration"
+  },
+  "callableGetDocumentsPendingReview": {
+    "category": "운영 도구(관리 · J41 유지)",
+    "reason": "[J41 유지] SUPER_ADMIN 사후 문서 검토 목록 · UI 없음 · 신규 가입 승인 절차 아님"
+  },
+  "callableReviewUserDocument": {
+    "category": "운영 도구(관리 · J41 유지)",
+    "reason": "[J41 유지] SUPER_ADMIN 사후 문서 검토 · 시험 l56_postcommit_batch3 · 신규 가입 승인 절차 아님"
+  },
+  "callableLogResidentNumberCopy": {
+    "category": "서버 시험이 지키는 기능",
+    "reason": "주민번호 복사 감사 로그 · 서브관리자 stale 거절 시험(aud9_subadmin_inline) · 앱 호출 0 → Codex 판정 묶음(A0)"
+  },
+  "callableVoidContract": {
+    "category": "서버 시험이 지키는 기능",
+    "reason": "레거시 응답형 계약 무효화 · 좌석 반납 시험(s296_void_seat_retry) · 앱은 WithApplications 사용 → Codex 판정 묶음(A0)"
+  },
+  "sendPasswordResetCode": {
+    "category": "서버 시험이 지키는 기능",
+    "reason": "구 QA 아이디 비밀번호 재설정 코드 발송(resetPasswordWithCode 짝) · Codex 판정 묶음(A0)"
+  },
+  "resetPasswordWithCode": {
+    "category": "서버 시험이 지키는 기능",
+    "reason": "구 QA 비밀번호 재설정 · OTP 한도·비밀번호 이력 시험(aud298_otp_limiter·s298_password_history) · Codex 판정 묶음(A0)"
+  },
+  "callableCheckForeignIdExists": {
+    "category": "명시 호환(J40 유지)",
+    "reason": "[J40 유지] auth/foreign.ts — 레거시 클라이언트 호환 exists:false 고정 응답 · 새 가입 writer 재개 없음 · J39 닫힘 11 수에 합치지 않음"
+  },
+  "callablePrecheckForeignIdentity": {
+    "category": "닫힘 tombstone(J39 유지)",
+    "reason": "[J39 유지 · L1] 옛 외국인 가입 사전확인 — auth/foreign.ts · srvLegacyClosed 거절만 · 쓰기 0 · 새 가입 writer 재개 없음"
+  },
+  "callableFinalizeForeignIdentity": {
+    "category": "닫힘 tombstone(J39 유지)",
+    "reason": "[J39 유지 · L1] 옛 외국인 가입 확정 — auth/foreign.ts · srvLegacyClosed 거절만 · 쓰기 0"
+  },
+  "finalizeRegistration": {
+    "category": "닫힘 tombstone(J39 유지)",
+    "reason": "[J39 유지 · L1] 옛 가입 확정 — auth/signup.ts · srvLegacyClosed 거절만 · 쓰기 0 (verifyPassAuth 는 signup/account_deletion 용도로 살아 있음)"
+  }
+}

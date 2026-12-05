@@ -250,21 +250,6 @@ class LocationHelper {
     }
   }
 
-  /// 권한 상태 메시지
-  static String getPermissionMessage(LocationPermission permission) {
-    switch (permission) {
-      case LocationPermission.denied:
-        return '위치 권한이 거부되었습니다.\n출퇴근 체크를 위해 위치 권한이 필요합니다.';
-      case LocationPermission.deniedForever:
-        return '위치 권한이 영구적으로 거부되었습니다.\n설정에서 권한을 허용해주세요.';
-      case LocationPermission.whileInUse:
-      case LocationPermission.always:
-        return '위치 권한이 허용되었습니다.';
-      default:
-        return '위치 권한 상태를 확인할 수 없습니다.';
-    }
-  }
-
   /// 실시간 위치 스트림 (선택적)
   static Stream<Position> getPositionStream() {
     return Geolocator.getPositionStream(

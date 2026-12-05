@@ -81,16 +81,8 @@ class _AdminP extends UserProvider {
   @override
   UserModel? get currentUser => UserModel(
       uid: 'OWNER', username: 'owner', name: '관리자',
-      email: 'owner@test.local', role: UserRole.BUSINESS_ADMIN);
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) =>
-      true;
-  @override
-  PermissionCheck checkForBusiness(
-          String businessId, bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
+      email: 'owner@test.local', role: UserRole.BUSINESS_ADMIN,
+        managedBusinessIds: const ['BIZ']) /* [R6 J25] 사장 = 관리 목록 안 사업장 */;
 }
 
 // ── 에뮬레이터 fixture ─────────────────────────────────────────────────────
@@ -499,7 +491,8 @@ void main() {
     test('F-4 주입 지점은 성공한 callable 뒤에만 있다(두 발송 경로)', () {
       String code(String p) => File(p).readAsStringSync();
       final dlg = code('lib/screens/business_admin/dialogs/invite_worker_dialog.dart');
-      final callIdx = dlg.indexOf(".httpsCallable('callableInviteWorker')");
+      // 발송은 서버 호출 창구(AlfitApi · callableInviteWorker)로 간다.
+      final callIdx = dlg.indexOf('AlfitApi.instance.application.inviteWorker(payload)');
       final faultIdx = dlg.indexOf('E1DebugFault.afterInviteCommitted();');
       expect(callIdx, greaterThan(0));
       expect(faultIdx, greaterThan(callIdx));

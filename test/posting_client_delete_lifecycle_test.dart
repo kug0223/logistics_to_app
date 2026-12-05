@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/perm_source.dart';
+import 'support/server_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // POSTING-V2-01C.2 CLIENT DELETE LIFECYCLE ALIGNMENT
@@ -24,11 +26,15 @@ const _inviteDialogPath =
     'lib/screens/business_admin/dialogs/invite_worker_dialog.dart';
 const _ctrlPath = 'lib/controllers/workforce_controller.dart';
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readRepoSource(p);
 
 /// `//` 주석 줄 제거 — 주석 안의 문자열이 코드로 오탐되는 것을 막는다.
-String _codeOf(String b) =>
-    b.split('\n').where((l) => !l.trimLeft().startsWith('//')).join('\n');
+// [R2-T2] 판정 대기 표식(`// judgment-pending: Jxx …`)은 줄 끝 주석이다 — 코드가 아니므로 함께 뺀다(코드 글은 그대로).
+String _codeOf(String b) => b
+    .split('\n')
+    .where((l) => !l.trimLeft().startsWith('//'))
+    .map((l) => l.replaceFirst(RegExp(r'\s*// judgment-pending:.*$'), ''))
+    .join('\n');
 
 /// 공백 1칸 평탄화.
 String _flat(String b) => b.replaceAll(RegExp(r'\s+'), ' ');
@@ -199,13 +205,18 @@ void main() {
       );
       // [POSTING-V2-02G.1] 권한 판정 단위가 선택 사업장 → 대상 사업장으로 바뀌었다.
       //   owner/super 예외와 canManageTo 요구는 그대로다.
+      // [R6-T1 J20·J25] 소유자/슈퍼 예외 + canManageTo 가 AdminPermissions.check(Perm.manageTo, 대상 사업장) 하나로 —
+      //   판정표가 슈퍼관리자 = 허용 · 사업주 = 자기 사업장 허용 · 서브관리자 = 그 사업장 canManageTo 다.
       expect(
-        _flat(menuBody).contains('final canDelete = user?.isBusinessAdmin == true '
-            '|| user?.isSuperAdmin == true || up.canForBusiness('
-            'widget.groupItem.businessId, (p) => p.canManageTo);'),
+        _flat(menuBody).contains('final canDelete = AdminPermissions.fromUserProvider(up).check(Perm.manageTo, '
+                'widget.groupItem.businessId) == PermissionCheck.allowed;'),
         isTrue,
         reason: 'permission 계약이 바뀌었다',
       );
+      expect(permAllowedByField('manageTo'), 'canManageTo');
+      final ap = File('lib/permissions/admin_permissions.dart').readAsStringSync();
+      expect(ap.contains('case AdminRole.superAdmin:\n        return PermissionCheck.allowed;'), isTrue);
+      expect(ap.contains('return facts.ownedIds.contains(businessId) ? PermissionCheck.allowed : PermissionCheck.unknown;'), isTrue);
     });
 
     test('라벨이 lifecycle 의미를 드러낸다', () {
@@ -515,13 +526,9 @@ void main() {
     });
 
     test('dead delete 코드는 그대로 둔다 (backlog)', () {
-      // [BACKLOG-POSTING-DEAD-DELETE-UI] / [BACKLOG-POSTING-DEAD-TOITEMCARD]
+      // [BACKLOG-POSTING-DEAD-DELETE-UI] (TOITEMCARD backlog 는 A0 2026-12-03 에서 파일 삭제로 해소)
       expect(cardCode.contains('void _showCalendarMenuSheet('), isTrue,
           reason: 'dead cleanup으로 diff를 확대했다');
-      expect(
-        File('lib/widgets/admin/cards/admin_to_item_card.dart').existsSync(),
-        isTrue,
-      );
     });
   });
 
@@ -595,11 +602,13 @@ void main() {
     // [POSTING-V2-02G.1] 지켜야 할 것은 "쓰기 액션이 canManageTo를 요구한다"이지
     //   그 값을 어느 사업장에서 읽는가가 아니다. 판정 단위만 대상 사업장으로 옮겼다.
     test('permission 계약 무변경 — 쓰기 액션은 여전히 canManageTo를 요구한다', () {
+      // [R6-T1 J20] 쓰기 항목 게이트 = 같은 대상 사업장 check(Perm.manageTo) 값.
       expect(
-        _flat(cardCode).contains('final canManageTo = up.canForBusiness('
-            'widget.groupItem.businessId, (p) => p.canManageTo);'),
+        _flat(cardCode).contains('final canDelete = AdminPermissions.fromUserProvider(up).check(Perm.manageTo, '
+            'widget.groupItem.businessId) == PermissionCheck.allowed;'),
         isTrue,
       );
+      expect(_flat(cardCode).contains('final canManageTo = canDelete;'), isTrue);
       expect(_flat(cardCode).contains('canManageWorkers'), isFalse,
           reason: '공고 쓰기 권한이 다른 축으로 바뀌었다');
     });

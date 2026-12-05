@@ -409,10 +409,6 @@ void main() {
       expect(r.earlyLeaveUnit,   30);
     });
 
-    test('resolveRules(null) → defaults()', () {
-      expect(resolveRules(null).lateGrace, 5);
-    });
-
     test('fromMap → toMap 라운드트립', () {
       const original = AttendanceRules(
         earlyWindow: 20, earlyArrivalUnit: 15, lateGrace: 10,

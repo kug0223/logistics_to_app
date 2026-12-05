@@ -4,6 +4,8 @@ import '../../utils/firestore_helper.dart';
 import '../../utils/format_helper.dart';
 import '../../utils/contract_period.dart';
 import 'work_detail_data.dart';
+import '../../time/time.dart';
+import '../../presentation/status_tables.dart' show StatusPresentations;
 
 /// 공고(TO) 모델 — slots 구조 기반
 ///
@@ -34,6 +36,12 @@ class TOModel {
   final String? businessAddress;
   final String? businessCity;
   final String? businessDistrict;
+
+  /// [IMG1 · 판정302 §6] 사업장 대표사진의 **서버 생성 256px 썸네일** 다운로드 URL(공고 스냅샷 · 서버 소유).
+  ///   writer = onBusinessMainImageWritten(사진 변경 반영) · callableCreateTO/callablePublishTO/예약 공개(같은 상태 문서 복사).
+  ///   null = 사진 없음/검증 거절/생성 실패/옛 공고 → 카드는 업무유형 아이콘 자리표시. 원본 mainImageUrl 로 대체하지 않는다.
+  ///   [toMap] 에 넣지 않는다(앱이 쓰지 않는 필드 · 서버가 생성 때 지운다).
+  final String? businessImageThumbnailUrl;
 
   // ── 공고 유형 ─────────────────────────────────────
   /// 'flex' (단기) | 'contract' (장기)
@@ -110,6 +118,10 @@ class TOModel {
   final String publishMode; // 'immediate' | 'scheduled'
   final DateTime? publishAt;
 
+  /// 서버가 공개 전환 때 적는 시각(예약 공개 scheduler 경로). 읽기 전용 —
+  ///   [toMap] 에 넣지 않는다(쓰기는 서버). 즉시 공개 경로는 아직 적지 않는다 → [postedAt] 폴백.
+  final DateTime? publishedAt;
+
   /// [R7-P4.4C.1] 예약 공개가 **막힌 이유**. 서버 scheduler 가 공개 직전
   /// readiness 를 보고 미충족이면 이 값을 적고 SCHEDULED 로 남긴다.
   /// 값은 `POSTING_NOT_READY` 이유 코드와 같다(`NO_CONTRACT_TEMPLATE` 등).
@@ -117,6 +129,12 @@ class TOModel {
   final String? publishBlockedReason;
 
   final bool isPublished;
+
+  /// [U304b-D] 원본 문서에 `isPublished` 가 실제 bool 로 있었는가.
+  ///   [isPublished] 는 누락을 true 로 기본값 처리한다(구 문서 호환). 홈 공고 현황은
+  ///   누락을 공개/미공개 어느 쪽으로도 흡수하지 않고 '확인 필요'로 따로 센다.
+  ///   기본값 true — 이 값을 모르는 생성 경로(시험·로컬 객체)는 지금 동작 그대로다.
+  final bool publishStateKnown;
   final int? publishDaysBefore;
   final String? publishTime;
 
@@ -140,6 +158,7 @@ class TOModel {
     this.businessAddress,
     this.businessCity,
     this.businessDistrict,
+    this.businessImageThumbnailUrl,
     this.type = 'flex',
     required this.title,
     this.groupTitle,
@@ -172,8 +191,10 @@ class TOModel {
     this.reopenedBy,
     this.publishMode = 'immediate',
     this.publishAt,
+    this.publishedAt,
     this.publishBlockedReason,
     this.isPublished = true,
+    this.publishStateKnown = true,
     this.publishDaysBefore,
     this.publishTime,
     this.isDeleted = false,
@@ -194,6 +215,10 @@ class TOModel {
     }
   }
 
+  /// [IMG1] Firebase Storage https 다운로드 URL 만 받는다(형식이 다르면 자리표시 — 서버 소유 값의 방어선 하나 더).
+  static String? _thumbUrlOrNull(Object? v) =>
+      (v is String && v.startsWith('https://firebasestorage.googleapis.com/') && v.length <= 2048) ? v : null;
+
   factory TOModel.fromMap(Map<String, dynamic> data, String documentId) {
     return TOModel(
       id: documentId,
@@ -202,6 +227,7 @@ class TOModel {
       businessAddress: data['businessAddress'] as String?,
       businessCity: data['businessCity'] as String?,
       businessDistrict: data['businessDistrict'] as String?,
+      businessImageThumbnailUrl: _thumbUrlOrNull(data['businessImageThumbnailUrl']),
       type: data['type'] as String? ?? 'flex',
       title: data['title'] as String? ?? '제목 없음',
       groupTitle: data['groupTitle'] as String?,
@@ -247,15 +273,17 @@ class TOModel {
       reopenedBy: data['reopenedBy'] as String?,
       publishMode: data['publishMode'] as String? ?? 'immediate',
       publishAt: parseTimestampNullable(data['publishAt']),
+      publishedAt: parseTimestampNullable(data['publishedAt']),
       publishBlockedReason: data['publishBlockedReason'] as String?,
       isPublished: data['isPublished'] as bool? ?? true,
+      publishStateKnown: data['isPublished'] is bool,
       publishDaysBefore: (data['publishDaysBefore'] as num?)?.toInt(),
       publishTime: data['publishTime'] as String?,
       isDeleted: data['isDeleted'] as bool? ?? false,
       deletedAt: parseTimestampNullable(data['deletedAt']),
       creatorUID: data['creatorUID'] as String? ?? '',
       // createdAt 누락 시 DateTime.now() 폴백 — 서버 미저장 임시 객체나 마이그레이션 전 문서에서 발생 가능
-      createdAt: parseTimestampNullable(data['createdAt']) ?? DateTime.now(),
+      createdAt: parseTimestampNullable(data['createdAt']) ?? AppClock.now(),
       storedCreatedAt: parseTimestampNullable(data['createdAt']),
     );
   }
@@ -320,6 +348,7 @@ class TOModel {
     String? businessAddress,
     String? businessCity,
     String? businessDistrict,
+    String? businessImageThumbnailUrl,
     String? type,
     String? title,
     String? groupTitle,
@@ -373,6 +402,7 @@ class TOModel {
       businessAddress: businessAddress ?? this.businessAddress,
       businessCity: businessCity ?? this.businessCity,
       businessDistrict: businessDistrict ?? this.businessDistrict,
+      businessImageThumbnailUrl: businessImageThumbnailUrl ?? this.businessImageThumbnailUrl,
       type: type ?? this.type,
       title: title ?? this.title,
       groupTitle: clearGroupTitle ? null : (groupTitle ?? this.groupTitle),
@@ -399,7 +429,9 @@ class TOModel {
       reopenedBy: reopenedBy ?? this.reopenedBy,
       publishMode: publishMode ?? this.publishMode,
       publishAt: publishAt ?? this.publishAt,
+      publishedAt: publishedAt,
       isPublished: isPublished ?? this.isPublished,
+      publishStateKnown: isPublished != null ? true : publishStateKnown,
       publishDaysBefore: publishDaysBefore ?? this.publishDaysBefore,
       publishTime: publishTime ?? this.publishTime,
       contractPeriodType: clearContractPeriodType ? null : (contractPeriodType ?? this.contractPeriodType),
@@ -482,7 +514,7 @@ class TOModel {
 
   bool get isPendingPublish {
     if (!isScheduledPublish || isPublished || publishAt == null) return false;
-    return DateTime.now().isBefore(publishAt!);
+    return AppClock.now().isBefore(publishAt!);
   }
 
   // 닫힘 여부 단일 판단 — Firestore status + 런타임 만료 조건 통합
@@ -558,12 +590,6 @@ class TOModel {
       !(status == TOStatus.closed && !isManualClosed) &&
       !(isContractType && (isPostingExpired || isDeadlinePassed));
 
-  String get calculatedStatus {
-    if (isManualClosed) return TOStatus.closed;
-    if (isFull) return TOStatus.full;
-    return TOStatus.active;
-  }
-
   // ── contract 전용 ─────────────────────────────────
 
   /// preset 기간 여부
@@ -599,7 +625,7 @@ class TOModel {
   /// 반환값은 그 KST 달력일의 **KST 자정 instant** 로,
   /// 저장소의 DATE_ONLY 관례(`slot.date`·`workDate`)와 같은 꼴이다.
   ///
-  /// [CONTRACT-PERIOD-RULE v1→v2] 예전 식은 `(start + N달, 월말 clamp)
+  /// 예전 식은 `(start + N달, 월말 clamp)
   /// - 1일` 이었다. 월중 기산에서는 민법 160② 와 같았지만 **해당일이 없는
   /// 달에서 clamp 후 또 하루를 빼서** 하루 짧았다(1/31 + 1개월 → 2/27).
   /// 그리고 기기 로컬 성분으로 계산해 UTC+13 기기에서 하루 밀렸다.
@@ -611,22 +637,6 @@ class TOModel {
     if (end != null) return end;
     // `custom` 이거나 알 수 없는 유형 — 고정 종료일이 있으면 그것이다.
     return rangeEnd ?? startDate;
-  }
-
-  String get contractPeriodDisplay {
-    if (!isContractType) return '';
-    if (hasPresetPeriod) {
-      // preset: 근무 시작 가능기간 + 계약기간 표시
-      if (hasWorkStartAvailableRange) {
-        return '근무 시작 가능 ${FormatHelper.formatDate(workStartAvailableFrom!)} ~ '
-            '${FormatHelper.formatDate(workStartAvailableUntil!)} ($contractPeriodLabel)';
-      }
-      // legacy preset: 기간 레이블만 표시
-      return contractPeriodLabel;
-    }
-    // custom: 고정 근무기간
-    if (rangeStart == null || rangeEnd == null) return '';
-    return '근무기간 ${FormatHelper.formatDate(rangeStart!)} ~ ${FormatHelper.formatDate(rangeEnd!)}';
   }
 
   String get workDaysLabel {
@@ -661,10 +671,35 @@ class TOModel {
 
   bool get isDeadlinePassed {
     if (applicationDeadline == null) return false;
-    return DateTime.now().isAfter(applicationDeadline!);
+    return AppClock.now().isAfter(applicationDeadline!);
   }
 
   // ── 게시 만료 (contract용, postingDurationDays 기반) ─────────
+
+  /// 근로자 목록의 'N분 전' 기준 — **공개된 시각**(만든 시각이 아니다).
+  ///
+  ///   1. 서버 `publishedAt`(예약 공개 경로가 적는다)
+  ///   2. 장기: 서버 게시 만료일 − 게시 기간 — 서버가 공개 순간 `now + 기간` 으로 적고, 편집 때도
+  ///      같은 식으로 '원래 공개 시각'을 역산한다(callableUpdateTO). 숨김 → 재공개는 만료일을 유지하므로
+  ///      처음 공개 시각이 된다.
+  ///   3. 이미 지난 예약 공개 시각 `publishAt`
+  ///   4. 만든 시각 `createdAt`
+  ///   결과는 [createdAt] 보다 앞서거나 [now] 보다 뒤일 수 없다(어긋난 값은 경계로 자른다).
+  DateTime postedAt({DateTime? now}) {
+    final n = now ?? AppClock.now();
+    DateTime? cand = publishedAt;
+    if (cand == null &&
+        postingExpiryDateServer != null &&
+        postingDurationDays != null &&
+        postingDurationDays! > 0) {
+      cand = postingExpiryDateServer!.subtract(Duration(days: postingDurationDays!));
+    }
+    if (cand == null && publishAt != null && !publishAt!.isAfter(n)) cand = publishAt;
+    var r = cand ?? createdAt;
+    if (r.isBefore(createdAt)) r = createdAt;
+    if (r.isAfter(n)) r = n;
+    return r;
+  }
 
   /// 게시 만료일: 서버 저장값 우선, 없으면 publishAt(또는 createdAt) + postingDurationDays 계산
   DateTime? get postingExpiryDate {
@@ -688,14 +723,15 @@ class TOModel {
     final d = postingExpiryDate;
     if (d == null) return false;
     // 만료일 당일은 표시, 다음날 00:00(KST) 이후 숨김
-    final now = DateTime.now();
+    final now = AppClock.now();
     return FormatHelper.toKstDate(now).isAfter(FormatHelper.toKstDate(d));
   }
 
   String get closedReason {
     if (isManualClosed) return '수동 마감';
     if (isFull) return '인원 충족';
-    if (status == TOStatus.expired) return '슬롯 만료';
+    // [R6-B J31] 만료 원인 = 공고 표 '공고 만료'('슬롯 만료' 는 내부 말).
+    if (status == TOStatus.expired) return StatusPresentations.ofPosting(TOStatus.expired).label;
     if (isDeadlinePassed) return '지원 마감';
     if (isPostingExpired) return '게시 기간 만료';
     return '';
@@ -748,12 +784,6 @@ class TOModel {
     return '${d.month.toString().padLeft(2, '0')}/${d.day.toString().padLeft(2, '0')}';
   }
 
-  /// 마감일 표시
-  String get formattedDeadline {
-    final dl = applicationDeadline;
-    return dl != null ? FormatHelper.formatDateTime(dl) : '-';
-  }
-
   /// 실질 마감시각 — applicationDeadline 우선, 없으면 HOURS_BEFORE 계산
   /// user_to_card / 마감임박 판단의 단일 소스
   /// 공고 레벨 마감 시각 — 저장된 값만 반환 (contract TO: 지원 마감일)
@@ -763,7 +793,7 @@ class TOModel {
   bool get isDeadlineSoon {
     final dl = effectiveDeadline;
     if (dl == null) return false;
-    final diff = dl.difference(DateTime.now()).inMinutes;
+    final diff = dl.difference(AppClock.now()).inMinutes;
     return diff >= 0 && diff <= 30;
   }
 
@@ -771,12 +801,9 @@ class TOModel {
   bool get isDeadlineUrgent {
     final dl = effectiveDeadline;
     if (dl == null) return false;
-    final hours = dl.difference(DateTime.now()).inHours;
+    final hours = dl.difference(AppClock.now()).inHours;
     return hours >= 0 && hours <= 24;
   }
-
-  /// 날짜 범위 표시 (구 groupDateRangeDisplay)
-  String get groupDateRangeDisplay => contractPeriodDisplay;
 
   /// 마감시간 초과 여부 (구 isTimeExpired)
   bool get isTimeExpired => isDeadlinePassed;
@@ -797,7 +824,6 @@ class TOModel {
 
   /// 구 그룹 시간 범위 설정 — no-op (TO는 불변 객체, 이 필드 제거됨)
   // ignore: use_setters_to_change_properties
-  void setTimeRange(String? minStart, String? maxEnd) {}
 }
 
 /// TO 타입 상수 (to 컬렉션 type 필드)

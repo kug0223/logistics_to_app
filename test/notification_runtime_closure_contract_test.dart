@@ -15,11 +15,13 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/perm_source.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -88,7 +90,8 @@ void main() {
     });
 
     test('[R5.1G] 캐시 경로도 신선도를 본다', () {
-      expect(v.contains('switch (up.checkCurrentBusiness(requiredPermission)) {'), true,
+      // [R6 J20] 옛 checkCurrentBusiness → AdminPermissions.checkMember(그 사업장 · 네 상태) 뒤 검증된 값으로 판정.
+      expect(v.contains('switch (ap.checkMember(businessId)) {'), true,
           reason: '캐시에 남은 허용이 지금 검증된 값이라는 보장이 없다');
       expect(
           v.contains('case PermissionCheck.error: case PermissionCheck.unknown: '
@@ -178,9 +181,11 @@ void main() {
 
   group('N1 — newApplication은 지원서 하나를 지목한다', () {
     test('canManageTo로 막는다', () {
+      // [R2-T2] 손 람다 (p) => p.canManageX → 같은 플래그를 그대로 읽는 공용 장치 Perm.X.flagOf.
+      expect(permFlagOfField('manageTo'), 'canManageTo');
       final i = notif.indexOf('case NotificationType.newApplication:');
       final seg = notif.substring(i, i + 700);
-      expect(seg.contains('requiredPermission: (p) => p.canManageTo,'), true);
+      expect(seg.contains('requiredPermission: Perm.manageTo.flagOf,'), true);
     });
   });
 
@@ -219,12 +224,14 @@ void main() {
     });
 
     test('대상 사업장 canManageTo를 직접 읽어 fail-closed한다', () {
+      // [R2-T2] 손 람다 (p) => p.canManageX → 같은 플래그를 그대로 읽는 공용 장치 Perm.X.flagOf.
+      expect(permFlagOfField('manageTo'), 'canManageTo');
       final body = _flat(_codeOf(
           _bodyOf(rawNotif, 'Future<void> _openWorkApplicantsFromNotification(')));
       expect(body.contains('targetPermissions = await MemberService().getMemberPermissions('),
           true);
       expect(
-          body.contains('if (targetPermissions == null || !targetPermissions.canManageTo) {'),
+          body.contains('if (targetPermissions == null || !Perm.manageTo.flagOf(targetPermissions)) {'),
           true);
     });
 

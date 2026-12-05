@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 // resume 재확인은 lifecycle 신호 하나에만 붙는다 — 새 polling 을 만들지 않는다.
 import 'package:flutter/widgets.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import '../time/time.dart';
 
 /// 앱 최소 버전 게이트.
 ///
@@ -119,7 +120,7 @@ class AppVersionService {
     try {
       if (forceFetch) await _rc.fetch();
       fetchedNow = await _rc.fetchAndActivate();
-      lastFetchAt = DateTime.now();
+      lastFetchAt = AppClock.now();
     } catch (e) {
       // 네트워크 실패 — 이전에 활성화된 정책이 있으면 그것으로 판정한다.
       debugPrint('⚠️ Remote Config 조회 실패: $e');
@@ -274,7 +275,7 @@ class AppVersionService {
     return now.difference(at) >= resumeRecheckAfter;
   }
 
-  /// [VERSION-GATE §6] 백그라운드에서 돌아올 때 정책이 바뀌었을 수 있다.
+  /// 백그라운드에서 돌아올 때 정책이 바뀌었을 수 있다.
   ///
   ///   새 polling 을 만들지 않는다 — lifecycle 신호 하나에만 붙고,
   ///   [resumeRecheckAfter] 가 지나야 실제로 다시 받는다.
@@ -286,11 +287,6 @@ class AppVersionService {
 
   static _VersionResumeWatcher? _resumeWatcher;
 
-  @visibleForTesting
-  static void debugResetResumeWatch() {
-    _resumeWatcher?.dispose();
-    _resumeWatcher = null;
-  }
 }
 
 class _VersionResumeWatcher with WidgetsBindingObserver {
@@ -308,7 +304,7 @@ class _VersionResumeWatcher with WidgetsBindingObserver {
     if (state != AppLifecycleState.resumed) return;
     // 재확인이 돌고 있는 동안 또 들어와도 두 번 돌지 않는다(중복 Dialog 방지).
     if (_running) return;
-    if (!AppVersionService.shouldRecheckOnResume(DateTime.now())) return;
+    if (!AppVersionService.shouldRecheckOnResume(AppClock.now())) return;
     _running = true;
     AppVersionService.evaluate().then((r) {
       if (r.status == VersionGateStatus.updateRequired) onBlocked(r);

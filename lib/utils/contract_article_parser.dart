@@ -43,7 +43,6 @@ class ParsedArticle {
     required this.included,
   });
 
-  bool get hasAnyWarning => warnings.isNotEmpty;
   bool get isExactSystemRange =>
       warnings.contains(ArticleWarningType.exactSystemRange);
   bool get isLikelyDuplicate =>

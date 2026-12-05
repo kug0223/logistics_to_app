@@ -33,6 +33,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/utils/identity_identifier.dart';
 import 'package:ALfit/utils/ocr_verification_helper.dart';
+import 'support/server_source.dart';
 
 /// 합성 값(실재하지 않는 조합).
 const kExpected = '홍길동';
@@ -56,7 +57,7 @@ DocFieldOutcome _holder(String raw, {String expectedName = kExpected}) =>
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// 주석을 지운 코드만 — 주석 문구가 바뀌어도 깨지지 않게.
@@ -267,14 +268,6 @@ void main() {
           isTrue);
       expect(body.contains('status: isStale ? DOC_MATCH_UNASSESSED : stored'),
           isTrue);
-    });
-
-    test('V4 클라이언트 resolver 도 같은 두 축을 본다', () {
-      final dm = _codeOf('lib/utils/document_match.dart');
-      final body = _between(dm, 'DocumentMatchSnapshot resolveBankbookMatch(', '\n}\n');
-      expect(body.contains('bankbookMatchDocumentVersion'), isTrue);
-      expect(body.contains('bankbookMatchAccountVersion'), isTrue);
-      expect(body.contains('DocumentMatchStatus.unassessed'), isTrue);
     });
   });
 

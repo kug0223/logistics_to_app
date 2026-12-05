@@ -22,6 +22,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
+import 'support/perm_source.dart';
 
 const _fnsPath = 'functions/src/index.ts';
 const _dialogPath =
@@ -30,7 +32,7 @@ const _dialogPath =
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -79,7 +81,9 @@ void main() {
     });
 
     test('실행 시점에 권한을 다시 본다', () {
-      expect(flat.contains("_canForSelectedBiz((p) => p.canManageTo)"), true);
+      // [R6 J20] 판정은 AdminPermissions(Perm.manageTo) — allowedBy 가 같은 플래그 하나를 읽는다.
+      expect(flat.contains("_canForSelectedBiz(Perm.manageTo)"), true);
+      expect(permAllowedByField('manageTo'), 'canManageTo');
       expect(body.contains('일괄 확정 권한이 없습니다.'), true);
     });
 

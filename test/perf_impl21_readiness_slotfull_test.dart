@@ -6,16 +6,17 @@
 //          클라이언트의 슬롯 업무 배열 쓰기(마감·재오픈·긴급 종료 · 마감시간 동기화)가 토큰을 올린다.
 //        · 일괄 날짜 수정은 첫 날짜의 상태를 모든 날짜에 보냈다 → 날짜마다 그 날짜의 상태로.
 //        · 마감/긴급 업무가 있는 날짜는 수정 전송 자체가 실패했다(closedAt Timestamp → callable 코덱 Invalid argument).
+
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 import 'package:ALfit/models/core/work_detail_data.dart';
 
-String _code(String p) => File(p)
-    .readAsStringSync()
+String _code(String p) => readAppSource(p)
     .replaceAll('\r\n', '\n')
     .split('\n')
     .where((l) => !l.trimLeft().startsWith('//'))
@@ -145,15 +146,18 @@ void main() {
     final toFs = _code('lib/services/firestore/to_firestore.dart');
     final svc = _code('lib/services/firestore_service.dart');
 
-    test('I21-6 updateSlotFull — 거래 안 tx.get 뒤 최신 배열과 짝지어 쓰고 수정 토큰을 올린다(편집 사본 그대로 쓰기 0)', () {
-      final b = _bodyOf(toFs, 'Future<void> updateSlotFull(');
-      final getAt = b.indexOf('await tx.get(slotRef)');
-      final mergeAt = b.indexOf('WorkDetailData.withStatusFrom(workDetails, freshDetails)');
-      expect(getAt, greaterThan(-1));
-      expect(mergeAt, greaterThan(getAt));
-      expect(b.contains("'editRevision': currentRevision + 1"), isTrue);
-      expect(RegExp(r"'workDetails':\s*WorkDetailData\.listToFirestore\(workDetails\)").hasMatch(b), isFalse,
-          reason: '편집 사본으로 배열을 통째로 덮는 쓰기가 남았다');
+    // [R6-T1b J43] I21-6(updateSlotFull 구현 전용) 삭제 — 함수 자체가 호출 0 으로 지워졌다.
+    //   대신 DESIGN-SLOT-S4(기존 지원서 시간 소급 변경 없음)를 살아 있는 서버 경로에서 지킨다.
+    test('I21-6b J43 — updateSlotFull 정의 0 · callableUpdateSlotWorkDetails 는 지원서를 다시 쓰지 않는다', () {
+      expect(toFs.contains('updateSlotFull('), isFalse, reason: '호출 0 인 옛 클라이언트 writer 가 되살아났다');
+      final ts = File('functions/src/posting/slots.ts').readAsStringSync().replaceAll('\r\n', '\n');
+      final start = ts.indexOf('export const callableUpdateSlotWorkDetails = onCall(');
+      expect(start, greaterThan(-1));
+      final next = ts.indexOf('export const ', start + 40);
+      final body = ts.substring(start, next > start ? next : ts.length);
+      expect(RegExp(r'collection\("applications"\)\.doc\(').hasMatch(body), isFalse,
+          reason: '슬롯 수정이 기존 지원서 문서를 쓰면 시간 소급 변경이 된다');
+      expect(RegExp(r'(tx|txEdit|t|batch)\.(update|set)\(\s*app').hasMatch(body), isFalse);
     });
 
     // [impl_29 · J1 · 의도된 기대 변경] 공고(TO) 문서도 토큰을 올린다(rules 상태 전용 문과 한 셀) — 슬롯만이던 조건을 뺐다.

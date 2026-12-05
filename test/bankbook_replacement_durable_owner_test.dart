@@ -26,11 +26,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/users_create_rule.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String src) => src
@@ -259,7 +260,7 @@ void main() {
       final screen = _flat(_codeOf(
           _src('lib/screens/common/document_management_screen.dart')));
       expect(screen,
-          contains("(markResult.data as Map)['previousBankbookPath'] as String?"));
+          contains("(markData as Map)['previousBankbookPath'] as String?"));
       expect(screen, contains('await _storageService.deleteImage(prev);'));
       // 로컬 모델 값을 믿고 지우는 경로가 없다 — 새 current B 를 잘못
       //   잡을 수 있는 입구를 만들지 않았다 (§21·§36).

@@ -34,6 +34,8 @@ import 'package:ALfit/widgets/dialogs/worker_detail_dialog.dart';
 import 'package:ALfit/services/firestore_service.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'dart:io';
+import 'support/app_source.dart';
+import 'support/perm_facts_double.dart'; // [R6-T1b] 권한 사실 대역
 
 class _FakeApp extends Fake
     with MockPlatformInterfaceMixin
@@ -59,49 +61,40 @@ class _FakeCore extends FirebasePlatform with MockPlatformInterfaceMixin {
 const _biz = 'biz1';
 const _worker = 'w9';
 
-class _AdminP extends UserProvider {
+/// [R6-T1b J25] 사장 = 관리 목록 안 사업장(_biz) 허용 — AdminPermissions 사실 입구.
+class _AdminP extends UserProvider with PermFactsDouble {
   @override
-  UserModel? get currentUser => UserModel(
-      uid: 'owner1', username: 'owner1', name: '관리자',
-      email: 'owner1@test.local', role: UserRole.BUSINESS_ADMIN);
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) =>
-      true;
-  // checkForBusiness 는 오버라이드한 currentUser 가 아니라 내부 필드를 읽는다 —
-  //   소유자는 언제나 allowed(실제 구현과 같은 결과)라고 대역이 직접 말한다.
-  @override
-  PermissionCheck checkForBusiness(
-          String businessId, bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
+  UserModel? get factUser => ownerFactUser(const [_biz], uid: 'owner1', name: '관리자');
 }
 
 /// 서브관리자 — 확정 권한(canManageTo) 판정을 테스트가 정한다.
 ///   서버 규칙: 확정·거절 = canManageTo, 서류 열람 = canManageTo + canManageWage.
 ///   서류 열람 자격은 서버 응답(canReviewDocuments)으로 따로 준다.
-class _SubP extends UserProvider {
+///   [R6-T1b J20·J23] confirm 을 같은 뜻의 사실로 준다 — allowed = 권한 값 있음 · denied = 확인된 없음 ·
+///   error = 구독 오류 · unknown = 하이드레이션 전.
+class _SubP extends UserProvider with PermFactsDouble {
   _SubP(this.confirm);
   final PermissionCheck confirm;
   @override
-  UserModel? get currentUser => UserModel(
-      uid: 'sub1', username: 'sub1', name: '서브관리자',
-      email: 'sub1@test.local', role: UserRole.USER,
-      subAdminBusinessIds: const [_biz]);
+  UserModel? get factUser => subAdminFactUser(const [_biz], uid: 'sub1', name: '서브관리자');
   @override
   bool get isSubAdmin => true;
   @override
   bool get isBusinessAdmin => false;
   @override
-  PermissionCheck checkForBusiness(
-          String businessId, bool Function(MemberPermissions p) check) =>
-      confirm;
+  MemberPermissions? factPermsFor(String businessId) => switch (confirm) {
+        PermissionCheck.allowed => MemberPermissions.all(),
+        PermissionCheck.denied => MemberPermissions.none(),
+        _ => null,
+      };
   @override
-  bool can(bool Function(MemberPermissions p) check) =>
-      confirm == PermissionCheck.allowed;
+  PermissionWatchState factWatchFor(String businessId) => switch (confirm) {
+        PermissionCheck.error => PermissionWatchState.error,
+        PermissionCheck.unknown => PermissionWatchState.unknown,
+        _ => PermissionWatchState.verified,
+      };
   @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) =>
-      confirm == PermissionCheck.allowed;
+  bool get factHydrated => confirm != PermissionCheck.unknown;
 }
 
 final _date = DateTime(2026, 10, 20);
@@ -478,31 +471,30 @@ void main() {
       final missing = [
         for (final (path, block) in confirmCalls())
           if (!block.contains('businessId:') &&
-              !path.endsWith('application_firestore.dart'))
+              !path.endsWith('application_firestore.dart') &&
+              // R4-T1: 서비스 내부 batchConfirmApplications 는 형제 part 로 옮겨졌다(같은 서비스).
+              !path.endsWith('application_status_firestore.dart'))
             path,
       ];
       expect(missing, isEmpty);
     });
 
     test('CB-7 두 호출부는 지원서 자신의 사업장을 보낸다', () {
-      final wa = File('lib/screens/business_admin/dialogs/work_applicants_dialog.dart')
-          .readAsStringSync();
+      final wa = readAppSource('lib/screens/business_admin/dialogs/work_applicants_dialog.dart');
       final p1 = wa.indexOf('Future<String> processOne(');
       final call = wa.indexOf('updateApplicationStatus(', p1);
       expect(wa.substring(call, wa.indexOf(');', call)),
           contains('businessId: app.businessId,'));
-      final wd = File('lib/widgets/dialogs/worker_detail_dialog.dart')
-          .readAsStringSync();
+      final wd = readAppSource('lib/widgets/dialogs/worker_detail_dialog.dart');
       expect(wd, contains('businessId: widget.application!.businessId,'));
     });
 
     // [UI-2/UI-3] 확정이 서버에서 끝난 뒤 템플릿만 닫으면 상세에 `대기중`·확정
     //   버튼이 남아 재확정을 부르던 회귀. 닫고·확정 안내·목록 갱신을 한다.
     test('CB-8 확정 후 템플릿 닫힘은 상세를 닫고 확정 안내 뒤 목록을 갱신한다', () {
-      final wd = File('lib/widgets/dialogs/worker_detail_dialog.dart')
-          .readAsStringSync();
+      final wd = readAppSource('lib/widgets/dialogs/worker_detail_dialog.dart');
       final fn = wd.indexOf('Future<void> _createContractAndSign()');
-      final sel = wd.indexOf('ContractTemplateSelectorDialog.show(', fn);
+      final sel = wd.indexOf('ContractTemplateSelectorDialog.pick(', fn);
       final branch = wd.indexOf('if (articles == null) {', sel);
       expect(branch, greaterThan(sel));
       final body = wd.substring(branch, wd.indexOf('return;', branch));
@@ -519,8 +511,7 @@ void main() {
     });
 
     test('CB-9 확정 호출 실패는 성공 안내·상세 닫기로 가지 않는다', () {
-      final wd = File('lib/widgets/dialogs/worker_detail_dialog.dart')
-          .readAsStringSync();
+      final wd = readAppSource('lib/widgets/dialogs/worker_detail_dialog.dart');
       final call = wd.indexOf('await _firestoreService.updateApplicationStatus(');
       final c = wd.indexOf('} catch (e) {', call);
       final handler = wd.substring(c, wd.indexOf('\n  }\n', c));

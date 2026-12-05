@@ -70,16 +70,6 @@ class _AdminProvider extends UserProvider {
   bool get isBusinessAdmin => true;
   @override
   bool get isSubAdmin => false;
-  @override
-  PermissionCheck checkCurrentBusiness(
-          bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
-  @override
-  PermissionCheck checkForBusiness(
-          String businessId, bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
 }
 
 /// [ADMIN-STATS-CLOSEOUT] 같은 SubAdmin 이 사업장마다 다른 급여 권한(바꿀 수 있음).
@@ -93,13 +83,6 @@ class _SubProvider extends UserProvider {
   bool get isBusinessAdmin => false;
   @override
   bool get isSubAdmin => true;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) =>
-      perms[businessId] ?? PermissionCheck.denied;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
 }
 
 const _longName = '서울특별시 강남구 제1물류센터 야간운영팀 상시근무지';

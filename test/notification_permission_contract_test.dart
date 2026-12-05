@@ -29,6 +29,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/perm_source.dart';
+import 'support/server_source.dart';
 
 const _fnsPath = 'functions/src/index.ts';
 const _fcmPath = 'lib/services/fcm_service.dart';
@@ -37,13 +39,16 @@ const _notifPath = 'lib/screens/common/notification_screen.dart';
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
     b.split('\n').where((l) => !l.trimLeft().startsWith('//')).join('\n');
 
 String _flat(String b) => b.replaceAll(RegExp(r'\s+'), ' ');
+
+/// [R6-T2] 공용 판정표 본문(flat guard 안).
+String _decide(String g) => g.substring(g.indexOf('function srvDecideBizAuthz('), g.indexOf('async function authorizeBusiness('));
 
 String _callableOf(String source, String name) {
   final start = source.indexOf('export const $name = onCall(');
@@ -212,7 +217,10 @@ void main() {
   // 즉 owner 전용이고, MemberManagementScreen 자체 가드와 같은 계약이다.
   group('멤버 관리는 사업주 전용이다', () {
     test('사업주는 권한 콜백 이전에 통과한다', () {
-      expect(notif.contains('if (!up.isSubAdmin) return _AdminAccessResult.allowed;'), true);
+      // [R6 J22] 역할 판정 = PermissionFacts.roleOf — 사업주·슈퍼관리자는 콜백 전에 allowed, 역할 모름은 allowed 아님.
+      expect(notif.contains('switch (PermissionFacts.roleOf(up.currentUser)) {'), true);
+      expect(notif.contains('case AdminRole.owner: case AdminRole.superAdmin: return _AdminAccessResult.allowed;'), true);
+      expect(notif.contains('case AdminRole.unknown: return _AdminAccessResult.permissionUnknown;'), true);
     });
 
     test('서브어드민은 항상 거부된다', () {
@@ -224,8 +232,12 @@ void main() {
     test('화면 자체도 같은 기준으로 막는다', () {
       final m = _flat(_codeOf(
           _src('lib/screens/business_admin/member_management_screen.dart')));
-      expect(m.contains('if (!(up.currentUser?.isBusinessAdmin == true))'), true,
+      // [R1-T1 이전 · R1-T2 시험 갱신] 화면 판정은 A5 장치 AdminPermissions.isOwner(= 역할 owner = isBusinessAdmin).
+      expect(m.contains('if (!AdminPermissions.fromUserProvider(up).isOwner) {'), true,
           reason: '라우트만 막고 화면이 열려 있으면 다른 진입점으로 들어간다');
+      final ap = _flat(_codeOf(_src('lib/permissions/admin_permissions.dart')));
+      expect(ap.contains('if (u.isBusinessAdmin) return AdminRole.owner;'), true);
+      expect(ap.contains('bool get isOwner => role == AdminRole.owner;'), true);
     });
 
     test('알림은 초대한 관리자에게만 가고 businessId를 싣는다', () {
@@ -251,10 +263,16 @@ void main() {
   //       세 소비 경로 모두 canManageTo 계정에서 200
   group('공고 목록은 공고 권한을 요구한다', () {
     final tos = _flat(_codeOf(_callableOf(raw, 'callableGetTOsByBiz')));
+    // [R2-T2] 손 판정이 공용 장치 authorizeBusiness(perm canManageTo)로 옮겨 갔다 — 같은 순서·같은 답을 장치 본문에서 본다.
+    final guard = _flat(File('functions/src/common/guard.ts').readAsStringSync());
+    final authz = guard.substring(guard.indexOf('async function authorizeBusiness('),
+        guard.indexOf('async function authorizeBusinessInTx('));
 
     test('canManageTo를 요구한다', () {
-      expect(tos.contains('if (tosPerms?.canManageTo !== true)'), true);
-      expect(tos.contains('공고 관리 권한이 없습니다'), true);
+      // [R6-T2 J07] 같은 플래그 동의어 문구('공고 관리 …') → 공용 기본 문구(SRV_BIZ_PERM_DENIED.canManageTo).
+      expect(tos.contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageTo"});'), true);
+      expect(guard.contains('canManageTo: "TO 관리 권한이 없습니다."'), true);
+      expect(guard.contains('if (flags[p] !== true) throw new HttpsError("permission-denied", opts.deniedMessage ?? SRV_BIZ_PERM_DENIED[p]);'), true);
     });
 
     test('다른 endpoint의 권한 목록을 베끼지 않는다', () {
@@ -263,13 +281,21 @@ void main() {
     });
 
     test('owner·SUPER_ADMIN은 그대로 통과한다', () {
-      expect(tos.contains('(tosCallerData?.role as string | undefined) === "SUPER_ADMIN" || '
-          'tosAdminIds.includes(callerUid) || tosOwnerId === callerUid'), true);
+      // 관계(슈퍼관리자 · 소유자 · adminIds)가 있으면 플래그를 보지 않고 통과.
+      // [R6-T2 J01] authorizeBusiness 는 읽기만 하고 판정은 공용 판정표(srvDecideBizAuthz)가 한다.
+      expect(authz.contains('return srvDecideBizAuthz(callerUid, businessId, {'), true);
+      expect(_decide(guard).contains('const rel = srvBizRelationOf(callerUid, callerData, bizData); '
+          'if (rel) return {relation: rel, callerData, bizData, memberData: undefined};'), true);
+      expect(guard.contains('if (callerData?.role === "SUPER_ADMIN") return "superAdmin"; '
+          'if (bizData?.ownerId === callerUid) return "owner";'), true);
+      expect(guard.contains('if (adminIds.includes(callerUid)) return "admin";'), true);
     });
 
     test('사업장 소속 확인이 먼저다', () {
-      final i = tos.indexOf('await assertBizAdmin(callerUid, businessId)');
-      final p = tos.indexOf('tosPerms?.canManageTo');
+      // [R6-T2 J01] 판정표 순서: 관계 → 배정+현재 멤버 행(소속) → 플래그.
+      final d = _decide(guard);
+      final i = d.indexOf('if (!srvAssignedSubAdminBusinessIds(callerData).includes(businessId) || !docs.memberExists) {');
+      final p = d.indexOf('for (const p of srvBizPermList(opts.perm)) {');
       expect(i > 0 && p > i, true);
     });
   });
@@ -281,8 +307,11 @@ void main() {
     final rd = _flat(_codeOf(_callableOf(raw, 'callableGetScheduleChangeRequests')));
 
     test('reader가 canManageWorkers를 요구한다', () {
-      expect(rd.contains('if (scrRPerms?.canManageWorkers !== true)'), true);
-      expect(rd.contains('근로자 관리 권한이 없습니다'), true);
+      // [R4-T2] 공용 장치 authorizeBusiness(canManageWorkers) — 플래그가 true 가 아니면 장치 표 문구(common/guard.ts).
+      expect(rd.contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageWorkers"});'), true);
+      final guard = File('functions/src/common/guard.ts').readAsStringSync();
+      expect(guard.contains('canManageWorkers: "근로자 관리 권한이 없습니다."'), true);
+      expect(guard.contains('if (flags[p] !== true) throw new HttpsError("permission-denied", opts.deniedMessage ?? SRV_BIZ_PERM_DENIED[p]);'), true);
     });
 
     test('승인 writer와 같은 권한이다', () {
@@ -315,7 +344,8 @@ void main() {
     final cf = _flat(_codeOf(_callableOf(raw, 'callableConfirmApplication')));
 
     test('인가가 문서 읽기보다 먼저다', () {
-      final auth = cf.indexOf('await assertBizAdmin(callerUid, claimedBusinessId)');
+      // [R4-T2] 인가 = 공용 장치 authorizeBusiness(assertBizAdmin + canManageTo) — 문서 읽기보다 먼저인 위치는 그대로.
+      final auth = cf.indexOf('await authorizeBusiness(callerUid, claimedBusinessId, {perm: "canManageTo"});');
       final fetch = cf.indexOf('const appSnap = await appRef.get();');
       expect(auth > 0 && fetch > auth, true,
           reason: '문서를 먼저 읽으면 없는 id와 있는 id의 응답이 갈린다');
@@ -352,7 +382,8 @@ void main() {
         _callableOf(raw, 'callableGetScheduleChangeRequestsForDate')));
 
     test('canManageWorkers를 요구한다', () {
-      expect(rd.contains('if (scrDPerms?.canManageWorkers !== true)'), true);
+      // [R6-T2 J02] 요청한 모든 사업장마다 공용 인가(canManageWorkers) — 하나라도 거절이면 전체 거절.
+      expect(rd.contains('for (const bid of businessIds) { await authorizeBusiness(callerUid, bid, {perm: "canManageWorkers"}); }'), true);
     });
 
     test('권한이 없으면 화면이 아예 호출하지 않는다', () {
@@ -373,9 +404,11 @@ void main() {
       expect(
         'return {available: true, partial: false, failedBusinessCount: 0, days: []};'
             .allMatches(r).length,
-        2,
-        reason: '사업장 0개 / 권한 사업장 0개 두 경로 모두 ERROR가 아니다',
+        1,
+        reason: '사업장 0개 / 권한 사업장 0개 두 경로 모두 ERROR가 아니다 — [R6-T2 J01] 공용 srvAdminScope 로 모여 한 empty 응답',
       );
+      expect(File('functions/src/common/guard.ts').readAsStringSync().contains(
+          'if (userData.role === "BUSINESS_ADMIN" || isSuperAdmin(userData)) return {businessIds: [], authz: new Map()};'), true);
     });
 
     test('Task 권한은 홈 요약이 available:false로 말한다', () {
@@ -447,9 +480,11 @@ void main() {
     });
 
     test('인앱 목적지는 계약 권한을 요구한다', () {
+      // [R2-T2] 손 람다 (p) => p.canManageX → 같은 플래그를 그대로 읽는 공용 장치 Perm.X.flagOf.
+      expect(permFlagOfField('manageContract'), 'canManageContract');
       final i = notif.indexOf('case NotificationType.contractSigned:');
       expect(i > 0, true);
-      expect(notif.substring(i, i + 700).contains('requiredPermission: (p) => p.canManageContract'),
+      expect(notif.substring(i, i + 700).contains('requiredPermission: Perm.manageContract.flagOf'),
           true);
     });
   });

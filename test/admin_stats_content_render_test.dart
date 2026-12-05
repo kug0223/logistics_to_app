@@ -1,5 +1,4 @@
 import 'support/visible_text.dart';
-import 'dart:io';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -16,6 +15,9 @@ import 'package:ALfit/providers/user_provider.dart';
 import 'package:ALfit/screens/business_admin/admin_month_detail_screen.dart';
 import 'package:ALfit/screens/business_admin/admin_stats_screen.dart';
 import 'package:ALfit/services/admin_stats_service.dart';
+import 'support/app_source.dart';
+import 'support/perm_source.dart';
+import 'support/perm_facts_double.dart'; // [R6-T1b] 권한 사실 대역
 
 /// [R7-P1-7 후속 P17-S] 통계 **실제 콘텐츠**를 production widget 으로 그린다.
 ///
@@ -50,9 +52,10 @@ class _FakeCore extends FirebasePlatform with MockPlatformInterfaceMixin {
   List<FirebaseAppPlatform> get apps => [_FakeApp()];
 }
 
-class _AdminProvider extends UserProvider {
+// [R6-T1b J25] 사장 = 관리 목록(biz1·biz2) 안 사업장 허용 — AdminPermissions 사실 입구.
+class _AdminProvider extends UserProvider with PermFactsDouble {
   @override
-  UserModel? get currentUser => UserModel(
+  UserModel? get factUser => UserModel(
         uid: 'admin1',
         username: 'admin1',
         name: '김관리',
@@ -64,36 +67,22 @@ class _AdminProvider extends UserProvider {
   bool get isBusinessAdmin => true;
   @override
   bool get isSubAdmin => false;
-  @override
-  PermissionCheck checkCurrentBusiness(
-          bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
-  @override
-  PermissionCheck checkForBusiness(
-          String businessId, bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
 }
 
 /// [ADMIN-STATS-CLOSEOUT] 같은 SubAdmin 이 사업장마다 다른 급여 권한(바꿀 수 있음).
-class _SubProvider extends UserProvider {
+///   [R6-T1b J20·J21] 사업장별 네 상태를 같은 뜻의 사실(권한 값 · 구독 상태 · 하이드레이션)로 준다.
+class _SubProvider extends UserProvider with PermFactsDouble, SubAdminCheckMapDouble {
   _SubProvider(this.perms);
   final Map<String, PermissionCheck> perms;
   @override
-  UserModel? get currentUser => UserModel(uid: 'sub1', username: 'sub1', name: '박부관리', email: 's@alfit.local', role: UserRole.USER,
+  Map<String, PermissionCheck> get checks => perms;
+  @override
+  UserModel? get factUser => UserModel(uid: 'sub1', username: 'sub1', name: '박부관리', email: 's@alfit.local', role: UserRole.USER,
       subAdminBusinessIds: perms.keys.toList());
   @override
   bool get isBusinessAdmin => false;
   @override
   bool get isSubAdmin => true;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) =>
-      perms[businessId] ?? PermissionCheck.denied;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
 }
 
 const _longName = '서울특별시 강남구 제1물류센터 야간운영팀 상시근무지';
@@ -505,11 +494,13 @@ void main() {
   });
 
   test('ASC-9 설정 → 통계 입구는 고른 사업장의 급여 권한을 다시 본다', () {
-    final src = File('lib/screens/common/settings_screen.dart').readAsStringSync();
+    final src = readAppSource('lib/screens/common/settings_screen.dart');
     final i = src.indexOf("title: '통계',");
     final seg = src.substring(i, src.indexOf('AdminStatsScreen(businessIds: [biz.id])', i));
-    expect(seg, contains('userProvider.checkForBusiness('));
-    expect(seg, contains('biz.id, (p) => p.canManageWage)'));
+    // [R6-T1b J20] 고른 사업장(biz.id)의 급여 권한을 AdminPermissions 로 다시 본다 — 확인된 허용(can)만 연다.
+    expect(seg, contains('AdminPermissions.fromUserProvider(userProvider)'));
+    expect(seg, contains('.can(Perm.manageWage, biz.id)'));
+    expect(permFlagOfField('manageWage'), 'canManageWage');
   });
 
   // ── [ADMIN-STATS-CLOSEOUT] 조회 대상 사업장별 급여 권한 — 실제 화면 행동 ──

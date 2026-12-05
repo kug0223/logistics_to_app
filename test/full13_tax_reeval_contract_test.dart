@@ -15,11 +15,12 @@ import 'package:ALfit/utils/document_upload_helper.dart';
 import 'package:ALfit/utils/identity_identifier.dart';
 import 'package:ALfit/utils/ocr_verification_helper.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readAppSource(p);
 }
 
 String _codeOf(String b) =>
@@ -127,49 +128,7 @@ void main() {
   });
 
   group('INV-6 — 외국인 가입: 직접 입력 · 판정 안 함 ≠ 못 읽음 (FULL13-REEVAL.2)', () {
-    final fr = _codeOf(_src('lib/screens/auth/foreign_register_screen.dart'));
-
-    test('13 OCR 번호로 입력 칸을 채우지 않는다', () {
-      expect(fr, isNot(contains('_rawForeignIdCtrl.text = result.foreignIdRaw')));
-      expect(fr, isNot(contains('_rawForeignIdCtrl.text =')));
-    });
-
-    test('14 업로드 판정 세 곳 모두 같은 근거 함수를 쓴다', () {
-      expect('_markSelfCheck()'.allMatches(fr).length, 4, reason: '정의 1 + 호출 3');
-      expect(fr, isNot(contains("'selfCheck': DocumentPickResult.unassessedSelfCheck()")));
-    });
-
-    test('15 수집 OFF → 무판정(후보 전송 없음)', () {
-      final m = DocumentPickResult.foreignSignupSelfCheck(
-          collectionEnabled: false, ocrAttempted: true, ocrThrew: false,
-          ocrForeignIdRaw: '9001015000001');
-      expect(m.containsKey('identifierCandidates'), isFalse);
-      expect(m['identifier'], 'UNASSESSED');
-    });
-
-    test('16 수집 ON + OCR 이 번호를 읽음 → 그 번호를 후보로, 이름은 UNASSESSED', () {
-      final m = DocumentPickResult.foreignSignupSelfCheck(
-          collectionEnabled: true, ocrAttempted: true, ocrThrew: false,
-          ocrForeignIdRaw: '900101-5000001');
-      expect(m['identifierCandidates'], ['9001015000001']);
-      expect(m['name'], 'UNASSESSED');
-      expect(m['identifier'], 'UNASSESSED', reason: '판정은 서버가 한다');
-    });
-
-    test('17 OCR 이 돌았지만 번호 없음 → 빈 후보(못 읽음) / 예외 → ocrFailed / 안 돌림 → 키 없음', () {
-      final unread = DocumentPickResult.foreignSignupSelfCheck(
-          collectionEnabled: true, ocrAttempted: true, ocrThrew: false);
-      expect(unread['identifierCandidates'], isEmpty);
-      final threw = DocumentPickResult.foreignSignupSelfCheck(
-          collectionEnabled: true, ocrAttempted: true, ocrThrew: true);
-      expect(threw['ocrFailed'], isTrue);
-      expect(threw.containsKey('identifierCandidates'), isFalse);
-      final none = DocumentPickResult.foreignSignupSelfCheck(
-          collectionEnabled: true, ocrAttempted: false, ocrThrew: false);
-      expect(none.containsKey('identifierCandidates'), isFalse);
-      expect(none['ocrFailed'], isFalse);
-    });
-
+    // [L1 · 12-04] 13–17(옛 외국인 가입 화면 · foreignSignupSelfCheck)과 23 은 그 화면 · 함수와 함께 지웠다.
     test('18 국내 업로드: 판독했으면 빈 후보라도 키를 보내고, 판독 안 한 결과(통장 등)는 키가 없다', () {
       const read = DocumentPickResult(path: 'x', identifierCandidates: <String>[]);
       expect(read.selfCheck.containsKey('identifierCandidates'), isTrue);
@@ -209,11 +168,6 @@ void main() {
       expect(cmp('NGUYEN VAN AN', null), DocFieldOutcome.unreadable);
       expect(cmp('NGUYEN VAN AN', ocr('NGUYEN VAM AN', src: 'FULL_OCR')), DocFieldOutcome.unreadable);
       expect(cmp('', ocr('NGUYEN VAN AN')), DocFieldOutcome.unassessed);
-    });
-    test('23 가입 화면: OCR 이름으로 입력 칸을 채우지 않는다', () {
-      final fr = _codeOf(_src('lib/screens/auth/foreign_register_screen.dart'));
-      expect(fr, isNot(contains('_legalNameCtrl.text = result.legalName')));
-      expect(fr, isNot(contains('_legalNameCtrl.text =')));
     });
   });
 

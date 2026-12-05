@@ -21,10 +21,12 @@
 //   Dart 는 이 환경에서 TZ 를 따른다 — 그래서 실제로 두 번 돌린다.
 
 import 'dart:io';
+import 'package:ALfit/time/time.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/utils/format_helper.dart';
+import 'support/app_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readAppSource(p);
 
 String _codeOf(String dart) => dart
     .split('\n')
@@ -311,7 +313,8 @@ void main() {
     test('KST-L4 canonical helper 자체가 기기 시간대를 쓰지 않는다', () {
       final fh = _codeOf(_read('lib/utils/format_helper.dart'));
       expect(fh, contains('static DateTime _toKst(DateTime dt) => dt.toUtc().add(_kst);'));
-      expect(fh, contains('static const _kst = Duration(hours: 9);'));
+      expect(fh, contains('static const _kst = Kst.offset;'));
+      expect(Kst.offset, const Duration(hours: 9));
       // 날짜 포맷이 local 성분을 읽으면 helper 자체가 오염된 것이다.
       final fmt = fh.substring(fh.indexOf('static String formatDateShort'),
           fh.indexOf('static DateTime toKstDate'));

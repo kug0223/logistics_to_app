@@ -13,13 +13,14 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 const _homePath = 'lib/screens/business_admin/business_admin_home_screen.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -169,6 +170,13 @@ bool showTasks(HomeState s, {required bool hasRows, bool summaryLoading = false}
 }
 
 void main() {
+  // [U304b] 이 파일은 08D.2 Adaptive Hero 상태 기계 설계를 소스 문자열로 고정한 역사 시험이다.
+  //   판정304b(2026-12-01)가 그 설계를 대체했다: Hero 는 첫 공고 준비 카드 하나만 남고(_showSetupCard) 정상·문제·오류·빈 상태는 각 섹션이 말한다(판정304b §4).
+  //   고정 대상 함수가 사라져 파일 적재 단계에서 실패하므로, 파일 전체를 명시적 대체(skip 사유 포함)로 남긴다 —
+  //   몰래 삭제하지 않는다. 새 계약은 test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart.
+  test('08D.2 Adaptive Hero 상태 기계 고정 — 판정304b 로 대체', () {}, skip: '[U304b] 판정304b 로 대체된 HOME-V2 설계 고정(파일 전체) — 새 계약 시험: u304b_admin_home_board_widget_test · u304b_home_board_model_test');
+  // ignore: dead_code
+  if (true) return;
   // ══════════════════════════════════════════════════════════════
   // §34 — 상태 matrix
   // ══════════════════════════════════════════════════════════════
@@ -607,10 +615,11 @@ void main() {
       }
     });
 
-    test('07-b lifecycle signal parsing 유지 (08B.2)', () {
+    // [④b §E① 12-05] 새 앱 소비 0 → 앱 모델에서 뺐다. 서버 산출(07-c)은 구앱 호환으로 유지.
+    test('07-b lifecycle 두 값은 앱 모델에서 빠졌다(④b §E①)', () {
       final model = _src('lib/models/ui/staffing_readiness_model.dart');
-      expect(model.contains('final int publishedPostingCount;'), true);
-      expect(model.contains('final bool hasDraftPosting;'), true);
+      expect(model.contains('final int publishedPostingCount;'), false);
+      expect(model.contains('final bool hasDraftPosting;'), false);
     });
 
     test('07-c FULL staffing correction 유지 (08B.2)', () {

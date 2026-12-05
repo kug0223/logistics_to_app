@@ -1,13 +1,14 @@
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/utils/wage_calculator.dart';
+import 'support/app_source.dart';
+import 'support/api_source.dart';
 
 /// [SA-MINWAGE.51] 앱의 최저임금 판정이 서버(지원·초대 writer)와 같은 결과를 내는가.
 ///   기대값은 하네스에서 DEV 배포 원본 ApplyToTO(00105)를 실제로 돌린 결과다 — perf-20261028/c51/mw51-cases.json.
 ///   서버 식: 시급 wage < M 거절 · 일급 wage < ceil(M × 소정분 / 60) 거절(소정분 = 시작~종료(자정 넘김 +24h) − 휴게).
 ///   예전 앱 식(환산시급 반올림 ≥ M)은 450분·77,399원을 통과시켰고 서버는 거절했다.
-String _src(String p) => File(p).readAsStringSync().replaceAll('\r\n', '\n');
+String _src(String p) => readAppSource(p).replaceAll('\r\n', '\n');
 
 void main() {
   const m = 10320;
@@ -57,7 +58,7 @@ void main() {
     // 재현: c51/merge51.json — set(merge:true) 는 지운 연도를 문서에 남긴다.
     final s = _src('lib/screens/super_admin/minimum_wage_settings_screen.dart');
     // [.52] 저장은 연도별 변경 callable 로 옮겼다(변경분 결과 시험: min_wage_52_test MW52-3). 문서 직접 쓰기는 남지 않는다.
-    expect(s.contains("httpsCallable('callableSetMinimumWages')"), isTrue);
+    expect(hasApiCall(s, 'callableSetMinimumWages'), isTrue); // [R3-T1] 창구 꼴(callRaw)도 같은 호출
     expect(s.contains(".doc('wage_config').set("), isFalse);
     expect(s.contains('SetOptions(merge: true)'), isFalse);
     expect(s.contains('if (_loadFailed) return;'), isTrue);

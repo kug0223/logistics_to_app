@@ -762,7 +762,7 @@ class _MonthlyReviewDialogState extends State<MonthlyReviewDialog> {
               borderSide: BorderSide(color: theme.primaryColor, width: 2),
             ),
             filled: true,
-            fillColor: Colors.white,
+            fillColor: AppColors.surface,
             contentPadding: ResponsiveHelper.cardPadding(context),
           ),
         ),

@@ -3,6 +3,7 @@ import '../../utils/responsive_helper.dart';
 import '../../utils/format_helper.dart';
 import '../../utils/text_layout.dart';
 import '../../theme/app_colors.dart';
+import '../../time/kst.dart';
 
 /// 🥕 당근마켓 스타일 월간 캘린더
 /// 
@@ -104,7 +105,7 @@ class _CarrotStyleCalendarState extends State<CarrotStyleCalendar> {
   @override
   void initState() {
     super.initState();
-    _focusedMonth = widget.focusedMonth ?? DateTime.now();
+    _focusedMonth = widget.focusedMonth ?? Kst.today(); // [R6-B J27] 첫 달 = KST 오늘의 달
   }
   
   @override
@@ -310,8 +311,7 @@ class _CarrotStyleCalendarState extends State<CarrotStyleCalendar> {
   Widget _buildDaysGrid(BuildContext context, ThemeData theme, _GridFit fit) {
     final days = _generateDaysInMonth();
     final cellSize = fit.cellH;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = Kst.today(); // [R6-B J27] 오늘 = KST 근무일 키(칸과 같은 civil 키)
 
     return Padding(
       padding: EdgeInsets.symmetric(
@@ -413,7 +413,7 @@ class _CarrotStyleCalendarState extends State<CarrotStyleCalendar> {
                   decoration: BoxDecoration(
                     shape: big ? BoxShape.rectangle : BoxShape.circle,
                     borderRadius: big ? BorderRadius.circular(cellSize / 2) : null,
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.5), width: 2),
+                    border: Border.all(color: AppColors.surface.withValues(alpha: 0.5), width: 2),
                   ),
                 ),
               Text(
@@ -487,8 +487,9 @@ class _CarrotStyleCalendarState extends State<CarrotStyleCalendar> {
 
   /// 해당 월의 날짜 생성
   List<DateTime?> _generateDaysInMonth() {
-    final firstDayOfMonth = DateTime(_focusedMonth.year, _focusedMonth.month, 1);
-    final lastDayOfMonth = DateTime(_focusedMonth.year, _focusedMonth.month + 1, 0);
+    // [R6-B J27] 칸 = civil 키 DateTime.utc(y, m, d) — 일광절약 기기에서 subtract/add(days) 가 하루를 밀지 않는다.
+    final firstDayOfMonth = DateTime.utc(_focusedMonth.year, _focusedMonth.month, 1);
+    final lastDayOfMonth = DateTime.utc(_focusedMonth.year, _focusedMonth.month + 1, 0);
     
     final List<DateTime?> days = [];
     
@@ -501,7 +502,7 @@ class _CarrotStyleCalendarState extends State<CarrotStyleCalendar> {
     
     // 현재 월의 날짜
     for (int i = 1; i <= lastDayOfMonth.day; i++) {
-      days.add(DateTime(_focusedMonth.year, _focusedMonth.month, i));
+      days.add(DateTime.utc(_focusedMonth.year, _focusedMonth.month, i));
     }
     
     // 다음 월의 날짜 (6주 채우기)
@@ -517,17 +518,17 @@ class _CarrotStyleCalendarState extends State<CarrotStyleCalendar> {
   void _onDayTap(DateTime day) {
     // 인접 월 날짜 탭 시 해당 월로 이동
     if (day.month != _focusedMonth.month || day.year != _focusedMonth.year) {
-      setState(() => _focusedMonth = DateTime(day.year, day.month));
+      setState(() => _focusedMonth = DateTime.utc(day.year, day.month));
       widget.onMonthChanged?.call(_focusedMonth);
     }
 
     switch (widget.mode) {
       case CalendarMode.single:
-        widget.onDateSelected?.call(day);
+        widget.onDateSelected?.call(_out(day));
         break;
 
       case CalendarMode.multiple:
-        widget.onDateToggled?.call(day);
+        widget.onDateToggled?.call(_out(day));
         break;
 
       case CalendarMode.range:
@@ -541,7 +542,7 @@ class _CarrotStyleCalendarState extends State<CarrotStyleCalendar> {
     if (_rangeStartTemp == null || widget.rangeEnd != null) {
       // 첫 번째 선택 또는 재선택
       setState(() => _rangeStartTemp = day);
-      widget.onRangeChanged?.call(day, null);
+      widget.onRangeChanged?.call(_out(day), null);
     } else {
       // 두 번째 선택
       DateTime start = _rangeStartTemp!;
@@ -555,7 +556,7 @@ class _CarrotStyleCalendarState extends State<CarrotStyleCalendar> {
       }
       
       setState(() => _rangeStartTemp = null);
-      widget.onRangeChanged?.call(start, end);
+      widget.onRangeChanged?.call(_out(start), _out(end));
     }
   }
 
@@ -567,16 +568,17 @@ class _CarrotStyleCalendarState extends State<CarrotStyleCalendar> {
     }
     
     // 최소/최대 날짜 체크
-    if (widget.minDate != null && day.isBefore(widget.minDate!)) {
+    // [R6-B J27] 호출부 값(기기 local 자정 · 키)을 성분 키로 맞춰 비교(시각 비교로 하루 밀림 0).
+    if (widget.minDate != null && day.isBefore(Kst.dayOfCivil(widget.minDate!))) {
       return true;
     }
-    if (widget.maxDate != null && day.isAfter(widget.maxDate!)) {
+    if (widget.maxDate != null && day.isAfter(Kst.dayOfCivil(widget.maxDate!))) {
       return true;
     }
 
     // 명시적 비활성화 날짜 체크
     if (widget.disabledDates != null) {
-      final dayOnly = DateTime(day.year, day.month, day.day);
+      final dayOnly = day;
       if (widget.disabledDates!.any((d) => d.year == dayOnly.year && d.month == dayOnly.month && d.day == dayOnly.day)) {
         return true;
       }
@@ -584,8 +586,7 @@ class _CarrotStyleCalendarState extends State<CarrotStyleCalendar> {
 
     // enabledDayPredicate: false 반환 시 비활성화
     if (widget.enabledDayPredicate != null) {
-      final dayOnly = DateTime(day.year, day.month, day.day);
-      if (!widget.enabledDayPredicate!(dayOnly)) return true;
+      if (!widget.enabledDayPredicate!(_out(day))) return true;
     }
 
     return false;
@@ -611,8 +612,12 @@ class _CarrotStyleCalendarState extends State<CarrotStyleCalendar> {
     if (widget.mode != CalendarMode.range) return false;
     if (widget.rangeStart == null || widget.rangeEnd == null) return false;
     
-    return day.isAfter(widget.rangeStart!) && day.isBefore(widget.rangeEnd!);
+    return day.isAfter(Kst.dayOfCivil(widget.rangeStart!)) && day.isBefore(Kst.dayOfCivil(widget.rangeEnd!));
   }
+
+  /// [R6-B J27] 달력 칸(civil 키) → 호출부 표현(기존과 같은 기기 local 자정 · 같은 연·월·일 성분).
+  ///   이 값은 시각이 아니라 고른 날의 성분이다 — 호출부는 Kst.dayOfCivil 로 키화하고, 저장할 때는 Kst.startOf.
+  DateTime _out(DateTime key) => DateTime(key.year, key.month, key.day); // clock-ok: 호출부 호환 civil 표현(성분 전달 · 시각 아님 · 한 곳)
 
   /// 같은 날짜인지 확인
   bool _isSameDay(DateTime a, DateTime b) {
@@ -622,7 +627,7 @@ class _CarrotStyleCalendarState extends State<CarrotStyleCalendar> {
   /// 이전 월로 이동
   void _goToPreviousMonth() {
     setState(() {
-      _focusedMonth = DateTime(_focusedMonth.year, _focusedMonth.month - 1);
+      _focusedMonth = DateTime.utc(_focusedMonth.year, _focusedMonth.month - 1);
     });
     // setState 람다 동기 실행 후 _focusedMonth는 즉시 갱신되어 콜백에 올바른 값 전달됨
     widget.onMonthChanged?.call(_focusedMonth);
@@ -631,7 +636,7 @@ class _CarrotStyleCalendarState extends State<CarrotStyleCalendar> {
   /// 다음 월로 이동
   void _goToNextMonth() {
     setState(() {
-      _focusedMonth = DateTime(_focusedMonth.year, _focusedMonth.month + 1);
+      _focusedMonth = DateTime.utc(_focusedMonth.year, _focusedMonth.month + 1);
     });
     widget.onMonthChanged?.call(_focusedMonth);
   }
@@ -639,7 +644,7 @@ class _CarrotStyleCalendarState extends State<CarrotStyleCalendar> {
   /// 현재 월로 이동
   void _goToCurrentMonth() {
     setState(() {
-      _focusedMonth = DateTime.now();
+      _focusedMonth = Kst.today();
     });
     widget.onMonthChanged?.call(_focusedMonth);
   }

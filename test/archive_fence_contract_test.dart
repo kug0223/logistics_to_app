@@ -19,8 +19,9 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/screens/business_admin/to_management/edit_to_screen.dart';
 import 'package:ALfit/services/firestore_service.dart';
+import 'support/server_source.dart';
 
-String _read(String p) => File(p).readAsStringSync().replaceAll('\r\n', '\n');
+String _read(String p) => readRepoSource(p).replaceAll('\r\n', '\n');
 
 void main() {
   final cf = _read('functions/src/index.ts');
@@ -128,7 +129,7 @@ void main() {
       }
     });
     test('FX-42 시간 초과·연결 끊김·내부 오류는 재확인 대상', () {
-      for (final code in ['deadline-exceeded', 'unavailable', 'unknown', 'internal', 'cancelled']) {
+      for (final code in ['deadline-exceeded', 'unavailable', 'unknown', 'internal', 'cancelled', 'aborted']) { // [R6 닫기 · J16] aborted 추가(표준 집합)
         expect(TOFirestore.isAmbiguousCallableError(
             FirebaseFunctionsException(code: code, message: 'x')), isTrue, reason: code);
       }

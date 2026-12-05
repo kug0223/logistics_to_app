@@ -21,6 +21,8 @@ import 'package:ALfit/utils/wage_calculator.dart';
 import 'package:ALfit/widgets/dialogs/wage/wage_detail_dialog.dart';
 
 import 'support/visible_text.dart';
+import 'support/app_source.dart';
+import 'support/api_source.dart';
 
 class _FakeApp extends Fake with MockPlatformInterfaceMixin implements FirebaseAppPlatform {
   @override
@@ -172,26 +174,35 @@ void main() {
   });
 
   test('[82-4-c] F2 — 저장본 재조회는 관리자 callable(사업장·근로자·KST 하루, 정확 id), 직접 GET 없음', () {
-    final src = File('lib/screens/business_admin/dialogs/wage_confirm_dialog.dart').readAsStringSync();
+    final src = readAppSource('lib/screens/business_admin/dialogs/wage_confirm_dialog.dart');
     final start = src.indexOf('Future<bool> _reloadSavedWage(');
     final end = src.indexOf('Future<void> _showWageDetailDialog(', start);
     expect(start, greaterThan(0));
     final body = src.substring(start, end);
-    expect(body.contains("httpsCallable('callableGetAdminAttendances'"), isTrue);
+    // [R3-T1] 창구 꼴(AlfitApi.instance.attendance.getAdminAttendances) 도 같은 호출 · KST 하루는 Kst.dayRange 로.
+    expect(hasApiCall(body, 'callableGetAdminAttendances'), isTrue);
     expect(body.contains("'userId': cur.userId"), isTrue);
-    expect(body.contains("'startMs': startMs"), isTrue);
+    expect(body.contains("'startMs': startMs") ||
+            (body.contains('Kst.dayRange(cur.workDate)') && body.contains("'startMs': day.start.millisecondsSinceEpoch")),
+        isTrue);
     expect(body.contains('if (id != attId) continue;'), isTrue);
     expect(body.contains("collection('attendance')"), isFalse, reason: '규칙상 관리자 직접 GET 은 거절된다');
     expect(body.contains('!saved.isCalculated) return false'), isTrue, reason: '금액 없는 명세면 보호 유지');
   });
 
-  test('[82-4-d] 미리보기 불일치·취소된 급여는 이 창 값을 믿지 않는다(소스 계약)', () {
-    final src = File('lib/screens/business_admin/dialogs/wage_confirm_dialog.dart').readAsStringSync();
-    expect(src.contains("code == 'PREVIEW_MISMATCH' || code == 'NOT_CALCULATED'"), isTrue);
+  test('[82-4-d] 저장본이 바뀐 거절은 이 창 값을 믿지 않는다(소스 계약 · R6 J19 서버 사유 이름)', () {
+    // [R6 J19] PREVIEW_MISMATCH·NOT_CALCULATED 는 서버(functions/src)가 보내지 않는 죽은 분기였다 — 서버가 실제로 보내는
+    //   WAGE_CHANGED 일 때 이 창 값을 믿지 않고(_serverDiffers) 명세를 다시 열게 한다.
+    final src = readAppSource('lib/screens/business_admin/dialogs/wage_confirm_dialog.dart');
+    expect(src.contains("'PREVIEW_MISMATCH'"), isFalse);
+    expect(src.contains("'NOT_CALCULATED'"), isFalse);
+    final i = src.indexOf('if (conflict == WageUpdateConflict.storedChanged) {');
+    expect(i, greaterThan(0));
+    expect(src.substring(i, i + 200), contains('_serverDiffers[app.id]'));
   });
 
   test('[82-4-e] F3 — 실제 상태(확인 필요)로 말한다', () {
-    final src = File('lib/utils/transfer_export_plan.dart').readAsStringSync();
+    final src = readAppSource('lib/utils/transfer_export_plan.dart');
     expect('사업장의 통장사본 확인이 필요해요. 사업장이 요청하면 다시 등록해주세요.'.allMatches(src).length, 2);
     expect(src.contains('확인하고 있어요'), isFalse);
   });

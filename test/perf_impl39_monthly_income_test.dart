@@ -190,7 +190,7 @@ void main() {
   group('M3-3 화면 연결(원문 보조)', () {
     String code(String p) => File(p).readAsStringSync();
     test('홈 · 수입 상세는 같은 근무 1회 함수를 쓰고 옛 환산 함수가 없다', () {
-      final home = code('lib/screens/user/user_home_screen.dart');
+      final home = _userHomeFiles.map(code).join('\n');
       final inc = code('lib/screens/user/income_detail_screen.dart');
       final sched = code('lib/screens/user/my_schedule_screen.dart');
       expect(home.contains('CalendarHelper.expectedShiftWage(a)'), isTrue);
@@ -289,3 +289,15 @@ void main() {
     }
   });
 }
+
+// [R1-T2 · 근로자 홈 분할] user_home_screen.dart 는 part 5개(머리·약속·카드·추천·배치)로 나뉘었다 —
+//   같은 화면(같은 라이브러리) 원문으로 이어 읽어 기존 대조의 뜻을 그대로 유지한다.
+const _userHomeMain = 'lib/screens/user/user_home_screen.dart';
+const _userHomeFiles = [
+  _userHomeMain,
+  'lib/screens/user/user_home_header.dart',
+  'lib/screens/user/user_home_hero.dart',
+  'lib/screens/user/user_home_cards.dart',
+  'lib/screens/user/user_home_recommend.dart',
+  'lib/screens/user/user_home_layout.dart',
+];

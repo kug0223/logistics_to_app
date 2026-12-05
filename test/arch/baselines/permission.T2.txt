@@ -1,0 +1,5 @@
+# [A5 PERM] 권한 판정 구조 시험 기준선 — 규칙|파일|개수(줄) (test/arch/permission_guard_test.dart)
+# 트랙 T2 몫(행의 파일 = TODO_by_file.csv track 열 · R0 에서 permission.txt 를 나눔). guard 는 permission.T1.txt + permission.T2.txt 를 합쳐 판정 · 각 트랙은 자기 파일만 줄인다.
+# perm_field = 권한 플래그 직접 읽기 · role_check = 역할 직접 비교 · managed_ids = managedBusinessIds 읽기. 고쳐서 줄면 줄이거나 지운다 · 새 줄 추가 금지(AdminPermissions 를 쓴다).
+# [R5-T2 · 2026-12-04] navigation_helper → PermissionFacts.roleOf(같은 답) · onboarding·tour 역할 문자열 = J52(새 후보) → T2 행 0.
+# [R6-T2 · J52] 안내 내용 선택 전용 역할 문자열 — 판정 J52 perm-ok 승인 예외(줄 위 `// perm-ok:` 사유) · 엄격 범위 파일이라 기준선 행 대신 switch 꼴(비교식 0 · 같은 답)로 행 0.

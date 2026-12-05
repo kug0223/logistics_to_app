@@ -13,6 +13,7 @@
 
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _codeOf(String src) => src
     .split('\n')
@@ -68,14 +69,14 @@ void main() {
   late String seam;
 
   setUpAll(() {
-    rules = _codeOf(File('firestore.rules').readAsStringSync());
-    screen = _codeOf(File(
+    rules = _codeOf(readRepoSource('firestore.rules'));
+    screen = _codeOf(readRepoSource(
       'lib/screens/business_admin/payroll/payroll_overview_screen.dart',
-    ).readAsStringSync());
+    ));
     // [R7-P1-5] 원시 읽기 경계 — 배선 계약은 화면 + 경계 둘로 본다.
-    seam = _codeOf(File(
+    seam = _codeOf(readRepoSource(
       'lib/screens/business_admin/payroll/payroll_overview_reads.dart',
-    ).readAsStringSync());
+    ));
   });
 
   // ───────────────────────────────────────────────────────────
@@ -203,7 +204,8 @@ void main() {
       expect(end, greaterThan(i));
       final body = screen.substring(i, end);
       expect(body.contains('on FirebaseFunctionsException catch (e)'), isTrue);
-      expect(body.contains("e.code == 'permission-denied'"), isTrue);
+      // [R5-T2] 코드 문자열은 같은 값의 공용 상수 ApiCode.permissionDenied(= 'permission-denied') — T1 R5 이동.
+      expect(body.contains('e.code == ApiCode.permissionDenied'), isTrue);
       expect(body.contains('급여 정보를 볼 권한이 없습니다'), isTrue);
       expect(body.contains('새로고침에 실패했습니다'), isTrue);
     });
@@ -216,7 +218,8 @@ void main() {
       expect(end, greaterThan(i));
       final body = screen.substring(i, end);
       // 권한 오류 분기가 조용한 return 으로 끝나지 않는다.
-      final permIdx = body.indexOf("e.code == 'permission-denied'");
+      final permIdx = body.indexOf('e.code == ApiCode.permissionDenied');
+      expect(permIdx, greaterThan(-1));
       final absentIdx = body.indexOf('if (hit.isEmpty) return;');
       expect(absentIdx, lessThan(permIdx),
           reason: '없음 처리와 권한 처리가 별개 경로여야 한다');
@@ -247,11 +250,10 @@ void main() {
   // ───────────────────────────────────────────────────────────
   group('O-4x 앞선 closure 보존 (§15)', () {
     test('D-1 급여 자격이 그대로다', () {
-      final cf = _codeOf(File('functions/src/index.ts').readAsStringSync());
+      final cf = _codeOf(readRepoSource('functions/src/index.ts'));
       for (final f in <String>[
         'export const callableGetPayrollSummaries',
         'export const callableRepairPayrollSummaries',
-        'export const callableGetNotTransferredCount',
       ]) {
         final i = cf.indexOf(f);
         expect(i, greaterThan(-1), reason: f);
@@ -262,7 +264,7 @@ void main() {
     });
 
     test('.6-P1 payable population·H 감사가 그대로다', () {
-      final cf = _codeOf(File('functions/src/index.ts').readAsStringSync());
+      final cf = _codeOf(readRepoSource('functions/src/index.ts'));
       expect(cf.contains('function srvPayableForTransfer('), isTrue);
       expect(cf.contains('function srvWriteMoneyAudit('), isTrue);
     });

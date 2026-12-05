@@ -22,13 +22,14 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/notification_model.dart';
+import 'support/server_source.dart';
 
 const _cfPath = 'functions/src/index.ts';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// 주석 줄을 지운 본문. 앵커는 주석이 아니라 **코드**여야 한다.
@@ -100,7 +101,9 @@ void main() {
 
     test('02-c 종료 알림은 D 가 아니라 D+1 창에서 나온다', () {
       // d0Snap 은 **어제** 만료된 건이다 — D 당일에는 보내지 않는다.
-      expect(scheduler, contains('d0StartKST.setDate(d0StartKST.getDate() - 1)'));
+      // [R2-T2] 창 = 오늘 KST 자정(todayStartMs · kstDayStartMs) 기준 하루 전 ~ 오늘 자정(옛 setDate(−1) 과 같은 값).
+      expect(scheduler, contains('const d0Start = Timestamp.fromMillis(todayStartMs - DAY_MS);'));
+      expect(scheduler, contains('const d0End = Timestamp.fromMillis(todayStartMs);'));
     });
   });
 
@@ -299,9 +302,12 @@ void main() {
     });
 
     test('09-c 날짜는 KST 달력일로 말한다', () {
+      // [R2-T2] KST 벽시계 = 공용 장치 kstWall(+9h 뒤 UTC 성분 · common/kst.ts).
       final md = _after(cf, 'function srvKstMd(', 300);
-      expect(md, contains('SRV_KST_MS'));
-      expect(md, contains('getUTCMonth'));
+      expect(md, contains('const k = kstWall(d.getTime());'));
+      final kst = File('functions/src/common/kst.ts').readAsStringSync();
+      expect(kst, contains('const k = new Date(srvInstantMs(t) + SRV_KST_MS);'));
+      expect(kst, contains('month: k.getUTCMonth() + 1, day: k.getUTCDate(),'));
     });
   });
 

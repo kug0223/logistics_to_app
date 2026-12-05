@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../models/core/application_model.dart';
 import '../../models/core/business_model.dart';
 import '../../models/core/business_work_type_model.dart';
+import '../../models/core/employment_contract_model.dart';
 import '../../models/core/to_model.dart';
 import '../../models/core/work_detail_data.dart';
 import '../../models/core/insurance_rate_model.dart';
@@ -22,6 +23,7 @@ import 'styled_dialog.dart';
 import '../../widgets/common/loading_widget.dart';
 import '../../widgets/common/tax_deduction_badge.dart';
 import '../../widgets/work_type_icon.dart';
+import '../../presentation/presentation.dart';
 
 /// 내 스케줄 → 근무 상세 BottomSheet
 ///
@@ -40,7 +42,11 @@ class ScheduleDetailDialog extends StatefulWidget {
   /// 테스트 주입용. 생략하면 기존 FirestoreService 조회.
   final ScheduleDetailReads? reads;
 
-  /// [F294-WAGE-01 · C294-WAGE-D] 여는 쪽(일정 카드)이 이미 가진 근태로 판정한 예상 단계 여부.
+  /// 여는 쪽이 **이미 가진** 본인 계약(추가 조회 0). 이 지원서에 정확히 연결된 것만 쓴다
+  ///   (applicationId · applicationIds · 근로자 uid 일치). 공고를 못 읽을 때 정산 주기·입금 예정의 출처.
+  final EmploymentContractModel? contract;
+
+  /// 여는 쪽(일정 카드)이 이미 가진 근태로 판정한 예상 단계 여부.
   ///   true 일 때만 급여 행을 하루 예상 계약(약속 시각·휴게 · null 휴게 = 확인 필요)으로 보인다. 기본 false = 기존 행.
   final bool showExpectedWage;
 
@@ -49,6 +55,7 @@ class ScheduleDetailDialog extends StatefulWidget {
     required this.application,
     this.reads,
     this.showExpectedWage = false,
+    this.contract,
   });
 
   @override
@@ -63,6 +70,8 @@ class _ScheduleDetailDialogState extends State<ScheduleDetailDialog> {
   BusinessWorkTypeModel? _workType;
   WorkDetailData? _workDetail;
   String _netTime = '';
+  /// 공고 읽기 결과 — ok 가 아니면 본인 약속(지원서·연결 계약)으로 보이고 그 사실을 한 줄로 말한다.
+  ScheduleToAccess _toAccess = ScheduleToAccess.ok;
 
   @override
   void initState() {
@@ -71,18 +80,28 @@ class _ScheduleDetailDialogState extends State<ScheduleDetailDialog> {
   }
 
   Future<void> _load() async {
+    if (mounted && !_isLoading) setState(() => _isLoading = true);
     try {
-      final results = await Future.wait([
-        _reads.businessById(widget.application.businessId),
-        _reads.toByApplication(widget.application),
-        _reads.workTypeCatalog(widget.application.businessId),
+      // 세 읽기를 서로 묶지 않는다 — 사업장·업무 안내 읽기 실패가 본인 약속값 표시를 막지 않게.
+      //   공고는 없음·비공개·실패를 가려 받는다(실패만 다시 시도).
+      final results = await Future.wait<Object?>([
+        _reads.businessById(widget.application.businessId).then<BusinessModel?>((b) => b, onError: (Object e) { // err-ok: J14 선택 정보(사업장 문서)만 없음 — 본인 약속값(시간·급여)은 지원서에서 그대로 표시 · 세 읽기 분리(판정 A)
+          debugPrint('⚠️ 일정 상세 사업장 읽기 실패: ${e.runtimeType}');
+          return null;
+        }),
+        _reads.readTo(widget.application),
+        _reads.workTypeCatalog(widget.application.businessId).then<WorkTypeCatalog>((c) => c, onError: (Object e) { // err-ok: J14 선택 정보(업무 안내 catalog)만 없음 — 업무 이름·시간은 지원서 스냅샷으로 표시(판정 A)
+          debugPrint('⚠️ 일정 상세 업무 안내 읽기 실패: ${e.runtimeType}');
+          return WorkTypeCatalog.empty;
+        }),
       ]);
       final biz = results[0] as BusinessModel?;
-      final to  = results[1] as TOModel?;
+      final toRead = results[1] as ScheduleToRead;
+      final to  = toRead.to;
       final catalog = results[2] as WorkTypeCatalog;
 
       final wd = _resolveWorkDetail(to);
-      // [WORKTYPE-SCHEDULE-GUIDANCE · WORKTYPE-IDENTITY] 업무 안내는 이 근무가 고른 업무유형 문서의
+      // 업무 안내는 이 근무가 고른 업무유형 문서의
       //   최신본이다(공고 근무의 workTypeId). 이름으로 찾지 않고, 못 고르면 다른 업무로 대체하지
       //   않는다(예전 `wts.first` 폴백은 다른 업무의 사진·주의사항을 이 근무의 것처럼 보였다).
       //   업무명·임금·시간은 지원서 저장본이라 영향이 없다.
@@ -102,10 +121,11 @@ class _ScheduleDetailDialogState extends State<ScheduleDetailDialog> {
         final net = ExpectedDailyWage.netMinutesOf(app.startTime, app.endTime, app.breakMinutes);
         nt = net == null ? '' : FormatHelper.formatCompactHours(net);
       } else {
-        nt = FormatHelper.calcNetWorkTime(
-          app.startTime, app.endTime,
-          breakMinutes: wd?.breakMinutes ?? 0,
-        );
+        // 휴게는 공고 업무 → 없으면 지원서 약속 휴게. 둘 다 모르면(레거시 null) 0분으로 바꾸지 않고 숨긴다.
+        final brk = wd?.breakMinutes ?? app.breakMinutes;
+        nt = brk == null
+            ? ''
+            : FormatHelper.calcNetWorkTime(app.startTime, app.endTime, breakMinutes: brk);
       }
 
       if (!mounted) return;
@@ -114,6 +134,7 @@ class _ScheduleDetailDialogState extends State<ScheduleDetailDialog> {
         _workType = wt;
         _workDetail = wd;
         _netTime = nt;
+        _toAccess = toRead.access;
         _isLoading = false;
       });
     } catch (e) {
@@ -169,7 +190,29 @@ class _ScheduleDetailDialogState extends State<ScheduleDetailDialog> {
         .toList();
     if (sameType.length == 1) return sameType.first;
 
-    // 매칭 실패 시 지원 당시 저장된 값으로 복원
+    // 매칭 실패 — 예전에는 지원서 값으로 WorkDetailData 를 **기본값과 함께** 만들어(정산·공제 기본값)
+    //   확정 약속처럼 보였다. 이제 null 로 두고, 본인 약속(지원서·연결 계약)과 '확인 필요' 로 말한다.
+    return null;
+  }
+
+  /// 이 지원서에 **정확히** 연결된 본인 계약인가(지원서 id · 근로자 uid).
+  EmploymentContractModel? get _linkedContract {
+    final c = widget.contract;
+    final app = widget.application;
+    if (c == null) return null;
+    final linked = c.applicationId == app.id || c.applicationIds.contains(app.id);
+    return (linked && c.workerId == app.uid) ? c : null;
+  }
+
+  /// 정산 주기·입금 예정의 출처 — 공고 업무 → 연결 계약 스냅샷(값이 **저장돼 있을 때만** ·
+  ///   ContractSnapshot.fromMap 의 기본값을 쓰지 않도록 nullable 필드만 본다) → 모름(null).
+  WorkDetailData? get _paySource {
+    final wd = _workDetail;
+    if (wd != null) return wd;
+    final snap = _linkedContract?.snapshot;
+    final type = snap?.payScheduleType;
+    if (snap == null || type == null || type.isEmpty) return null;
+    final app = widget.application;
     return WorkDetailData(
       workType: app.selectedWorkType,
       wage: app.wage,
@@ -177,6 +220,33 @@ class _ScheduleDetailDialogState extends State<ScheduleDetailDialog> {
       requiredCount: 0,
       startTime: app.startTime,
       endTime: app.endTime,
+      payScheduleType: type,
+      payScheduleDay: snap.payScheduleDay,
+      payScheduleTime: snap.payScheduleTime,
+    );
+  }
+
+  /// 공고를 못 읽었을 때 한 줄 — 실패는 다시 시도 · 없음/비공개는 본인 약속으로 보인다는 사실.
+  Widget _toAccessNotice(BuildContext context) {
+    final String text = switch (_toAccess) {
+      ScheduleToAccess.failed => '공고 정보를 불러오지 못했어요 · 아래는 내 지원에 저장된 약속이에요',
+      ScheduleToAccess.denied => '공고 정보를 볼 수 없어요(비공개 등) · 아래는 내 지원에 저장된 약속이에요',
+      ScheduleToAccess.missing => '삭제된 공고예요 · 아래는 내 지원에 저장된 약속이에요',
+      ScheduleToAccess.ok => '',
+    };
+    return Padding(
+      padding: EdgeInsets.only(bottom: ResponsiveHelper.spacing(context, 12)),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: ResponsiveHelper.spacing(context, 8),
+        children: [
+          Text(TextLayout.keepWords(text),
+              semanticsLabel: text,
+              style: ResponsiveHelper.smallStyle(context, color: AppColors.textSecondary)),
+          if (_toAccess == ScheduleToAccess.failed)
+            TextButton(onPressed: _load, child: const Text('다시 시도')),
+        ],
+      ),
     );
   }
 
@@ -184,17 +254,21 @@ class _ScheduleDetailDialogState extends State<ScheduleDetailDialog> {
   ({String label, Color bg, Color fg}) get _statusInfo {
     final status = widget.application.status;
     if (status == AppStatus.contractPending) {
-      // [DU576] 일반정보 상태 계약 진행 중 = brandSurface/brand(판정139 §3 PP-STATUS-PAIR · 일정 카드와 같은 짝).
-      return (label: '계약 진행 중', bg: AppColors.brandSurface, fg: AppColors.brand);
+      // [DU576] 일반정보 상태 계약 진행 중 = brandSurface/brand(판정139 §3 PP-STATUS-PAIR · 일정 카드와 같은 짝) — 표(근로자)와 같은 값.
+      final p = StatusPresentations.ofApplication(status, audience: StatusAudience.worker);
+      return (label: p.label, bg: p.bg, fg: p.fg);
     }
     if (AppStatus.confirmedStatuses.contains(status)) {
       return (label: '확정', bg: AppColors.successBg, fg: AppColors.successDark);
     }
     if (status == AppStatus.pending) {
-      return (label: '대기', bg: AppColors.warningBg, fg: AppColors.warningDark);
+      final p = StatusPresentations.ofApplication(status);
+      return (label: p.short, bg: p.bg, fg: p.fg);
     }
     if (status == AppStatus.rejected) {
-      return (label: '거절', bg: AppColors.errorBg, fg: AppColors.errorDark);
+      // [J32·J34] 거절은 지난 사건 — 위험색 대신 근로자 표('지원 종료' · neutral 짝).
+      final p = StatusPresentations.ofApplication(status, audience: StatusAudience.worker);
+      return (label: p.label, bg: p.bg, fg: p.fg);
     }
     return (label: '취소', bg: AppColors.grey100, fg: AppColors.grey500);
   }
@@ -239,13 +313,13 @@ class _ScheduleDetailDialogState extends State<ScheduleDetailDialog> {
         maxHeight: MediaQuery.sizeOf(context).height * AppDialogSize.maxHeightRatio,
       ),
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // [DU256 v2] 위 막대(손잡이 + 닫기)만 고정한다. 머리글(배지·사업장명·업무명)은 본문과 함께 스크롤한다.
+          // 위 막대(손잡이 + 닫기)만 고정한다. 머리글(배지·사업장명·업무명)은 본문과 함께 스크롤한다.
           //   v1 은 머리글을 고정한 채 키웠다. 그래서 B320(2배)에서 머리글이 시트 높이의 약 60% 를 차지하고
           //   본문 스크롤이 220px 만 남았다. 시안 일자리 상세도 위 막대만 고정이고 제목은 본문과 함께 움직인다.
           _buildTopBar(context),
@@ -268,6 +342,7 @@ class _ScheduleDetailDialogState extends State<ScheduleDetailDialog> {
                     )
                   else ...[
                     SizedBox(height: ResponsiveHelper.spacing(context, 24)),
+                    if (_toAccess != ScheduleToAccess.ok) _toAccessNotice(context),
                     _buildWorkInfoSection(context),
                     _Divider(),
                     _buildLocationSection(context),
@@ -290,7 +365,7 @@ class _ScheduleDetailDialogState extends State<ScheduleDetailDialog> {
   }
 
   // ─── 위 막대(고정) ───────────────────────────────────────
-  /// [DU256 v2] 손잡이 + 닫기만 고정한다. 머리글은 본문과 함께 스크롤한다.
+  /// 손잡이 + 닫기만 고정한다. 머리글은 본문과 함께 스크롤한다.
   Widget _buildTopBar(BuildContext context) {
     return SizedBox(
       height: 48,
@@ -328,7 +403,7 @@ class _ScheduleDetailDialogState extends State<ScheduleDetailDialog> {
     final si = _statusInfo;
     final isLong = app.isLongTermApplication;
 
-    // [DU256 v2] 머리글은 본문과 함께 스크롤한다(닫기는 고정 위 막대 _buildTopBar 로 옮겼다).
+    // 머리글은 본문과 함께 스크롤한다(닫기는 고정 위 막대 _buildTopBar 로 옮겼다).
     //   좌우 여백은 스크롤 패딩(20)이 준다. 아래 선은 그대로 둔다.
     return Container(
       width: double.infinity,
@@ -433,6 +508,8 @@ class _ScheduleDetailDialogState extends State<ScheduleDetailDialog> {
   Widget _buildWorkInfoSection(BuildContext context) {
     final app = widget.application;
     final wd = _workDetail;
+    final pay = _paySource;
+    final String? deduction = wd?.taxDeductionType ?? app.taxDeductionType;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -462,7 +539,12 @@ class _ScheduleDetailDialogState extends State<ScheduleDetailDialog> {
             runSpacing: 2,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text('${app.startTime} ~ ${app.endTime}', style: _valueStyle(context)),
+              // 레거시 누락 시간은 지어내지 않는다.
+              Text(
+                  (app.startTime.isEmpty || app.endTime.isEmpty)
+                      ? '근무시간 확인 필요'
+                      : '${app.startTime} ~ ${app.endTime}',
+                  style: _valueStyle(context)),
               if (_netTime.isNotEmpty)
                 // [DEVICE-MISMATCH-FIX] 이 값은 예정 시작·종료에서 휴게를 뺀
                 //   **예정** 시간이다. 근태가 없는 근무에도 `실근무`라고 해서
@@ -477,31 +559,36 @@ class _ScheduleDetailDialogState extends State<ScheduleDetailDialog> {
         ),
 
         // 급여
-        // [F294-WAGE-01 · C294-WAGE-D] 예상 단계면 일정 카드와 같은 공통 계약 — 이 지원서의 약속 시각·휴게(null = 모름)로
+        // 예상 단계면 일정 카드와 같은 공통 계약 — 이 지원서의 약속 시각·휴게(null = 모름)로
         //   하루 예상 + 시급(또는 확인 필요). 산정·확정 단계와 비시급은 기존 행(누락 0 은 '급여 확인 필요').
         _infoRow(context, '급여', _wageRow(context, app)),
 
-        // 정산 주기
-        if (wd?.payScheduleTypeLabel.isNotEmpty == true)
+        // 정산 주기 — 공고 업무 → 연결 계약 스냅샷 → 둘 다 없으면(공고 못 읽음·매칭 실패) '확인 필요'.
+        if (pay?.payScheduleTypeLabel.isNotEmpty == true)
           _infoRow(context, '정산',
-              Text(wd!.payScheduleTypeLabel, style: _valueStyle(context))),
+              Text(pay!.payScheduleTypeLabel, style: _valueStyle(context)))
+        else if (wd == null)
+          _infoRow(context, '정산',
+              Text('정산 정보 확인 필요 · 계약서에서 확인할 수 있어요', style: _valueStyle(context))),
 
         // 입금 예정
-        if (wd?.payScheduleDetail.isNotEmpty == true)
+        if (pay?.payScheduleDetail.isNotEmpty == true)
           _infoRow(context, '입금 예정',
-              Text(wd!.payScheduleDetail, style: _valueStyle(context))),
+              Text(pay!.payScheduleDetail, style: _valueStyle(context))),
 
         // 공제 방식 — chip을 Align으로 감싸 Expanded 전체 채움 방지
-        if (wd != null &&
-            wd.taxDeductionType != InsuranceRateModel.typeNone)
+        //   공고 업무가 없으면 지원서 약속 공제(nullable). 레거시 null 은 '공제 없음'으로 바꾸지 않는다.
+        if (deduction != null && deduction != InsuranceRateModel.typeNone)
           _infoRow(
             context,
             '공제',
             Align(
               alignment: Alignment.centerLeft,
-              child: TaxDeductionBadge.chip(taxDeductionType: wd.taxDeductionType),
+              child: TaxDeductionBadge.chip(taxDeductionType: deduction),
             ),
-          ),
+          )
+        else if (deduction == null)
+          _infoRow(context, '공제', Text('공제 확인 필요', style: _valueStyle(context))),
       ],
     );
   }
@@ -964,7 +1051,7 @@ class _TransportSheet extends StatelessWidget {
         maxHeight: MediaQuery.sizeOf(context).height * 0.75,
       ),
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: Column(

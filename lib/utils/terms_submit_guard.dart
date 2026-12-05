@@ -1,6 +1,6 @@
 import '../models/core/legal_terms_model.dart';
 
-/// [DU356] 가입 진행 · 가입 시작 직전의 **약관 준비** 판정 — 외국인 가입(ForeignRegisterScreen)이 쓴다.
+/// [DU356] 가입 진행 · 가입 시작 직전의 **약관 준비** 판정 — 새 가입(signup_flow_controller)이 쓴다(옛 외국인 가입 화면은 L1 12-04 삭제).
 ///
 /// 내국인 가입의 `registerTermsBlockReason`(DU1 C0-TERMS-SUBMIT-GUARD, register_screen.dart)도 [DU359]부터 이 함수에 위임한다
 /// (단일 소유 — 같은 입력에 같은 답, `test/du1_s001_final_setup_356_test.dart` G-1 이 대조한다).

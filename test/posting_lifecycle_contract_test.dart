@@ -32,13 +32,14 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 const _fnsPath = 'functions/src/index.ts';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -210,7 +211,12 @@ void main() {
     test('조회가 실패와 부재를 나눠서 돌려준다', () {
       final s = _flat(_codeOf(_src('lib/services/firestore/to_firestore.dart')));
       expect(s.contains('Future<({TOModel? to, bool failed})> getTOOrFailure(String toId) async'), true);
-      expect(s.contains('return (to: null, failed: true);'), true);
+      // [F318-MYAPP-HIDDEN] 실패는 이제 종류까지 보존한다(권한 거절 / 일시 실패) — 예전 `(null, failed: true)` 는
+      //   getTOLookup 의 두 실패 종류를 `failed` 로 접어 그대로 돌려준다. 실패 ≠ 부재 불변식은 같다.
+      expect(s.contains('return (to: r.to, failed: r.failed);'), true);
+      expect(s.contains('return const TOLookup.missing();'), true);
+      expect(s.contains('const TOLookup.denied()'), true);
+      expect(s.contains('const TOLookup.failed()'), true);
     });
 
     test('공고 상세가 두 상황을 다르게 말한다', () {
@@ -223,7 +229,8 @@ void main() {
     test('근로자 지원 목록도 구분한다', () {
       final s = _flat(_codeOf(_src('lib/screens/user/my_applications_screen.dart')));
       expect(s.contains("? '공고 정보를 불러오지 못했어요'"), true);
-      expect(s.contains('final isDeleted = to == null && !loadFailed;'), true);
+      // [F318-MYAPP-HIDDEN] 권한 거절도 '삭제'가 아니다 — 삭제 판정에서 함께 뺀다.
+      expect(s.contains('final isDeleted = to == null && !loadFailed && !denied;'), true);
     });
 
     test('관리자 목록은 네 상태를 유지한다', () {
@@ -251,7 +258,7 @@ void main() {
 
     test('지원자 화면 미리보기가 관리자에게 열려 있다', () {
       final card = _flat(_codeOf(
-          _src('lib/widgets/admin/cards/admin_to_item_card.dart')));
+          _src('lib/widgets/admin/cards/admin_to_group_card.dart')));
       expect(card.contains("label: '지원자 화면 미리보기',"), true);
       expect(card.contains('mode: TODetailMode.adminPreview,'), true);
     });

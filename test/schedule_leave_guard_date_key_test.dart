@@ -30,11 +30,13 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/utils/format_helper.dart';
+import 'support/api_source.dart';
+import 'support/server_source.dart';
 
 String _read(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('없는 파일: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 const _kFn = 'functions/src/index.ts';
@@ -346,7 +348,10 @@ void main() {
           reason: 'srvKstDateKey 의 본문이 바뀌었다');
       // srvKstDateNum → commitment_dates.kstDateNum (순수 모듈, getUTC* 기반)
       expect(fn.contains('function srvKstDateNum(d: Date): number {'), isTrue);
-      final cd = _read('functions/src/commitment_dates.ts');
+      // [R5-T2] kstDateNum 정본은 순수 모듈 kst_core.ts 로 옮겨졌다(본문 글자 그대로 · commitment_dates 가 다시 내보냄).
+      final cd0 = _read('functions/src/commitment_dates.ts');
+      expect(cd0.contains('export {KST_OFFSET_MS, KST_WEEKDAY_KO, kstDateNum, kstWeekdayKo};'), isTrue);
+      final cd = _read('functions/src/kst_core.ts');
       final i = cd.indexOf('export function kstDateNum(');
       expect(i, greaterThan(-1));
       final body = cd.substring(i, cd.indexOf('\n}', i));
@@ -456,7 +461,9 @@ void main() {
       //   표시 경로(formatDateLong/formatDateKorean)는 instant 기반이라
       //   안전하고, 날짜 키 경로만 helper 로 수렴시켰다.
       final m = _read(_kScrModel);
-      expect(m.contains("(map['targetDate'] as Timestamp?)?.toDate().toLocal()"),
+      // [R5-T2] T1(R5) 이 `.toLocal()` 을 뺐다 — Timestamp.toDate() 가 이미 기기 local DateTime 이라 같은 값(파서는 그대로 기기 local).
+      expect(m.contains("(map['targetDate'] as Timestamp?)?.toDate().toLocal()") ||
+              m.contains("final targetDate = (map['targetDate'] as Timestamp?)?.toDate();"),
           isTrue,
           reason: '파서는 이번 범위가 아니다 — 사실만 고정한다');
     });
@@ -467,8 +474,8 @@ void main() {
       expect(fn.contains('"이미 출근한 날짜는 휴무/미출근 처리를 할 수 없습니다."'), isTrue);
       // 승인은 CF 단일 입구다 — 클라이언트가 배열을 직접 쓰지 않는다.
       final svc = _read(_kAttSvc);
-      expect(svc.contains("httpsCallable('callableApproveScheduleChangeRequest')"),
-          isTrue);
+      // [R3-T2] 호출 꼴은 옛 httpsCallable 또는 창구(callRaw(ApiFns.…)) — 같은 CF 단일 입구.
+      expect(hasApiCall(svc, 'callableApproveScheduleChangeRequest'), isTrue);
       expect(svc.contains("'leaveDates': "), isFalse,
           reason: '클라이언트가 leaveDates 를 직접 쓰면 서버 guard 를 우회한다');
     });

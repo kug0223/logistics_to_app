@@ -13,12 +13,13 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 const _screenPath = 'lib/screens/common/document_management_screen.dart';
 const _fnPath = 'functions/src/index.ts';
 const _storagePath = 'lib/services/storage_service.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readRepoSource(p);
 
 /// 주석으로 시작하는 줄(`//`·`///`)을 지운다 — 표지는 코드에서만 찾는다.
 String _codeOf(String raw) => raw
@@ -75,7 +76,7 @@ void main() {
   group('BBU-2 등록 호출이 URL을 보내지 않는다', () {
     test('BBU-20 payload는 storagePath와 selfCheck뿐이다', () {
       final call = _flat(_sliceOf(bankbook,
-          "httpsCallable('callableMarkBankbookVerified')", '});'));
+          'ApiFns.callableMarkBankbookVerified', '}, timeout:'));
       expect(call.contains("'storagePath': storagePath,"), true);
       expect(call.contains("'selfCheck': picked.selfCheck,"), true);
       expect(call.contains("'imageUrl'"), false);
@@ -141,7 +142,7 @@ void main() {
       //   통장사본 술어로 검증해 `previousBankbookPath` 로 주고, 클라이언트는
       //   그 값만 지운다. 경로 문법은 클라이언트에 복제하지 않는다.
       final f = _flat(bankbook);
-      expect(f.contains("(markResult.data as Map)['previousBankbookPath'] as String?"), true);
+      expect(f.contains("(markData as Map)['previousBankbookPath'] as String?"), true);
       expect(f.contains('await _storageService.deleteImage(prev);'), true);
       expect(f.contains('final oldPath = user.bankbookImagePath;'), false,
           reason: '로컬 모델 값을 믿고 지우는 경로가 남아 있으면 안 된다');

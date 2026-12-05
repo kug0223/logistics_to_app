@@ -10,7 +10,9 @@
 //   어느 판정을 쓰는지는 소스 문자열로 고정한다.
 
 import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _codeOf(String src) => src
     .split('\n')
@@ -89,7 +91,7 @@ void main() {
   late String code;
 
   setUpAll(() {
-    code = _codeOf(File('functions/src/index.ts').readAsStringSync());
+    code = _codeOf(readRepoSource('functions/src/index.ts'));
   });
 
   // ───────────────────────────────────────────────────────────
@@ -115,9 +117,21 @@ void main() {
           _after(code, 'async function srvAssertMemberManagementAuthority(', 900);
       expect(h.contains('canManage'), isFalse,
           reason: 'capability 를 보면 SubAdmin 에게 길이 열린다');
-      expect(h.contains('adminIds'), isTrue);
-      expect(h.contains('ownerId'), isTrue);
-      expect(h.contains('SUPER_ADMIN'), isTrue);
+      // [R1-T2] 관계 판정은 장치(isSuperAdmin · srvBizRelationOf = 역할 SUPER_ADMIN · ownerId · adminIds) — 플래그 없음.
+      // [R6-T2 J04] 공용 판정표의 ownerOrAdminOnly — 관계(슈퍼·owner·adminIds)면 통과, 그 밖(하위 관리자)은 플래그와 무관하게 거절.
+      expect(h.contains('ownerOrAdminOnly: true,'), isTrue);
+      final g = File('functions/src/common/guard.ts').readAsStringSync();
+      final d = g.substring(g.indexOf('function srvDecideBizAuthz('), g.indexOf('async function authorizeBusiness('));
+      expect(d.contains('if (isSuperAdmin(callerData)) return {relation: "superAdmin"'), isTrue);
+      final relAt = d.indexOf('if (rel) return {relation: rel');
+      final onlyAt = d.indexOf('if (opts.ownerOrAdminOnly) {');
+      final flagAt = d.indexOf('const flags = (docs.memberData?.permissions');
+      expect(relAt > 0 && onlyAt > relAt && flagAt > onlyAt, isTrue, reason: '관계 → (ownerOrAdminOnly 거절) → 플래그');
+      final rel = _after(code, 'function srvBizRelationOf(', 600);
+      expect(rel.contains('canManage'), isFalse);
+      expect(rel.contains('adminIds'), isTrue);
+      expect(rel.contains('ownerId'), isTrue);
+      expect(rel.contains('SUPER_ADMIN'), isTrue);
     });
 
     test('D2-11 두 초대 reader 가 그 판정을 쓴다', () {
@@ -163,10 +177,9 @@ void main() {
     test('E 다른 사업장 → DENY', () => expect(t(_wrongBiz), 'not-member'));
     test('F SUPER_ADMIN → ALLOW', () => expect(t(_superA), isNull));
 
-    test('D2-20 두 recompute writer 가 TO 자격을 쓴다', () {
+    test('D2-20 recompute writer 가 TO 자격을 쓴다', () {
       for (final f in <String>[
         'export const callableRecalculateTOStats',
-        'export const callableRecalcToTotalRequired',
       ]) {
         final body = _fn(code, f);
         expect(body.contains('srvAssertToAuthority('), isTrue, reason: f);
@@ -178,15 +191,11 @@ void main() {
     test('D2-21 §6 권한 기준 사업장이 공고에서 나온다', () {
       final a = _fn(code, 'export const callableRecalculateTOStats');
       expect(a.contains('const businessId = toData.businessId'), isTrue);
-      final b = _fn(code, 'export const callableRecalcToTotalRequired');
-      expect(b.contains('srvAssertToAuthority(callerUid, recalcBizId)'), isTrue,
-          reason: 'payload 가 아니라 공고의 사업장으로 판정해야 한다');
     });
 
     test('D2-22 §15 권한 판정이 쓰기보다 앞이다', () {
       for (final f in <String>[
         'export const callableRecalculateTOStats',
-        'export const callableRecalcToTotalRequired',
       ]) {
         final body = _fn(code, f);
         final gate = body.indexOf('srvAssertToAuthority(');
@@ -197,15 +206,6 @@ void main() {
               reason: '$f — 거절된 호출자가 카운터를 건드리면 안 된다');
         }
       }
-    });
-
-    test('D2-23 소속 교차검증이 권한 판정 앞에 남아 있다', () {
-      final b = _fn(code, 'export const callableRecalcToTotalRequired');
-      final cross = b.indexOf('recalcBizId !== businessId');
-      final gate = b.indexOf('srvAssertToAuthority(');
-      expect(cross, greaterThan(-1));
-      expect(gate, greaterThan(cross),
-          reason: '남의 공고 id 와 자기 사업장 id 를 섞어 보내는 경로를 먼저 막는다');
     });
   });
 
@@ -222,7 +222,8 @@ void main() {
 
     test('D2-31 갱신 제안 목록 = 제안 생성과 같은 자격', () {
       final read = _fn(code, 'export const callableGetRenewalProposalsByBiz');
-      expect(read.contains('srvAssertContractAuthority('), isTrue);
+      // [R4-T2] 계약 자격 = 공용 장치 authorizeBusiness(canManageContract)(옛 srvAssertContractAuthority 와 같은 답).
+      expect(read.contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageContract"});'), isTrue);
       expect(RegExp(r'\bawait assertBizAdmin\(').hasMatch(read), isFalse);
       final act = _fn(code, 'export const callableCreateRenewalProposal');
       expect(act.contains('canManageContract'), isTrue);
@@ -251,8 +252,11 @@ void main() {
           'canManageTo', 'canManageWage', 'canManageWorkers',
           'canManageContract',
         ].where(body.contains).length;
-        expect(caps, 0,
+        // [R4-T2] 갱신 제안 목록은 공용 장치에 권한 **하나**(canManageContract)를 넘긴다 — OR 묶음 아님.
+        final allowed = f == 'export const callableGetRenewalProposalsByBiz' ? 1 : 0;
+        expect(caps, allowed,
             reason: '$f 은 helper 한 개에 위임한다 — 인라인 OR 로 묶지 않는다');
+        if (allowed == 1) expect(body.contains('{perm: "canManageContract"}'), isTrue);
       }
     });
 
@@ -260,13 +264,24 @@ void main() {
       for (final h in <List<String>>[
         ['async function srvAssertWageAuthority(', 'canManageWage'],
         ['async function srvAssertToAuthority(', 'canManageTo'],
-        ['async function srvAssertContractAuthority(', 'canManageContract'],
       ]) {
         final body = _after(code, h[0], 900);
         expect(body.contains('assertBizAdmin('), isTrue, reason: h[0]);
         expect(body.contains('SUPER_ADMIN'), isTrue, reason: h[0]);
         expect(body.contains(h[1]), isTrue, reason: h[0]);
       }
+    });
+
+    test('D2-35b [R4-T2] 계약 자격은 공용 장치 — 같은 모양(사업장 관계 → 슈퍼·소유자·adminIds 통과 → 플래그)', () {
+      final guard = File('functions/src/common/guard.ts').readAsStringSync();
+      final i = guard.indexOf('async function authorizeBusiness(');
+      expect(i, greaterThan(-1));
+      final body = guard.substring(i, i + 900);
+      // [R6-T2 J01] authorizeBusiness 는 문서를 읽어 공용 판정표(srvDecideBizAuthz)에 넘긴다 — 관계 → 배정+멤버 행 → 플래그.
+      expect(body.contains('return srvDecideBizAuthz(callerUid, businessId, {'), isTrue);
+      expect(guard.contains('const rel = srvBizRelationOf(callerUid, callerData, bizData);'), isTrue);
+      expect(guard.contains('canManageContract: "계약 관리 권한이 없습니다."'), isTrue);
+      expect(guard.contains('return callerData?.role === "SUPER_ADMIN";'), isTrue);
     });
 
     test('D2-36 전역 permission framework 를 만들지 않았다', () {
@@ -285,7 +300,6 @@ void main() {
       for (final f in <String>[
         'export const callableGetPayrollSummaries',
         'export const callableRepairPayrollSummaries',
-        'export const callableGetNotTransferredCount',
       ]) {
         expect(_fn(code, f).contains('srvAssertWageAuthority('), isTrue,
             reason: f);
@@ -295,7 +309,7 @@ void main() {
     test('D2-41 D-1 초대 취소 자격이 그대로다', () {
       expect(
         _fn(code, 'export const callableCancelTOInvitation')
-            .contains('srvAssertToAuthority('),
+            .contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageTo"});'), // [R4-T2] 공용 장치
         isTrue,
       );
     });

@@ -1,4 +1,4 @@
-import 'package:cloud_functions/cloud_functions.dart';
+import '../api/alfit_api.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/core/attendance_model.dart';
@@ -101,8 +101,6 @@ class PayrollReadinessBatch {
 class PayrollReadinessService {
   PayrollReadinessService._();
 
-  static FirebaseFunctions get _fn =>
-      FirebaseFunctions.instanceFor(region: 'asia-northeast3');
 
   /// 현재 지급 준비 상태를 근로자 단위로 조회. 최대 200명.
   static Future<PayrollReadinessBatch> loadBatch({
@@ -111,13 +109,11 @@ class PayrollReadinessService {
   }) async {
     if (workerUids.isEmpty) return PayrollReadinessBatch.empty;
     try {
-      final res = await _fn
-          .httpsCallable('callableGetPayrollReadinessBatch')
-          .call<Map<String, dynamic>>({
+      final res = await AlfitApi.instance.wage.getPayrollReadinessBatch({
         'businessId': businessId,
         'workerUids': workerUids.toSet().take(200).toList(),
       });
-      final raw = (res.data['readiness'] as Map?) ?? const {};
+      final raw = (res['readiness'] as Map?) ?? const {};
       final out = <String, PayrollReadinessInfo>{};
       raw.forEach((k, v) {
         if (v is Map) {
@@ -125,7 +121,7 @@ class PayrollReadinessService {
               Map<String, dynamic>.from(v));
         }
       });
-      final failed = ((res.data['failed'] as List?) ?? const [])
+      final failed = ((res['failed'] as List?) ?? const [])
           .map((e) => '$e')
           .toList();
       return PayrollReadinessBatch(out, failed, false);
@@ -147,15 +143,13 @@ class PayrollReadinessService {
     required int expectedBankbookVersion,
     String? attendanceId,
   }) async {
-    final res = await _fn
-        .httpsCallable('callableGetPayrollBankbookUrl')
-        .call<Map<String, dynamic>>({
+    final res = await AlfitApi.instance.wage.getPayrollBankbookUrl({
       'businessId': businessId,
       'targetUid': targetUid,
       'expectedBankbookVersion': expectedBankbookVersion,
       if (attendanceId != null) 'attendanceId': attendanceId,
     });
-    return (res.data['signedUrl'] ?? '') as String;
+    return (res['signedUrl'] ?? '') as String;
   }
 
   /// 지급 문맥의 통장사본 판정. 기존 canonical decision 만 쓴다.
@@ -170,9 +164,7 @@ class PayrollReadinessService {
     String? attendanceId,
     String? note,
   }) async {
-    final res = await _fn
-        .httpsCallable('callableReviewPayrollBankDocument')
-        .call<Map<String, dynamic>>({
+    final res = await AlfitApi.instance.wage.reviewPayrollBankDocument({
       'businessId': businessId,
       'targetUid': targetUid,
       'decision': decision,
@@ -181,7 +173,7 @@ class PayrollReadinessService {
       if (attendanceId != null) 'attendanceId': attendanceId,
       if (note != null) 'note': note,
     });
-    return (correctionOpened: res.data['correctionOpened'] == true);
+    return (correctionOpened: res['correctionOpened'] == true);
   }
 
   /// 확정된 급여의 지급 스냅샷만 현재 계좌로 갱신한다.
@@ -193,15 +185,13 @@ class PayrollReadinessService {
     required String businessId,
     required List<String> attendanceIds,
   }) async {
-    final res = await _fn
-        .httpsCallable('callableRefreshWagePaymentSnapshot')
-        .call<Map<String, dynamic>>({
+    final res = await AlfitApi.instance.wage.refreshWagePaymentSnapshot({
       'businessId': businessId,
       'attendanceIds': attendanceIds,
     });
     final refreshed =
-        ((res.data['refreshed'] as List?) ?? const []).map((e) => '$e').toList();
-    final skippedRaw = (res.data['skipped'] as Map?) ?? const {};
+        ((res['refreshed'] as List?) ?? const []).map((e) => '$e').toList();
+    final skippedRaw = (res['skipped'] as Map?) ?? const {};
     final skipped = <String, String>{};
     skippedRaw.forEach((k, v) => skipped['$k'] = '$v');
     return (refreshed: refreshed, skipped: skipped);

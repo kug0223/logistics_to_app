@@ -48,7 +48,7 @@ class UserMyTab extends StatelessWidget {
           'MY',
           style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: -0.3),
         ),
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface,
         // [E2-APPBAR-ON-LIGHT] 제목 style 에 색이 없어 테마 흰색을 물려받았다
         //   (에뮬레이터에서 `MY` 가 보이지 않았다). 이 화면만 덮는다.
         titleTextStyle: LightAppBarStyle.title(context),
@@ -202,7 +202,7 @@ class _ProfileHeader extends StatelessWidget {
   const _ProfileHeader({required this.user});
 
   static const _initialStyle = TextStyle(
-    color: Colors.white,
+    color: AppColors.textOnDark,
     fontSize: 22,
     fontWeight: FontWeight.w900,
     letterSpacing: -0.5,
@@ -224,7 +224,7 @@ class _ProfileHeader extends StatelessWidget {
     avatarText.dispose();
     final avatarSize = avatarNeed > 56 ? avatarNeed.ceilToDouble() : 56.0;
     return Container(
-      color: Colors.white,
+      color: AppColors.surface,
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
       child: Row(
         children: [
@@ -298,7 +298,7 @@ class _CareerSummary extends StatelessWidget {
       children: [
         const _SectionTitle(title: '근무 기록', top: 24),
         Container(
-      color: Colors.white,
+      color: AppColors.surface,
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -540,7 +540,7 @@ class _ActivitySection extends StatelessWidget {
                   ),
             ),
             Container(
-              color: Colors.white,
+              color: AppColors.surface,
               padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
               child:
               // ── 배지 칩 행 ─────────────────────────────────────
@@ -582,7 +582,7 @@ class _AchievementBadgeChip extends StatelessWidget {
       width: 76,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: color.withValues(alpha: 0.25), width: 1.5),
       ),
@@ -707,7 +707,7 @@ class _MenuSection extends StatelessWidget {
       children: [
         _SectionTitle(title: title),
         Container(
-          color: Colors.white,
+          color: AppColors.surface,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

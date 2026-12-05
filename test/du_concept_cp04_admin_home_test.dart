@@ -83,12 +83,6 @@ class _Owner extends UserProvider {
   bool get subAdminPermissionsLoaded => true;
   @override
   PermissionWatchState get currentBusinessPermissionHealth => PermissionWatchState.verified;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForAnyBusiness(bool Function(MemberPermissions p) check, {required bool whenUnknown}) => true;
 }
 
 /// SubAdmin — 사업장별 MemberPermissions 로 판정한다. 전환(switchTo)·권한 상태 error 전이는 production 과 같은 notifyListeners.
@@ -122,16 +116,7 @@ class _Sub extends UserProvider {
   bool get subAdminPermissionsLoaded => true;
   @override
   PermissionWatchState get currentBusinessPermissionHealth => _health;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) {
-    if (_health == PermissionWatchState.error) return PermissionCheck.error;
-    return check(perms[_current] ?? const MemberPermissions()) ? PermissionCheck.allowed : PermissionCheck.denied;
-  }
 
-  @override
-  bool can(bool Function(MemberPermissions p) check) => check(perms[_current] ?? const MemberPermissions());
-  @override
-  bool canForAnyBusiness(bool Function(MemberPermissions p) check, {required bool whenUnknown}) => perms.values.any(check);
 }
 
 // ── 고정 시각(KST) — DU1_VQ_DATE 날의 10:00 (CP01·CP03 과 같은 산식) ──
@@ -162,7 +147,7 @@ Map<String, dynamic> _day(int o, int req, int conf, int short, {int? pending, Li
 
 StaffingReadinessModel _staffing(List<Map<String, dynamic>> days, {bool partial = false, int failed = 0}) =>
     StaffingReadinessModel(
-        available: true, partial: partial, failedBusinessCount: failed, publishedPostingCount: 1,
+        available: true, partial: partial, failedBusinessCount: failed,
         days: days.map(StaffingDayData.fromMap).toList());
 
 class _Template extends Fake implements ContractTemplateModel {
@@ -414,7 +399,10 @@ void main() {
     expect((env['DU1_VQ_RUN'] ?? '').isNotEmpty, isTrue);
     expect((env['DU1_VQ_OUT'] ?? '').contains('cp04-admin-home'), isTrue);
     expect(meta.contains('runner='), isTrue, reason: 'CP04_META(runner SHA 포함)');
-  });
+    // [F1 · 실행 환경 전용] 이 시험은 CP04 캡처 실행기(DU1_VQ_PHASE·DU1_VQ_DATE·DU1_VQ_RUN·DU1_VQ_OUT·CP04_META)가
+    //   제대로 꾸려졌는지만 본다 — 제품 동작이 아니다. 일반 `flutter test` 에는 이 env 가 없어 항상 실패했다.
+    //   캡처 실행(vqEnabled)에서는 기준 그대로 강제하고, 일반 실행에서만 사유를 남기고 건너뛴다(완화 0).
+  }, skip: vqEnabled ? false : '[F1·ENV] DU1_VQ_PHASE 없는 일반 실행 — CP04 캡처 실행기 전용 조건 검사(캡처 실행에서는 그대로 강제)');
   setUp(() => SharedPreferences.setMockInitialValues({'tour_completed_business_admin_home': true}));
   setUpAll(() async {
     FirebasePlatform.instance = _FakeCore();

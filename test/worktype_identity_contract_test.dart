@@ -7,8 +7,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _read(String p) => File(p).readAsStringSync().replaceAll('\r\n', '\n');
+String _read(String p) => readRepoSource(p).replaceAll('\r\n', '\n');
 
 /// [L57 r7] `prefix` 로 시작하는 호출이 그대로(`);`) 또는 꼬리 인자 하나(`tail` · 기본 `, 식별자`)를 더 붙여 끝나는가.
 bool _callWithOptionalTail(String src, String prefix, {String tail = r', \w+'}) =>
@@ -27,10 +28,12 @@ void main() {
       expect('await srvBindWorkTypeIds('.allMatches(cf).length, 5);
       // [L57 r7] 같은 요청의 업무유형 목록(catalog)을 마지막 인자로 넘길 수 있다 — 지키려던 것은
       //   "생성 writer 두 곳이 같은 helper 로 id 를 남긴다" 이므로 인자 유무 둘 다 받는다(그 밖의 모양은 실패).
+      // [R2-T2] 슈퍼관리자 인자 = 공용 장치 isSuperAdmin(callerData)(= 옛 role === "SUPER_ADMIN" · role = callerData?.role).
       expect(_callWithOptionalTail(cf,
-          'await srvBindWorkTypeIds(businessId, toWorkDetailsCreate as Record<string, unknown>[], [], role === "SUPER_ADMIN"'), isTrue);
+          'await srvBindWorkTypeIds(businessId, toWorkDetailsCreate as Record<string, unknown>[], [], isSuperAdmin(callerData)'), isTrue);
       expect(_callWithOptionalTail(cf,
-          'await srvBindWorkTypeIds(businessId, normalizedFlexWDs, [], role === "SUPER_ADMIN"'), isTrue);
+          'await srvBindWorkTypeIds(businessId, normalizedFlexWDs, [], isSuperAdmin(callerData)'), isTrue);
+      expect(File('functions/src/common/guard.ts').readAsStringSync(), contains('return callerData?.role === "SUPER_ADMIN";'));
     });
     test('WI-12 기존 근무의 id 는 저장본 그대로 · 새 근무만 검증(이름 일치·활성) · 모호하면 찍지 않는다', () {
       final b = fnBody('async function srvBindWorkTypeIds(');

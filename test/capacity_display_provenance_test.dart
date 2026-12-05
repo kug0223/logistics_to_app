@@ -23,6 +23,7 @@ import 'package:ALfit/models/core/work_detail_data.dart';
 import 'package:ALfit/models/ui/capacity_load_state.dart';
 import 'package:ALfit/models/ui/invite_capacity_state.dart';
 import 'package:ALfit/widgets/admin/capacity_summary_text.dart';
+import 'support/app_source.dart';
 
 const _key = '사무업무_06:00_08:00';
 const _required = 12;
@@ -93,7 +94,7 @@ void _expectNoNumber(WidgetTester tester, int n) {
       reason: '확인되지 않은 수 $n 이 화면에 적혔다: $all');
 }
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readAppSource(p);
 
 void main() {
   // ══════════════════════════════════════════════════════════════

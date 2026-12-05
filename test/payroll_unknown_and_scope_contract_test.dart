@@ -6,6 +6,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 const _ovPath = 'lib/screens/business_admin/payroll/payroll_overview_screen.dart';
 const _seamPath =
@@ -21,7 +22,7 @@ const _fnsPath = 'functions/src/index.ts';
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync().replaceAll('\r\n', '\n');
+  return readRepoSource(p).replaceAll('\r\n', '\n');
 }
 
 String _bodyOf(String src, String signature, String nextSignature) {
@@ -219,14 +220,19 @@ void main() {
     });
 
     test('P-2 취소는 canManageWage + canCancelTransfer 를 요구한다', () {
-      expect(dash.contains('(p) => p.canManageWage && p.canCancelTransfer'), isTrue);
-      // 다이얼로그 뒤 재검증 + unknown 은 거부.
-      expect(dash.contains("ToastHelper.showWarning('이체 취소 권한을 확인하지 못했습니다.')"),
+      // [R6 J25] AND 조건 = 공용 Perm.cancelTransfer(급여 AND 이체취소).
+      expect(dash.contains('check(Perm.cancelTransfer, widget.businessId)'), isTrue);
+      expect(File('lib/permissions/admin_permissions.dart').readAsStringSync()
+          .contains('Perm.cancelTransfer => p.canManageWage && p.canCancelTransfer,'), isTrue);
+      // 다이얼로그 뒤 재검증 + unknown 은 거부(확인된 거부와 확인 실패를 다른 문구로).
+      expect(dash.contains('if (again != PermissionCheck.allowed) {'), isTrue);
+      expect(dash.contains("again == PermissionCheck.denied ? '이체 취소 권한이 없습니다.' : '이체 취소 권한을 확인하지 못했습니다.'"),
           isTrue);
     });
 
     test('P-3 급여 화면 진입은 확인된 허용에서만', () {
-      expect(ov.contains('userProvider.checkCurrentBusiness((p) => p.canManageWage)'), isTrue);
+      // [R6 J25·J23] 지금 보는 사업장(focus) 기준 AdminPermissions.checkFocus(Perm.manageWage).
+      expect(ov.contains('AdminPermissions.fromUserProvider(userProvider).checkFocus(Perm.manageWage)'), isTrue);
       expect(ov.contains('_accessUnverified = entryCheck == PermissionCheck.error'), isTrue);
     });
   });
@@ -266,7 +272,8 @@ void main() {
 
     test('OWN-4 상한 도달은 모름이다 (fail-closed)', () {
       expect(ledger.contains('r.limitReached'), isTrue);
-      expect(seam.contains("r.data['limitReached'] == true"), isTrue);
+      // [R3-T2] 창구(AlfitApi) 응답은 Map 그 자체 — `r['limitReached']` 도 같은 값을 읽는다.
+      expect(seam.contains("r.data['limitReached'] == true") || seam.contains("r['limitReached'] == true"), isTrue);
       final refresh = _bodyOf(ov, 'Future<void> _refreshSummary(', 'Future<void> _loadWorkers(');
       expect(refresh.contains('ledgerResult.limitReached'), isTrue);
     });
@@ -282,9 +289,8 @@ void main() {
       expect(svc.contains('Future<int?> getTotalNotTransferredCount'), isFalse,
           reason: '메서드 선언이 남아 있으면 다음 호출부가 생긴다');
       expect(svc.contains("httpsCallable('callableGetNotTransferredCount'"), isFalse);
-      // 서버 함수는 배포 범위라 남겨 두었다 — 그 사실을 주석으로 남긴다.
-      expect(svc.contains('callableGetNotTransferredCount'), isTrue);
-      expect(fns.contains('export const callableGetNotTransferredCount'), isTrue);
+      // 서버 함수도 A0(2026-12-03)에서 삭제했다 — 다시 생기지 않게 본다.
+      expect(fns.contains('export const callableGetNotTransferredCount'), isFalse);
     });
 
     test('OWN-7 이 값을 읽는 곳은 표시 두 자리뿐이다 (행동 gate 아님)', () {

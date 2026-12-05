@@ -43,6 +43,7 @@ process.on('exit', () => {
     process.exitCode = 1;
   }
 });
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -53,7 +54,7 @@ const C = require('./consent_r4_clock');
 const IDX = path.join(__dirname, '..', 'src', 'index.ts');
 const DART = path.join(__dirname, '..', '..', 'lib', 'widgets', 'dialogs', 'apply',
   'document_access_consent.dart');
-const SRC = fs.readFileSync(IDX, 'utf8');
+const SRC = readServerSource();
 const DSRC = fs.readFileSync(DART, 'utf8');
 const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 console.log('index.ts sha256=' + sha(IDX));
@@ -134,13 +135,17 @@ const CONSTS = ['SRV_KST_MS', 'CONFIRMED_STATUSES', 'DOC_MATCH_MISSING',
   'SRV_INVITE_READINESS_WORKER_MESSAGE', 'ID_LONG_TERM_TYPES', 'ID_SHORT_TERM_TYPES',
   'SRV_INTAKE_AUTO_UNIT_REASON', 'SRV_INTAKE_AUTO_TO_REASONS',
   'SRV_INVITE_RECRUIT_ENDED_MESSAGE'];
-const FNS = ['srvKstDateNum', 'srvDocumentVersionsOf', 'srvBuildMatchingProvenance',
+const FNS = [
+  // [R1-T2] callableGiveApplicationDocumentConsent 가 인증 확인을 장치(common/guard.ts requireAuth)로 옮겼다 — 같이 잘라 온다.
+  'requireAuth', 'srvKstDateNum', 'srvDocumentVersionsOf', 'srvBuildMatchingProvenance',
   'srvAssertNotDeletingAccount', 'srvConsentVersionReject', 'srvPrevConsentEvidence',
   // [CONSENT-R4b] 동의 전용 writer·초대 수락이 함께 쓰는 같은 세대 판정
   'srvConsentAtValidMs', 'srvConsentValidSameGeneration', 'srvInviteAcceptConsentPlan',
   'resolveDocumentAccessConsentVersion', 'srvResolveCommitmentConsentVersion',
   'srvConsentCoversApplicantReview', 'srvInviteReviewWindowOpen',
   'srvApplicantReviewAccessBlockAsync', 'srvIdWindowLastWorkDay', 'srvKstMidnightMsOf',
+  // [R3-T2] srvKstMidnightMsOf 가 KST 자정을 장치(common/kst.ts kstDayStartMs)로 구한다 — 같이 잘라 온다.
+  'kstDayStartMs', 'srvInstantMs',
   'srvIdWindowOpen', 'srvKstDayStartMs', 'srvShiftStartMsFrom', 'srvIsLongTermInvite',
   'srvResolveGuardShiftStart', 'srvResolveIdCardMatch',
   'srvResolveMatchingReadiness', 'srvInviteAcceptReadiness',
@@ -645,7 +650,10 @@ const histOf = (w) => w.patch.statusHistory.__arrayUnion[0];
   });
   await cell('I-S11', '[C-R4-4] 목적별 계좌 reader: 인가 → SUPER_ADMIN 제외 → 지원서 → 확정·동의·판본 → 기간 → 미등록 → 응답 직전 재판정 → 감사 기록(실패면 거절) → 응답', () => {
     // [r4c · F-R4B-4] 로그(접근 판정·응답 준비 사건) **뒤** 최종 재판정 — 마지막 await 뒤 동기 판정.
-    const order = ['srvAssertPayrollDocumentAccess(callerUid, businessId)', '=== "SUPER_ADMIN"',
+    // [R3-T2] SUPER_ADMIN 제외는 장치 isSuperAdmin(별칭 srvIsSuperAdmin · role === "SUPER_ADMIN")으로 — 호출 위치와 장치 정의를 함께 본다.
+    assert.ok(SRC.includes('const srvIsSuperAdmin = isSuperAdmin;'));
+    assert.ok(/function isSuperAdmin\([^)]*\)[^{]*\{\s*return callerData\?\.role === "SUPER_ADMIN";/.test(SRC));
+    const order = ['srvAssertPayrollDocumentAccess(callerUid, businessId)', 'if (srvIsSuperAdmin(callerSnap.data()))',
       'db.collection("applications").doc(applicationId).get()', 'deny("NOT_CONFIRMED")',
       'deny("CONSENT_MISSING")', 'deny("CONSENT_VERSION_NOT_READABLE")', 'docVersions: cr4DocVersionsOf(u),',
       'cr4BankWindow(paInput)', 'status: "NOT_REGISTERED"', 'collection("payroll_account_access_logs").add(',

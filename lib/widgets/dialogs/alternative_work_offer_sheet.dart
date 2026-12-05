@@ -23,6 +23,7 @@ import '../../utils/format_helper.dart';
 import '../../utils/responsive_helper.dart';
 import '../../utils/toast_helper.dart';
 import '../work_type_icon.dart';
+import '../../api/alfit_api.dart';
 
 class AlternativeWorkOfferSheet {
   const AlternativeWorkOfferSheet._();
@@ -227,7 +228,7 @@ class AlternativeWorkOfferSheet {
                             ctx, (wdId: sel.id, option: option)),
                         child: const Text('다음',
                             style: TextStyle(
-                                color: Colors.white,
+                                color: AppColors.textOnDark,
                                 fontWeight: FontWeight.bold)),
                       ),
                     ),
@@ -343,9 +344,7 @@ class AlternativeWorkOfferSheet {
     if (ok != true || !context.mounted) return false;
 
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableOfferAlternativeWork');
-      await callable.call({
+      await ApiTransport.instance.callRaw(ApiFns.callableOfferAlternativeWork, {
         'sourceApplicationId': sourceApplicationId,
         'targetWdId': target.id,
         // 금액은 보내지 않는다 — 옵션만 보내고 값은 서버가 문서에서 읽는다.

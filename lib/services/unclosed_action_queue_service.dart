@@ -9,13 +9,15 @@
 
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
+import '../api/alfit_api.dart';
+import '../time/time.dart';
 
 // ─── 데이터 모델 ──────────────────────────────────────────────────────────────
 
 class UnclosedQueueItem {
   final String businessId;
   final String businessName;
-  final DateTime workDate;     // 로컬 midnight (KST date → DateTime(y,m,d))
+  final DateTime workDate;     // [R6 J27 D8] KST 근무일 키(DateTime.utc · CF workDateStr 'YYYY-MM-DD' 그대로)
   final int totalConfirmed;
   final int closedCount;
 
@@ -32,13 +34,12 @@ class UnclosedQueueItem {
   static UnclosedQueueItem? tryFromMap(Map<String, dynamic> m) {
     try {
       final dateStr = m['workDateStr'] as String;          // 'YYYY-MM-DD'
-      final parts   = dateStr.split('-');
+      final workDate = Kst.parseDayKey(dateStr);            // 없는 날짜·꼴 이상 = null → 이 항목 제외
+      if (workDate == null) return null;
       return UnclosedQueueItem(
         businessId:     m['businessId']    as String,
         businessName:   m['businessName']  as String,
-        workDate:       DateTime(
-          int.parse(parts[0]), int.parse(parts[1]), int.parse(parts[2]),
-        ),
+        workDate:       workDate,
         totalConfirmed: (m['totalConfirmed'] as num).toInt(),
         closedCount:    (m['closedCount']    as num).toInt(),
       );
@@ -57,16 +58,10 @@ class UnclosedActionQueueService {
   UnclosedActionQueueService._();
   static final UnclosedActionQueueService instance = UnclosedActionQueueService._();
 
-  final _callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-      .httpsCallable(
-        'callableGetUnclosedActionQueue',
-        options: HttpsCallableOptions(timeout: const Duration(seconds: 90)),
-      );
-
   Future<UnclosedQueueResult> fetchQueue() async {
     try {
-      final result = await _callable.call<Map<String, dynamic>>();
-      final data = Map<String, dynamic>.from(result.data as Map);
+      final data = Map<String, dynamic>.from(
+          await ApiTransport.instance.callRaw(ApiFns.callableGetUnclosedActionQueue, null) as Map);
       final available = (data['available'] as bool?) ?? false;
 
       if (!available) {

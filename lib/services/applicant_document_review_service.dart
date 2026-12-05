@@ -1,7 +1,10 @@
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 
+import '../api/alfit_api.dart';
+
 import '../providers/user_provider.dart' show PermissionCheck;
+import '../utils/encryption_helper.dart';
 import '../utils/global_loading_controller.dart';
 import '../utils/toast_helper.dart';
 
@@ -26,23 +29,20 @@ class ApplicantDocumentReviewService {
 
   ApplicantDocumentReviewService._();
 
-  HttpsCallable _fn(String name, {int seconds = 20}) =>
-      FirebaseFunctions.instanceFor(region: 'asia-northeast3').httpsCallable(
-        name,
-        options: HttpsCallableOptions(timeout: Duration(seconds: seconds)),
-      );
+  /// 창구 직접 호출(응답 원본) — 옛 호출과 같은 시간 한도(기본 20초)를 그대로 넘긴다.
+  Future<Object?> _call(ApiFn f, Map<String, dynamic> data, {int seconds = 20}) =>
+      ApiTransport.instance.callRaw(f, data, timeout: Duration(seconds: seconds));
 
   /// 지원자 상세가 읽는 단일 projection. 실패는 던진다 — 빈 값으로 바꾸지 않는다.
   Future<ApplicantDocumentReview> load({
     required String applicationId,
     required String businessId,
   }) async {
-    final r = await _fn('callableGetApplicantDocumentReview')
-        .call<Map<String, dynamic>>({
+    final r = await _call(ApiFns.callableGetApplicantDocumentReview, {
       'applicationId': applicationId,
       'businessId': businessId,
     });
-    return ApplicantDocumentReview.fromMap(Map<String, dynamic>.from(r.data as Map));
+    return ApplicantDocumentReview.fromMap(Map<String, dynamic>.from(r as Map));
   }
 
   /// 서류 이미지 1시간 Signed URL. 경로는 서버가 정한다.
@@ -54,14 +54,13 @@ class ApplicantDocumentReviewService {
   }) async {
     GlobalLoadingController.show('서류를 불러오는 중...');
     try {
-      final r = await _fn('callableGetApplicantDocumentUrl')
-          .call<Map<String, dynamic>>({
+      final r = await _call(ApiFns.callableGetApplicantDocumentUrl, {
         'applicationId': applicationId,
         'businessId': businessId,
         'targetUid': targetUid,
         'documentType': documentType,
       });
-      return (Map<String, dynamic>.from(r.data as Map))['signedUrl'] as String?;
+      return (Map<String, dynamic>.from(r as Map))['signedUrl'] as String?;
     } on FirebaseFunctionsException catch (e) {
       debugPrint('❌ documentUrl 실패: ${e.code} ${e.message}');
       ToastHelper.showError(e.message ?? '서류를 불러오지 못했습니다.');
@@ -87,7 +86,7 @@ class ApplicantDocumentReviewService {
   }) async {
     GlobalLoadingController.show('처리 중...');
     try {
-      await _fn('callableReviewApplicantDocument').call<Map<String, dynamic>>({
+      await _call(ApiFns.callableReviewApplicantDocument, {
         'applicationId': applicationId,
         'businessId': businessId,
         'targetUid': targetUid,
@@ -119,7 +118,7 @@ class ApplicantDocumentReviewService {
   }) async {
     GlobalLoadingController.show('요청을 보내는 중...');
     try {
-      await _fn('callableRequestDocumentCorrection').call<Map<String, dynamic>>({
+      await _call(ApiFns.callableRequestDocumentCorrection, {
         'applicationId': applicationId,
         'businessId': businessId,
         'targetUid': targetUid,
@@ -177,6 +176,11 @@ class ApplicantDocumentReview {
 
   /// 자격이 있을 때만 채워진다. 없으면 null — 서버가 키 자체를 주지 않는다.
   final String? bankName;
+
+  /// [DEFECT1-ACCT] 서버는 `users.accountNumber` 저장 암호문(`IV:암호문`)을 그대로 준다
+  ///   (`callableGetWorkerPayrollAccount` 와 같은 계약). 여기에는 그 응답과 같은
+  ///   복호화 경로(`EncryptionHelper.decrypt`)를 거친 값만 담는다 — 복호화되지 않은
+  ///   암호문은 null 로 둔다(화면에 암호문을 내보내지 않는다).
   final String? accountNumber;
   final String? accountHolder;
 
@@ -252,13 +256,22 @@ class ApplicantDocumentReview {
       idPresenceKnown: d['hasIdCard'] is bool,
       hasBankbook: d['hasBankbook'] == true,
       bankName: b?['bankName'] as String?,
-      accountNumber: b?['accountNumber'] as String?,
+      accountNumber: decodeReviewAccountNumber(b?['accountNumber']),
       accountHolder: b?['accountHolder'] as String?,
       openCorrectionTypes: corr,
       matchingReady: mr['ready'] == true,
       matchingState: (mr['state'] as String?) ?? 'ID_UNASSESSED',
       matchingReason: mr['reason'] as String?,
     );
+  }
+
+  /// [DEFECT1-ACCT] 서류 검토 행에 보이는 계좌번호 — 앞4·끝4 만(`EncryptionHelper.maskAccountNumber`,
+  ///   지급 대시보드와 같은 마스킹). 전체 번호는 열람 기록이 남는 '급여계좌 보기'
+  ///   (`callableGetWorkerPayrollAccount`) 경로에서만 본다. 복호화되지 않았으면 null.
+  String? get accountNumberMasked {
+    final n = accountNumber;
+    if (n == null || n.isEmpty) return null;
+    return EncryptionHelper.maskAccountNumber(n);
   }
 
   /// 자동 정합성으로 통과했는가 — 사람이 보지 않아도 되는 경우.
@@ -315,13 +328,13 @@ class ApplicantDocumentReview {
     switch (matchingState) {
       case 'ID_MISSING':
         switch (idMissingKind!) {
-          case IdMissingKind.checking:
+          case IdMissingKind.checking: // presentation-ok: 신분증 상태별 다음 행동 안내 문장(상태 이름 아님)
             return '신분증 사진 파일을 확인하는 중이라 아직 확정할 수 없어요.\n잠시 후 다시 확인해 주세요.';
-          case IdMissingKind.fileMissing:
+          case IdMissingKind.fileMissing: // presentation-ok: 신분증 상태별 다음 행동 안내 문장(상태 이름 아님)
             return '신분증 사진 파일을 찾을 수 없어 확정할 수 없어요.\n[다시 등록 요청]으로 근로자에게 새로 등록해 달라고 요청해 주세요.';
-          case IdMissingKind.unknown:
+          case IdMissingKind.unknown: // presentation-ok: 신분증 상태별 다음 행동 안내 문장(상태 이름 아님)
             return '신분증 상태를 확인하지 못해 아직 확정할 수 없어요.\n잠시 후 다시 불러와 주세요.';
-          case IdMissingKind.unregistered:
+          case IdMissingKind.unregistered: // presentation-ok: 신분증 상태별 다음 행동 안내 문장(상태 이름 아님)
             // [DOC-DEV-ROLLOUT.9] 미등록 — 할 사람(지원자)과 다음 조건을 말한다. 기존 '다시 등록 요청'은
             //   사진 품질 사유(흐림·판독 불가…)라 등록된 사진을 전제한다 — 미등록에는 붙이지 않는다.
             return '지원자가 아직 신분증을 등록하지 않았어요.\n등록이 완료되면 다시 진행할 수 있어요.';
@@ -370,15 +383,15 @@ class ApplicantDocumentReview {
     // [DOC-APP-CLOSEOUT.10] 지원 상세와 같은 분류. 이 화면을 보는 사람은 관리자이고, 수락은 근로자가 한다.
     //   [다시 등록 요청]은 그 버튼이 이 화면에 보일 때(검토 권한·동의·등록 기록)만 말한다.
     switch (idMissingKind) {
-      case IdMissingKind.unregistered:
+      case IdMissingKind.unregistered: // presentation-ok: 신분증 상태별 다음 행동 안내 문장(상태 이름 아님)
         return '근로자가 아직 신분증을 등록하지 않았어요.\n근로자가 신분증을 등록하면 수락할 수 있어요.';
-      case IdMissingKind.checking:
+      case IdMissingKind.checking: // presentation-ok: 신분증 상태별 다음 행동 안내 문장(상태 이름 아님)
         return '신분증 사진 파일을 확인하는 중이라 아직 수락할 수 없어요.\n잠시 후 다시 확인해 주세요.';
-      case IdMissingKind.fileMissing:
+      case IdMissingKind.fileMissing: // presentation-ok: 신분증 상태별 다음 행동 안내 문장(상태 이름 아님)
         return canReviewDocuments && consentBlock == null
             ? '신분증 사진 파일을 찾을 수 없어 근로자가 수락할 수 없어요.\n[다시 등록 요청]으로 근로자에게 새로 등록해 달라고 요청해 주세요.'
             : '신분증 사진 파일을 찾을 수 없어 근로자가 수락할 수 없어요.\n근로자가 신분증을 다시 등록하면 수락할 수 있어요.';
-      case IdMissingKind.unknown:
+      case IdMissingKind.unknown: // presentation-ok: 신분증 상태별 다음 행동 안내 문장(상태 이름 아님)
         return '신분증 상태를 확인하지 못했어요.\n잠시 후 다시 불러와 주세요.';
       case null:
         break;
@@ -416,7 +429,7 @@ class ApplicantDocumentReview {
 ///     ready    — 서버가 확정을 허용한다(정원·마감은 서버가 확정 시 다시 본다)
 ///     denied   — 확정 권한(canManageTo)이 **확인된 거부**다
 ///
-///   [ADMIN-APPROVAL-PERMISSION] 근무 이력·리뷰 같은 부가 조회는 서버 확정
+///   근무 이력·리뷰 같은 부가 조회는 서버 확정
 ///   조건이 아니다 — 이 판정의 입력이 아니다. 입력은 셋뿐이다:
 ///   확정 권한, 서류 조회 상태, 서버가 준 신분 확인(matchingReady).
 enum ApprovalGate { checking, unknown, blocked, denied, ready }
@@ -449,3 +462,19 @@ ApprovalGate approvalGateOf({
 ///   unregistered = 등록 기록 없음 · checking = 등록됨, 서버가 파일 확인 중 ·
 ///   fileMissing = 등록됨, 서버가 파일 없음 확인 · unknown = 응답에 근거가 없거나 알아볼 수 없음.
 enum IdMissingKind { unregistered, checking, fileMissing, unknown }
+
+/// [DEFECT1-ACCT] 서버가 준 계좌번호(저장 암호문)를 표시 가능한 평문으로.
+///
+/// `EncryptionHelper.decrypt` 는 실패·키 없음일 때 **입력을 그대로** 돌려준다(레거시
+/// 평문 호환). 그래서 결과가 입력과 같고 모양이 새 형식 암호문(`base64:base64`)이면
+/// 복호화되지 않은 것으로 보고 null 을 돌려준다 — 암호문이 화면에 나가지 않는다.
+@visibleForTesting
+String? decodeReviewAccountNumber(Object? raw) {
+  if (raw is! String || raw.trim().isEmpty) return null;
+  final dec = EncryptionHelper.decrypt(raw);
+  if (dec == null || dec.isEmpty) return null;
+  if (dec == raw && _cipherShape.hasMatch(raw)) return null;
+  return dec;
+}
+
+final RegExp _cipherShape = RegExp(r'^[A-Za-z0-9+/]+=*:[A-Za-z0-9+/]+=*$');

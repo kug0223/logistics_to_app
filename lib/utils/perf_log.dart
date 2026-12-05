@@ -46,7 +46,7 @@ class PerfLog {
     if (!enabled) return;
     if (_clock.isRunning) return;
     _clock.start();
-    _runId = DateTime.now().microsecondsSinceEpoch % 100000;
+    _runId = DateTime.now().microsecondsSinceEpoch % 100000; // clock-ok: 측정 실행 구분 고유값(시각 의미 없음)
     mark('main.start');
   }
 
@@ -75,6 +75,30 @@ class PerfLog {
     if (_lines == _kMaxLines) buf.write(' (line cap reached)');
     _sink(buf.toString());
   }
+
+  /// [PERF_HOME/PERF_DLG · U304b perf1] 외부 호출 하나(callable·쿼리)의 소요·성공·건수를 한 줄로 남긴다.
+  ///   꺼진 빌드에서는 [run] 을 그대로 돌려준다(Stopwatch·extra 계산 0).
+  ///   [call] 은 코드에 박힌 정적 호출 이름(예: 'dayStaffing'), [count] 는 결과 건수만 센다 — 값·식별자는 넣지 않는다.
+  static Future<T> timed<T>(String event, String call, Future<T> Function() run,
+      {int Function(T result)? count}) {
+    if (!enabled) return run();
+    final sw = Stopwatch()..start();
+    return run().then((r) {
+      mark(event, () => {
+            'call': call,
+            'ms': sw.elapsedMilliseconds,
+            'ok': true,
+            if (count != null) 'n': count(r),
+          });
+      return r;
+    }, onError: (Object e, StackTrace st) {
+      mark(event, () => {'call': call, 'ms': sw.elapsedMilliseconds, 'ok': false});
+      return Future<T>.error(e, st);
+    });
+  }
+
+  /// 구간 시계 — 켜진 빌드에서만 Stopwatch 를 만든다(꺼지면 null · 계산 0).
+  static Stopwatch? span() => enabled ? (Stopwatch()..start()) : null;
 
   /// 프레임 요약을 켠다(한 번만). [_kFrameWindow] 프레임마다 한 줄.
   static void watchFrames() {
@@ -125,5 +149,49 @@ class PerfLog {
     // [LOG-01 예외 · 판정289 §8] 전용 sink 의 직접 print 1곳. 켜진 perf 빌드에서만 도달한다.
     // ignore: avoid_print
     print(line);
+  }
+}
+
+/// [PERF_TAB/PERF_SCREEN · bundle3] 화면 첫 진입 구간 계측 — 진입(begin) → 첫 내용(first) → 전체 완료(done).
+///   켜진 빌드(ALFIT_PERF)에서만 객체가 생긴다(꺼지면 [begin] 이 null · 호출부는 `?.` 로 통과).
+///   [tag] 는 'PERF_TAB'(하단 탭 루트) 또는 'PERF_SCREEN'(다이얼로그·상세), [screen] 은 코드에 박힌 정적 이름.
+///   first/done 은 각각 한 번만 찍는다(이후 호출 무시) — 새로고침 구간은 새 begin 으로 연다.
+class PerfScreen {
+  PerfScreen._(this.tag, this.screen, this._sw);
+
+  final String tag;
+  final String screen;
+  final Stopwatch _sw;
+  bool _first = false;
+  bool _done = false;
+
+  static PerfScreen? begin(String tag, String screen, {String trigger = 'init'}) {
+    if (!PerfLog.enabled) return null;
+    PerfLog.mark('$tag.begin', () => {'s': screen, 'trigger': trigger});
+    return PerfScreen._(tag, screen, Stopwatch()..start());
+  }
+
+  /// 첫 의미 있는 내용이 화면에 반영된 순간(목록·숫자 등).
+  void first({int? n}) {
+    if (_first) return;
+    _first = true;
+    PerfLog.mark('$tag.first', () => {'s': screen, 'sinceMs': _sw.elapsedMilliseconds, if (n != null) 'n': n});
+  }
+
+  /// [bundle7 · 감사317 §4 Q3] 첫 진입 단계 표식 — [name] 은 코드에 박힌 정적 단계 이름(예: firstFrame · fetchStart ·
+  ///   fetchEnd · setState · firstDataPaint). 같은 이름은 한 번만 찍는다. 켜진 빌드(ALFIT_PERF)에서만 객체가 있다.
+  void stage(String name, {int? n}) {
+    if (!_stages.add(name)) return;
+    PerfLog.mark('$tag.stage', () => {'s': screen, 'st': name, 'sinceMs': _sw.elapsedMilliseconds, if (n != null) 'n': n});
+  }
+
+  final Set<String> _stages = {};
+
+  /// 진입 때 출발한 조회가 모두 끝난 순간.
+  void done({bool ok = true, int? n}) {
+    if (_done) return;
+    if (!_first) first(n: n);
+    _done = true;
+    PerfLog.mark('$tag.done', () => {'s': screen, 'sinceMs': _sw.elapsedMilliseconds, 'ok': ok, if (n != null) 'n': n});
   }
 }

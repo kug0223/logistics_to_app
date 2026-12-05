@@ -41,7 +41,7 @@ class InvitationPromiseCard extends StatelessWidget {
       margin: EdgeInsets.fromLTRB(s, s, s, 0),
       padding: EdgeInsets.all(s),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.brand.withValues(alpha: 0.35)),
       ),
@@ -326,12 +326,16 @@ class InvitationFallbackDetail extends StatelessWidget {
   final Widget? actions;
   final VoidCallback? onRetryPosting;
 
+  /// [bundle7 · 감사318 §4 같은 꼴] 공고를 못 읽은 이유가 권한 거절 — '지금 볼 수 없다'는 사실만 말한다.
+  final bool postingDenied;
+
   const InvitationFallbackDetail({
     super.key,
     required this.projection,
     this.sourceApplication,
     this.actions,
     this.onRetryPosting,
+    this.postingDenied = false,
   });
 
   @override
@@ -340,7 +344,7 @@ class InvitationFallbackDetail extends StatelessWidget {
       backgroundColor: AppColors.grey50,
       appBar: AppBar(
         title: const Text('업무 초대'),
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface,
         // [E2-APPBAR-ON-LIGHT] 흰 배경 — 테마의 흰 제목·아이콘을 이 화면만 덮는다.
         titleTextStyle: LightAppBarStyle.title(context),
         iconTheme: LightAppBarStyle.iconTheme,
@@ -368,7 +372,7 @@ class InvitationFallbackDetail extends StatelessWidget {
                   ),
                   SizedBox(height: ResponsiveHelper.spacing(context, 6)),
                   Text(
-                    '현재 공고 상세를 불러올 수 없습니다.',
+                    postingDenied ? '현재 이 공고를 볼 수 없어요.' : '현재 공고 상세를 불러올 수 없습니다.',
                     style: ResponsiveHelper.smallStyle(context,
                         color: AppColors.grey600),
                   ),
@@ -395,7 +399,3 @@ class InvitationFallbackDetail extends StatelessWidget {
     );
   }
 }
-
-/// 급여 숫자 포맷 — 카드 밖에서도 같은 규칙을 쓰도록 노출한다.
-String invitationWageLabel(ApplicationModel app) =>
-    FormatHelper.formatWage(app.wage);

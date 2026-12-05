@@ -21,11 +21,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -61,31 +62,27 @@ void main() {
     });
 
     test('넓힌 창에서 같은 KST 날짜만 골라낸다', () {
-      expect(cf.contains('const cKst = new Date(cWdTs.toMillis() + KST_OFF);'), true);
+      // [R4-T2] 넓힌 창의 KST 날짜 = KST 장치 kstDayKey(+9h 벽시계 YYYY-MM-DD) — 옛 인라인 +9h 식과 같은 값.
+      expect(cf.contains('const cKey = kstDayKey(cWdTs);'), true);
+      final kst = File('functions/src/common/kst.ts').readAsStringSync();
+      expect(kst.contains('const k = new Date(srvInstantMs(t) + SRV_KST_MS);'), true);
+      expect(kst.contains('return `\${srvKstPad4(w.year)}-\${srvKstPad2(w.month)}-\${srvKstPad2(w.day)}`;'), true);
       expect(cf.contains('if (cKey !== invDateKey) continue;'), true,
           reason: '창을 넓힌 채 그대로 두면 다른 날 근무까지 충돌로 본다');
     });
 
     test('날짜 라벨을 가용일 검사와 같은 식으로 만든다', () {
       // 같은 함수 안에서 두 검사가 서로 다른 날짜 라벨을 쓰면 또 갈라진다.
-      expect(
-          cf.contains('const invKstDate = '
-              'new Date(new Date(workDate).getTime() + 9 * 3600 * 1000); '
-              'const invDateKey = `\${invKstDate.getUTCFullYear()}-` + '
-              '`\${String(invKstDate.getUTCMonth() + 1).padStart(2, "0")}-` + '
-              '`\${String(invKstDate.getUTCDate()).padStart(2, "0")}`;'),
-          true);
+      // [R4-T2] 라벨도 같은 KST 장치 kstDayKey — 가용일 검사·충돌 검사가 같은 invDateKey 를 쓴다.
+      expect(cf.contains('const invDateKey = kstDayKey(new Date(workDate).getTime());'), true);
       expect('invDateKey'.allMatches(cf).length, greaterThanOrEqualTo(3),
           reason: '정의 1 + 가용일 검사 1 + 충돌 검사 1');
     });
 
     test('수락 경로의 판정 규칙은 그대로다 — 최종 권한', () {
-      expect(cf.contains('const cKst = new Date(cWorkDateTs.toMillis() + KST_OFF);'), true);
-      expect(
-          cf.contains('if (txKst.getUTCFullYear() !== cKst.getUTCFullYear() || '
-              'txKst.getUTCMonth() !== cKst.getUTCMonth() || '
-              'txKst.getUTCDate() !== cKst.getUTCDate()) continue;'),
-          true,
+      // [R4-T2] 수락 거래의 같은 날 판정 = KST 장치 kstDayNum 대조(옛 +9h 연·월·일 셋 비교와 같은 판정).
+      expect(cf.contains('const txDayNum = kstDayNum(txWorkDateMs);'), true);
+      expect(cf.contains('if (kstDayNum(cWorkDateTs) !== txDayNum) continue;'), true,
           reason: '초대는 사전 안내이고, 수락이 여전히 최종 검증이다');
     });
 
@@ -118,7 +115,8 @@ void main() {
       expect(txAt, isNot(-1));
       final setAt = cf.indexOf('invTx.set(newAppRef,', txAt);
       final fenceAt = cf.indexOf('await srvAssertAccountNotFrozenInTx(invTx, targetUid, "근로자");', txAt);
-      final authAt = cf.indexOf('await srvAssertPostingAuthorityInTx(invTx, callerUid, businessId);', txAt);
+      // [R4-T2] 거래 안 초대 권한 = 공용 장치 authorizeBusinessInTx(canManageTo) — 옛 srvAssertPostingAuthorityInTx 와 같은 판정(r4t2_guard_equivalence).
+      final authAt = cf.indexOf('await authorizeBusinessInTx(invTx, callerUid, businessId, {perm: "canManageTo"});', txAt);
       final existingAt = cf.indexOf('const existing = await invTx.get(newAppRef);', txAt);
       expect(fenceAt > txAt && fenceAt < setAt, true,
           reason: '비-트랜잭션 사전검사만으로는 동시 호출이 둘 다 통과한다');

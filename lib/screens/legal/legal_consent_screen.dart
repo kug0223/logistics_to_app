@@ -51,6 +51,8 @@ class _LegalConsentScreenState extends State<LegalConsentScreen> {
   final Set<String> _viewed = <String>{};
   bool _submitting = false;
   String? _errorMessage;
+  /// [J14] 마지막 '저장된 동의 다시 읽기'가 실패했다(이전 선택 유지 · 확인 못 함).
+  bool _storedRefreshFailed = false;
 
   @override
   void initState() {
@@ -160,7 +162,9 @@ class _LegalConsentScreenState extends State<LegalConsentScreen> {
         _submitting = false;
         _errorMessage = recorded
             ? '동의는 저장됐지만 상태를 확인하지 못했습니다.\n다시 시도해 주세요.'
-            : '저장에 실패했을 수 있습니다.\n연결을 확인하고 다시 시도해주세요.';
+            : _storedRefreshFailed
+                ? '저장에 실패했을 수 있습니다.\n저장된 동의도 확인하지 못했어요. 연결을 확인하고 다시 시도해주세요.'
+                : '저장에 실패했을 수 있습니다.\n연결을 확인하고 다시 시도해주세요.';
       });
     }
   }
@@ -169,6 +173,7 @@ class _LegalConsentScreenState extends State<LegalConsentScreen> {
   Future<void> _refreshStored() async {
     final terms = _terms;
     if (terms == null) return;
+    _storedRefreshFailed = false;
     try {
       final stored = StoredConsent.parseMap(await _reads.storedConsent());
       if (!mounted) return;
@@ -181,7 +186,9 @@ class _LegalConsentScreenState extends State<LegalConsentScreen> {
         };
       });
     } catch (e) {
+      // [J14] 다시 읽기 실패 — 이전 선택은 그대로 두되(자동 동의 0) 저장 확인을 못 했다고 문구에 남긴다.
       debugPrint('⚠️ 저장된 동의 다시 읽기 실패: $e');
+      _storedRefreshFailed = true;
     }
   }
 
@@ -204,10 +211,10 @@ class _LegalConsentScreenState extends State<LegalConsentScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface,
       appBar: AppBar(
         title: const Text('약관 동의'),
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface,
         // [E2-APPBAR-ON-LIGHT] 흰 배경 — 테마의 흰 제목·아이콘을 이 화면만 덮는다.
         titleTextStyle: LightAppBarStyle.title(context),
         iconTheme: LightAppBarStyle.iconTheme,
@@ -378,7 +385,7 @@ class _LegalConsentScreenState extends State<LegalConsentScreen> {
                       height: 20,
                       width: 20,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white))
+                          strokeWidth: 2, color: AppColors.textOnDark))
                   : const Text('동의하고 계속하기'),
             ),
           ),

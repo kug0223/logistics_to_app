@@ -145,7 +145,7 @@ void main() {
     expect(scr.contains('if (widget.item.upcoming != null) ...['), isTrue);
     expect(scr.contains('제목을 바꾸려면 버전도 바꿔 새 판으로 발행해 주세요'), isTrue);
     expect(scr.contains('LegalTermsService.isVersionReused(e)'), isTrue);
-    expect(scr.contains('up.effectiveAt?.toUtc().add(const Duration(hours: 9))'), isTrue,
+    expect(scr.contains('Kst.wall(effectiveAt)'), isTrue,
         reason: '시행 예정일은 KST 날짜로 보인다(GMT 기기에서 하루 앞으로 보였다)');
   });
 }

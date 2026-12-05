@@ -2,7 +2,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'wage_detail_model.dart';
 import '../../utils/firestore_helper.dart';
-import '../../utils/encryption_helper.dart';
+import '../../time/time.dart';
+import '../../presentation/money_format.dart';
+import '../../presentation/status_tables.dart' show StatusPresentations;
 
 /// 출근 기록 모델
 ///
@@ -178,7 +180,7 @@ class AttendanceModel {
   final String? transferNote;
   final String? transferredBy;
 
-  // [PAY-08] 중간정산 lock + provenance
+  // 중간정산 lock + provenance
   /// APPROVED 상태 중간정산이 이 attendance에 lock을 보유하는 경우 해당 ISR ID
   /// null이면 일반 이체 대상 (lock 없음)
   final String? activeInterimSettlementId;
@@ -205,7 +207,7 @@ class AttendanceModel {
   /// 스냅샷 시점 계좌 인증 상태: 'verified' | 'review_required'
   final String? wageAccountVerificationStatus;
   final DateTime? wageAccountSnapshotAt;
-  /// [BATCH-1B] SUPER_ADMIN이 snapshot 계좌를 현재 사용자 계좌와 대조 승격한 시각
+  /// SUPER_ADMIN이 snapshot 계좌를 현재 사용자 계좌와 대조 승격한 시각
   final DateTime? wageAccountVerifiedAt;
 
   /// [PII-DOC-R0.1] V3 스냅샷 경로로 마감됐는지. `1`이면 `callableConfirmFinalWage`가
@@ -303,35 +305,15 @@ class AttendanceModel {
 
   // ── 표시용 "HH:mm" getter ───────────────────────────────────
 
-  static const _kst = Duration(hours: 9);
   static String _fmt(DateTime dt) {
-    final kst = dt.toUtc().add(_kst);
+    final kst = Kst.wall(dt);
     return '${kst.hour.toString().padLeft(2, '0')}:${kst.minute.toString().padLeft(2, '0')}';
   }
 
   // ── 급여 이체 계좌 getter ────────────────────────────────────
 
-  /// [PAY-08] 이 attendance가 APPROVED 중간정산에 lock되어 있는지
-  bool get isInterimSettlementLocked => activeInterimSettlementId != null;
-
-  /// [PAY-08] 이 attendance가 중간정산을 통해 이체되었는지 (개별 cancelTransfer 불가)
+  /// 이 attendance가 중간정산을 통해 이체되었는지 (개별 cancelTransfer 불가)
   bool get isFromInterimSettlement => interimSettlementRequestId != null;
-
-  /// 복호화된 계좌번호 (클라이언트 전용 — ENCRYPT_KEY 필요)
-  String? get wageAccountNumberDecrypted =>
-      wageAccountNumberEncrypted != null
-          ? EncryptionHelper.decrypt(wageAccountNumberEncrypted!)
-          : null;
-
-  /// 마스킹된 계좌번호 (UI 표시용) — 끝 4자리만 표시
-  String? get wageAccountNumberMasked {
-    final full = wageAccountNumberDecrypted;
-    if (full == null) return null;
-    final digits = full.replaceAll(RegExp(r'\D'), '');
-    return digits.length >= 4
-        ? '****${digits.substring(digits.length - 4)}'
-        : '****';
-  }
 
   /// 최종 출근 시각 "HH:mm" (UI 표시용)
   String? get checkIn         => checkInAt        != null ? _fmt(checkInAt!)        : null;
@@ -471,13 +453,13 @@ class AttendanceModel {
   static DateTime? _parseTimeField(dynamic value, dynamic workDateRaw) {
     if (value == null) return null;
     // 기기 타임존과 무관하게 항상 KST(UTC+9)로 반환한다.
-    if (value is Timestamp) return value.toDate().toLocal();
+    if (value is Timestamp) return value.toDate();
     // CF 응답: {_seconds: N, _nanoseconds: N} Map 형식
     if (value is Map) {
       try {
         final s = (value['_seconds'] as num).toInt();
         final ns = (value['_nanoseconds'] as num? ?? 0).toInt();
-        return Timestamp(s, ns).toDate().toLocal();
+        return Timestamp(s, ns).toDate();
       } catch (_) {
         return null;
       }
@@ -492,14 +474,15 @@ class AttendanceModel {
       if (workDateRaw == null) return null;
       try {
         final wd = workDateRaw is Timestamp
-            ? workDateRaw.toDate().toLocal()
+            ? workDateRaw.toDate()
             : workDateRaw is Map
                 ? Timestamp((workDateRaw['_seconds'] as num).toInt(),
                             (workDateRaw['_nanoseconds'] as num? ?? 0).toInt())
-                    .toDate().toLocal()
+                    .toDate()
                 : null;
         if (wd == null) return null;
-        return DateTime(wd.year, wd.month, wd.day, h, m);
+        // [R6 J27] v1 HH:mm = 그 근무일(KST) + 시각(instant) · v2(Timestamp.toDate)와 같은 local 표현.
+        return DateTime.fromMillisecondsSinceEpoch(Kst.atMinutes(wd, h * 60 + m).millisecondsSinceEpoch);
       } catch (_) {
         return null;
       }
@@ -608,19 +591,12 @@ class AttendanceModel {
   bool get isPayableForTransfer =>
       wageStatus == wageConfirmed && !isNonPayableZero;
 
-  String get statusLabel {
-    switch (status) {
-      case statusPresent:    return '출근';
-      case statusLate:       return '지각';
-      case statusAbsent:     return '결근';
-      case statusEarlyLeave: return '조퇴';
-      case statusNoShow:     return '노쇼';
-      // [ADMIN-MONTHLY-1] 출근은 했다 — '미출근'이 아니다(근태 현황 다이얼로그의 '퇴근미체크'와 같은 사건).
-      case statusMissedCheckout: return '퇴근 미확인';
-      case statusUnconfirmed: return '근태 확인 필요';
-      default:               return '미출근';
-    }
-  }
+  /// [R6-B J31] 근태 이름 = 근태 표(StatusPresentations.attendance) 한 곳 — 문구 같음(출근·지각·결근·조퇴·노쇼·퇴근 미확인·근태 확인 필요).
+  ///   [ADMIN-MONTHLY-1] 퇴근 미확인 = 출근은 했다('미출근' 아님).
+  String get statusLabel =>
+      StatusPresentations.attendance[status]?.label ??
+      // presentation-ok: 표에 없는 raw status(빈 문자열 · 알 수 없는 새 값)만 기존 '미출근' 폴백으로 접는다 — 누락→absent 는 표의 '결근' · 표 unknown('근태 확인 필요')과 다름 · 알 수 없는 값 유입 미관측(④b 판정2 §A 확정 문안 · 의미 변경은 대표 결정)
+      '미출근';
 
   // ── 급여 getter ──────────────────────────────────────────────
 
@@ -629,15 +605,10 @@ class AttendanceModel {
   bool get isWageConfirmed  => wageStatus == wageConfirmed;
   bool get isWageTransferred => wageStatus == wageTransferred;
 
-  String get wageStatusLabel {
-    switch (wageStatus) {
-      case wagePending:     return '미계산';
-      case wageCalculated:  return '검토중';
-      case wageConfirmed:   return '확정';
-      case wageTransferred: return '송금완료';
-      default:              return '미계산';
-    }
-  }
+  /// [R6-B J31 · A7 §5-12·13] 급여 단계 이름 = 급여 표(관리자) — '검토중' → '정산 중' · '송금완료' → '이체 완료'.
+  ///   모르는 값은 기존처럼 미계산(표 pending)으로 본다.
+  String get wageStatusLabel =>
+      (StatusPresentations.wage[wageStatus] ?? StatusPresentations.wage[wagePending]!).label;
 
   /// 표시용 급여 (confirmed·transferred 상태일 때만)
   ///
@@ -656,10 +627,7 @@ class AttendanceModel {
 
   String get formattedDisplayWage {
     if (displayWage == null) return '-';
-    return '${displayWage.toString().replaceAllMapped(
-      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-      (Match m) => '${m[1]},',
-    )}원';
+    return Money.won(displayWage!);
   }
 
   // ── copyWith ────────────────────────────────────────────────

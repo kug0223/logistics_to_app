@@ -38,13 +38,14 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 const _fnsPath = 'functions/src/index.ts';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -176,8 +177,9 @@ void main() {
     });
 
     test('권한은 TO 관리 권한이다', () {
-      expect(rel.contains('canManageTo'), true);
-      expect(rel.contains('인력 관리 권한이 없습니다'), true);
+      // [R6-T2 J01·J07] 관계 + canManageTo = 공용 인가 한 줄 · 거절 문구는 같은 플래그의 공용 기본 문구.
+      expect(rel.contains('await authorizeBusiness(callerUid, appBusinessId, {perm: "canManageTo"});'), true);
+      expect(File('functions/src/common/guard.ts').readAsStringSync().contains('canManageTo: "TO 관리 권한이 없습니다."'), true);
     });
   });
 
@@ -231,7 +233,8 @@ void main() {
     });
 
     test('거절 사유가 그대로 관리자에게 전달된다', () {
-      final s = _flat(_codeOf(_src('lib/services/firestore/application_firestore.dart')));
+      // [R5-T2] 좌석 반납(releaseNoshowSeat)은 T1 이 application_status_firestore.dart(같은 서비스의 part)로 나눴다(동작 동일).
+      final s = _flat(_codeOf(_src('lib/services/firestore/application_status_firestore.dart')));
       // [impl_59 · 판정] 원래 의도 = 서버 거절 사유가 관리자에게 전달된다(일반 문구로 덮지 않는다).
       //   전달 방식이 공용 안내(adminActionErrorMessage: 보여도 되는 서버 문구는 그대로 · 개발 문장·결과 모름만 기본 안내)로 바뀌었다.
       //   '재오픈해주세요' 같은 사유 문장이 그대로 나가는지는 test/impl59_admin_residual_fixes_test.dart 가 값으로 본다.
@@ -239,7 +242,8 @@ void main() {
           true, reason: 'generic 문구로 덮으면 재오픈하면 된다는 것을 알 수 없다');
       expect(s.contains("ToastHelper.showError(e.message ?? '빈자리 다시 모집 처리 결과를 확인하지 못했어요');"), false,
           reason: '서버 문구를 거르지 않고 그대로 띄우지 않는다(개발 문장 노출)');
-      expect(s.contains("if (e.code == 'already-exists')"), true);
+      // 코드 문자열은 같은 값의 공용 상수 ApiCode.alreadyExists(= 'already-exists').
+      expect(s.contains('if (e.code == ApiCode.alreadyExists)'), true);
     });
   });
 

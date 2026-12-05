@@ -26,6 +26,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/models/core/application_model.dart';
 import 'package:ALfit/models/core/renewal_proposal_model.dart';
 import 'package:ALfit/utils/renewal_decision_state.dart';
+import 'support/server_source.dart';
 
 const _cfPath = 'functions/src/index.ts';
 // [R7-APPLICATION-LIFECYCLE.1C.1] 장기 약속 날짜 규칙의 canonical 위치.
@@ -41,10 +42,13 @@ const _workerHomePath = 'lib/screens/user/user_home_screen.dart';
 const _workerScreenPath = 'lib/screens/user/renewal_proposal_screen.dart';
 const _appSvcPath = 'lib/services/firestore/application_firestore.dart';
 
-String _src(String p) {
+String _src(String p) =>
+    p == _userHomeMain ? _userHomeFiles.map(_srcOne).join('\n') : _srcOne(p);
+
+String _srcOne(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// 주석 줄을 지운 본문. 앵커는 주석이 아니라 **코드**여야 한다.
@@ -120,8 +124,8 @@ void main() {
       _after(cf, 'export const callableAcceptRenewalProposal', 9500);
   final decline =
       _after(cf, 'export const callableDeclineRenewalProposal', 2200);
-  final cancel =
-      _after(cf, 'export const callableCancelRenewalProposal', 2200);
+  // [R6-T2 · J40] callableCancelRenewalProposal 삭제(앱·스크립트 호출 0) — 철회 endpoint 만 지키던 기대는 지운다.
+  //   살아 있는 제안 생성·근로자 응답·기한 처리 기대는 그대로.
 
   // ══════════════════════════════════════════════════════════════
   // 01. 관리자 혼자서는 약속을 만들 수 없다 (§98)
@@ -170,7 +174,6 @@ void main() {
       expect(accept, contains('renewalDecision: "EXTEND"'));
       expect(propose.contains('renewalDecision: "EXTEND"'), false);
       expect(decline.contains('renewalDecision'), false);
-      expect(cancel.contains('renewalDecision'), false);
     });
 
     test('02-b 제안 단계에서 원본은 미결정 그대로다', () {
@@ -258,10 +261,8 @@ void main() {
       }
     });
 
-    test('04-c 철회는 이미 수락된 제안을 되돌리지 않는다', () {
-      expect(cancel,
-          contains("(p.status as string) !== RENEWAL_PROPOSAL_PENDING"));
-      expect(cancel, contains('status: "CANCELED"'));
+    test('04-c [J40] 철회 endpoint 는 없다 — 관리자가 제안을 되돌리는 서버 경로 0', () {
+      expect(cf.contains('export const callableCancelRenewalProposal'), false);
     });
 
     test('04-d 대체는 기존 제안을 명시적으로 닫는다', () {
@@ -455,9 +456,7 @@ void main() {
       final app = _app(end: _k(2026, 10, 20));
       final today = _k(2026, 10, 10);
       expect(needsManagerRenewalAction(app, today, {'old1'}), false);
-      expect(isWaitingWorkerRenewalResponse(app, today, {'old1'}), true);
       expect(needsManagerRenewalAction(app, today, const {}), true);
-      expect(isWaitingWorkerRenewalResponse(app, today, const {}), false);
     });
 
     test('09-g 버튼 이름이 하는 일과 같다', () {
@@ -512,9 +511,9 @@ void main() {
   // 11. 권한 · 사업장 격리 · rules (§62~§65)
   // ══════════════════════════════════════════════════════════════
   group('11. 권한', () {
-    test('11-a 제안·철회는 canManageContract', () {
-      expect(propose, contains('perms.canManageContract'));
-      expect(cancel, contains('perms.canManageContract'));
+    test('11-a 제안은 canManageContract', () {
+      // [R6-T2 · J01] 공용 장치 authorizeBusiness(대상 사업장 관계 + canManageContract) · 철회는 J40 삭제.
+      expect(propose, contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageContract"});'));
     });
 
     test('11-b 수락·거절은 제안 소유 근로자만', () {
@@ -527,7 +526,8 @@ void main() {
           _after(cf, 'export const callableGetRenewalProposalsByBiz', 900);
       // [R5-D2] 소속 확인 위에 계약 자격이 하나 더 필요하다 — 제안을 만드는
       //   쪽(callableCreateRenewalProposal)이 canManageContract 를 요구한다.
-      expect(reader, contains('srvAssertContractAuthority(callerUid, businessId)'));
+      // [R4-T2] 공용 장치 authorizeBusiness(canManageContract) — 옛 srvAssertContractAuthority 와 같은 답.
+      expect(reader, contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageContract"});'));
       expect(reader, contains('.where("businessId", "==", businessId)'));
     });
 
@@ -625,10 +625,21 @@ void main() {
     });
 
     test('13-e 제안 참조는 편의일 뿐 진실이 아니다', () {
-      // 수락·거절·철회 모두 참조를 지우고, 진실은 제안 문서에 남는다.
+      // 수락·거절 모두 참조를 지우고, 진실은 제안 문서에 남는다(철회 endpoint 는 J40 삭제).
       expect(accept, contains('renewalProposalId: admin.firestore.FieldValue.delete()'));
       expect(decline, contains('renewalProposalId: admin.firestore.FieldValue.delete()'));
-      expect(cancel, contains('renewalProposalId: admin.firestore.FieldValue.delete()'));
     });
   });
 }
+
+// [R1-T2 · 근로자 홈 분할] user_home_screen.dart 는 part 5개(머리·약속·카드·추천·배치)로 나뉘었다 —
+//   같은 화면(같은 라이브러리) 원문으로 이어 읽어 기존 대조의 뜻을 그대로 유지한다.
+const _userHomeMain = 'lib/screens/user/user_home_screen.dart';
+const _userHomeFiles = [
+  _userHomeMain,
+  'lib/screens/user/user_home_header.dart',
+  'lib/screens/user/user_home_hero.dart',
+  'lib/screens/user/user_home_cards.dart',
+  'lib/screens/user/user_home_recommend.dart',
+  'lib/screens/user/user_home_layout.dart',
+];

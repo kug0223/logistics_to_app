@@ -23,6 +23,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/application_model.dart';
+import 'package:ALfit/models/core/employment_contract_model.dart' show ContractStatus;
+import 'package:ALfit/presentation/status_tables.dart';
+import 'support/app_source.dart';
 
 const _day = 'lib/screens/business_admin/dialogs/day_applicants_dialog.dart';
 const _work = 'lib/screens/business_admin/dialogs/work_applicants_dialog.dart';
@@ -30,7 +33,7 @@ const _work = 'lib/screens/business_admin/dialogs/work_applicants_dialog.dart';
 String _source(String p) {
   final f = File(p);
   expect(f.existsSync(), true, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readAppSource(p); // 나눈 파일(part)까지 이어 읽는다(R4-T1)
 }
 
 /// 사용자에게 보이는 문구만 본다.
@@ -74,11 +77,17 @@ void main() {
       expect(_copyOf(_work).contains("'지원'"), true);
     });
 
-    test('AHV-03 별개 개념인 "서명대기"는 유지된다', () {
+    test('AHV-03 별개 개념인 "서명 대기"는 유지된다', () {
       // 계약 서명 대기는 PENDING이 아니다 — 함께 쓸어내면 안 된다.
-      for (final p in const [_day, _work]) {
-        expect(_copyOf(p).contains("'서명대기'"), true, reason: '$p 서명대기 소실');
-      }
+      // [R6-A J31 · A7 §5-14] 문구는 계약 표(관리자) 짧은 문구 '서명 대기'로 옮겼다 — 화면은 표에 위임한다.
+      //   뜻 같음: 두 화면 모두 근무자 서명 대기를 계약 표 값으로 낸다 + 표 값이 '서명 대기'(지원 PENDING 의 '대기 중'과 다른 말).
+      expect(StatusPresentations.ofContract(ContractStatus.pendingWorker).short, '서명 대기');
+      expect(StatusPresentations.ofApplication(AppStatus.pending).short, isNot('서명 대기'));
+      expect(_source(_day).contains('StatusPresentations.ofContract(ContractStatus.pendingWorker)'), true,
+          reason: '$_day 서명 대기 소실');
+      expect(_source(_work).contains('StatusPresentations.ofContractRaw(status)'), true,
+          reason: '$_work 서명 대기 소실');
+      expect(_source(_work).contains("case 'pending_worker':"), true, reason: '$_work 서명 대기 갈래 소실');
     });
 
     test('AHV-04 "계약 대기 상태" 설명은 유지된다', () {

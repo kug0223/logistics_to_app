@@ -59,8 +59,6 @@ class _Owner extends UserProvider {
   @override
   bool get permissionsLoaded => true;
   // BUSINESS_ADMIN 은 production 에서도 항상 true(user_provider canForBusiness) — 테스트 대역은 _currentUser 를 못 채워 같은 값을 직접 돌려준다
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => true;
 }
 
 Future<void> _settle(WidgetTester t, [int n = 8]) async {

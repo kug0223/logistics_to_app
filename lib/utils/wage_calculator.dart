@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/core/wage_detail_model.dart';
 import 'format_helper.dart';
+import '../time/time.dart';
+import '../presentation/money_format.dart';
 
 /// 급여 계산 유틸리티 클래스
 /// 
@@ -112,7 +114,7 @@ class WageCalculator {
   static int get currentMinimumWage => getMinimumWage(currentKstYear);
 
   /// [SA-MINWAGE.51] 오늘의 KST 연도.
-  static int get currentKstYear => FormatHelper.toKstDate(DateTime.now()).year;
+  static int get currentKstYear => FormatHelper.toKstDate(AppClock.now()).year;
 
   /// [SA-MINWAGE.51] 소정근로시간 기준 최저일급 — 서버 srvValidateMinimumWagePromise 와 같은 올림.
   static int minimumDailyWage(int minimumWage, int workMinutes) =>
@@ -133,7 +135,7 @@ class WageCalculator {
     if (minimumWage <= 0) return null;
     if (wageType == 'hourly') {
       return wage < minimumWage
-          ? '시급 ${FormatHelper.formatNumber(wage)}원은 최저임금 ${FormatHelper.formatNumber(minimumWage)}원 미만입니다.'
+          ? '시급 ${Money.won(wage)}은 최저임금 ${Money.won(minimumWage)} 미만입니다.'
           : null;
     }
     if (wageType == 'daily') {
@@ -152,8 +154,8 @@ class WageCalculator {
       final minDaily = minimumDailyWage(minimumWage, work);
       // 일급 ÷ 소정시간 ≥ 시간급 ⇔ 일급 × 60 ≥ 시간급 × 소정분 — 정수 비교(중간 반올림 없음).
       return wage * 60 < minimumWage * work
-          ? '일급 ${FormatHelper.formatNumber(wage)}원은 소정근로시간 ${(work / 60).toStringAsFixed(1)}시간 기준 '
-              '최저일급 ${FormatHelper.formatNumber(minDaily)}원 미만입니다.'
+          ? '일급 ${Money.won(wage)}은 소정근로시간 ${(work / 60).toStringAsFixed(1)}시간 기준 '
+              '최저일급 ${Money.won(minDaily)} 미만입니다.'
           : null;
     }
     return null;
@@ -290,7 +292,7 @@ class WageCalculator {
               ? _calculateNightMinutes(actualStart, scheduledStart)
               : 0;
           final rawExtraNightMinutes = earlyNight + lateNight;
-          // [PHASE5.2-FIX] ALfit 급여 정책: 무급휴게는 비야간 추가근무시간 우선 배정
+          // ALfit 급여 정책: 무급휴게는 비야간 추가근무시간 우선 배정
           // break 발생 시간대 미저장으로 실제 야간 발생 여부 불명 — payroll convention
           // 총 추가 raw 시간 = overtimeMinutes + additionalBreak (= earlyArrivalMinutes + lateOvertime)
           final additionalBreakMins = (breakMinutes - schedBreak).clamp(0, 9999);

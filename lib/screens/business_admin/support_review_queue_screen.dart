@@ -1,13 +1,11 @@
 // lib/screens/business_admin/support_review_queue_screen.dart
 // ADMIN REDESIGN — PHASE 2A
 // 지원 검토 Queue — 전체 기간 PENDING 지원서 탐색 + 승인/거절
-//
 // 설계 원칙:
 //   - 새 승인 로직 없음: FirestoreService.updateApplicationStatus 재사용
 //   - businessIds는 caller(Home)가 서버 인증 기반으로 전달
 //   - 날짜 제한 없이 전체 PENDING 표시 (monthly calendar 대체)
 //   - single primary scroll — nested scroll 없음
-//
 // KNOWN LIMITATIONS:
 //   - V1: 클라이언트 측 용량(requiredCount) 검증 없음 (기존 DayApplicantsDialog 동일)
 //   - V1: 전체 fetch (페이지네이션 미구현)
@@ -20,10 +18,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../models/core/application_model.dart';
 import '../../providers/user_provider.dart';
+import '../../permissions/admin_permissions.dart';
 import '../../models/core/business_model.dart';
 import '../../models/core/user_model.dart';
 import '../../services/firestore_service.dart';
 import '../../services/support_review_queue_service.dart';
+import '../../time/time.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/person_label.dart';
 import '../../utils/approve_review_error_message.dart';
@@ -172,7 +172,6 @@ class SupportReviewQueueScreen extends StatefulWidget {
   final List<BusinessModel> businesses;
 
   /// [AH-V2-04C] 진입 시 선택될 필터.
-  ///
   /// Home이 '긴급 N건'을 강조해 보여준 뒤 들어오면 그 집합으로 바로 착지한다.
   /// 생략하면 기존대로 전체. 다른 진입 경로의 동작은 바뀌지 않는다.
   final SupportReviewFilter initialFilter;
@@ -207,7 +206,7 @@ class _SupportReviewQueueScreenState extends State<SupportReviewQueueScreen>
   late SupportReviewFilter _filter;
   bool _hasChanges              = false;
   bool _isActing                = false;  // 승인/거절 중 중복 방지
-  // [CR-01 FIX] ERROR != EMPTY 분리 — CF callable 실패 시 에러 상태
+  // ERROR != EMPTY 분리 — CF callable 실패 시 에러 상태
   bool _hasLoadError            = false;
 
   // 날짜 그룹 확장 상태
@@ -226,7 +225,7 @@ class _SupportReviewQueueScreenState extends State<SupportReviewQueueScreen>
   }
 
   Future<void> _load() async {
-    // [CR-01 FIX] 로드 시작 시 에러 플래그 초기화 (동기 컨텍스트 — mounted 보장)
+    // 로드 시작 시 에러 플래그 초기화 (동기 컨텍스트 — mounted 보장)
     setState(() => _hasLoadError = false);
     final up = context.read<UserProvider>();
     // [CROSS-DOMAIN-R5.1F.2] 이 화면은 배정 사업장 전체를 한 번에 보여주므로
@@ -235,17 +234,15 @@ class _SupportReviewQueueScreenState extends State<SupportReviewQueueScreen>
     //   폴링이 아니라 사용자가 만든 결정적 refresh다.
     unawaited(up.refreshSubAdminAccessState());
     // [CROSS-DOMAIN-R5.1F.3] 권한이 **확인된 거부**인 사업장은 아예 묻지 않는다.
-    //
     //   서버는 이 큐의 read를 canManageTo로 막으므로, 회수된 사업장을 그대로
     //   요청하면 per-business 실패가 Future.wait를 타고 올라가 큐 전체가
     //   ERROR가 된다(CR-01의 partial 금지 정책). 권한이 없는 줄 아는 곳을
     //   빼면 나머지 사업장은 정상으로 남고, 그 사업장의 row와 CTA는 사라진다.
-    //
     //   빼는 것은 denied뿐이다 — unknown/error는 서버에 물어본다.
     //   거절을 받아 빈 목록으로 바꾸는 것(catch→[])이 아니다.
     final scoped = widget.businessIds
         .where((id) =>
-            up.checkForBusiness(id, (p) => p.canManageTo) !=
+            AdminPermissions.fromUserProvider(up).check(Perm.manageTo, id) !=
             PermissionCheck.denied)
         .toList();
     await runWithLoading(() async {
@@ -278,15 +275,13 @@ class _SupportReviewQueueScreenState extends State<SupportReviewQueueScreen>
   // ─── 우선순위 분류 ─────────────────────────────────────────────────────────
 
   /// [AH-V2-04C.1] KST 날짜 경계로 분류 — 서버 Home 요약과 같은 기준.
-  ///
   /// 기기 local 자정을 쓰면 KST가 아닌 기기에서 서버와 하루가 어긋나
   /// Home '긴급 N건'과 이 화면의 '기한 지남' 개수가 달라진다.
   /// FormatHelper.toKstDate는 device timezone 무관한 KST 날짜 비교 키다.
-  ///
   /// overdue / today / upcoming은 이 한 classifier를 공유하므로
   /// 셋의 날짜 경계가 서로 모순되지 않는다.
   _Priority _priorityOf(ApplicationModel app) {
-    final today    = FormatHelper.toKstDate(DateTime.now());
+    final today    = FormatHelper.toKstDate(AppClock.now());
     final dateOnly = FormatHelper.toKstDate(app.workDate);
 
     if (dateOnly.isBefore(today))              return _Priority.overdue;
@@ -381,21 +376,16 @@ class _SupportReviewQueueScreenState extends State<SupportReviewQueueScreen>
   // ─── 액션 ──────────────────────────────────────────────────────────────────
 
   /// [CROSS-DOMAIN-R5.1F.2] 이 큐는 여러 사업장의 지원서를 한 화면에 모은다.
-  ///
   /// [APPROVE-AUTH-01 C2]는 selected-A 기준 `can()` 게이트가 B 행을 잘못
   /// 막는다는 이유로 클라이언트 게이트를 **없앴다**. 그러면 권한 없는 사업장의
   /// 승인/거절 CTA가 그대로 남고, 누르면 서버 403으로만 끝난다.
   /// 답은 "게이트 없음"이 아니라 **행의 사업장 기준 게이트**다 — 서버가 보는
   /// 단위(`callableApproveApplicationForReview`의 target business)와 같다.
-  ///
   /// 하이드레이션 전(UNKNOWN)에는 fail-closed로 두고, `_load()`가 부르는
   /// access refresh가 채우면 다시 그려진다 — 폴링이 아니라 결정적 refresh다.
   /// [CROSS-DOMAIN-R5.1F.3] bool이 아니라 네 상태다 — 거부와 모름을 섞지 않는다.
   PermissionCheck _actCheck(ApplicationModel app) =>
-      context.read<UserProvider>().checkForBusiness(
-            app.businessId,
-            (p) => p.canManageTo,
-          );
+      AdminPermissions.fromUserProvider(context.read<UserProvider>()).check(Perm.manageTo, app.businessId);
 
   bool _canActOn(ApplicationModel app) =>
       _actCheck(app) == PermissionCheck.allowed;
@@ -421,7 +411,7 @@ class _SupportReviewQueueScreenState extends State<SupportReviewQueueScreen>
     final displayName = userName ?? '이 지원자';
     final confirmed = await DialogHelper.showCustom<bool>(
       context,
-      // [UI-APPLICANTS-AND-INVITATIONS.2] 인력 현황의 '확정' 과 같은 행동(좌석 확보 → 계약 대기)이라 같은 말로.
+      // 인력 현황의 '확정' 과 같은 행동(좌석 확보 → 계약 대기)이라 같은 말로.
       title: '확정 확인',
       content: Text(
         '$displayName${_getJobContext(app)} 지원을 확정하시겠습니까?\n계약서 발송 대기 상태로 전환됩니다.',
@@ -435,7 +425,7 @@ class _SupportReviewQueueScreenState extends State<SupportReviewQueueScreen>
         ElevatedButton(
           style: ElevatedButton.styleFrom(backgroundColor: AppColors.brand),
           onPressed: () => Navigator.of(context, rootNavigator: true).pop(true),
-          child: const Text('확정', style: TextStyle(color: Colors.white)),
+          child: const Text('확정', style: TextStyle(color: AppColors.textOnDark)),
         ),
       ],
     );
@@ -456,12 +446,11 @@ class _SupportReviewQueueScreenState extends State<SupportReviewQueueScreen>
         _isActing = false;
       });
       ToastHelper.showSuccess('확정 완료 — 계약서 발송 대기 상태로 전환되었습니다.');
-      // [CONTRACT-DISPATCH-B3] 승인은 좌석을 잡는다(CONTRACT_PENDING). 다른 확정 입구와 같이
+      // 승인은 좌석을 잡는다(CONTRACT_PENDING). 다른 확정 입구와 같이
       //   바로 기존 계약서 작성 흐름으로 잇는다 — 계약 권한이 있을 때만(권한 자동 부여 없음).
       //   권한이 없으면 승인만 하고, 계약 권한자가 미발송 목록에서 보낸다.
       final worker = _users?[app.uid];
-      final canContract = context.read<UserProvider>().checkForBusiness(
-              app.businessId, (p) => p.canManageContract) ==
+      final canContract = AdminPermissions.fromUserProvider(context.read<UserProvider>()).check(Perm.manageContract, app.businessId) ==
           PermissionCheck.allowed;
       if (worker != null && canContract) {
         final sent = await ContractDispatchFlow.start(context,
@@ -471,7 +460,7 @@ class _SupportReviewQueueScreenState extends State<SupportReviewQueueScreen>
           ToastHelper.showInfo('계약서는 아직 발송되지 않았어요. 미발송 계약에서 이어서 보낼 수 있어요.');
         }
       } else if (!canContract) {
-        // [CONTRACT-DISPATCH-B3-HANDOFF] 승인 권한만 있는 담당자 — 권한을 넓히지 않고 인계처를 말한다.
+        // 승인 권한만 있는 담당자 — 권한을 넓히지 않고 인계처를 말한다.
         ToastHelper.showInfo("확정 완료 — 계약서 발송 대기예요. 계약 권한이 있는 관리자가 홈 '계약 미발송'에서 보낼 수 있어요.");
       }
     } catch (e) {
@@ -601,7 +590,7 @@ class _SupportReviewQueueScreenState extends State<SupportReviewQueueScreen>
   }
 
   Widget _buildBody() {
-    // [CR-01 FIX] ERROR state: 빈 화면 대신 명확한 에러 UI
+    // ERROR state: 빈 화면 대신 명확한 에러 UI
     if (_hasLoadError) return _buildErrorState();
 
     final groups   = _buildGroups();
@@ -944,7 +933,6 @@ class _SupportReviewQueueScreenState extends State<SupportReviewQueueScreen>
   }
 
   /// [R1.2] 지원자 판단 요약 한 줄.
-  ///
   /// 규칙: **확인된 사실만 쓴다.**
   ///   - 조회 실패(user == null) → '0건'이 아니라 조회 실패라고 말한다.
   ///   - 노쇼·지각은 0일 때 행을 만들지 않는다. UserModel의 0은 '사건이 없다'와
@@ -990,15 +978,12 @@ class _SupportReviewQueueScreenState extends State<SupportReviewQueueScreen>
   }
 
   /// [R1.2] 지원자 상세 — 기존 WorkerDetailDialog 재사용.
-  ///
   /// 이번 지원 context(application·businessId)를 그대로 넘겨 목록에서 보던
   /// 근무를 상세에서도 유지한다.
-  ///
   /// `showApprovalButtons: false` — 이 화면의 '승인'은 계약서 발송 대기
   /// (contractPending)로 보내지만 WorkerDetailDialog의 '승인'은 곧바로
   /// confirmed로 확정한다. 같은 화면에서 서로 다른 두 승인을 노출하지 않는다.
   /// 확정 mutation 계약은 R2에서 정리한다.
-  ///
   /// `isConfirmed: false` — 계좌·통장사본·신분증·계약 섹션은 확정자 전용이라
   /// 검토 단계에서는 렌더되지 않는다.
   Future<void> _openApplicantDetail(_QueueItem item) async {
@@ -1042,7 +1027,7 @@ class _SupportReviewQueueScreenState extends State<SupportReviewQueueScreen>
     );
   }
 
-  // [CR-01 FIX] ERROR state — permission-denied/network 등 실패 시 표시
+  // ERROR state — permission-denied/network 등 실패 시 표시
   Widget _buildErrorState() {
     return AppEmptyState(
       icon: Icons.error_outline,
@@ -1174,7 +1159,7 @@ class _ActionButtons extends StatelessWidget {
           onPressed: onApprove,
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.brand,
-            foregroundColor: Colors.white,
+            foregroundColor: AppColors.textOnDark,
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             minimumSize: const Size(0, 32),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,

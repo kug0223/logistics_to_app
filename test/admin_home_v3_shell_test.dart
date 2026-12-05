@@ -14,6 +14,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 const _homePath = 'lib/screens/business_admin/business_admin_home_screen.dart';
 // [R7-P1-4 H4] 홈의 원시 외부 읽기는 `admin_home_reads.dart` 경계로 옮겼다.
@@ -24,7 +25,7 @@ const _readsPath = 'lib/screens/business_admin/admin_home_reads.dart';
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readAppSource(p);
 }
 
 String _codeOf(String b) =>
@@ -94,8 +95,10 @@ void main() {
       // [DU1 구현70 F70-1] 구현37(후속37 §2 S010)이 브랜드 표시를 지원자 홈과 한 벌로 통일했다 —
       //   'ALfit' 20/w900/infoDark/-0.6 은 앱 공통 브랜드 블록이다. 그 블록 **한 곳만** 20 을 허용하고,
       //   나머지 홈 코드에서는 scale 밖 값을 여전히 금지한다(전역 20 금지를 지우지 않는다).
-      const brand = "Text('ALfit', style: TextStyle( fontSize: 20, "
-          'fontWeight: FontWeight.w900, color: AppColors.infoDark, letterSpacing: -0.6))';
+      // [F1 · CP01] 그 브랜드 블록(글자 20/w900)이 공용 글자 로고(AlfitWordmark · 고정 그림 · 정본
+      //   DU_concept_precise_spec_audit §3)로 대체됐다 — 홈 코드에 글자 크기 20 이 남을 이유가 없어졌다.
+      //   '승인된 브랜드 블록은 정확히 한 곳' + '나머지에서 scale 밖 값 금지'는 그대로 지킨다.
+      const brand = 'const AlfitWordmark()';
       final flatCode = _flat(code);
       expect(brand.allMatches(flatCode).length, 1,
           reason: '승인된 브랜드 블록은 정확히 한 곳');
@@ -114,9 +117,16 @@ void main() {
     });
 
     test('01-e 이름 ellipsis 방어 유지', () {
+      // [F1 · CP01] 긴 이름 방어 방식이 바뀌었다: Row+Flexible 한 줄 말줄임(배지 폭만큼 이름을 잘랐다) →
+      //   Wrap(이름 · 역할 배지) — 한 줄에 다 안 들면 배지를 다음 줄로 내리고 이름은 전문·자연 높이(낱말 묶음).
+      //   지키는 성질(긴 이름이 머리 행을 넘치지 않는다)은 그대로, 이름을 지우지 않는 쪽으로 강해졌다.
       final flat = _flat(header);
-      expect(flat.contains('maxLines: 1, overflow: TextOverflow.ellipsis'), true);
-      expect(flat.contains('Flexible( child: Text('), true);
+      final wrapAt = flat.indexOf('Wrap(');
+      expect(wrapAt, isNot(-1));
+      final wrap = flat.substring(wrapAt, flat.indexOf('_adminBadge(s, theme)', wrapAt));
+      expect(wrap.contains(r"Text(TextLayout.keepWords('$name님'),"), true, reason: '이름은 Wrap 안 · 낱말 묶음');
+      expect(wrap.contains('maxLines'), false, reason: '이름 줄 수 상한·말줄임 0');
+      expect(wrap.contains('TextOverflow.ellipsis'), false);
     });
   });
 
@@ -125,7 +135,9 @@ void main() {
   // ══════════════════════════════════════════════════════════════
   group('02. Header interaction / content 보존', () {
     test('02-a 이름 · 역할 배지 유지', () {
-      expect(header.contains(r"Text('$name님'"), true);
+      // [F1 · CP04/CP01] 이름 표시가 낱말 묶음(TextLayout.keepWords) + 의미 이름 원문으로 바뀌었다(글은 같은 `$name님`).
+      expect(header.contains(r"Text(TextLayout.keepWords('$name님'),"), true);
+      expect(header.contains(r"semanticsLabel: '$name님'"), true);
       expect(_flat(header).contains('isSub ? _subAdminBadge(context, s, up, theme) : _adminBadge(s, theme)'),
           true);
     });
@@ -135,19 +147,17 @@ void main() {
       expect(header.contains(r"'${_businesses.length}개 사업장 관리'"), true);
     });
 
-    test('02-c 알림 · 설정 action 유지', () {
+    test('02-c 알림 action 유지 · 헤더 관리 action 제거(판정304b §8 K)', () {
       expect(header.contains('NotificationBadge('), true);
       expect(header.contains('Icons.notifications_outlined'), true);
       expect(header.contains('NotificationScreen()'), true);
-      // [R7-P4.2C] 갱신. "설정 action 이 헤더에 남아 있다"는 규칙은 그대로다.
-      //   바뀐 것은 가는 **방법**이다 — `SettingsScreen()` 은 하단 '관리'
-      //   탭의 root 와 같은 위젯이라, push 하면 제목은 '관리' 인데 선택된
-      //   탭은 '홈' 이 됐다. 이제 그 탭으로 전환한다.
-      //   [P2-01] 의 readiness 재계산은 `_onHomeReactivated` 로 옮겼고
-      //   `home_readiness_refresh_test` HRR-31 이 그쪽을 고정한다.
-      expect(header.contains('switchToTab(AdminTabSwitcher.settingsTab)'), true,
-          reason: '설정 진입점은 남아 있다');
-      expect(header.contains('Icons.settings_outlined'), true);
+      // [U304b-B] 대표 확정 — 헤더의 관리(settings_outlined) 버튼은 하단 관리 탭과 같은 목적지로
+      //   가는 중복 입구라 제거했다. 이 시험이 고정하던 '설정 action 이 헤더에 남아 있다'는 기대만
+      //   그 결정으로 대체한다. 같은 root 를 push 로 쌓지 않는 규칙은 그대로다.
+      //   readiness 재계산 owner 는 `_onHomeReactivated`(HRR-31) 그대로.
+      expect(header.contains('switchToTab(AdminTabSwitcher.settingsTab)'), false,
+          reason: '헤더 관리 진입 제거');
+      expect(header.contains('Icons.settings_outlined'), false);
       expect(header.contains('SettingsScreen()'), false,
           reason: '같은 top-level root 를 한 번 더 쌓지 않는다');
     });
@@ -160,19 +170,17 @@ void main() {
     });
 
     test('02-e 로고 행 유지', () {
-      // [DU1 구현70 F70-1] 구현37 승인 로고: 32px 그라데이션 원(infoDark→info) + 전경 asset + ALfit 20/w900.
-      //   구 `app_icon.png`(24, 배경 없음)로 돌아가지 않는다.
+      // [F1 · CP01] 로고가 32px 그라데이션 원 + 전경 asset + 'ALfit' 20/w900(구현37)에서 공용 글자 로고(AlfitWordmark ·
+      //   고정 그림 · 지원자 홈과 같은 한 벌 · 정본 DU_concept_precise_spec_audit §3)로 대체됐다 — 원형 아이콘 장식·infoDark 글자를 대체.
+      //   지키는 성질: 로고 행(로고 + 알림)이 머리 맨 위에 있고, 구 로고 asset 으로 되돌아가지 않는다.
       final flat = _flat(header);
-      expect(header.contains("assets/icons/app_icon_foreground.png"), true);
+      final row = flat.indexOf('Row(children: [ const AlfitWordmark(), const Spacer(), NotificationBadge(');
+      expect(row, isNot(-1), reason: '로고 행 = 공용 글자 로고 → 알림');
+      expect(row, lessThan(flat.indexOf(r"Text(TextLayout.keepWords('$name님'),")), reason: '로고 행이 이름보다 위');
       expect(header.contains("assets/icons/app_icon.png'"), false,
           reason: '구 로고 asset 으로 되돌리지 않는다');
-      expect(flat.contains('width: 32 * s, height: 32 * s, decoration: const BoxDecoration( '
-              'shape: BoxShape.circle, gradient: LinearGradient( '
-              'colors: [AppColors.infoDark, AppColors.info],'),
-          true, reason: '32px 그라데이션 원');
-      expect(flat.contains("Text('ALfit', style: TextStyle( fontSize: 20, "
-              'fontWeight: FontWeight.w900, color: AppColors.infoDark, letterSpacing: -0.6))'),
-          true, reason: '브랜드 글자 스타일');
+      expect(header.contains('app_icon_foreground.png'), false, reason: '대체된 그라데이션 원 로고로 되돌리지 않는다');
+      expect(flat.contains("Text('ALfit'"), false, reason: '글자 브랜드 블록으로 되돌리지 않는다');
     });
   });
 
@@ -206,12 +214,19 @@ void main() {
     });
 
     test('03-d 실제 grouped surface가 이것을 쓴다 (§9)', () {
-      // [HOME-V2-08D.2] Hero shell + skeleton이 같은 토큰을 재사용해 11곳.
-      expect('decoration: _groupSurface,'.allMatches(code).length, 9);
-      expect(_codeOf(_bodyOf(home, 'Widget _heroShell(')).contains('_groupSurface'),
-          true);
-      expect(_codeOf(_bodyOf(home, 'Widget _heroSkeleton(')).contains('_groupSurface'),
-          true);
+      // [F1 · CP04 · 판정304b] 섹션 카드 표면이 홈 전용 _groupSurface 에서 앱 공통 개념 표면 ConceptSurface.raised()
+      //   (정밀 §6 · 지원자 홈과 같은 한 벌)로 옮겨졌고, Hero shell·skeleton 은 판정304b 로 없어졌다(Hero = 첫 준비 카드만).
+      //   지키는 성질: 섹션마다 값을 따로 적지 않고 **하나의 공통 토큰**을 쓴다. _groupSurface 는 준비 카드 한 곳에만 남는다.
+      for (final sig in [
+        'Widget _todayCard(',
+        'Widget _buildPostingStatus(',
+        'Widget _buildFutureStaffing(',
+        'Widget _buildActionDashboard(',
+      ]) {
+        expect(_codeOf(_bodyOf(home, sig)).contains('decoration: ConceptSurface.raised(),'), true, reason: sig);
+      }
+      expect('decoration: _groupSurface,'.allMatches(code).length, 1);
+      expect(_codeOf(_bodyOf(home, 'Widget _buildPostingSetupCard(')).contains('decoration: _groupSurface,'), true);
     });
 
     test('03-e 섹션별로 흩어져 있던 값이 사라졌다', () {
@@ -237,8 +252,13 @@ void main() {
     });
 
     test('03-h 전경 white는 건드리지 않았다 (§10)', () {
-      expect('foregroundColor: Colors.white'.allMatches(code).length, 1);
-      expect(code.contains('selected ? Colors.white : AppColors.grey500'), true);
+      // [F1 · 색 토큰 정리] 브랜드 위 전경 흰색이 직접 `Colors.white` 대신 토큰 AppColors.textOnDark(= 0xFFFFFFFF)로 적힌다 — 값 그대로.
+      //   선택된 역할 전환 칸의 비선택 색은 현행 원문 textSecondary 다(이전 grey500). 전경이 흰색이라는 성질은 그대로.
+      expect('foregroundColor: AppColors.textOnDark'.allMatches(code).length, 1);
+      expect(code.contains('selected ? AppColors.textOnDark : AppColors.textSecondary'), true);
+      expect(File('lib/theme/app_colors.dart').readAsStringSync()
+          .contains('static const Color textOnDark = Color(0xFFFFFFFF);'), true, reason: '토큰 값 = 흰색');
+      expect(code.contains('foregroundColor: Colors.white'), false, reason: '직접 색 대신 토큰 한 벌');
     });
   });
 
@@ -247,14 +267,17 @@ void main() {
   // ══════════════════════════════════════════════════════════════
   group('04. page background · spacing · 문구', () {
     test('04-a page background 무변경 (§14)', () {
-      expect(code.contains('backgroundColor: AppColors.grey50'), true);
+      // [F1 · CP04 정밀 §6] 두 홈 배경을 white(AppColors.surface)로 정돈 — 최상위 그룹은 raised 한 겹(전역 Scaffold 기본값은 그대로).
+      expect(code.contains('backgroundColor: AppColors.surface'), true);
+      expect(code.contains('backgroundColor: AppColors.grey50'), false);
     });
 
     test('04-b spacing — Hero 아래 20, 섹션 사이 16 (§27)', () {
       // [HOME-V2-08D.2] 섹션 조립이 _buildSections로 옮겨졌다.
+      // [F1 · CP04] 간격 값이 `20 * s`/`16 * s` 에서 공통 토큰 ConceptSpace.sectionGap(24 · 섹션 끝→다음 제목)으로 바뀌었다.
       final sec = _codeOf(_bodyOf(home, 'List<Widget> _buildSections('));
-      expect(sec.contains('SizedBox(height: 20 * s)'), true);
-      expect(sec.contains('SizedBox(height: 16 * s)'), true);
+      expect(sec.contains('final out = <Widget>[const SizedBox(height: ConceptSpace.sectionGap)];'), true, reason: '머리 아래');
+      expect(sec.contains('if (i > 0) out.add(const SizedBox(height: ConceptSpace.sectionGap));'), true, reason: '섹션 사이');
       // Hero 밑에 아무 섹션도 없으면 여백을 만들지 않는다
       expect(sec.contains('if (sections.isEmpty) return const [];'), true);
     });
@@ -276,7 +299,8 @@ void main() {
     });
 
     test('04-d section 이름 무변경 (§16)', () {
-      for (final t in ["'오늘'", "'처리할 일'", "'다가오는 7일'"]) {
+      // [F1 · 판정304b §4] 섹션 이름이 판정으로 바뀌었다 — 이 이름들이 코드에 있다는 고정은 그대로.
+      for (final t in ["'오늘의 근무'", "'처리할 일'", "'공고 현황'", "'다가오는 근무'"]) {
         expect(home.contains(t), true, reason: t);
       }
     });
@@ -284,7 +308,8 @@ void main() {
     test('04-e _sectionHeader 구조 무변경 (§16)', () {
       expect(
         _flat(code).contains(
-            'Widget _sectionHeader(BuildContext context, double s, String title, {String? action, VoidCallback? onAction})'),
+            // [F1 · 판정304b] 범위 부제(subtitle · 예: 앞으로 7일 · 전체 n개 사업장)가 선택 인자로 하나 늘었다 — 제목·행동 구조는 그대로.
+            'Widget _sectionHeader(BuildContext context, double s, String title, {String? action, VoidCallback? onAction, String? subtitle})'),
         true,
       );
     });
@@ -302,14 +327,14 @@ void main() {
       expect(code.contains('Widget _buildAdaptiveHero('), true);
       expect(code.contains('Widget _heroSkeleton('), true);
       expect(code.contains('_HeroState _heroStateOf('), true);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('05-b section gate가 적용됐다', () {
       final sec = _codeOf(_bodyOf(home, 'List<Widget> _buildSections('));
       expect(sec.contains('if (_showTodaySection)'), true);
       expect(sec.contains('if (_showTaskSection(hero, hasRows, hasHealthNotice))'), true);
       expect(sec.contains('if (_showUpcomingSection)'), true);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('05-c 대체된 empty 문구가 제거됐다 (§18, §19)', () {
       // 주석에는 제거 이유로 남아 있으므로 코드만 본다
@@ -318,8 +343,10 @@ void main() {
       // 남는 것: task 0 한 줄 + 영역별 error 문구
       // [HOME-V2-08D.4] `향후 7일 인원이 모두 충원됐어요`도 사라졌다 —
       //   충원 완료된 날짜가 목록에 행으로 들어오면서 대신할 필요가 없어졌다.
-      expect(code.contains("'처리할 업무가 없어요'"), true);
-      expect(code.contains("'향후 인력 현황을 불러오지 못했습니다'"), true);
+      // [F1 · 판정304b · home_contract §8] 남는 두 문구의 현행 원문 — task 0 = `지금 처리할 일이 없어요`,
+      //   향후 인력 실패 = 다가오는 근무 칸 `다가오는 근무를 불러오지 못했어요`(해요체 · 뜻 같음).
+      expect(code.contains("'지금 처리할 일이 없어요'"), true);
+      expect(code.contains("'다가오는 근무를 불러오지 못했어요'"), true);
       expect(code.contains("'향후 7일 인원이 모두 충원됐어요'"), false);
     });
 
@@ -327,7 +354,10 @@ void main() {
       // [HOME-V2-08D.3] 08D.1/08D.2에서 "아직 없다"로 고정하던 자리.
       //   generic 문구가 아닌 canonical 이름으로 들어왔는지까지 같이 본다.
       final ops = _codeOf(_bodyOf(home, 'Widget _buildTodayOps('));
-      expect(ops.contains("'당일 명단'"), true);
+      // [F1 · 판정304b] 오늘의 근무 일반 탐색 버튼 두 개의 canonical 이름 — `업무별 현황` · `근무자 명단`(옛 `당일 명단`).
+      expect(ops.contains("('업무별 현황', "), true);
+      expect(ops.contains("('근무자 명단', "), true);
+      expect(ops.contains("'당일 명단'"), false);
       expect(ops.contains("'상세보기'"), false);
       expect(ops.contains("'전체보기'"), false);
     });
@@ -341,13 +371,13 @@ void main() {
       expect(st.contains(r"$required명 중 $confirmed명 확정"), true);
       final issues = _codeOf(_bodyOf(home, 'List<Widget> _buildTodayIssueRows('));
       expect(issues.contains('_todayIssueRow(s,'), true);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('05-f upcoming interaction 무변경', () {
       final f = _codeOf(_bodyOf(home, 'Widget _buildFutureShortageRow('));
       expect(f.contains('_navigateToDayApplicantsForDate(context, day)'), true);
       expect(f.contains('Icons.chevron_right'), true);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
   });
 
   // ══════════════════════════════════════════════════════════════
@@ -361,7 +391,7 @@ void main() {
       expect(dash.contains('_makeActionRows(context, s, up, cs)'), true);
       // 9종 row 전부 살아 있다
       for (final label in [
-        "label: '퇴사 요청'", "label: '지원 검토'", "label: '스케줄 변경 요청'",
+        "label: '퇴사 요청'", "label: '지원 검토'", "label: '일정 변경 요청'", // [F1 · DU 문구 감사 2026-11-11] 제목만 바뀜
         "label: '계약 미발송'", "label: '마감 필요'", "label: '중간정산 요청'",
         "label: '급여 변경 요청'", "label: '이체 대기'", "label: '계약 확인 필요'",
       ]) {
@@ -375,7 +405,7 @@ void main() {
       expect(home.contains('_openTodayAttendanceDialog(context)'), true);
       expect('_safeNavigate('.allMatches(code).length >= 8, true);
       expect(code.contains('_requireApprovedBusiness('), true);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('06-c mutation freshness 무변경 (§22)', () {
       final att = _flat(
@@ -387,7 +417,7 @@ void main() {
       final create = _flat(_codeOf(_bodyOf(home, 'void _openCreatePosting(')));
       expect(create.contains('WorkforceController.notifyDataChanged( origin: AdminMutationOrigin.home, )'),
           true);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('06-d self-origin skip 무변경 (§22)', () {
       final onMut = _flat(_codeOf(_bodyOf(home, 'void _onAdminMutation(')));
@@ -403,7 +433,7 @@ void main() {
       expect(code.contains('_partialStaffingNotice('), true);
       expect(code.contains('hasUsableData'), true);
       expect(code.contains('hasTodayTarget'), true);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('06-f loader 수 · API 호출 불변 (§23)', () {
       expect(
@@ -420,7 +450,7 @@ void main() {
       ]) {
         expect(refresh.contains(l), true, reason: l);
       }
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('06-g listener 무변경 (§23)', () {
       expect(code.contains('WorkforceController.dataRevision.addListener(_onAdminMutation)'),
@@ -461,7 +491,7 @@ void main() {
           true);
       expect(loader.contains('_todayFirstStart     = firstStart;'), true);
       expect(loader.contains('_todayWorkSummary    = _summarizeWork('), true);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('07-c 실패 시 파생값도 null — ERROR ≠ ZERO', () {
       final catchAt = loader.lastIndexOf('} catch (e) {');
@@ -469,7 +499,7 @@ void main() {
       expect(body.contains('_hasTodayRoster      = null;'), true);
       expect(body.contains('_todayFirstStart     = null;'), true);
       expect(body.contains('_todayWorkSummary    = null;'), true);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('07-d 요약은 대표값을 지어내지 않는다', () {
       final sum = _codeOf(_bodyOf(home, 'static String? _summarizeWork('));
@@ -477,6 +507,6 @@ void main() {
       expect(sum.contains("'시간대 \${ranges.length}개'"), true);
       expect(sum.contains("외 \${bizNames.length - 1}곳"), true);
       expect(sum.contains('return parts.isEmpty ? null : parts.join'), true);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
   });
 }

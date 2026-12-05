@@ -1,5 +1,6 @@
 import 'package:cloud_functions/cloud_functions.dart';
 
+import '../api/api_code.dart';
 import 'network_checker.dart'; // [impl_59] 오프라인 예외 안내
 
 /// [impl_58 · server_296–298] 관리자 화면이 받는 서버 거절 코드 → 짧은 안내.
@@ -42,6 +43,42 @@ class ServerRejectCode {
 
   /// 계약해지 요청·취소·거절 — 연결 계약을 끝까지 읽지 못함(처리 0)
   static const String contractScanTruncated = 'CONTRACT_SCAN_TRUNCATED';
+
+  /// [N5R · 판정303r E1] callablePublishTO — 공개 이력이 있는 장기 공고의 보존 게시 만료가 지나 다시 공개하지 않음(쓰기 0).
+  ///   예약 공개 스케줄러도 같은 값을 `tos.publishBlockedReason` 에 남긴다.
+  static const String postingPeriodEnded = 'POSTING_PERIOD_ENDED';
+}
+
+/// [N7C · 판정303r] 일괄 출근·퇴근 결과의 행별 사유(`failures[].reason`) 중 앱이 **설명하는 것만**.
+///   분리된 시간 정책 코드(afterShiftEnd · checkOutOutsideShift)는 승인된 정책이 아니므로 여기 두지 않는다(판정 F2).
+class BatchRowReason {
+  BatchRowReason._();
+
+  /// 근태 문서의 근무일(또는 실제 출퇴근 시각의 날짜)이 이 행의 근무일과 맞지 않아 처리하지 않음.
+  static const String attendanceDayMismatch = 'attendanceDayMismatch';
+
+  /// 퇴근 — 출근 기록이 없어 건너뜀.
+  static const String notCheckedIn = 'notCheckedIn';
+}
+
+const String postingPeriodEndedMessage =
+    '게시 기간이 끝난 공고라 다시 공개할 수 없어요 · 새로 모집하려면 다시 모집하기를 이용해 주세요';
+
+/// 재공개 거절(게시 기간 종료).
+String? postingPeriodEndedMessageOf(Object error) =>
+    serverRejectCodeOf(error) == ServerRejectCode.postingPeriodEnded ? postingPeriodEndedMessage : null;
+
+/// 일괄 처리 결과 `failures` 의 [reason] 건수(모양이 다르면 0 — 지어내지 않는다).
+int batchReasonCount(Object? data, String reason) {
+  final failures = data is Map ? data['failures'] : null;
+  if (failures is! List) return 0;
+  return failures.where((f) => f is Map && f['reason'] == reason).length;
+}
+
+/// 근무일 불일치 건수 안내(없으면 '').
+String attendanceDayMismatchNote(Object? data) {
+  final n = batchReasonCount(data, BatchRowReason.attendanceDayMismatch);
+  return n > 0 ? '\n근무일이 맞지 않는 근태라 처리하지 않은 근무 $n건 · 목록을 새로 고친 뒤 확인해 주세요' : '';
 }
 
 /// 서버 details.code. FirebaseFunctionsException 이 아니거나 code 가 없으면 null.
@@ -181,14 +218,6 @@ String? contractScanTruncatedMessageOf(Object error) =>
         ? contractScanTruncatedMessage
         : null;
 
-/// 그 밖의 실패 — 서버 문구가 있으면 그것, 없으면 [fallback](예외 문자열 0).
-String serverMessageOr(Object error, String fallback) {
-  if (error is FirebaseFunctionsException && (error.message?.trim().isNotEmpty ?? false)) {
-    return error.message!.trim();
-  }
-  return fallback;
-}
-
 // ── 지급정보 갱신(callableRefreshWagePaymentSnapshot) skipped 사유 ──────
 
 /// [server_297 §3] 건별 거래에서 급여 권한이 회수되면 남은 건은 `permissionRevoked` 로 건너뛴다.
@@ -229,9 +258,6 @@ const String idCardUnusableApplicationInactive = 'GRANT_APPLICATION_INACTIVE';
 
 /// 일괄 확정 중 겹침 확인을 끝내지 못해 확정하지 않은 건수 한 줄.
 String overlapIncompleteBatchNote(int n) => '근무 겹침 확인을 끝내지 못해 확정하지 않은 $n명 · 다시 시도해 주세요';
-
-/// 확정 취소 서비스가 false(서버 거절 · 결과 확인 불가)를 돌려준 뒤 — 성공이라 말하지 않고 다시 읽은 상태를 보게 한다.
-const String confirmCancelNotDoneMessage = '확정을 취소하지 못했어요 · 목록을 다시 불러왔으니 상태를 확인해 주세요';
 
 // ── [impl_59] 확정 취소 결과 · 관리자 처리 실패 공용 안내 ─────────────────
 
@@ -310,8 +336,8 @@ class ConfirmCancelResult {
     final code = serverRejectCodeOf(error) ?? error.code;
     if (serverOutcomeUnknownCodes.contains(error.code)) return ConfirmCancelResult.unknown(code);
     final message = switch (error.code) {
-      'not-found' => confirmCancelNotFoundMessage,
-      'permission-denied' => confirmCancelPermissionMessage,
+      ApiCode.notFound => confirmCancelNotFoundMessage,
+      ApiCode.permissionDenied => confirmCancelPermissionMessage,
       _ => adminActionErrorMessage(error, fallback: confirmCancelRejectedFallback),
     };
     return ConfirmCancelResult._(success: false, outcomeUnknown: false, code: code, message: message);

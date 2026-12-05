@@ -22,6 +22,7 @@ for (const [m, ks] of [['http', ['request', 'get']], ['https', ['request', 'get'
 }
 globalThis.fetch = () => { NET.push('fetch'); throw new Error('[차단] fetch'); };
 
+const {readServerSource} = require('./support/server_source');
 const test = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
@@ -60,7 +61,7 @@ const ROOTS = [
 ];
 const {exports: X, info} = loadIndexClosure(ROOTS, F, {HttpsError, console: QCON, Date: FakeDate});
 console.log('[폐포] ' + info);
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+const SRC = readServerSource();
 const TCP = require(path.join(__dirname, '..', 'lib', 'terms_consent_payload.js'));
 
 const Ts = F.Ts;

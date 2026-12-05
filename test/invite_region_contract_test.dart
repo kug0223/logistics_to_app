@@ -26,11 +26,12 @@ import 'package:ALfit/models/core/invite_region_preference.dart';
 import 'package:ALfit/models/core/user_region.dart';
 import 'package:ALfit/utils/format_helper.dart';
 import 'package:ALfit/utils/region_key.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -351,7 +352,9 @@ void main() {
     test('06-a preference writer는 본인 uid만 쓴다', () {
       final fn = _tsSliceOf(cfRaw, 'export const callableSetInviteRegions',
           'export const callableSyncInviteKeys');
-      expect(fn.contains('const uid = request.auth.uid;'), isTrue);
+      // [R4-T2] 호출자 uid = 공용 장치 requireAuth(request)(돌려주는 값이 request.auth.uid · common/guard.ts).
+      expect(fn.contains('const uid = requireAuth(request);'), isTrue);
+      expect(File('functions/src/common/guard.ts').readAsStringSync(), contains('return request.auth.uid;'));
       // 대상 uid를 입력으로 받지 않는다 — 관리자가 남의 설정을 바꿀 수 없다
       expect(fn.contains('targetUid'), isFalse);
       expect(fn.contains('db.collection("worker_availability").doc(uid)'), isTrue);
@@ -374,8 +377,11 @@ void main() {
     });
 
     test('06-c 후보 조회는 canManageTo를 요구한다 (§22)', () {
-      expect(getWorkers.contains('awPerms?.canManageTo !== true'), isTrue);
-      expect(getWorkers.contains('TO 관리 권한이 없습니다.'), isTrue);
+      // [R4-T2] 공용 장치 authorizeBusiness(canManageTo) — 플래그가 true 가 아니면 'TO 관리 권한이 없습니다.'(common/guard.ts).
+      expect(getWorkers.contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageTo"});'), isTrue);
+      final guard = File('functions/src/common/guard.ts').readAsStringSync();
+      expect(guard.contains('canManageTo: "TO 관리 권한이 없습니다."'), isTrue);
+      expect(guard.contains('if (flags[p] !== true) throw new HttpsError("permission-denied", opts.deniedMessage ?? SRV_BIZ_PERM_DENIED[p]);'), isTrue);
     });
 
     test('06-d 전국 스캔이 아니다 — 지역과 날짜를 한 쿼리로 좁힌다 (§17/§33)', () {
@@ -463,17 +469,18 @@ void main() {
       for (final f in const ['inviteEnabled', 'inviteRegions', 'inviteRegionKeys']) {
         expect(payload.contains('$f:'), isFalse, reason: '$f 를 덮어쓴다');
       }
-      // 문서 삭제는 초대 설정까지 지운다 — 날짜만 비운다
+      // 문서 삭제는 초대 설정까지 지운다 — 서비스가 문서를 지우지 않는다
+      //   (날짜 비우기 래퍼 clearAvailability 는 앱 호출 0 이라 A0 에서 삭제)
       final svc = _codeOf(_src(_availSvcPath));
       expect(svc.contains('.delete()'), isFalse);
-      expect(svc.contains('_setDates(const [])'), isTrue);
     });
 
     test('07-f 가입 필수 단계를 추가하지 않았다 (§9)', () {
-      for (final p in const [
-        'lib/screens/auth/register_screen.dart',
-        'lib/screens/auth/foreign_register_screen.dart',
-      ]) {
+      // [L1 · 12-04] 옛 외국인 가입 화면은 지웠다(서버 LEGACY_SIGNUP_CLOSED) — 지금 가입 흐름(signup/) 전체를 본다.
+      final signupFiles = Directory('lib/screens/auth/signup').listSync().whereType<File>()
+          .map((f) => f.path.replaceAll(r'\', '/')).where((p) => p.endsWith('.dart')).toList();
+      expect(signupFiles, isNotEmpty);
+      for (final p in signupFiles) {
         final s = _src(p);
         expect(s.contains('InviteRegionSettingsScreen'), isFalse,
             reason: '$p 가 초대 지역 설정을 가입 단계로 만들었다');
@@ -555,7 +562,7 @@ void main() {
       expect(cf.contains('export const callableSyncInviteKeys'), isTrue);
       final sync = _tsSliceOf(cfRaw, 'export const callableSyncInviteKeys',
           '// ─── callableGetAvailableWorkers');
-      expect(sync.contains('const uid = request.auth.uid;'), isTrue);
+      expect(sync.contains('const uid = requireAuth(request);'), isTrue); // [R4-T2] 공용 장치(같은 uid)
       // onSchedule / onDocumentWritten 트리거를 추가하지 않았다
       expect(sync.contains('onSchedule'), isFalse);
       expect(sync.contains('onDocumentWritten'), isFalse);

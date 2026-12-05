@@ -7,7 +7,7 @@
 //   - earlyArrivalUnit/lateUnit/overtimeUnit/earlyLeaveUnit 커스텀 조합
 //   - isZeroWork=true 발생 시나리오 (반올림 후 checkIn >= checkOut)
 //   - AttendanceRules.fromMap clamp 방어 전체 필드
-//   - resolveRules(null) 폴백
+//   - AttendanceRules.defaults() 기본값
 //   - 야간 교대 + 커스텀 earlyWindow 조합
 //
 // 명명 규칙: SCENARIO-ARC-그룹번호 (ARC = Attendance Rules Custom)
@@ -730,11 +730,11 @@ void main() {
   });
 
   // ═══════════════════════════════════════════════════════════
-  // SCENARIO-ARC-17: resolveRules(null) 폴백 검증
+  // SCENARIO-ARC-17: AttendanceRules.defaults() 기본값 (rules 없을 때 앱이 쓰는 값)
   // ═══════════════════════════════════════════════════════════
-  group('SCENARIO-ARC-17: resolveRules(null) 폴백', () {
-    test('ARC-17-1: null 전달 → defaults() 반환', () {
-      final r = resolveRules(null);
+  group('SCENARIO-ARC-17: AttendanceRules.defaults() 기본값', () {
+    test('ARC-17-1: 기본값', () {
+      final r = AttendanceRules.defaults();
       expect(r.earlyWindow,      30);
       expect(r.earlyArrivalUnit, 30);
       expect(r.lateGrace,         5);
@@ -742,12 +742,6 @@ void main() {
       expect(r.lateWindow,       30);
       expect(r.overtimeUnit,     10);
       expect(r.earlyLeaveUnit,   30);
-    });
-
-    test('ARC-17-2: 비null 전달 → 그대로 반환', () {
-      const custom = AttendanceRules(lateGrace: 10);
-      final r = resolveRules(custom);
-      expect(r.lateGrace, 10, reason: '커스텀 값 그대로 유지');
     });
   });
 

@@ -12,11 +12,13 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  // [R3-T2] 분할 뒤 본 파일이 CRLF 로 저장돼도 같은 원문으로 본다(줄 끝만 통일).
+  return readRepoSource(p).replaceAll('\r\n', '\n');
 }
 
 String _codeOf(String b) =>
@@ -237,7 +239,9 @@ void main() {
     });
 
     test('19d 화면이 실패 건을 말한다', () {
-      expect(att, contains("final failed = result.data['failed'] as int? ?? 0;"));
+      // [R3-T2] 창구(AlfitApi) 응답은 Map 그 자체 — `result['failed']` 도 같은 값을 읽는다.
+      expect(att.contains("final failed = result.data['failed'] as int? ?? 0;") ||
+          att.contains("final failed = result['failed'] as int? ?? 0;"), isTrue);
       expect(_flat(att), contains(
           r"ToastHelper.showWarning( '$processed명 출근 처리 · $failed명 처리하지 못했습니다')"));
     });
@@ -310,8 +314,8 @@ void main() {
       expect(f, contains(r"'$failed명 모두 처리하지 못했습니다'"));
       expect(f, contains(r"'$processed명 퇴근 처리 완료'"));
       // 두 진입점 모두 failed 를 읽는다.
-      expect("final failed = result.data['failed'] as int? ?? 0;"
-          .allMatches(att).length, 4,
+      expect("final failed = result.data['failed'] as int? ?? 0;".allMatches(att).length +
+          "final failed = result['failed'] as int? ?? 0;".allMatches(att).length, 4,
           reason: '출근 2 + 퇴근 2');
     });
   });

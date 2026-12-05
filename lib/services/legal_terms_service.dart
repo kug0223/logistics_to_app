@@ -21,6 +21,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
+import '../api/alfit_api.dart';
 import '../models/core/legal_terms_model.dart';
 
 class LegalTermsService {
@@ -43,11 +44,9 @@ class LegalTermsService {
   /// 글을 현재 약관인 것처럼 보여 주고 동의를 받으면, 사용자가 보지 않은
   /// 글에 동의한 기록이 생긴다. 모르는 것은 모르는 것이다.
   Future<EffectiveLegalTerms> fetchEffectiveTerms() async {
-    final res = await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable('callableGetEffectiveLegalTerms',
-            options: HttpsCallableOptions(timeout: const Duration(seconds: 15)))
-        .call<Map<dynamic, dynamic>>();
-    return EffectiveLegalTerms.fromServer(res.data);
+    // 응답 없음(null)은 '모름' — fromServer 가 throw 하도록 빈 맵으로 바꾸지 않는다.
+    final data = await ApiTransport.instance.callRaw(ApiFns.callableGetEffectiveLegalTerms, null);
+    return EffectiveLegalTerms.fromServer(data as Map<dynamic, dynamic>?);
   }
 
   /// 편집용 약관 로드 — **슈퍼관리자 발행 화면 전용.**
@@ -142,11 +141,7 @@ class LegalTermsService {
     required LegalChangeType changeType,
     required int effectiveAtMs,
   }) async {
-    final res = await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable('callablePublishLegalRevision',
-            options:
-                HttpsCallableOptions(timeout: const Duration(seconds: 20)))
-        .call({
+    final data = await AlfitApi.instance.auth.publishLegalRevision({
       'itemId': item.id,
       'version': item.version,
       'title': item.title,
@@ -158,8 +153,7 @@ class LegalTermsService {
       'effectiveAt': effectiveAtMs,
       'expectedUpcomingVersion': item.upcoming?.version,
     });
-    final data = res.data;
-    return data is Map && data['effectiveAtMs'] is int;
+    return data['effectiveAtMs'] is int;
   }
 
   /// [.54] 같은 버전에 다른 본문을 보냈는가. 이 거절에는 `details.reason` 이

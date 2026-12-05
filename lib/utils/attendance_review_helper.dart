@@ -25,6 +25,7 @@
 //
 import '../models/core/attendance_model.dart';
 import 'attendance_status_helper.dart';
+import '../time/time.dart';
 
 class AttendanceReviewHelper {
   const AttendanceReviewHelper._();
@@ -38,7 +39,7 @@ class AttendanceReviewHelper {
     final h = int.tryParse(parts[0]);
     final m = int.tryParse(parts[1]);
     if (h == null || m == null) return null;
-    return DateTime(workDate.year, workDate.month, workDate.day, h, m);
+    return Kst.atMinutes(workDate, h * 60 + m); // [R6 J27 D5] 근무일 KST 자정 + HH:mm(instant) — 기기 시간대 무관
   }
 
   /// 퇴근 예정 시각 — 종료가 시작보다 이르면 익일로 넘긴다 (야간 시프트).

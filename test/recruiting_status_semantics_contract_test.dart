@@ -12,10 +12,15 @@
 //   그리고 색 하나에 의미를 걸지 않는다 — 라벨과 아이콘이 함께 말한다.
 //   (색각 이상·흑백 캡처·저조도에서 색만으로 읽히는 상태는 읽히지 않는 상태다)
 
-import 'dart:io';
+import 'package:ALfit/models/core/to_model.dart' show TOStatus;
+import 'package:ALfit/presentation/presentation.dart';
+import 'package:ALfit/theme/app_colors.dart';
+import 'package:ALfit/utils/slot_status_util.dart' show SlotDisplayStatus;
+import 'package:flutter/material.dart' show Icons;
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readAppSource(p);
 
 /// 주석을 걷어낸다 — 아래 검사는 **코드**에만 걸린다.
 /// (이 패치의 설명 주석 자체가 `successBg` 같은 단어를 담고 있다)
@@ -62,36 +67,64 @@ void main() {
   // A~C. 세 상태가 각자 색을 갖는다
   // ══════════════════════════════════════════════════════════════
 
-  test('RS-A RECRUITING 은 정보색 파랑이다', () {
+  // [R6 J36 · 대표 12-04 「앱 브랜드 디자인 조화 통일」] 모집중 = 진행 → brand 짝(파랑 계열 · green·채움 CTA 아님).
+  test('RS-A RECRUITING 은 brand 짝(파랑 계열)이다', () {
+    // [R6-T1b · 같은 뜻] 배지는 상태 표(StatusPresentations.ofSlot)에 위임됐다 — 색은 표에서 확인한다.
     final s = _slice(badge, 'case SlotDisplayStatus.recruiting:', 'Widget _badge(');
-    expect(s, contains('AppColors.infoDeep'));
-    expect(s, contains('AppColors.infoBg'));
+    expect(s, contains('StatusPresentations.ofSlot(SlotDisplayStatus.recruiting)'));
+    expect(s, contains('color: r.fg'));
+    expect(s, contains('bgColor: r.bg'));
+    final r = StatusPresentations.ofSlot(SlotDisplayStatus.recruiting);
+    expect(r.fg, AppColors.brand);
+    expect(r.bg, AppColors.brandSurface);
     for (final g in _greenTokens) {
       expect(s, isNot(contains(g)), reason: '모집중이 다시 green 으로 돌아갔다: $g');
     }
   });
 
+  // [R6 닫기 · J32] R6-B 가 모집 완료·마감 갈래도 상태 표에 위임했다(A7 §5-26: 모집 완료 글자 successDeep → 표 FULL successDark ·
+  //   마감 글자 grey700 → 표 neutral textSecondary). 'FULL = green · CLOSED = grey · 셋이 겹치지 않음' 이라는 뜻은 그대로 표 값으로 단언한다.
+  const fullStart = 'if (recruitmentComplete) {';
+  const closedStart = 'final c = StatusPresentations.ofSlot(status);';
+
   test('RS-B FULL(모집 완료)은 green 이다', () {
-    final s = _slice(badge, 'if (recruitmentComplete) {', 'icon: Icons.lock,');
-    expect(s, contains('AppColors.successDeep'));
-    expect(s, contains('AppColors.successBg'));
+    final s = _slice(badge, fullStart, closedStart); // [R6 닫기 · J32] 구간 끝 = 마감 갈래 시작
+    expect(s, contains('StatusPresentations.ofPosting(TOStatus.full)'));
+    expect(s, contains('color: full.fg'));
+    expect(s, contains('bgColor: full.bg'));
     expect(s, contains('recruitmentCompleteLabel'));
+    final f = StatusPresentations.ofPosting(TOStatus.full);
+    expect(f.tone, StatusTone.success); // [R6 닫기 · J32] green family
+    expect(f.fg, AppColors.successDark);
+    expect(f.bg, AppColors.successBg);
   });
 
   test('RS-C CLOSED 는 grey 다', () {
-    final s = _slice(badge, 'icon: Icons.lock,', 'case SlotDisplayStatus.scheduled:');
-    expect(s, contains('AppColors.grey700'));
-    expect(s, contains('AppColors.grey100'));
+    final s = _slice(badge, closedStart, 'case SlotDisplayStatus.scheduled:'); // [R6 닫기 · J32]
+    expect(s, contains('color: c.fg'));
+    expect(s, contains('bgColor: c.bg'));
+    for (final st in [SlotDisplayStatus.closed]) {
+      final c = StatusPresentations.ofSlot(st);
+      expect(c.tone, StatusTone.neutral); // [R6 닫기 · J32] grey(neutral) 짝
+      expect(c.fg, AppColors.textSecondary);
+      expect(c.bg, AppColors.grey100);
+    }
   });
 
   test('RS-C2 세 상태의 색이 서로 겹치지 않는다', () {
     final recruiting =
         _slice(badge, 'case SlotDisplayStatus.recruiting:', 'Widget _badge(');
-    final full = _slice(badge, 'if (recruitmentComplete) {', 'icon: Icons.lock,');
-    expect(recruiting.contains('AppColors.infoDeep'), isTrue);
-    expect(full.contains('AppColors.infoDeep'), isFalse);
-    expect(full.contains('AppColors.successDeep'), isTrue);
-    expect(recruiting.contains('AppColors.successDeep'), isFalse);
+    // [R6 닫기 · J32/J36] 세 상태 색은 모두 표에서 온다 — 표 값끼리 fg·bg 가 서로 다른지 본다.
+    final r = StatusPresentations.ofSlot(SlotDisplayStatus.recruiting);
+    final f = StatusPresentations.ofPosting(TOStatus.full);
+    final c = StatusPresentations.ofSlot(SlotDisplayStatus.closed);
+    expect(r.bg, AppColors.brandSurface);
+    expect({r.fg, f.fg, c.fg}.length, 3, reason: '글자색이 겹친다');
+    expect({r.bg, f.bg, c.bg}.length, 3, reason: '바탕색이 겹친다');
+    expect(r.fg == AppColors.successDeep || r.fg == AppColors.successDark || r.bg == AppColors.successBg, isFalse);
+    expect(f.bg == AppColors.brandSurface, isFalse);
+    expect(recruiting.contains('AppColors.success'), isFalse);
+    expect(recruiting.contains('TOStatus.full'), isFalse);
   });
 
   // ══════════════════════════════════════════════════════════════
@@ -99,10 +132,18 @@ void main() {
   // ══════════════════════════════════════════════════════════════
 
   test('RS-D 라벨과 아이콘이 그대로다', () {
-    expect(badge, contains("label: '모집중'"));
-    expect(badge, contains('Icons.campaign'), reason: '모집중 아이콘');
-    expect(badge, contains('Icons.check_circle'), reason: '모집 완료 아이콘');
-    expect(badge, contains('Icons.lock'), reason: '마감 아이콘');
+    // [R6-T1b · 같은 뜻] 모집중 라벨·아이콘은 상태 표가 준다(배지는 r.label · r.icon).
+    final r = StatusPresentations.ofSlot(SlotDisplayStatus.recruiting);
+    expect(r.label, '모집중');
+    expect(r.icon, Icons.campaign, reason: '모집중 아이콘');
+    expect(badge, contains('label: r.label'));
+    expect(badge, contains('icon: r.icon!'));
+    // [R6 닫기 · J32] 모집 완료·마감 아이콘도 표가 준다(배지는 full.icon · c.icon).
+    expect(badge, contains('icon: full.icon!'));
+    expect(badge, contains('icon: c.icon!'));
+    expect(StatusPresentations.ofPosting(TOStatus.full).icon, Icons.check_circle, reason: '모집 완료 아이콘');
+    expect(StatusPresentations.ofSlot(SlotDisplayStatus.closed).icon, Icons.lock, reason: '마감 아이콘');
+    expect(StatusPresentations.ofSlot(SlotDisplayStatus.closed).label, '마감');
     expect(badge, contains("static const String recruitmentCompleteLabel = '모집 완료'"));
   });
 
@@ -149,6 +190,7 @@ void main() {
 
   test('RS-G 모집중 표면이 파랑 계열을 쓴다', () {
     const blue = [
+      'AppColors.brand', // [R6 J36 · 대표 12-04 「앱 브랜드 디자인 조화 통일」]
       'AppColors.info',
       'AppColors.infoBg',
       'AppColors.infoDark',

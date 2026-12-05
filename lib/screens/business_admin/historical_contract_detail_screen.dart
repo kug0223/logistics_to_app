@@ -8,6 +8,7 @@ import '../../services/historical_contract_service.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/contract_status_visual.dart';
 import '../../utils/format_helper.dart';
+import '../../presentation/money_format.dart' show Money;
 import '../../utils/navigation_helper.dart';
 import '../../utils/responsive_helper.dart';
 import '../../utils/text_layout.dart';
@@ -24,7 +25,7 @@ import '../common/notification_screen.dart';
 class HistoricalContractDetailScreen extends StatefulWidget {
   final String contractId;
 
-  /// [DU345 seam] 서비스 주입 지점(시험 · 표시 검증용). null 이면 HistoricalContractService() — 기존과 같다.
+  /// 서비스 주입 지점(시험 · 표시 검증용). null 이면 HistoricalContractService — 기존과 같다.
   final HistoricalContractService? service;
 
   const HistoricalContractDetailScreen({
@@ -185,7 +186,7 @@ class _HistoricalContractDetailScreenState
               color: AppColors.grey600, // [DU345] grey400 → grey600
             ),
             SizedBox(height: ResponsiveHelper.spacing(context, 16)),
-            // [DU345 r2] 실패 문구 낱말 단위(320 · 2.0 '못 / 했습니다')
+            // 실패 문구 낱말 단위(320 · 2.0 '못 / 했습니다')
             Text(
               TextLayout.keepWords('계약서를 불러오지 못했습니다.'),
               semanticsLabel: '계약서를 불러오지 못했습니다.',
@@ -365,7 +366,7 @@ class _HistoricalContractDetailScreenState
         border: Border.all(color: AppColors.grey200),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
+            color: AppColors.shadow04,
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -500,7 +501,7 @@ class _HistoricalContractDetailScreenState
                     height: ResponsiveHelper.iconSize(context, 16),
                     child: const CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: Colors.white,
+                      color: AppColors.textOnDark,
                     ),
                   )
                 : const Icon(Icons.picture_as_pdf_outlined),
@@ -539,14 +540,14 @@ class _HistoricalContractDetailScreenState
   ({String label, DateTime? date}) _resolveDate(
       HistoricalContractDetail detail) {
     switch (detail.status) {
-      case 'completed':
+      case 'completed': // presentation-ok: 상태별 날짜 항목 이름·PDF 없음 안내 문장(상태 이름 아님)
         return (
           label: '완료일',
           date: detail.workerSignedAt ??
               detail.employerSignedAt ??
               detail.createdAt,
         );
-      case 'voided':
+      case 'voided': // presentation-ok: 상태별 날짜 항목 이름·PDF 없음 안내 문장(상태 이름 아님)
         return (
           label: '무효화일',
           date: detail.contractVoidedAt ?? detail.createdAt,
@@ -556,7 +557,7 @@ class _HistoricalContractDetailScreenState
     }
   }
 
-  // [R8-INTEGRATED §7] 목록 화면과 **같은 표**를 쓴다. 상세로 들어갔을 때
+  // 목록 화면과 **같은 표**를 쓴다. 상세로 들어갔을 때
   //   배지 색이 바뀌면 같은 계약이 다른 상태처럼 읽힌다.
   ({Color bg, Color fg}) _statusColors(String? status) {
     final c = contractStatusColorsOf(status);
@@ -569,13 +570,13 @@ class _HistoricalContractDetailScreenState
   static const double _badgePadH = 10;
 
   String _noPdfCopy(HistoricalContractDetail detail) {
-    if (detail.status == 'voided') {
+    if (detail.status == 'voided') { // presentation-ok: 상태별 날짜 항목 이름·PDF 없음 안내 문장(상태 이름 아님)
       if (detail.voidReason == 'BUSINESS_DELETED') {
         return '사업장 삭제로 근로자 서명 전 계약이 종료되어 PDF가 생성되지 않았습니다.';
       }
       return '이 계약에는 저장/공유할 수 있는 PDF가 없습니다.';
     }
-    if (detail.status == 'completed') {
+    if (detail.status == 'completed') { // presentation-ok: 상태별 날짜 항목 이름·PDF 없음 안내 문장(상태 이름 아님)
       return '계약서 PDF를 찾을 수 없습니다.';
     }
     return '이 계약에는 저장/공유할 수 있는 PDF가 없습니다.';
@@ -748,11 +749,7 @@ class _SlotRow extends StatelessWidget {
     if (workDate != null) parts.add(workDate);
     if (hasTime) parts.add('${slot.startTime} ~ ${slot.endTime}');
     if (hasWage) {
-      final formatted = slot.wage.toString().replaceAllMapped(
-            RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-            (m) => '${m[1]},',
-          );
-      parts.add('${_wageTypeLabel(slot.wageType)} $formatted원');
+      parts.add('${_wageTypeLabel(slot.wageType)} ${Money.won(slot.wage!)}');
     }
 
     return Padding(

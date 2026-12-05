@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 
+import '../api/alfit_api.dart';
+
 /// [POSTING-QUOTA-45] 공고 탭 한도 요약 — 서버 `callableGetPostingQuotaSummary` 응답 하나만 믿는다.
 ///
 ///   공고 목록 항목을 세지 않는다. 서버 한도는 소유자 전체 사업장에서 관리자·서브관리자가
@@ -132,7 +134,7 @@ class PostingQuotaStore {
 
   static const int _chunk = 20;
 
-  /// [PERF impl_22 · 판정291 L32 Quota] 나눠 묻기를 동시에 몇 개까지 보내는가(제한 병렬).
+  /// 나눠 묻기를 동시에 몇 개까지 보내는가(제한 병렬).
   @visibleForTesting
   static int maxConcurrentChunks = 3;
 
@@ -147,7 +149,7 @@ class PostingQuotaStore {
   @visibleForTesting
   static int fetchCount = 0;
 
-  /// [POSTING-QUOTA-46] 한 번의 읽기(나눠 묻기 포함) 전체 대기 상한 — 앱 기준.
+  /// 한 번의 읽기(나눠 묻기 포함) 전체 대기 상한 — 앱 기준.
   ///   서버 요청을 취소하거나 서버 실패를 증명하는 값이 아니다. 넘으면 숫자 없이 '확인 불가' 다.
   @visibleForTesting
   static Duration budget = const Duration(seconds: 30);
@@ -161,11 +163,8 @@ class PostingQuotaStore {
   static List<String> _lastIds = const [];
 
   static Future<Object?> _callServer(List<String> businessIds) async {
-    final r = await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable('callableGetPostingQuotaSummary',
-            options: HttpsCallableOptions(timeout: const Duration(seconds: 15)))
-        .call<Object?>({'businessIds': businessIds});
-    return r.data;
+    return ApiTransport.instance.callRaw(ApiFns.callableGetPostingQuotaSummary, {'businessIds': businessIds},
+        timeout: const Duration(seconds: 15));
   }
 
   static String keyOf(String uid, Iterable<String> businessIds) {
@@ -205,7 +204,7 @@ class PostingQuotaStore {
     });
   }
 
-  /// [PERF impl_22 · 판정291 L32 Quota] 20개씩 나눈 묶음을 **최대 [maxConcurrentChunks] 개 동시에** 묻는다(예전: 하나씩 차례로).
+  /// 20개씩 나눈 묶음을 **최대 [maxConcurrentChunks] 개 동시에** 묻는다(예전: 하나씩 차례로).
   ///   의미는 예전과 같다:
   ///   · 합치기는 **입력 순서**로 한다(같은 scopeToken 은 [PostingQuotaResult.merge] 가 하나로 · 사용량을 더하지 않는다).
   ///   · 한 묶음이라도 실패하면 전체 실패다 — 성공한 묶음만으로 숫자를 만들지 않는다. 어떤 실패를 올릴지는
@@ -259,7 +258,7 @@ class PostingQuotaStore {
       debugPrint('⚠️ [Quota] 한도 요약 대기 상한 초과(${budget.inSeconds}s)');
     } on FirebaseFunctionsException catch (e) {
       debugPrint('⚠️ [Quota] 한도 요약 조회 실패: ${e.code}');
-      if (e.code == 'permission-denied' || e.code == 'unauthenticated') status = PostingQuotaStatus.denied;
+      if (ApiError.from(e).isDenied) status = PostingQuotaStatus.denied;
     } catch (e) {
       debugPrint('⚠️ [Quota] 한도 요약 조회 실패: $e');
     }

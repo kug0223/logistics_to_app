@@ -22,13 +22,14 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/utils/contract_period.dart';
 import 'package:ALfit/utils/format_helper.dart';
+import 'support/server_source.dart';
 
 const _kstMs = 9 * 60 * 60 * 1000;
 
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), isTrue, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync().replaceAll('\r\n', '\n');
+  return readRepoSource(p).replaceAll('\r\n', '\n');
 }
 
 /// instant → KST 달력일 문자열. 화면·계약서·효력이 읽는 자.
@@ -118,7 +119,7 @@ void main() {
         markTestSkipped('functions/lib 미빌드 — 배포 산출물 없음');
         return;
       }
-      final js = lib.readAsStringSync();
+      final js = readRepoSource('functions/lib/index.js');
       expect(js.contains('contractPeriodEndMs'), isTrue,
           reason: '컴파일된 확정 핸들러가 규칙 모듈을 부른다');
       for (final gone in const [
@@ -130,7 +131,7 @@ void main() {
       }
       final mod = File('functions/lib/contract_period.js');
       expect(mod.existsSync(), isTrue, reason: 'v2 모듈이 컴파일돼 있다');
-      expect(mod.readAsStringSync().contains('v2-kst-civil-160'), isTrue);
+      expect(readRepoSource('functions/lib/contract_period.js').contains('v2-kst-civil-160'), isTrue);
     });
 
     test('CPX-A3 클라이언트는 규칙 버전을 선언해 보내지 않는다', () {
@@ -333,7 +334,7 @@ void main() {
       expect(model.contains("'contractEnd': contractEnd,"), isTrue);
       final svc = _src('lib/services/contract_service.dart');
       expect(svc.contains('computeContractEndDate'), isFalse);
-      for (final f in Directory('functions/src').listSync().whereType<File>()) {
+      for (final f in Directory('functions/src').listSync(recursive: true).whereType<File>()) { // [A3-분리] 도메인 폴더 포함
         expect(f.readAsStringSync().contains('snapshot.contractEnd ='), isFalse);
       }
     });

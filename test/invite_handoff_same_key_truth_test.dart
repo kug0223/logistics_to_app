@@ -125,11 +125,6 @@ class _Owner extends UserProvider {
   bool get permissionsLoaded => true;
   // `can`/`canForBusiness` 는 provider 의 private `_currentUser` 를 읽으므로
   // getter override 만으로는 켜지지 않는다. 오너는 전권이라는 계약 그대로 둔다.
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) =>
-      true;
 }
 
 BusinessModel _business() => BusinessModel(

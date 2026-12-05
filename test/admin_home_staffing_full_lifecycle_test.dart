@@ -16,6 +16,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/ui/staffing_readiness_model.dart';
+import 'support/server_source.dart';
 
 const _fnPath = 'functions/src/index.ts';
 const _modelPath = 'lib/models/ui/staffing_readiness_model.dart';
@@ -25,7 +26,7 @@ const _indexesPath = 'firestore.indexes.json';
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -522,12 +523,9 @@ void main() {
         partial: true,
         failedBusinessCount: 1,
         days: [],
-        publishedPostingCount: 0,
-        hasDraftPosting: false,
       );
       expect(m.hasUsableData, true);
-      expect(m.partial, true,
-          reason: 'publishedPostingCount 0은 부분합이므로 lifecycle 확정 불가');
+      expect(m.partial, true, reason: 'partial 이면 공고 없음 확정 불가');
     });
 
     test('08-b 전체 실패면 hasUsableData가 false다', () {
@@ -539,12 +537,9 @@ void main() {
       const m = StaffingReadinessModel(
         available: true,
         days: [],
-        publishedPostingCount: 0,
-        hasDraftPosting: false,
       );
       expect(m.hasUsableData, true);
       expect(m.partial, false);
-      expect(m.publishedPostingCount, 0);
     });
   });
 
@@ -641,12 +636,17 @@ void main() {
     });
 
     test('09-i authorization이 그대로다 (§14)', () {
-      expect(code.contains('subAdminBusinessIds'), true);
-      expect(code.contains('canManageTo'), true);
-      expect(code.contains('canManageWorkers'), true);
+      // [R6-T2 J01] 범위 결정이 공용 srvAdminScope(guard.ts)로 — 배정 필드(subAdminBusinessIds ∪ 옛 subAdminOf)·
+      //   canManageTo || canManageWorkers(기존 OR)·선택 사업장이 범위 밖이면 permission-denied 는 그대로.
+      final h = _flat(_codeOf(_src(_fnPath)));
+      expect(h.contains('await srvAdminScope(uid, userData, selectedBusinessId, {anyPerm: ["canManageTo", "canManageWorkers"]});'),
+          true);
+      final guard = _flat(_codeOf(File('functions/src/common/guard.ts').readAsStringSync()));
+      expect(guard.contains('Array.isArray(callerData?.subAdminBusinessIds)'), true);
+      expect(guard.contains('...srvAssignedSubAdminBusinessIds(userData)'), true);
       expect(
-        flat.contains(
-            'if (!businessIds.includes(trimmedId)) { throw new HttpsError("permission-denied"'),
+        guard.contains(
+            'if (!ids.includes(t)) throw new HttpsError("permission-denied"'),
         true,
       );
     });
@@ -662,25 +662,18 @@ void main() {
   group('10. 클라이언트 모델', () {
     final model = _src(_modelPath);
 
-    test('10-a 두 필드를 파싱한다', () {
-      expect(model.contains('final int publishedPostingCount;'), true);
-      expect(model.contains('final bool hasDraftPosting;'), true);
-      expect(
-        _flat(model).contains(
-            "publishedPostingCount: (map['publishedPostingCount'] as num?)?.toInt() ?? 0,"),
-        true,
-      );
-      expect(
-        model.contains(
-            "hasDraftPosting: (map['hasDraftPosting'] as bool?) ?? false,"),
-        true,
-      );
+    // [④b §E① 12-05] 새 앱 소비 0 → 앱 모델에서 두 필드를 뺐다. 서버 산출·반환(§07)은 구앱 호환으로 유지.
+    test('10-a 앱 모델은 두 값을 필드로 두지 않는다', () {
+      expect(model.contains('final int publishedPostingCount;'), false);
+      expect(model.contains('final bool hasDraftPosting;'), false);
     });
 
-    test('10-b 구 서버 응답에서 0 / false로 파싱된다', () {
-      const m = StaffingReadinessModel(available: true, days: []);
-      expect(m.publishedPostingCount, 0);
-      expect(m.hasDraftPosting, false);
+    test('10-b 두 값이 든 서버 응답도 그대로 파싱된다(구앱 호환 응답)', () {
+      final m = StaffingReadinessModel.fromData(const {
+        'available': true, 'days': [], 'publishedPostingCount': 3, 'hasDraftPosting': true,
+      });
+      expect(m.hasUsableData, true);
+      expect(m.days, isEmpty);
     });
 
     test('10-c 기존 getter 계약 무변경', () {
@@ -692,22 +685,21 @@ void main() {
 
     test('10-d signal이 Hero 분기에만 쓰인다', () {
       // [HOME-V2-08D.2] 08B.2에서는 "아직 UI에 쓰지 않았다"를 고정했다.
-      //   이제 Adaptive Hero가 쓴다. 다만 쓰이는 곳은 상태 판정 한 곳뿐이고,
-      //   task gate에는 절대 들어가지 않는다(공고 없음 ≠ 처리할 업무 없음).
+      // [F1 · U304b-B · 판정304b §4] Adaptive Hero 상태 열거(_HeroState/_heroStateOf)가 없어지고
+      //   Hero 는 첫 공고 준비 카드(_showSetupCard · 준비 단계 기반) 하나만 남았다. `공고 없음`·`작성 중`은
+      //   공고 현황 섹션이 말한다. 그래서 lifecycle signal 은 이제 홈 어디에서도 분기 근거가 아니다.
+      //   같은 의도(task gate 에 절대 들어가지 않는다 — 공고 없음 ≠ 처리할 업무 없음)는 그대로 고정한다.
       final home = _codeOf(_src(_homePath));
-      final derive = _bodyOf(home, '_HeroState _heroStateOf(');
-      expect(derive.contains('sr.publishedPostingCount == 0'), true);
-      expect(derive.contains('sr.hasDraftPosting'), true);
-      expect(
-        RegExp(r'publishedPostingCount').allMatches(home).length,
-        1,
-        reason: 'Hero 상태 판정 외에는 쓰이지 않는다',
-      );
+      expect(home.contains('_heroStateOf('), false, reason: '폐기된 Hero 상태 판정이 되살아나지 않는다');
+      expect(RegExp(r'publishedPostingCount').allMatches(home).length, 0);
+      expect(RegExp(r'hasDraftPosting').allMatches(home).length, 0);
+      final setup = _bodyOf(home, 'bool _showSetupCard(');
+      expect(setup.contains('_firstPosting'), true, reason: 'Hero = 첫 공고 준비 단계 기반');
       final taskGate = _bodyOf(home, 'bool _showTaskSection(');
       expect(taskGate.contains('publishedPostingCount'), false);
       expect(taskGate.contains('hasDraftPosting'), false);
-      // 기존 섹션·문구 그대로
-      for (final s in ["'오늘'", "'처리할 일'", "'다가오는 7일'"]) {
+      // 현행 섹션 이름(판정304b) — 오늘의 근무 · 처리할 일 · 공고 현황 · 다가오는 근무
+      for (final s in ["'오늘의 근무'", "'처리할 일'", "'공고 현황'", "'다가오는 근무'"]) {
         expect(home.contains(s), true, reason: s);
       }
     });

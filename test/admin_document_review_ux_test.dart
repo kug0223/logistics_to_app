@@ -62,18 +62,11 @@ class _AdminP extends UserProvider {
   @override
   UserModel? get currentUser => UserModel(
       uid: 'owner1', username: 'owner1', name: '관리자',
-      email: 'owner1@test.local', role: UserRole.BUSINESS_ADMIN);
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) =>
-      true;
+      email: 'owner1@test.local', role: UserRole.BUSINESS_ADMIN,
+      // [R6 J25] 사장 = 관리 목록 안 사업장만 허용(AdminPermissions 사실 입구) — 대역도 목록을 갖는다.
+      managedBusinessIds: const [_biz]);
   // checkForBusiness 는 오버라이드한 currentUser 가 아니라 내부 필드를 읽는다 —
   //   소유자는 언제나 allowed(실제 구현과 같은 결과)라고 대역이 직접 말한다.
-  @override
-  PermissionCheck checkForBusiness(
-          String businessId, bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
 }
 
 /// 서브관리자 — 확정 권한(canManageTo) 판정을 테스트가 정한다.
@@ -91,16 +84,25 @@ class _SubP extends UserProvider {
   bool get isSubAdmin => true;
   @override
   bool get isBusinessAdmin => false;
+  // [R6 J20] AdminPermissions 는 사실(권한 값 · 구독 상태 · 하이드레이션)을 읽는다 — confirm 을 같은 뜻의 사실로 준다.
   @override
-  PermissionCheck checkForBusiness(
-          String businessId, bool Function(MemberPermissions p) check) =>
-      confirm;
+  String? get effectiveBusinessId => _biz;
   @override
-  bool can(bool Function(MemberPermissions p) check) =>
-      confirm == PermissionCheck.allowed;
+  MemberPermissions? permissionsForBusiness(String businessId) => switch (confirm) {
+        PermissionCheck.allowed => MemberPermissions.all(),
+        PermissionCheck.denied => MemberPermissions.none(),
+        _ => null,
+      };
   @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) =>
-      confirm == PermissionCheck.allowed;
+  PermissionWatchState permissionWatchStateFor(String businessId) => switch (confirm) {
+        PermissionCheck.error => PermissionWatchState.error,
+        PermissionCheck.unknown => PermissionWatchState.unknown,
+        _ => PermissionWatchState.verified,
+      };
+  @override
+  bool get subAdminPermissionsLoaded => confirm != PermissionCheck.unknown;
+  @override
+  bool get permissionsLoaded => confirm != PermissionCheck.unknown;
 }
 
 final _date = DateTime(2026, 10, 20);
@@ -698,5 +700,50 @@ void main() {
         await _finish(t);
       });
     }
+  });
+
+  // [DEFECT1-ACCT] N 배포 스모크 B3 — 지원자 상세 '급여계좌 · 통장사본' 에 저장 암호문
+  //   (base64:base64)이 그대로 보였다. 서버는 users.accountNumber 암호문을 그대로 주므로
+  //   화면은 기존 복호화 경로(EncryptionHelper.decrypt)를 거친 값을 마스킹해서만 쓴다.
+  group('DEFECT1-ACCT 계좌번호 표시', () {
+    const cipher = 'QbNY8COawNhpKT14r6nzNg==:ExWlQjYTBha374JhxhTyaw==';
+    Map<String, dynamic> withAccount(String? n) {
+      final m = _map();
+      m['bank'] = {'bankName': '국민은행', 'accountNumber': n, 'accountHolder': '테스트여섯'};
+      return m;
+    }
+
+    test('ACCT-1 복호화되지 않은 암호문은 값으로 받지 않는다(null) · 평문은 마스킹', () {
+      expect(decodeReviewAccountNumber(cipher), isNull);
+      expect(decodeReviewAccountNumber(null), isNull);
+      expect(decodeReviewAccountNumber(''), isNull);
+      expect(decodeReviewAccountNumber(1234), isNull);
+      final c = ApplicantDocumentReview.fromMap(withAccount(cipher));
+      expect(c.accountNumber, isNull);
+      expect(c.accountNumberMasked, isNull);
+      final p = ApplicantDocumentReview.fromMap(withAccount('12345678901234'));
+      expect(p.accountNumber, '12345678901234');
+      expect(p.accountNumberMasked, '1234-****-1234');
+      expect(p.accountNumberMasked, isNot(contains('567890')));
+    });
+
+    testWidgets('ACCT-2 상세 화면 — 암호문 0 · 대신 확인 불가', (t) async {
+      ApplicantDocumentReviewService.debugOverride = _FakeReview([withAccount(cipher)]);
+      await _open(t);
+      final all = _texts(t);
+      expect(all.contains('QbNY8CO'), isFalse, reason: all);
+      expect(all.contains('ExWlQjYT'), isFalse);
+      expect(find.text('국민은행 · 확인 불가 · 테스트여섯'), findsOneWidget);
+      await _finish(t);
+    });
+
+    testWidgets('ACCT-3 상세 화면 — 평문 계좌는 앞4·끝4 만', (t) async {
+      ApplicantDocumentReviewService.debugOverride =
+          _FakeReview([withAccount('110123456789')]);
+      await _open(t);
+      expect(find.text('국민은행 · 1101-****-6789 · 테스트여섯'), findsOneWidget);
+      expect(_texts(t).contains('110123456789'), isFalse);
+      await _finish(t);
+    });
   });
 }

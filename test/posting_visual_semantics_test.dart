@@ -15,18 +15,20 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:ALfit/presentation/presentation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:ALfit/models/core/to_model.dart' show TOStatus;
 import 'package:ALfit/theme/app_colors.dart';
 import 'package:ALfit/utils/slot_status_util.dart';
 import 'package:ALfit/widgets/common/slot_status_badge.dart';
+import 'support/app_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // 소스 helper
 // ═══════════════════════════════════════════════════════════════
 
 const _cardPath = 'lib/widgets/admin/cards/admin_to_group_card.dart';
-const _itemCardPath = 'lib/widgets/admin/cards/admin_to_item_card.dart';
 const _badgePath = 'lib/widgets/common/slot_status_badge.dart';
 const _colorsPath = 'lib/theme/app_colors.dart';
 const _dialogPath =
@@ -37,7 +39,7 @@ const _listPath =
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readAppSource(p); // [R2-T1] part 로 나뉜 파일도 한 덩어리로
 }
 
 String _codeOf(String b) =>
@@ -198,7 +200,9 @@ void main() {
       // blast radius: SlotStatusBadge(예약 공개/공개 대기)
       //             + WorkDetailRow의 예약 배지
       final badge = _codeOf(_src(_badgePath));
-      expect(badge.contains('AppColors.scheduledDark'), true);
+      // ③ R0: 예약 갈래 색은 공고 표(StatusPresentations.ofSlot)에서 온다 — 표의 예약 색이 scheduled 짝이다.
+      expect(badge.contains('StatusPresentations.ofSlot(status)'), true);
+      expect(StatusPresentations.ofSlot(SlotDisplayStatus.scheduled).fg, AppColors.scheduledDark);
       final row = _codeOf(_src('lib/widgets/admin/cards/admin_work_detail.dart'));
       expect(row.contains('AppColors.scheduledBg'), true);
       expect(row.contains("'공개 대기'"), true);
@@ -230,7 +234,8 @@ void main() {
       final l = await look(tester, status: SlotDisplayStatus.draft);
       expect(l.textColor, isNot(AppColors.canceled));
       expect(l.bgColor, isNot(AppColors.canceledBg));
-      expect(l.textColor, AppColors.grey700);
+      // [R6-B J32 · A7 §5-26 · 대표 12-04 같은 의미 = 같은 토큰] 슬롯 배지 색 = 공고/슬롯 상태 표 정본(의도된 기대 변경) — 미공개 글자 grey700 → 표 neutral fg textSecondary
+      expect(l.textColor, AppColors.textSecondary);
     });
 
     testWidgets('02-d 대비가 이전(grey500 on grey100)보다 나빠지지 않았다',
@@ -295,19 +300,20 @@ void main() {
     //   "더 받아야 한다"와 "다 찼다"가 구별되지 않는다 — 관리자가 지금 할 일이
     //   서로 다른 두 상태다. green은 달성(FULL)에 남기고 진행 중인 모집은
     //   정보색으로 옮겼다. 앵커를 그 새 계약으로 다시 쓴다.
-    testWidgets('04-a label · icon 유지 + 정보색 family', (tester) async {
+    testWidgets('04-a label · icon 유지 + brand 짝(J36 · 진행)', (tester) async {
       final l = await look(tester, status: SlotDisplayStatus.recruiting);
       expect(l.label, '모집중');
       expect(l.icon, Icons.campaign);
-      expect(l.bgColor, AppColors.infoBg);
+      // [R6 J36 · 대표 12-04 「앱 브랜드 디자인 조화 통일」] 모집중 = 진행 → brandSurface 바탕.
+      expect(l.bgColor, AppColors.brandSurface);
       expect(l.bgColor, isNot(AppColors.successBg),
           reason: '달성(FULL)과 같은 배경을 쓰지 않는다');
     });
 
-    testWidgets('04-b 13px 라벨이 읽히도록 infoDeep을 쓴다', (tester) async {
+    testWidgets('04-b 13px 라벨이 읽히는 brand 글자(brandSurface 위 · J36)', (tester) async {
       final l = await look(tester, status: SlotDisplayStatus.recruiting);
-      expect(l.textColor, AppColors.infoDeep);
-      expect(l.iconColor, AppColors.infoDeep);
+      expect(l.textColor, AppColors.brand);
+      expect(l.iconColor, AppColors.brand);
       // successDeep이 successBg 위에서 필요했던 것과 같은 대비 수준이다.
       expect(l.textColor, isNot(AppColors.info),
           reason: 'infoBg 위에서 info(#2196F3)는 13px 라벨에 부족하다');
@@ -335,8 +341,9 @@ void main() {
           recruitmentComplete: true,
           closedLabel: '모집 완료');
       expect(l.icon, Icons.check_circle);
-      expect(l.textColor, AppColors.successDeep);
-      expect(l.iconColor, AppColors.successDeep);
+      // [R6-B J32 · A7 §5-26 · 대표 12-04 같은 의미 = 같은 토큰] 슬롯 배지 색 = 공고/슬롯 상태 표 정본(의도된 기대 변경) — 모집 완료 successDeep → 표 FULL successDark(successBg 위 6.47:1)
+      expect(l.textColor, AppColors.successDark);
+      expect(l.iconColor, AppColors.successDark);
       expect(l.bgColor, AppColors.successBg);
       expect(l.label, '모집 완료');
     });
@@ -392,7 +399,8 @@ void main() {
 
     testWidgets('06-b grey600 → grey700으로 대비가 올라갔다', (tester) async {
       final l = await look(tester, status: SlotDisplayStatus.closed);
-      expect(l.textColor, AppColors.grey700);
+      // [R6-B J32 · A7 §5-26 · 대표 12-04 같은 의미 = 같은 토큰] 슬롯 배지 색 = 공고/슬롯 상태 표 정본(의도된 기대 변경) — 마감 글자 grey700 → 표 neutral fg textSecondary
+      expect(l.textColor, AppColors.textSecondary);
       expect(l.textColor.r, lessThan(AppColors.grey600.r));
     });
 
@@ -441,10 +449,11 @@ void main() {
 
     // [CORRECTION-R7-RECRUITING-GREEN] green은 이제 **달성 하나**의 색이다.
     //   모집중이 여기 함께 묶여 있었다 — 그것이 고쳐진 결함이다.
-    testWidgets('07-c 달성(FULL)만 successDeep을 쓴다', (tester) async {
+    testWidgets('07-c 달성(FULL)만 성공 글자색(표 FULL successDark)을 쓴다', (tester) async {
       final full = await look(tester,
           status: SlotDisplayStatus.closed, recruitmentComplete: true);
-      expect(full.textColor, AppColors.successDeep);
+      // [R6-B J32 · A7 §5-26 · 대표 12-04 같은 의미 = 같은 토큰] 슬롯 배지 색 = 공고/슬롯 상태 표 정본(의도된 기대 변경)
+      expect(full.textColor, AppColors.successDark);
 
       for (final l in [
         await look(tester, status: SlotDisplayStatus.recruiting),
@@ -454,7 +463,7 @@ void main() {
             status: SlotDisplayStatus.scheduled,
             scheduledAt: DateTime.now().add(const Duration(days: 3))),
       ]) {
-        expect(l.textColor, isNot(AppColors.successDeep));
+        expect(l.textColor, isNot(AppColors.successDark));
       }
     });
 
@@ -464,7 +473,7 @@ void main() {
           recruitmentComplete: true,
           compact: true);
       expect(full.icon, Icons.check_circle);
-      expect(full.textColor, AppColors.successDeep);
+      expect(full.textColor, AppColors.successDark); // [R6-B J32 · A7 §5-26 · 대표 12-04 같은 의미 = 같은 토큰] 슬롯 배지 색 = 공고/슬롯 상태 표 정본(의도된 기대 변경)
       expect(full.bgColor, AppColors.successBg);
       final draft =
           await look(tester, status: SlotDisplayStatus.draft, compact: true);
@@ -474,13 +483,12 @@ void main() {
   });
 
   // ══════════════════════════════════════════════════════════════
-  // §23 — 세 호출부 동일 적용
+  // §23 — 호출부 동일 적용(옛 item card 는 A0 에서 삭제)
   // ══════════════════════════════════════════════════════════════
   group('08. shared caller parity', () {
-    test('08-a 세 호출부 모두 recruitmentComplete를 넘긴다', () {
+    test('08-a 호출부 모두 recruitmentComplete를 넘긴다', () {
       for (final entry in {
         _cardPath: 'recruitmentComplete: isRecruitmentComplete',
-        _itemCardPath: 'recruitmentComplete: isRecruitmentComplete',
         // [INVITE-CAPACITY] 날짜 행은 그 날짜의 충원으로만(FULL≠DONE).
         _dialogPath: 'recruitmentComplete: slot.isFull,',
       }.entries) {
@@ -490,15 +498,25 @@ void main() {
     });
 
     test('08-b 호출부별 임시 색상 override가 없다', () {
-      for (final p in [_cardPath, _itemCardPath, _dialogPath]) {
+      for (final p in [_cardPath, _dialogPath]) {
         final code = _codeOf(_src(p));
         expect(code.contains('SlotStatusBadge(\n        color:'), false,
             reason: p);
       }
       // 배지의 색 결정은 컴포넌트 내부에만 있다
+      // [R6 닫기 · J32] R6-B 가 배지 색을 공고/슬롯 상태 표에 위임했다 — 호출부가 아니라 배지(→ 표)가 정한다는 뜻은 같다.
+      //   배지가 표의 fg/bg 를 쓰고, 표 값이 옛 바탕색(모집 완료 successBg · 마감 grey100)과 같은지 확인한다.
       final badge = _codeOf(_src(_badgePath));
-      expect(badge.contains('AppColors.successBg'), true);
-      expect(badge.contains('AppColors.grey100'), true);
+      expect(badge.contains('StatusPresentations.ofPosting(TOStatus.full)'), true);
+      expect(badge.contains('bgColor: full.bg'), true);
+      expect(badge.contains('StatusPresentations.ofSlot(status)'), true);
+      expect(badge.contains('bgColor: c.bg'), true);
+      expect(StatusPresentations.ofPosting(TOStatus.full).bg, AppColors.successBg);
+      expect(StatusPresentations.ofSlot(SlotDisplayStatus.closed).bg, AppColors.grey100);
+      // 배지 안에 상태 색 리터럴이 다시 생기지 않는다(테두리형 미공개의 grey300 테두리만 그리기 값).
+      for (final t in ['AppColors.success', 'AppColors.grey700', 'AppColors.grey100', 'AppColors.info']) {
+        expect(badge.contains(t), false, reason: '배지가 표를 건너뛰고 색을 직접 잡았다: $t');
+      }
     });
 
     test('08-c 라벨 상수를 공유한다', () {
@@ -507,7 +525,7 @@ void main() {
           badge.contains(
               "static const String recruitmentCompleteLabel = '모집 완료';"),
           true);
-      for (final p in [_cardPath, _itemCardPath]) {
+      for (final p in [_cardPath]) {
         expect(
             _codeOf(_src(p))
                 .contains('SlotStatusBadge.recruitmentCompleteLabel'),
@@ -659,8 +677,9 @@ void main() {
     });
 
     test('11-b 변경한 조합이 본문 기준(4.5)을 넘는다', () {
-      expect(ratio(AppColors.grey700, AppColors.surface), greaterThan(4.5));
-      expect(ratio(AppColors.grey700, AppColors.grey100), greaterThan(4.5));
+      // [R6-B J32 · A7 §5-26 · 대표 12-04 같은 의미 = 같은 토큰] 슬롯 배지 색 = 공고/슬롯 상태 표 정본(의도된 기대 변경) — 미공개·마감 글자 = textSecondary
+      expect(ratio(AppColors.textSecondary, AppColors.surface), greaterThan(4.5));
+      expect(ratio(AppColors.textSecondary, AppColors.grey100), greaterThan(4.5));
       expect(
           ratio(AppColors.scheduledDark, AppColors.scheduledBg), greaterThan(4.5));
     });

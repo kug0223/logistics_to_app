@@ -9,6 +9,7 @@ import '../../services/analytics_service.dart';
 
 // Utils
 import 'package:cloud_functions/cloud_functions.dart';
+import '../../api/alfit_api.dart';
 import '../../utils/dialog_helper.dart';
 import '../../utils/responsive_helper.dart';
 import '../../utils/text_layout.dart';
@@ -20,12 +21,10 @@ import '../../widgets/common/loading_widget.dart';
 // Services
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../services/auth_service.dart';
-
-// Widgets
+import '../../services/fcm_service.dart';
 
 // Screens
 import 'auth_start_screen.dart'; // [ALFIT-AUTH-KAKAO-ONBOARDING.1] '회원가입' = 카카오 시작 화면
-import 'registration_recovery_screen.dart'; // [C안 F-01-3] 가입 미완료 복구 화면
 import '../../theme/app_colors.dart';
 
 /// [판정280 C280-01] 휴대폰 본인인증으로 비밀번호를 찾는 길이 닫혔다는 안내(서버 LEGACY_PASS_FLOW_CLOSED).
@@ -52,7 +51,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _saveId = false;
 
   final _authService = AuthService();
-  // [NEW-04] _auth, _fn은 _PasswordResetSheet 내부에서 직접 생성 (LoginScreen에서 제거)
+  // [NEW-04] _auth 는 _PasswordResetSheet 내부에서 직접 생성 (LoginScreen에서 제거)
 
   final _usernameFocus = FocusNode();
   final _passwordFocus = FocusNode();
@@ -127,13 +126,7 @@ class _LoginScreenState extends State<LoginScreen> {
         Navigator.of(context).pop();
       }
     } else {
-      // [C안 F-01-3] 외국인 가입 미완료 계정 → 복구 화면으로 라우팅
-      if (userProvider.hasIncompleteRegistration) {
-        Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => const RegistrationRecoveryScreen(),
-        ));
-        return;
-      }
+      // [L1 · 12-04] 옛 가입 미완료 계정은 복구 화면 대신 오류 문구 하나(AuthService.signIn → LoginGate.legacySignupClosedMessage).
       final err = userProvider.error;
       ToastHelper.showError(
         (err != null && err.isNotEmpty) ? err : '아이디 또는 비밀번호가 올바르지 않습니다.',
@@ -203,7 +196,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 padding: EdgeInsets.only(bottom: MediaQuery.of(sheetContext).viewInsets.bottom),
                 child: Container(
                   decoration: const BoxDecoration(
-                    color: Colors.white,
+                    color: AppColors.surface,
                     borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
                   ),
                   child: SingleChildScrollView(
@@ -247,15 +240,15 @@ class _LoginScreenState extends State<LoginScreen> {
                             onPressed: isSearching ? null : search,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: Theme.of(ctx).primaryColor,
-                              foregroundColor: Colors.white,
+                              foregroundColor: AppColors.textOnDark,
                               padding: const EdgeInsets.symmetric(vertical: 16),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                               elevation: 0,
                             ),
                             child: isSearching
                                 ? const SizedBox(width: 20, height: 20,
-                                    child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                                : Text('아이디 찾기', style: ResponsiveHelper.subtitleStyle(ctx, color: Colors.white).copyWith(fontWeight: FontWeight.w600)),
+                                    child: CircularProgressIndicator(color: AppColors.textOnDark, strokeWidth: 2))
+                                : Text('아이디 찾기', style: ResponsiveHelper.subtitleStyle(ctx, color: AppColors.textOnDark).copyWith(fontWeight: FontWeight.w600)),
                           ),
                         ] else if (foundAccounts!.isEmpty) ...[
                           const SizedBox(height: 8),
@@ -362,12 +355,12 @@ class _LoginScreenState extends State<LoginScreen> {
                             },
                             style: ElevatedButton.styleFrom(
                               backgroundColor: Theme.of(ctx).primaryColor,
-                              foregroundColor: Colors.white,
+                              foregroundColor: AppColors.textOnDark,
                               padding: const EdgeInsets.symmetric(vertical: 16),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                               elevation: 0,
                             ),
-                            child: Text('확인', style: ResponsiveHelper.subtitleStyle(ctx, color: Colors.white).copyWith(fontWeight: FontWeight.w600)),
+                            child: Text('확인', style: ResponsiveHelper.subtitleStyle(ctx, color: AppColors.textOnDark).copyWith(fontWeight: FontWeight.w600)),
                           ),
                         ],
                       ],
@@ -433,7 +426,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       height: size.width * 0.75,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Colors.white.withValues(alpha: 0.07),
+                        color: AppColors.textOnDark.withValues(alpha: 0.07),
                       ),
                     ),
                   ),
@@ -446,7 +439,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       height: size.width * 0.65,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Colors.white.withValues(alpha: 0.05),
+                        color: AppColors.textOnDark.withValues(alpha: 0.05),
                       ),
                     ),
                   ),
@@ -481,7 +474,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   style: TextStyle(
                                     fontSize: ResponsiveHelper.titleStyle(ctx).fontSize! * (compact ? 1.6 : 2.4),
                                     fontWeight: FontWeight.w800,
-                                    color: Colors.white,
+                                    color: AppColors.textOnDark,
                                     letterSpacing: 2,
                                     height: 1,
                                   ),
@@ -490,7 +483,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 if (!compact) Text(
                                   '나에게 딱 맞는 알바 매칭',
                                   style: ResponsiveHelper.bodyStyle(ctx).copyWith(
-                                    color: Colors.white.withValues(alpha: 0.75),
+                                    color: AppColors.textOnDark.withValues(alpha: 0.75),
                                     letterSpacing: 0.2,
                                   ),
                                 ),
@@ -507,11 +500,11 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ? const EdgeInsets.fromLTRB(20, 20, 20, 16)
                                 : const EdgeInsets.fromLTRB(24, 32, 24, 32),
                             decoration: BoxDecoration(
-                              color: Colors.white,
+                              color: AppColors.surface,
                               borderRadius: BorderRadius.circular(24),
                               boxShadow: const [
                                 BoxShadow(
-                                  color: Color(0x2E000000),
+                                  color: AppColors.shadow18,
                                   blurRadius: 32,
                                   offset: Offset(0, 10),
                                 ),
@@ -685,7 +678,7 @@ class _LoginScreenState extends State<LoginScreen> {
             onPressed: isLoading ? null : _handleLogin,
             style: ElevatedButton.styleFrom(
               backgroundColor: theme.primaryColor,
-              foregroundColor: Colors.white,
+              foregroundColor: AppColors.textOnDark,
               padding: EdgeInsets.symmetric(vertical: gap(16, 12)),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
@@ -694,7 +687,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             child: Text(
               '로그인',
-              style: ResponsiveHelper.subtitleStyle(context, color: Colors.white)
+              style: ResponsiveHelper.subtitleStyle(context, color: AppColors.textOnDark)
                   .copyWith(fontWeight: FontWeight.w600),
             ),
           ),
@@ -899,7 +892,6 @@ class _PasswordResetSheetState extends State<_PasswordResetSheet> {
 
   // Firebase 인스턴스 — 시트 자체에서 직접 참조 (LoginScreen 의존 제거)
   final _auth = FirebaseAuth.instance;
-  final _fn = FirebaseFunctions.instanceFor(region: 'asia-northeast3');
   final _authService = AuthService();
 
   // 0: 아이디 + 인증, 1: 새 비밀번호 입력, 2: 완료
@@ -1047,19 +1039,22 @@ class _PasswordResetSheetState extends State<_PasswordResetSheet> {
       await cred.user!.updatePassword(pw);
       // [AUTH-FIX BUG-AUTH-09] 비밀번호 변경 후 기존 모든 세션 서버 측 revoke (best-effort)
       try {
-        await _fn.httpsCallable('revokeUserSession',
-            options: HttpsCallableOptions(timeout: const Duration(seconds: 10))).call({});
+        await AlfitApi.instance.auth.revokeUserSession({});
       } catch (e) {
         debugPrint('⚠️ [PasswordReset] revokeUserSession 실패: $e');
       }
       // mounted 무관하게 cleanup — Sheet가 닫혀도 ghost session 방지 보장
       userProvider.invalidatePendingUserLoads();
+      // [N3 · AUD-11] 임시 세션 동안 FCM 초기화가 이 계정에 기기 토큰을 등록했을 수 있다 — Auth 를 끊기 **전에**
+      //   서버 해제(주인이 이 계정일 때만) + 기기 토큰 폐기로 정리한다(로그아웃과 같은 경로 · 4초 상한 · best-effort).
+      try { await FCMService().clearToken(networkTimeout: const Duration(seconds: 4), revokeDevice: true); } catch (_) {}
       await _auth.signOut(); // 임시 세션 즉시 종료 → 새 비밀번호로 재로그인 유도
       if (!mounted) return;
       setState(() { _isChanging = false; _step = 2; });
     } catch (e) {
       // cleanup 먼저 (mounted 무관) → UI 업데이트는 mounted 확인 후
       userProvider.invalidatePendingUserLoads();
+      try { await FCMService().clearToken(networkTimeout: const Duration(seconds: 4), revokeDevice: true); } catch (_) {} // [N3] 위와 같다
       await _auth.signOut(); // 임시 세션 정리 — 미정리 시 의도치 않은 로그인 전환
       if (mounted) {
         setState(() => _isChanging = false);
@@ -1076,7 +1071,7 @@ class _PasswordResetSheetState extends State<_PasswordResetSheet> {
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: Container(
         decoration: const BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
         child: SingleChildScrollView(
@@ -1113,7 +1108,7 @@ class _PasswordResetSheetState extends State<_PasswordResetSheet> {
                   onPressed: () => Navigator.pop(context),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Theme.of(context).primaryColor,
-                    foregroundColor: Colors.white,
+                    foregroundColor: AppColors.textOnDark,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     elevation: 0,
@@ -1175,15 +1170,15 @@ class _PasswordResetSheetState extends State<_PasswordResetSheet> {
                   onPressed: _isChanging ? null : _resetPassword,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Theme.of(context).primaryColor,
-                    foregroundColor: Colors.white,
+                    foregroundColor: AppColors.textOnDark,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     elevation: 0,
                   ),
                   child: _isChanging
                       ? const SizedBox(width: 20, height: 20,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                      : Text('비밀번호 변경', style: ResponsiveHelper.subtitleStyle(context, color: Colors.white).copyWith(fontWeight: FontWeight.w600)),
+                          child: CircularProgressIndicator(color: AppColors.textOnDark, strokeWidth: 2))
+                      : Text('비밀번호 변경', style: ResponsiveHelper.subtitleStyle(context, color: AppColors.textOnDark).copyWith(fontWeight: FontWeight.w600)),
                 ),
 
               // ── 아이디 입력 + 인증 (내국인: PASS / 외국인: OTP) ──
@@ -1223,7 +1218,7 @@ class _PasswordResetSheetState extends State<_PasswordResetSheet> {
                             textAlign: TextAlign.center,
                             style: ResponsiveHelper.bodyStyle(context).copyWith(
                               fontWeight: FontWeight.w600,
-                              color: !_isForeign ? Colors.white : AppColors.textSecondary,
+                              color: !_isForeign ? AppColors.textOnDark : AppColors.textSecondary,
                             ),
                           ),
                         ),
@@ -1252,7 +1247,7 @@ class _PasswordResetSheetState extends State<_PasswordResetSheet> {
                             textAlign: TextAlign.center,
                             style: ResponsiveHelper.bodyStyle(context).copyWith(
                               fontWeight: FontWeight.w600,
-                              color: _isForeign ? Colors.white : AppColors.textSecondary,
+                              color: _isForeign ? AppColors.textOnDark : AppColors.textSecondary,
                             ),
                           ),
                         ),
@@ -1291,15 +1286,15 @@ class _PasswordResetSheetState extends State<_PasswordResetSheet> {
                     onPressed: _isSendingOtp ? null : _doOtpSend,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Theme.of(context).primaryColor,
-                      foregroundColor: Colors.white,
+                      foregroundColor: AppColors.textOnDark,
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       elevation: 0,
                     ),
                     child: _isSendingOtp
                         ? const SizedBox(width: 20, height: 20,
-                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                        : Text('인증번호 받기', style: ResponsiveHelper.subtitleStyle(context, color: Colors.white).copyWith(fontWeight: FontWeight.w600)),
+                            child: CircularProgressIndicator(color: AppColors.textOnDark, strokeWidth: 2))
+                        : Text('인증번호 받기', style: ResponsiveHelper.subtitleStyle(context, color: AppColors.textOnDark).copyWith(fontWeight: FontWeight.w600)),
                   ),
                 ] else ...[
                   // 외국인 2단계: OTP 입력 + 검증
@@ -1324,15 +1319,15 @@ class _PasswordResetSheetState extends State<_PasswordResetSheet> {
                     onPressed: _isVerifyingOtp ? null : _doOtpVerify,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Theme.of(context).primaryColor,
-                      foregroundColor: Colors.white,
+                      foregroundColor: AppColors.textOnDark,
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       elevation: 0,
                     ),
                     child: _isVerifyingOtp
                         ? const SizedBox(width: 20, height: 20,
-                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                        : Text('인증 확인', style: ResponsiveHelper.subtitleStyle(context, color: Colors.white).copyWith(fontWeight: FontWeight.w600)),
+                            child: CircularProgressIndicator(color: AppColors.textOnDark, strokeWidth: 2))
+                        : Text('인증 확인', style: ResponsiveHelper.subtitleStyle(context, color: AppColors.textOnDark).copyWith(fontWeight: FontWeight.w600)),
                   ),
                   const SizedBox(height: 10),
                   Center(

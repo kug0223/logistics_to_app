@@ -12,6 +12,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 import 'package:ALfit/services/business_posting_readiness.dart';
 
@@ -33,7 +34,7 @@ FirstPostingReadiness _r({
 String _source(String p) {
   final f = File(p);
   expect(f.existsSync(), true, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readAppSource(p);
 }
 
 /// 사용자에게 보이는 문구만 본다.

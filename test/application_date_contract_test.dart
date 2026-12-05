@@ -27,11 +27,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/utils/format_helper.dart';
+import 'support/app_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readAppSource(p);
 }
 
 String _codeOf(String b) =>
@@ -241,7 +242,8 @@ void main() {
       final n = RegExp(r'FormatHelper\.formatDateShort\(workDate\)')
           .allMatches(code)
           .length;
-      expect(n, greaterThanOrEqualTo(11));
+      // [A0 2026-12-03] 앱 어디서도 부르지 않던 알림 팩토리 삭제로 11 → 6. 남은 곳은 모두 통일.
+      expect(n, greaterThanOrEqualTo(6));
     });
   });
 

@@ -16,13 +16,15 @@ import 'dart:io';
 import 'package:ALfit/models/core/business_model.dart';
 import 'package:ALfit/utils/attendance_policy_disclosure.dart';
 import 'package:ALfit/utils/attendance_rounding_helper.dart';
+import 'package:ALfit/time/time.dart';
 import 'package:ALfit/utils/contract_period.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 String _read(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readAppSource(p);
 }
 
 const _form = 'lib/screens/business_admin/business_form_screen.dart';
@@ -195,9 +197,10 @@ void main() {
         final lines =
             attendancePolicyPreviewLines(r, start: _start, end: _end);
         expect(lines, hasLength(4));
+        // [R6-T1b J27] 계약 시각은 instant — 표시 성분은 KST 벽시계(helper 와 같은 식).
         String hhmm(DateTime t) =>
-            '${t.hour.toString().padLeft(2, '0')}:'
-            '${t.minute.toString().padLeft(2, '0')}';
+            '${Kst.wall(t).hour.toString().padLeft(2, '0')}:'
+            '${Kst.wall(t).minute.toString().padLeft(2, '0')}';
         final g = r.lateGrace;
         final w = r.lateWindow;
         expect(lines[0],

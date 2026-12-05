@@ -306,9 +306,9 @@ void main() {
       expect(w, contains('_deletionBegun = false;'));
       expect(w, contains('if (err != null) await syncDeletionGateAfterFailure(begun: _deletionBegun);'));
       final steps = a.substring(a.indexOf('Future<String?> _runDeletionPipelineSteps() async {'));
-      final pre = steps.indexOf("'callableDeleteAccountPreData'");
+      final pre = steps.indexOf('AlfitApi.instance.profile.deleteAccountPreData(');
       final begun = steps.indexOf('_deletionBegun = true;');
-      final apps = steps.indexOf("'callableDeleteAccountApplications'");
+      final apps = steps.indexOf('AlfitApi.instance.profile.deleteAccountApplications(');
       expect(pre, greaterThan(0));
       expect(begun, greaterThan(pre));
       expect(apps, greaterThan(begun));

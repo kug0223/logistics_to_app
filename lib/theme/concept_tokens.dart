@@ -86,8 +86,6 @@ abstract final class ConceptText {
   static TextStyle promiseTime() => _t(28, FontWeight.w700, 1.2, -0.2, AppColors.textPrimary)
       .copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
   static TextStyle adminWorkTime() => _t(20, FontWeight.w700, 1.25, 0, AppColors.textPrimary);
-  static TextStyle adminStaffStrong() => _t(18, FontWeight.w700, 1.3, 0, AppColors.textPrimary);
-  static TextStyle adminStaffRegular() => _t(18, FontWeight.w400, 1.3, 0, AppColors.textSecondary);
   static TextStyle detailBusiness() => _t(28, FontWeight.w700, 1.25, -0.2, AppColors.textPrimary);
   static TextStyle detailRate() => _t(30, FontWeight.w700, 1.2, -0.2, AppColors.brand);
   static TextStyle detailRateUnit() => _t(16, FontWeight.w700, 1.2, 0, AppColors.brand);
@@ -96,7 +94,6 @@ abstract final class ConceptText {
   static TextStyle infoLabel() => _t(14, FontWeight.w400, 1.4, 0, AppColors.textSecondary);
   static TextStyle infoValue() => _t(16, FontWeight.w400, 1.45, 0, AppColors.textPrimary);
   static TextStyle taskTitle() => _t(17, FontWeight.w700, 1.25, 0, AppColors.textPrimary);
-  static TextStyle taskDescription() => _t(14, FontWeight.w400, 1.35, 0, AppColors.textSecondary);
   static TextStyle count() => _t(14, FontWeight.w700, 1.2, 0, AppColors.brand);
   static TextStyle pill(Color color) => _t(13, FontWeight.w700, 1.3, 0, color);
   static TextStyle button() => _t(16, FontWeight.w700, 1.3, 0, AppColors.surface);
@@ -106,10 +103,8 @@ abstract final class ConceptText {
 abstract final class ConceptSpace {
   /// 화면 좌우 여백 — 폭 360 미만 16, 그 외 20.
   static double gutter(double screenWidth) => screenWidth < 360 ? 16 : 20;
-  static const double headerToHero = 16;
   static const double heroToDate = 4;
   static const double dateToStrip = 16;
-  static const double stripToSection = 24;
   static const double sectionTitleToCard = 12;
   static const double sectionGap = 24;
   static const double cardGap = 12;

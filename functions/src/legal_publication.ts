@@ -26,6 +26,7 @@
 //   이 모듈은 순수하다(Firestore·admin SDK 없음).
 
 import * as crypto from "crypto";
+import {kstFloorMidnightMs} from "./kst_core";
 
 /** 발행된 한 판. 고쳐 쓰지 않는다. */
 export type LegalRevision = {
@@ -210,7 +211,6 @@ export const LEGAL_NOTICE_DAYS: Record<LegalChangeType, number> = {
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 /**
  * 그 시각이 속한 **KST 날짜의 자정** (UTC epoch ms).
@@ -223,7 +223,7 @@ const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
  * @return {number} 그 KST 날짜의 자정 (epoch ms)
  */
 export function kstMidnightMs(ms: number): number {
-  return Math.floor((ms + KST_OFFSET_MS) / DAY_MS) * DAY_MS - KST_OFFSET_MS;
+  return kstFloorMidnightMs(ms);
 }
 
 /**

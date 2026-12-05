@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/user_model.dart';
 import 'package:ALfit/utils/person_label.dart';
+import 'support/server_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // R7-PRE1A.1  PERSON-NO / SAME-NAME DISAMBIGUATION
@@ -31,7 +32,7 @@ UserModel _person({
       role: UserRole.USER,
     );
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readRepoSource(p);
 String _flat(String s) => s.replaceAll(RegExp(r'\s+'), ' ');
 String _codeOf(String b) => b
     .split('\n')

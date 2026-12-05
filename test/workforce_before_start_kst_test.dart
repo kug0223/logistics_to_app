@@ -22,9 +22,9 @@
 //   실제 관리 행동이 잘못 차단되거나 허용되지는 않는다.
 //
 // 이 파일은 KST 기본 환경과 `TZ=UTC` 양쪽에서 통과해야 한다.
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 import 'package:ALfit/utils/format_helper.dart';
 
@@ -137,8 +137,7 @@ void main() {
   });
 
   group('[WB-E] 소스 계약', () {
-    String code(String p) => File(p)
-        .readAsStringSync()
+    String code(String p) => readAppSource(p)
         .replaceAll('\r\n', '\n')
         .split('\n')
         .where((l) => !l.trimLeft().startsWith('//'))
@@ -156,8 +155,11 @@ void main() {
 
     test('WB-13 오늘 판정도 KST 기준이다', () {
       final c = code(path);
-      expect(c.contains('FormatHelper.toKstDate(DateTime.now())'), isTrue,
+      // [R6-A J27 A6-D14 · 2026-12-05] 달력 축 = 근무일 키 — _today() 는 Kst.today()(KST 오늘의 UTC 키).
+      //   예전 FormatHelper.toKstDate(AppClock.now()) 와 같은 뜻(KST 날짜) · 표현만 근무일 키로.
+      expect(c.contains('static DateTime _today() => Kst.today();'), isTrue,
           reason: '_today() 가 기기 날짜면 KST 자정 근처에서 날짜가 어긋난다');
+      expect(c.contains('DateTime.now()'), isFalse);
     });
 
     test('WB-14 서버 writer·권한 조건은 건드리지 않았다', () {

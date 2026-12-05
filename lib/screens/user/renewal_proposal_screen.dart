@@ -22,6 +22,7 @@ import '../../widgets/common/app_empty_state.dart';
 import '../../widgets/common/app_page_scaffold.dart';
 import '../../widgets/common/loading_widget.dart';
 import '../../utils/action_guard.dart';
+import '../../time/app_clock.dart';
 
 class RenewalProposalScreen extends StatefulWidget {
   /// 알림 deep link 로 들어온 경우의 제안 id. 없으면 목록 전체를 본다.
@@ -70,7 +71,7 @@ class _RenewalProposalScreenState extends State<RenewalProposalScreen> {
       final all = await (widget.reads != null
           ? widget.reads!.myRenewalProposals()
           : _svc.getMyRenewalProposals());
-      final now = DateTime.now();
+      final now = AppClock.now();
       // 서버도 같은 판정을 하지만, 화면이 먼저 걸러 준다 — 누를 수 없는
       //   버튼을 보여주고 눌렀을 때 거절하는 것보다 낫다.
       final actionable = all.where((p) => p.isActionableAt(now)).toList()

@@ -28,6 +28,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ALfit/time/app_clock.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:provider/provider.dart';
@@ -98,10 +99,16 @@ void main() {
   });
 
   // 이름은 메타문자 없는 ASCII 고정(argv 정규식 대안에 그대로 넣는다 — DU310 과 같은 방식).
-  testWidgets('D311 S073 my-schedule five scenes', (t) async {
+  // [F2 · E] DU 캡처 전용 — D311_PHASE 없으면 건너뜀(testWidgets skip 은 bool · env 있을 때 동작 그대로)
+  testWidgets('D311 S073 my-schedule five scenes', skip: !const {'baseline', 'after'}.contains(Platform.environment['D311_PHASE']), (t) async {
+    // [④b §E④ 12-05] 월말 5일 시한폭탄(D0+5 같은 달 전제) — 화면·fixture 를 같은 고정 시계(KST 12/10 정오)로. 실제 캡처 시각은 wallUtc 로 따로 남긴다.
+    AppClock.fixForTest(_d311Now);
+    addTearDown(AppClock.resetForTest);
     await _d311Run(t);
   });
 }
+
+final _d311Now = DateTime.utc(2026, 12, 10, 3); // KST 2026-12-10 12:00
 
 Future<void> _d311Run(WidgetTester t) async {
   final phase = Platform.environment['D311_PHASE'] ?? '';
@@ -204,14 +211,15 @@ Future<void> _d311Run(WidgetTester t) async {
   }
 
   // ── 날짜: 실행일 KST D0 ──
-  final kNow = DateTime.now().toUtc().add(const Duration(hours: 9));
+  final kNow = AppClock.now().toUtc().add(const Duration(hours: 9)); // [④b §E④ 화면과 같은 시계]
   final d0 = DateTime.utc(kNow.year, kNow.month, kNow.day);
   DateTime dd(int plus) => DateTime.utc(d0.year, d0.month, d0.day + plus);
   DateTime kstAt(DateTime d, int h) => DateTime.utc(d.year, d.month, d.day, h).subtract(const Duration(hours: 9));
-  final local = DateTime.now();
+  final local = AppClock.now().toLocal(); // [④b §E④ 화면과 같은 시계(기기 로컬 성분 검사는 그대로)]
   print('D311ENV ${jsonEncode({
         'phase': phase,
-        'utc': DateTime.now().toUtc().toIso8601String(),
+        'utc': AppClock.now().toUtc().toIso8601String(),
+        'wallUtc': DateTime.now().toUtc().toIso8601String(),
         'tz': local.timeZoneName,
         'offsetMin': local.timeZoneOffset.inMinutes,
         'd0': '${d0.year}-${d0.month}-${d0.day}',
@@ -237,8 +245,8 @@ Future<void> _d311Run(WidgetTester t) async {
   );
   const exKpi = ['1건', '1일', '48,000원', '48,000원'];
   final twoDates = [
-    WorkerAvailabilityModel.dateKeyFrom(DateTime.now().add(const Duration(days: 3))),
-    WorkerAvailabilityModel.dateKeyFrom(DateTime.now().add(const Duration(days: 5))),
+    WorkerAvailabilityModel.dateKeyFrom(AppClock.now().add(const Duration(days: 3))),
+    WorkerAvailabilityModel.dateKeyFrom(AppClock.now().add(const Duration(days: 5))),
   ];
   const prefUnset = InviteRegionPreference();
   const prefOn = InviteRegionPreference(enabled: true, regions: [
@@ -956,7 +964,7 @@ Future<void> _d311Run(WidgetTester t) async {
   await t.pumpWidget(const SizedBox.shrink());
   await frames(1);
   setView(360, 780, 1.0);
-  final endNow = DateTime.now().toUtc().add(const Duration(hours: 9));
+  final endNow = AppClock.now().toUtc().add(const Duration(hours: 9)); // [④b §E④ 화면과 같은 시계]
   expect(DateTime.utc(endNow.year, endNow.month, endNow.day), d0, reason: 'D311 자정 경계');
   print('D311END ${jsonEncode({
         'phase': phase, 'pumps': pumps, 'mounts': mounts, 'blankMounts': blankMounts, 'taps': taps, 'drags': drags,

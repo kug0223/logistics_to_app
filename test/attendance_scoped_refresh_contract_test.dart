@@ -8,15 +8,15 @@
 //   대신 서버가 실제로 자리·지원서까지 바꾸는 mutation은 전체 로드를 유지한다.
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/api_source.dart';
+import 'support/server_source.dart';
 
 // [R7-P1-3 P13-R] 이 화면의 바깥 읽기는 `attendance_reads.dart` 경계로 옮겼다.
 //   "무엇을 다시 읽는가" 계약은 그대로여서, 화면과 경계를 합쳐 본다.
 String _src() =>
-    File('lib/screens/business_admin/dialogs/attendance_status_dialog.dart')
-        .readAsStringSync() +
-    File('lib/screens/business_admin/dialogs/attendance_reads.dart')
-        .readAsStringSync();
-String _fn() => File('functions/src/index.ts').readAsStringSync();
+    readRepoSource('lib/screens/business_admin/dialogs/attendance_status_dialog.dart') +
+    readRepoSource('lib/screens/business_admin/dialogs/attendance_reads.dart');
+String _fn() => readRepoSource('functions/src/index.ts');
 
 /// 주석으로 시작하는 줄만 제거한다 (문서 주석은 남는다).
 String _codeOf(String raw) => raw
@@ -84,14 +84,18 @@ void main() {
       // 클라이언트도 전체 로드를 유지한다
       // [impl_16 · impl_23 발견] 다음 함수는 ActionGuard 감싸기(`_showBatchResetDialog() =>` + 본문 `…Locked`)가 됐다 —
       //   끝 표지를 시그니처 앞부분으로 둔다(가운데 노쇼 취소 처리기의 뜻은 그대로).
-      final handler = _sliceOf(code, "httpsCallable('callableBatchCancelNoShow')",
+      // [R3-T2] 호출 꼴은 옛 httpsCallable 또는 창구(AlfitApi) — 같은 함수(api_source.apiCallForms).
+      final handler = _sliceOf(code, apiCallForms('callableBatchCancelNoShow').firstWhere(code.contains,
+              orElse: () => "httpsCallable('callableBatchCancelNoShow')"),
           'Future<void> _showBatchResetDialog(');
       expect(_flat(handler), contains('await _loadData();'));
     });
 
     test('AS-21 자리 반납(대체 모집)은 전체 로드 유지', () {
       expect(f, contains('releaseNoshowSeat('));
-      final rel = _sliceOf(code, 'releaseNoshowSeat(', 'DayApplicantsDialog');
+      // [R3-T2] 반납 뒤 당일 명단은 대상 사업장 범위 창구(AdminScopedDialogs.openDayApplicants)로 연다(T1 · 같은 대화상자).
+      final rel = _sliceOf(code, 'releaseNoshowSeat(',
+          code.contains('AdminScopedDialogs.openDayApplicants(') ? 'AdminScopedDialogs.openDayApplicants(' : 'DayApplicantsDialog');
       expect(_flat(rel), contains('unawaited(_loadData())'));
     });
 
@@ -118,9 +122,8 @@ void main() {
       //   계약은 그대로다 — 이 재조회가 **그 CF** 를 쓴다.
       expect(_flat(rec), contains('_reads.adminAttendances('));
       expect(
-          _flat(File('lib/screens/business_admin/dialogs/attendance_reads.dart')
-              .readAsStringSync()),
-          contains("httpsCallable('callableGetAdminAttendances'"));
+          _flat(readRepoSource('lib/screens/business_admin/dialogs/attendance_reads.dart')),
+          predicate<String>((s) => hasApiCall(s, 'callableGetAdminAttendances')));
     });
   });
 

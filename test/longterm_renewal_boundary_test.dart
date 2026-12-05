@@ -19,6 +19,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/application_model.dart';
+import 'support/server_source.dart';
 
 const _cfPath = 'functions/src/index.ts';
 const _fixedWorkerPath =
@@ -31,7 +32,7 @@ String _src(String p) {
   //   작업트리가 CRLF 로 체크아웃되면 앵커의 \n 이 \r\n 과 어긋나 실패한다.
   //   읽는 자리에서 정규화한다 — 제품 수정이 아니라 **대조 방식**의 문제다
   //   (renewal_decision_surface_test.dart 의 선례와 같은 처리).
-  return f.readAsStringSync().replaceAll('\r\n', '\n');
+  return readRepoSource(p).replaceAll('\r\n', '\n');
 }
 
 /// 주석 줄을 지운 본문. 앵커는 주석이 아니라 **코드**여야 한다.
@@ -289,9 +290,9 @@ void main() {
       //   관리자 권한 검사가 없다 — 대신 본인 확인이 있다.
       final propose =
           _after(cf, 'export const callableCreateRenewalProposal', 3000);
-      expect(propose.contains('assertBizAdmin(callerUid, businessId)'), true);
-      expect(propose.contains('perms.canManageContract'), true);
-      expect(propose.contains('계약 관리 권한이 없습니다.'), true);
+      // [R6-T2 J01] 관계 + canManageContract = 공용 인가 한 줄(거절 문구는 공용 표 그대로).
+      expect(propose.contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageContract"});'), true);
+      expect(File('functions/src/common/guard.ts').readAsStringSync().contains('canManageContract: "계약 관리 권한이 없습니다."'), true);
       expect(renew.contains('본인의 계약만 연장할 수 있습니다.'), true);
     });
 
@@ -470,7 +471,8 @@ void main() {
     });
 
     test('06-b 공고 마감은 기존 지원서를 건드리지 않는다', () {
-      final close = _after(cf, 'export const callableCloseTOManually', 4000);
+      // [R4-T2] 4000자 창이 함수 끝(`\n);`)을 넘어 다음 원문 파일(합친 서버 원문)까지 먹지 않게 함수 끝에서 자른다.
+      final close = _after(cf, 'export const callableCloseTOManually', 4000).split('\n);').first;
       expect(close.contains('collection("applications")'), false);
     });
 

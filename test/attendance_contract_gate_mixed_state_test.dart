@@ -20,6 +20,7 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ALfit/services/firestore_service.dart';
+import 'support/server_source.dart';
 
 class _FakeApp extends Fake
     with MockPlatformInterfaceMixin
@@ -110,7 +111,7 @@ void main() {
   }
 
   test('MX-4 서버 문장의 출처는 functions/src/index.ts 판정 문구 하나다', () {
-    final src = File('functions/src/index.ts').readAsStringSync();
+    final src = readRepoSource('functions/src/index.ts');
     for (final e in _server.entries) {
       expect(src.contains('${e.key}: "${e.value}"'), isTrue,
           reason: '${e.key} 문구가 서버 소스와 다르면 이 시험의 기대가 낡은 것이다');

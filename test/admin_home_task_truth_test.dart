@@ -24,6 +24,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
+import 'support/perm_source.dart';
 
 const _homePath = 'lib/screens/business_admin/business_admin_home_screen.dart';
 const _cfPath = 'functions/src/index.ts';
@@ -31,7 +33,7 @@ const _cfPath = 'functions/src/index.ts';
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return homeGateView(p, readRepoSource(p)); // [R6-T2] 홈 게이트 Perm 꼴 → 옛 원문 꼴(perm_source · 플래그 대응 확인)
 }
 
 String _codeOf(String b) =>
@@ -132,7 +134,8 @@ void main() {
   const inventory = <List<String>>[
     ['퇴사 요청',      'canManageWorkers',  'actions.resignRequest'],
     ['지원 검토',      'canManageTo',       'actions.approval'],
-    ['스케줄 변경 요청', 'canManageWorkers',  'actions.scheduleChangeRequest'],
+    // [F1 · DU 문구 감사 2026-11-11] 행 제목 `스케줄 변경 요청` → `일정 변경 요청`(권한·source·순서 불변).
+    ['일정 변경 요청',  'canManageWorkers',  'actions.scheduleChangeRequest'],
     ['계약 미발송',     'canManageContract', 'actions.unsentContract'],
     ['마감 필요',      'canManageWage',     'actions.unclosed'],
     ['중간정산 요청',   'canManageWage',     'actions.settlementRequest'],
@@ -231,8 +234,11 @@ void main() {
     test('02-h 행 record에 available이 남아 있지 않다', () {
       // widget이 available을 읽을 수 있으면 `조회 실패` 행이 다시 생길 수 있다
       expect(rowWidget.contains('item.available'), isFalse);
+      // [F1 · CP04] 행 record 가 _TaskRow(제목·설명·알약·보조줄·수·탭)로 바뀌었다 — available 을 담지 않는다는 성질은 그대로.
       expect(_flat(makeCode),
-          contains('color: color, count: count, onTap: onTap)'));
+          contains(r"final row = _TaskRow(icon: icon, label: label, desc: desc, pill: pill ?? '$count건', subs: subs, count: count, onTap: onTap);"));
+      final rec = _codeOf(_bodyOf(home, 'class _TaskRow {'));
+      expect(rec.contains('available'), isFalse, reason: '행 record 에 available 필드 0');
     });
   });
 
@@ -320,14 +326,20 @@ void main() {
         expect(makeCode.contains('cs?.$source'), isTrue,
             reason: '$label → $source');
       }
-      expect("label: '".allMatches(makeCode).length, 9);
+      // [F1 · 판정304b §4.1] 오늘·7일 운영 행동 3종 + 예약 공개 확인이 처리할 일로 옮겨 왔다(수량·행동은 처리할 일 한 곳).
+      //   기존 9종은 그대로이고 그 밖의 행은 이 4종뿐이다.
+      const moved = ['진행 중 배정 공백', '근태 확인', '시작 전 충원 확인', '예약 공개 확인'];
+      for (final l in moved) {
+        expect(makeCode.contains("label: '$l'"), isTrue, reason: l);
+      }
+      expect("label: '".allMatches(makeCode).length, 9 + moved.length);
     });
 
     test('04-b 9종 전부 available을 add()에 넘긴다', () {
       expect(RegExp(r'available: ').allMatches(makeCode).length, 9);
       // 기본값은 false — 못 받은 값을 성공으로 읽지 않는다
       expect(RegExp(r'\?\.available \?\? false').allMatches(makeCode).length, 9);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('04-c _unknownTaskCount가 9종 전부를 같은 권한으로 센다', () {
       final u = _codeOf(unknownFn);
@@ -393,20 +405,20 @@ void main() {
       final lifecycleAt = g.indexOf('_isLifecycleHero');
       expect(noticeAt, lessThan(lifecycleAt),
           reason: 'lifecycle 숨김보다 먼저 판단해야 한다');
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('06-b 호출부가 unknown을 함께 넘긴다', () {
       final sec = _codeOf(_bodyOf(home, 'List<Widget> _buildSections('));
       expect(sec, contains('_showTaskSection(hero, hasRows, hasHealthNotice)'));
       expect(sec, contains('cs == null || _unknownTaskCount(up, cs) > 0'));
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('06-c posting lifecycle과 독립이라는 계약은 그대로다', () {
       final g = _codeOf(gate);
       expect(g.contains('publishedPostingCount'), isFalse);
       expect(g.contains('hasDraftPosting'), isFalse);
       expect(g, contains('if (hasRows) return true;'));
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('06-d 로딩 중에는 여전히 섹션을 낸다', () {
       expect(_codeOf(gate), contains('if (_canonicalSummaryLoading) return true;'));
@@ -419,7 +431,7 @@ void main() {
   group('[08D.5-07] 무회귀', () {
     test('07-a 순서·재정렬 계약 유지', () {
       const order = [
-        '퇴사 요청', '지원 검토', '스케줄 변경 요청', '계약 미발송', '마감 필요',
+        '퇴사 요청', '지원 검토', '일정 변경 요청', '계약 미발송', '마감 필요', // [F1] 제목만 바뀜
         '중간정산 요청', '급여 변경 요청', '이체 대기', '계약 확인 필요',
       ];
       var prev = -1;
@@ -433,11 +445,15 @@ void main() {
     });
 
     test('07-b 08D.4 task visual이 그대로다 (§22)', () {
+      // [F1 · CP04 정밀 §5 · 판정283 A안 · DU555] 행 시각이 08D.4 값에서 CP04 정밀 사양으로 대체됐다:
+      //   아이콘 24 conceptNavy(상자 없음) · 제목 roleCardTitle 17/700 · 구분선 conceptDivider · 수량 알약은 제목 옆.
+      //   08D.4 가 지키던 성질(행마다 색을 칠하지 않는다 — 색은 의미 있는 보조줄에만)은 그대로: item.color 0 · 보조줄 tone 색만.
       final flat = _flat(_codeOf(rowWidget));
-      expect(flat, contains('Icon(item.icon, size: 18 * s, color: AppColors.grey600)'));
-      expect(flat, contains('fontSize: 15, fontWeight: FontWeight.w600'));
-      expect(flat, contains('Divider(height: 1, color: AppColors.grey100)'));
-      expect(RegExp(r'item\.color').allMatches(rowWidget).length, 1);
+      expect(flat, contains('leading: Icon(item.icon, size: 24, color: AppColors.conceptNavy)'));
+      expect(flat, contains('Text(TextLayout.keepWords(item.label), semanticsLabel: item.label, style: AppTextStyles.roleCardTitle())'));
+      expect(flat, contains('color: AppColors.conceptDivider'));
+      expect(RegExp(r'item\.color').allMatches(rowWidget).length, 0, reason: '행 종류로 색을 칠하지 않는다');
+      expect(flat, contains('AppTextStyles.roleBody(color: sub.color)'), reason: '색은 보조줄 tone 에만');
     });
 
     test('07-c divider를 건드리지 않았다', () {
@@ -462,7 +478,7 @@ void main() {
       expect(home, contains('Widget _buildFutureShortageRow('));
       final heroBody = _codeOf(_bodyOf(home, 'Widget _buildAdaptiveHero('));
       expect(RegExp(r'ctaLabel:').allMatches(heroBody).length, 4);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('07-g 새 read / callable / listener 0', () {
       for (final body in [_codeOf(unknownFn), _codeOf(notice), dashCode]) {
@@ -473,7 +489,7 @@ void main() {
         }
       }
       expect(RegExp(r'Future<void> _load\w+\(').allMatches(home).length, 5);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('07-h 섹션 제목이 그대로다', () {
       expect(dashCode, contains("_sectionHeader(context, s, '처리할 일')"));

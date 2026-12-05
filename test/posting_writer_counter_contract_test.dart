@@ -26,6 +26,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
+import 'support/api_source.dart';
 
 const _cfPath = 'functions/src/index.ts';
 const _toWriterPath = 'lib/services/firestore/to_firestore.dart';
@@ -33,7 +35,7 @@ const _toWriterPath = 'lib/services/firestore/to_firestore.dart';
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -180,9 +182,11 @@ void main() {
       expect(cf, contains('totalRequired: committedReq + freshReq,'));
     });
 
-    test('02-d 슬롯 편집 delta 경로는 건드리지 않았다', () {
-      // [TOCTOU-FIX] 서버 현재 값 기준 delta — 그대로 유지
-      expect(writer, contains("tx.update(toRef, {'totalRequired': FieldValue.increment(delta)})"));
+    test('02-d 클라이언트 슬롯 편집 delta writer 는 없다(J43 삭제 · 슬롯 수정은 서버 한 경로)', () {
+      // [R6 닫기 · J43] 호출 0 이던 updateSlotFull(클라이언트 increment(delta)) 은 Codex 판정으로 삭제됐다.
+      //   클라이언트가 totalRequired 를 다시 증감하지 않는 것이 이 계약의 뜻이다(서버 소유 · 02-c).
+      expect(writer, isNot(contains('FieldValue.increment(delta)')));
+      expect(writer, isNot(contains('updateSlotFull(')));
     });
 
     test('02-e 클라이언트 계산식을 바꾸지 않았다', () {
@@ -220,15 +224,15 @@ void main() {
   // ═══════════════════════════════════════════════════════════════
   group('[R1-04] writer 체인 무회귀', () {
     test('04-a FLEX는 3단계 체인이다', () {
-      expect(writer, contains("httpsCallable('callableCreateTO')"));
+      expect(hasApiCall(writer, 'callableCreateTO'), isTrue); // [R2] 창구 꼴 허용
       expect(writer, contains('_callCreateFlexSlots('));
-      expect(writer, contains("httpsCallable('callablePublishTO'"));
+      expect(hasApiCall(writer, 'callablePublishTO'), isTrue);
     });
 
     test('04-b 슬롯 생성 실패 시 TO까지 롤백한다', () {
       // [INVITE-DELETE-GUARD] 롤백은 공식 삭제 writer(callableDeleteTO, soft delete)로
       //   한다 — 클라이언트 직접 삭제(rules)는 지원서 관계 검사를 우회하는 통로라 닫았다.
-      expect(writer, contains("httpsCallable('callableDeleteTO'"));
+      expect(hasApiCall(writer, 'callableDeleteTO'), isTrue);
       expect(writer.contains('await toRef.delete();'), isFalse);
       expect(writer.contains('cleanupBatch.delete('), isFalse);
     });

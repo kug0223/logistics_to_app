@@ -2,8 +2,6 @@
 
 import 'dart:async' show unawaited;
 import 'dart:io';
-import 'dart:typed_data';
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
@@ -15,7 +13,6 @@ import 'toast_helper.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shimmer/shimmer.dart';
 import '../theme/app_colors.dart';
-import '../widgets/common/loading_widget.dart';
 import 'picker_cache_scope.dart';
 import 'action_guard.dart';
 
@@ -538,7 +535,7 @@ class ImageHelper {
 
       // 앱이 소유하는 staging 파일 — 반환된 File은 호출자가 업로드 후 delete() 책임
       final stagingDir = await _stagingDir();
-      final timestamp = DateTime.now().microsecondsSinceEpoch;
+      final timestamp = DateTime.now().microsecondsSinceEpoch; // clock-ok: 임시 파일 이름 고유값(시각 의미 없음)
       final compressedFile = File('${stagingDir.path}/compressed_$timestamp.jpg');
       await compressedFile.writeAsBytes(compressedBytes);
 
@@ -634,7 +631,7 @@ class ImageHelper {
   /// 실패해도 조용히 넘어간다 — 청소가 이미지 선택을 막으면 안 된다.
   static Future<void> _sweepStaging(Directory dir) async {
     try {
-      final cutoff = DateTime.now().subtract(_stagingTtl);
+      final cutoff = DateTime.now().subtract(_stagingTtl); // clock-ok: 파일 mtime(기기 시계)과 비교하는 경과 TTL
       await for (final entity in dir.list()) {
         if (entity is! File) continue;
         final stat = await entity.stat();
@@ -770,97 +767,7 @@ class ImageHelper {
 
   // ==================== 이미지 정보 ====================
 
-  /// 📊 이미지 파일 정보 가져오기
-  static Future<ImageFileInfo> getImageInfo(File file) async {
-    final bytes = await file.length();
-    final decodedImage = await decodeImageFromList(await file.readAsBytes());
-    
-    return ImageFileInfo(
-      width: decodedImage.width,
-      height: decodedImage.height,
-      sizeInBytes: bytes,
-      sizeInKB: bytes ~/ 1024,
-      sizeInMB: (bytes / (1024 * 1024)).toStringAsFixed(2),
-    );
-  }
-
-  /// 📊 이미지 디코딩
-  static Future<ui.Image> decodeImageFromList(List<int> bytes) async {
-    final codec = await ui.instantiateImageCodec(Uint8List.fromList(bytes));
-    final frame = await codec.getNextFrame();
-    return frame.image;
-  }
-
   // ==================== 이미지 위젯 ====================
-
-  /// 🖼️ File 또는 URL에서 이미지 위젯 생성
-  /// 
-  /// [image]: File 또는 String(URL)
-  /// [fit]: BoxFit (기본 cover)
-  /// [placeholder]: 로딩 중 표시할 위젯
-  /// [errorWidget]: 에러 시 표시할 위젯
-  static Widget buildImageWidget(
-    dynamic image, {
-    BoxFit fit = BoxFit.cover,
-    double? width,
-    double? height,
-    Widget? placeholder,
-    Widget? errorWidget,
-    BorderRadius? borderRadius,
-    String? cacheKey,
-  }) {
-    Widget imageWidget;
-
-    if (image is File) {
-      // 웹에서는 path가 blob URL이므로 Image.network로 처리
-      imageWidget = kIsWeb
-          ? Image.network(
-              image.path, fit: fit,
-              width: width ?? double.infinity, height: height,
-              cacheWidth: width != null ? (width * 2).toInt() : 800,
-              cacheHeight: height != null ? (height * 2).toInt() : null,
-            )
-          : Image.file(image, fit: fit, width: width ?? double.infinity, height: height);
-    } else if (image is String && image.isNotEmpty) {
-      imageWidget = CachedNetworkImage(
-        imageUrl: image,
-        cacheKey: cacheKey,
-        fit: fit,
-        width: width ?? double.infinity,
-        height: height,
-        // 메모리 캐시 크기 제한 (원본 해상도 대신 표시 크기에 맞게 디코딩)
-        memCacheWidth: width != null ? (width * 2).toInt() : 800,
-        memCacheHeight: height != null ? (height * 2).toInt() : null,
-        placeholder: (context, url) => placeholder ?? const LoadingWidget(),
-        errorWidget: (context, url, error) => errorWidget ?? Container(
-          color: AppColors.grey200,
-          child: Icon(
-            Icons.broken_image,
-            color: AppColors.grey400,
-            size: 48,
-          ),
-        ),
-      );
-    } else {
-      return errorWidget ?? Container(
-        color: AppColors.grey200,
-        child: Icon(
-          Icons.image_not_supported,
-          color: AppColors.grey400,
-          size: 48,
-        ),
-      );
-    }
-
-    if (borderRadius != null) {
-      return ClipRRect(
-        borderRadius: borderRadius,
-        child: imageWidget,
-      );
-    }
-
-  return imageWidget;
-  }
 
   /// 🖼️ 캐시된 네트워크 이미지 위젯 (추천!)
   /// 
@@ -893,7 +800,7 @@ class ImageHelper {
         child: Container(
           width: width ?? double.infinity,
           height: height,
-          color: Colors.white,
+          color: AppColors.surface,
         ),
       ),
       errorWidget: (context, url, error) => Container(
@@ -964,147 +871,6 @@ class ImageHelper {
     }
   }
 
-  /// 📷 빈 이미지 플레이스홀더
-  static Widget buildEmptyPlaceholder(
-    BuildContext context, {
-    String? message,
-    IconData icon = Icons.image_outlined,
-    double? height,
-    VoidCallback? onTap,
-  }) {
-    final content = Container(
-      height: height ?? ResponsiveHelper.spacing(context, 200),
-      decoration: BoxDecoration(
-        color: AppColors.grey100,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.grey300),
-      ),
-      child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: ResponsiveHelper.iconSize(context, 48),
-              color: AppColors.grey400,
-            ),
-            if (message != null) ...[
-              SizedBox(height: ResponsiveHelper.spacing(context, 8)),
-              Text(
-                message,
-                style: ResponsiveHelper.bodyStyle(context).copyWith(
-                  color: AppColors.grey500,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-
-    if (onTap != null) {
-      return GestureDetector(
-        onTap: onTap,
-        child: content,
-      );
-    }
-
-    return content;
-  }
-
-  /// 🗑️ 삭제 버튼이 있는 이미지 썸네일
-  static Widget buildThumbnailWithDelete(
-    BuildContext context, {
-    required dynamic image,
-    required VoidCallback onDelete,
-    double size = 80,
-    BorderRadius? borderRadius,
-  }) {
-    return Stack(
-      children: [
-        Container(
-          width: size,
-          height: size,
-          margin: EdgeInsets.only(right: ResponsiveHelper.spacing(context, 8)),
-          child: ClipRRect(
-            borderRadius: borderRadius ?? BorderRadius.circular(8),
-            child: buildImageWidget(image, fit: BoxFit.cover),
-          ),
-        ),
-        Positioned(
-          top: 0,
-          right: 4,
-          child: Semantics(
-            label: '이미지 삭제',
-            button: true,
-            child: GestureDetector(
-              onTap: onDelete,
-              behavior: HitTestBehavior.opaque,
-              child: Padding(
-                padding: const EdgeInsets.all(6),
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: const BoxDecoration(
-                    color: AppColors.error,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.close,
-                    color: Colors.white,
-                    size: 14,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  /// ➕ 이미지 추가 버튼
-  static Widget buildAddButton(
-    BuildContext context, {
-    required VoidCallback onTap,
-    double size = 80,
-    String? label,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: AppColors.grey100,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: AppColors.grey300,
-            style: BorderStyle.solid,
-          ),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.add_photo_alternate,
-              color: AppColors.grey500,
-              size: ResponsiveHelper.iconSize(context, 24),
-            ),
-            if (label != null) ...[
-              SizedBox(height: ResponsiveHelper.spacing(context, 4)),
-              Text(
-                label,
-                style: ResponsiveHelper.smallStyle(context).copyWith(
-                  color: AppColors.grey500,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
   // ==================== 전체화면 이미지 뷰어 ====================
 
   /// 🔍 전체화면 이미지 뷰어 표시
@@ -1172,26 +938,6 @@ class ImageCompressConfig {
   });
 }
 
-/// 이미지 파일 정보
-class ImageFileInfo {
-  final int width;
-  final int height;
-  final int sizeInBytes;
-  final int sizeInKB;
-  final String sizeInMB;
-
-  ImageFileInfo({
-    required this.width,
-    required this.height,
-    required this.sizeInBytes,
-    required this.sizeInKB,
-    required this.sizeInMB,
-  });
-
-  @override
-  String toString() => '${width}x$height, ${sizeInKB}KB ($sizeInMB MB)';
-}
-
 /// 🔍 전체화면 이미지 뷰어 위젯
 @visibleForTesting
 int fullScreenDecodeWidthForTest(Size screen, double dpr) =>
@@ -1248,10 +994,10 @@ class _FullScreenImageViewerState extends State<_FullScreenImageViewer> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: AppColors.imageViewerBg,
       appBar: AppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.imageViewerBg,
+        foregroundColor: AppColors.textOnDark,
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.close),
@@ -1260,7 +1006,7 @@ class _FullScreenImageViewerState extends State<_FullScreenImageViewer> {
         title: widget.title != null
             ? Text(
                 widget.title!,
-                style: const TextStyle(color: Colors.white, fontSize: 16),
+                style: const TextStyle(color: AppColors.textOnDark, fontSize: 16),
               )
             : null,
         centerTitle: true,
@@ -1330,18 +1076,18 @@ class _FullScreenImageViewerState extends State<_FullScreenImageViewer> {
           loadingBuilder: (context, child, progress) {
             if (progress == null) return child;
             return const Center(
-              child: CircularProgressIndicator(color: Colors.white),
+              child: CircularProgressIndicator(color: AppColors.textOnDark),
             );
           },
           errorBuilder: (context, error, stackTrace) => const Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.broken_image, color: Colors.white54, size: 48),
+                Icon(Icons.broken_image, color: AppColors.textOnDarkMuted54, size: 48),
                 SizedBox(height: 8),
                 Text(
                   '이미지를 불러올 수 없습니다',
-                  style: TextStyle(color: Colors.white54),
+                  style: TextStyle(color: AppColors.textOnDarkMuted54),
                 ),
               ],
             ),
@@ -1354,17 +1100,17 @@ class _FullScreenImageViewerState extends State<_FullScreenImageViewer> {
         fit: BoxFit.contain,
         memCacheWidth: decodeWidth,
         placeholder: (context, url) => const Center(
-          child: CircularProgressIndicator(color: Colors.white),
+          child: CircularProgressIndicator(color: AppColors.textOnDark),
         ),
         errorWidget: (context, url, error) => const Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.broken_image, color: Colors.white54, size: 48),
+              Icon(Icons.broken_image, color: AppColors.textOnDarkMuted54, size: 48),
               SizedBox(height: 8),
               Text(
                 '이미지를 불러올 수 없습니다',
-                style: TextStyle(color: Colors.white54),
+                style: TextStyle(color: AppColors.textOnDarkMuted54),
               ),
             ],
           ),
@@ -1373,7 +1119,7 @@ class _FullScreenImageViewerState extends State<_FullScreenImageViewer> {
     }
 
     return const Center(
-      child: Icon(Icons.image_not_supported, color: Colors.white54, size: 48),
+      child: Icon(Icons.image_not_supported, color: AppColors.textOnDarkMuted54, size: 48),
     );
   }
 }

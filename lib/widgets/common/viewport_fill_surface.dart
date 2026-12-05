@@ -20,12 +20,13 @@
 // 스크롤이 필요하면서 면이 전폭인 화면에만 쓴다.
 
 import 'package:flutter/material.dart';
+import '../../theme/app_colors.dart';
 
 class ViewportFillSurface extends StatelessWidget {
   const ViewportFillSurface({
     super.key,
     required this.child,
-    this.color = Colors.white,
+    this.color = AppColors.surface,
     this.physics,
   });
 

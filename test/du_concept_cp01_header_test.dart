@@ -122,12 +122,6 @@ class _Sub extends UserProvider {
   bool get subAdminPermissionsLoaded => true;
   @override
   PermissionWatchState get currentBusinessPermissionHealth => PermissionWatchState.verified;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForAnyBusiness(bool Function(MemberPermissions p) check, {required bool whenUnknown}) => true;
 }
 
 /// [CP01-C1] ③ 의 긴 사용자 이름 변형 — 이름만 다르고 나머지 상태는 `_Sub(adminMode: true)` 그대로(UserModel.copyWith(name)).
@@ -152,12 +146,6 @@ class _Owner extends UserProvider {
   bool get subAdminPermissionsLoaded => true;
   @override
   PermissionWatchState get currentBusinessPermissionHealth => PermissionWatchState.verified;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForAnyBusiness(bool Function(MemberPermissions p) check, {required bool whenUnknown}) => true;
 }
 
 // ── 고정 시각(KST) — vqNow() 기준 날의 10:00 ──
@@ -237,7 +225,7 @@ AdminHomeReads _adminReads(List<BusinessModel> bizs) => AdminHomeReads(
             available: true,
             partial: false,
             failedBusinessCount: 0,
-            publishedPostingCount: 1,
+           
             days: [
               StaffingDayData.fromMap({
                 'date': _todayStr, 'requiredCount': 6, 'confirmedCount': 4, 'shortageCount': 2,
@@ -287,12 +275,16 @@ const _b = (id: 'B', size: Size(320, 640), scale: 2.0);
 
 String _r(Rect r) => '[${r.left.toStringAsFixed(1)},${r.top.toStringAsFixed(1)} ${r.width.toStringAsFixed(1)}x${r.height.toStringAsFixed(1)}]';
 
+// [F2 · E] DU 캡처 전용 env(DU1_VQ_PHASE=before|after) — 없으면 before/after 사례를 건너뜀(c1 경로는 원래 그대로).
+final bool _f2NoPhase = !const {'before', 'after'}.contains(vqPhase);
+
 void main() {
   final phase = vqPhase ?? '';
   final env = Platform.environment;
   final meta = env['CP01_META'] ?? '';
   if (phase != 'c1') {
-  test('CP01 실행 조건 — 날짜·실행 ID·출력 경로 고정', () {
+  // [F2 · E] DU 캡처 전용 — DU1_VQ_PHASE(before|after) 없으면 이 파일의 before/after 사례를 건너뜀(env 있을 때 동작 그대로)
+  test('CP01 실행 조건 — 날짜·실행 ID·출력 경로 고정', skip: _f2NoPhase ? '[F2] DU 캡처 전용 — DU1_VQ_PHASE 없으면 건너뜀' : null, () {
     expect(phase == 'before' || phase == 'after', isTrue, reason: 'DU1_VQ_PHASE=before|after');
     expect(env['DU1_VQ_DATE'], '2026-11-11', reason: 'DU1_VQ_DATE 고정');
     expect((env['DU1_VQ_RUN'] ?? '').isNotEmpty, isTrue, reason: 'DU1_VQ_RUN');
@@ -774,7 +766,7 @@ void main() {
   }
 
   for (final v in const [_w, _b]) {
-    testWidgets('CP01 ① 지원자 정상 ${v.id}', (t) async {
+    testWidgets('CP01 ① 지원자 정상 ${v.id}', skip: _f2NoPhase, (t) async {
       expect(phase == 'before' || phase == 'after', isTrue, reason: 'DU1_VQ_PHASE=before|after');
       _cases.add('worker-${v.id}');
       await collecting((errs) async {
@@ -789,7 +781,7 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('CP01 ② 소유자 단일 사업장 ${v.id}', (t) async {
+    testWidgets('CP01 ② 소유자 단일 사업장 ${v.id}', skip: _f2NoPhase, (t) async {
       expect(phase == 'before' || phase == 'after', isTrue);
       _cases.add('owner-${v.id}');
       await collecting((errs) async {
@@ -804,7 +796,7 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('CP01 ③ SubAdmin 긴 사업장·모드 전환 ${v.id}', (t) async {
+    testWidgets('CP01 ③ SubAdmin 긴 사업장·모드 전환 ${v.id}', skip: _f2NoPhase, (t) async {
       expect(phase == 'before' || phase == 'after', isTrue);
       _cases.add('sub-${v.id}');
       final calls = <String>[];

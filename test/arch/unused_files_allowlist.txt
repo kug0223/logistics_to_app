@@ -1,0 +1,2 @@
+# [A0] 앱 시작점(main.dart · main_cutover_debug.dart)에서 닿지 않아도 되는 lib 파일 — lib 기준 경로 한 줄에 하나.
+# 넣을 때는 같은 줄 # 뒤에 이유를 적는다. 비어 있는 것이 정상이다.

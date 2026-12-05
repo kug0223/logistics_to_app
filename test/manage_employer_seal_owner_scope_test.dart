@@ -12,15 +12,15 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/business_model.dart';
 import 'package:ALfit/services/business_posting_readiness.dart';
+import 'support/server_source.dart';
 
 String _settings() =>
-    File('lib/screens/common/settings_screen.dart').readAsStringSync();
+    readRepoSource('lib/screens/common/settings_screen.dart');
 String _home() =>
-    File('lib/screens/business_admin/business_admin_home_screen.dart')
-        .readAsStringSync();
+    readRepoSource('lib/screens/business_admin/business_admin_home_screen.dart');
 String _resolver() =>
-    File('lib/services/business_posting_readiness.dart').readAsStringSync();
-String _rules() => File('firestore.rules').readAsStringSync();
+    readRepoSource('lib/services/business_posting_readiness.dart');
+String _rules() => readRepoSource('firestore.rules');
 
 BusinessPostingReadiness _biz({
   bool hasEmployerSeal = false,
@@ -179,11 +179,12 @@ void main() {
     });
 
     test('SEAL-ROLE-10 저장 writer 는 그대로 호출자 문서다', () {
-      final cf = File('functions/src/index.ts').readAsStringSync();
+      final cf = readRepoSource('functions/src/index.ts');
       final i = cf.indexOf('export const callableSaveSeal');
       expect(i, greaterThan(-1));
       final body = cf.substring(i, i + 1800);
-      expect(body.contains('const uid = request.auth.uid;'), isTrue);
+      expect(body.contains('const uid = requireAuth(request);'), isTrue); // [R4-T2] 공용 장치 — 돌려주는 값이 request.auth.uid
+      expect(File('functions/src/common/guard.ts').readAsStringSync().contains('return request.auth.uid;'), isTrue);
       expect(body.contains('collection("users").doc(uid).update('), isTrue,
           reason: 'owner-target write API 로 넓히지 않았다 — owner 가 부를 때 caller == owner 다');
     });

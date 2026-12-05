@@ -5,6 +5,7 @@
  *   A index.ts 원문 폐포(auth_kakao_index_harness) + 가짜 저장소 — 네트워크·실제 Firestore·FCM 0.
  *   L56_NEGCTL=1 이면 이전 원문(7f37434b) 사본에서 FCM 전량 실패 처리·PublishTO await fan-out 반례만 확인한다.
  */
+const {readServerSource} = require('./support/server_source');
 const {test} = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
@@ -47,7 +48,7 @@ const ROOTS = NEG ? ['onNotificationCreated', 'callableRejectResignation', 'call
 ];
 const {exports: X, info} = loadIndexClosure(ROOTS, F, {HttpsError, console: QCON, Date: FakeDate});
 console.log('[폐포] ' + info + (NEG ? ' · NEGCTL' : ''));
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+const SRC = readServerSource();
 const bodyOf = (name) => {
   const i = SRC.indexOf(`export const ${name} = `);
   assert.ok(i > 0, name);
@@ -65,8 +66,11 @@ function resetAll() {
 }
 
 // ── FCM trigger(이전 원문에도 있는 함수) ──────────────────────────────────────
+// [SRVFIX1] 발송은 소유 색인(열린 주인)이 있는 토큰만 — 지금 앱처럼 등록된 상태로 둔다(색인 없는 토큰은 발송 0 · srvfix1_fcm_unowned_token 시험).
+const srvfix1Own = (uid, ts) => { for (const t of ts) F.put('fcm_token_owners/' + require('crypto').createHash('sha256').update(t, 'utf8').digest('hex'), {uid, closed: false, sessionId: 'sess_' + uid, sessionSeq: 1}); };
 function seedFcm(tokens = ['t1', 't2']) {
   F.put('users/u1', {role: 'USER', accountStatus: 'active', name: '근로자', fcmTokens: tokens});
+  srvfix1Own('u1', tokens);
   F.put('users/u1/notifications/n1', {userId: 'u1', type: 'toMatch', title: '제목', body: '본문', fcmSent: false});
 }
 

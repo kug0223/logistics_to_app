@@ -13,6 +13,7 @@
  *   B4 등록증 없음(MISSING) → 재시도 없이 미승인(정책 그대로 · 양쪽 같음).
  *   A1 assertBizAdmin — users 배정만 있고 멤버 행 없음: 수리 = 거절 / 예전 = 통과. 멤버 행 있음·소유자·adminIds·SUPER_ADMIN 통과 · 무배정 거절(양쪽 같음).
  */
+const {readServerSource} = require('./support/server_source');
 const {test} = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
@@ -36,7 +37,7 @@ const {exports: X} = loadIndexClosure(['onMemberInvitationAccepted', 'onAttendan
   'assertBizAdmin'], F, {HttpsError, console: QCON, Date: FakeDate});
 const Ts = F.Ts;
 const OLD = process.env.AUD9R_EXPECT_OLD === '1';
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+const SRC = readServerSource();
 const optsOf = (name) => {
   const i = SRC.indexOf(`export const ${name} = `);
   return SRC.slice(i, SRC.indexOf('async (event)', i));

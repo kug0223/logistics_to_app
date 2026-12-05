@@ -2,16 +2,13 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
-// [R7-P1-7 P17-A] GradientScaffold → AppPageScaffold(D0 flat admin shell).
-//   이 화면의 Colors.white 는 전부 **본문**이다(버튼 전경색·전체화면 이미지 뷰어
-//   오버레이) — 헤더에 의존하는 색이 없어 위젯 이름만 바뀐다. 가로 스크롤 표의
-//   열·행동·현재 선택 접근성은 좁은 폭 렌더로 따로 확인한다.
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
-import 'package:cloud_functions/cloud_functions.dart';
-import 'package:provider/provider.dart';
+import 'package:cloud_functions/cloud_functions.dart' show FirebaseFunctionsException;
 import 'all_users_reads.dart';
+import '../../api/alfit_api.dart';
+import '../../permissions/admin_permissions.dart';
+import '../../time/time.dart';
 import '../../models/core/user_model.dart';
-import '../../providers/user_provider.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/responsive_helper.dart';
@@ -23,11 +20,11 @@ import '../../widgets/common/app_empty_state.dart';
 import '../../widgets/common/app_page_scaffold.dart';
 import '../../widgets/common/loading_widget.dart';
 import '../../utils/loading_state_mixin.dart';
-// badge_service, flutter/services: [5A.2A] trustScore 관련 제거로 불필요
 import '../../widgets/dialogs/styled_dialog.dart';
 import '../../utils/action_guard.dart';
 import '../../utils/keep_content_refresh.dart';
 import '../../widgets/common/keep_content_body.dart';
+import '../../utils/server_reject_codes.dart' show serverOutcomeUnknownCodes;
 
 /// 모든 사용자 조회·관리 화면 (최고관리자 전용)
 class AllUsersScreen extends StatefulWidget {
@@ -73,7 +70,7 @@ class _AllUsersScreenState extends State<AllUsersScreen>
     // 방어 심층화: AuthWrapper 분기 외 2차 역할 확인 (context는 postFrameCallback에서만 안전하게 접근)
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (!context.read<UserProvider>().isSuperAdmin) {
+      if (AdminPermissions.of(context, listen: false).role != AdminRole.superAdmin) {
         Navigator.pop(context);
         return;
       }
@@ -151,7 +148,8 @@ class _AllUsersScreenState extends State<AllUsersScreen>
   String _failureText(Object e) {
     // [.58] 시간 초과·연결 끊김·내부 오류는 서버가 이미 반영했을 수도 있다 — '처리하지 못했습니다' 라고 단정하지 않는다.
     if (e is FirebaseFunctionsException &&
-        const {'deadline-exceeded', 'unavailable', 'internal', 'unknown', 'cancelled'}.contains(e.code)) {
+        // [R6 J16] 표준 결과 모름 집합(serverOutcomeUnknownCodes · aborted 포함) — 화면별 집합 0
+        serverOutcomeUnknownCodes.contains(e.code)) {
       return '처리 결과를 확인하지 못했어요. 목록에서 현재 상태를 확인해 주세요.';
     }
     if (e is FirebaseFunctionsException && (e.message?.isNotEmpty ?? false)) {
@@ -189,7 +187,7 @@ class _AllUsersScreenState extends State<AllUsersScreen>
       // [.57] 블랙리스트 해제(callableUnblacklistUser)는 이용 제한(노쇼 자동·수동)을 건드리지 않는다(LOCAL 확인).
       //   제한이 남아 있으면 '로그인이 가능해집니다' 라고 하지 않는다.
       final left = user.restrictedUntil;
-      final stillRestricted = left != null && left.isAfter(DateTime.now());
+      final stillRestricted = left != null && left.isAfter(AppClock.now());
       final confirmed = await DialogHelper.showDangerConfirm(
         context,
         title: '계정 이용 차단 해제',
@@ -201,9 +199,7 @@ class _AllUsersScreenState extends State<AllUsersScreen>
       setState(() => _isProcessing = true);
 
       try {
-        await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-            .httpsCallable('callableUnblacklistUser')
-            .call({'targetUid': user.uid});
+        await AlfitApi.instance.business.unblacklistUser({'targetUid': user.uid});
         if (!mounted) return;
         ToastHelper.showSuccess('계정 이용 차단을 해제했어요');
         await _loadAllUsers();
@@ -232,9 +228,7 @@ class _AllUsersScreenState extends State<AllUsersScreen>
       setState(() => _isProcessing = true);
 
       try {
-        await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-            .httpsCallable('callableBlacklistUser')
-            .call({'targetUid': user.uid, 'blacklistReason': reason});
+        await AlfitApi.instance.business.blacklistUser({'targetUid': user.uid, 'blacklistReason': reason});
         if (!mounted) return;
         ToastHelper.showSuccess('계정 이용을 차단했어요');
         await _loadAllUsers();
@@ -275,9 +269,7 @@ class _AllUsersScreenState extends State<AllUsersScreen>
     setState(() => _isProcessing = true);
 
     try {
-      await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableResetPenalty')
-          .call({'targetUid': user.uid});
+      await AlfitApi.instance.attendance.resetPenalty({'targetUid': user.uid});
       if (!mounted) return;
       await _toastFromReloaded(user.uid, '노쇼 제한을 해제했어요');
     } catch (e) {
@@ -293,13 +285,13 @@ class _AllUsersScreenState extends State<AllUsersScreen>
   String _resetEffectText(UserModel user, _Restriction? r) {
     final lines = <String>[];
     final auto = r?.auto;
-    lines.add(auto != null && auto.isAfter(DateTime.now())
+    lines.add(auto != null && auto.isAfter(AppClock.now())
         ? '풀리는 것: 노쇼 자동 제한(${_untilText(auto)})'
         : '풀리는 것: 노쇼 자동 제한 없음');
     lines.add('노쇼 기록 초기화: ${user.noShowCount}회(최근 90일 ${user.recentNoShowCount}회) → 0회');
     final base = r?.base;
     final remain = <String>[
-      if (base != null && base.isAfter(DateTime.now())) _baseText(r!),
+      if (base != null && base.isAfter(AppClock.now())) _baseText(r!),
       if (user.isBlacklisted) '계정 이용 차단',
     ];
     return (lines..addAll(_remainLines(remain))).join('\n');
@@ -318,7 +310,7 @@ class _AllUsersScreenState extends State<AllUsersScreen>
     return [
       '해제할 것: ${_baseText(r)}',
       ..._remainLines([
-        if (auto != null && auto.isAfter(DateTime.now())) '노쇼 자동 제한(${_untilText(auto)})',
+        if (auto != null && auto.isAfter(AppClock.now())) '노쇼 자동 제한(${_untilText(auto)})',
         if (user.isBlacklisted) '계정 이용 차단',
       ]),
       '사유는 감사 기록에만 남고 이 사용자에게는 보이지 않아요.',
@@ -337,7 +329,7 @@ class _AllUsersScreenState extends State<AllUsersScreen>
     final now = _users.where((u) => u.uid == uid).firstOrNull;
     final left = now?.restrictedUntil;
     final blocked = <String>[
-      if (left != null && left.isAfter(DateTime.now())) '이용 제한(${_untilText(left)})',
+      if (left != null && left.isAfter(AppClock.now())) '이용 제한(${_untilText(left)})',
       if (now?.isBlacklisted ?? false) '계정 이용 차단',
     ];
     ToastHelper.showSuccess(TextLayout.keepWords(blocked.isEmpty
@@ -368,9 +360,7 @@ class _AllUsersScreenState extends State<AllUsersScreen>
     if (reason == null || !mounted) return;
     setState(() => _isProcessing = true);
     try {
-      await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableReleaseManualRestriction')
-          .call({
+      await AlfitApi.instance.attendance.releaseManualRestriction({
         'targetUid': user.uid,
         // 낡은 화면 방지: 본 제한과 지금 제한이 다르면 서버가 BASE_RESTRICTION_CHANGED 로 거절한다.
         'expectedBaseUntilMs': r.baseMs,
@@ -837,18 +827,18 @@ class _UserDetailSheet extends StatelessWidget {
     if (_unreadable || !user.isRestricted) return false;
     final r = restriction;
     if (r == null) return true;
-    final auto = r.auto != null && r.auto!.isAfter(DateTime.now());
+    final auto = r.auto != null && r.auto!.isAfter(AppClock.now());
     return auto || user.noShowCount > 0 || user.recentNoShowCount > 0;
   }
 
   bool get _canReleaseBase {
     final r = restriction;
-    return !_unreadable && r != null && r.baseMs != null && r.base!.isAfter(DateTime.now());
+    return !_unreadable && r != null && r.baseMs != null && r.base!.isAfter(AppClock.now());
   }
 
   static String _restrictionLines(UserModel user, _Restriction? r) {
     String until(DateTime t) => _isPermanentInstant(t) ? '기한 없음' : '${FormatHelper.formatKstDateTimeKorean(t)}까지';
-    final now = DateTime.now();
+    final now = AppClock.now();
     final lines = <String>[
       if (r?.auto != null && r!.auto!.isAfter(now)) '노쇼 자동 제한 ${until(r.auto!)}',
       // [.58] 영구는 '영구 제한' 한 번만(만료 시각이 없다).
@@ -1039,7 +1029,7 @@ class _UserDetailSheet extends StatelessWidget {
 
                 // SUPER_ADMIN 계정에 블랙리스트 버튼 노출 금지 — 자기 자신 또는 동급 계정 차단 방지
                 // [NCB-52D] 이 버튼들은 확인 창을 여는 **진입**이다 — 중립 외곽선(C5). 위험색은 확인 창의 최종 실행 버튼에만 남는다.
-                if (user.role != UserRole.SUPER_ADMIN)
+                if (_blacklistable(user))
                   _actionButton(
                     context,
                     icon: user.isBlacklisted ? Icons.lock_open : Icons.block,
@@ -1399,9 +1389,15 @@ class _ReasonDialogState extends State<_ReasonDialog> {
             Navigator.pop(context, _controller.text.trim());
           },
           backgroundColor: widget.confirmColor,
-          foregroundColor: Colors.white,
+          foregroundColor: AppColors.textOnDark,
         ),
       ],
     );
   }
 }
+
+/// 계정 이용 차단 버튼을 보일 대상인가 — 슈퍼관리자 계정은 자기 자신·동급 차단을 막으려고 숨긴다(대상 역할 표시 판단).
+bool _blacklistable(UserModel u) => switch (u.role) {
+      UserRole.SUPER_ADMIN => false,
+      _ => true,
+    };

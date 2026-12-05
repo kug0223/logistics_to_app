@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/models/core/application_model.dart';
 import 'package:ALfit/models/core/work_detail_data.dart';
 import 'package:ALfit/utils/work_detail_helper.dart';
+import 'support/app_source.dart';
 
 Object? _restore(Object? v) => v is Map
     ? (v.length == 1 && v.containsKey('__ts')
@@ -35,10 +36,10 @@ WorkDetailData _legacySelect(ApplicationModel app, List<WorkDetailData> wds) {
   return wds.firstWhere((w) => w.workType == app.selectedWorkType, orElse: () => wds.first);
 }
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readAppSource(p);
 
 void main() {
-  final j = (_restore(jsonDecode(File('test/fixtures/invite_wd_for_app.json').readAsStringSync())) as Map)
+  final j = (_restore(jsonDecode(readAppSource('test/fixtures/invite_wd_for_app.json'))) as Map)
       .cast<String, dynamic>();
   final inv = ApplicationModel.fromMap((j['invApp'] as Map).cast<String, dynamic>(), 'inv');
   final dir = ApplicationModel.fromMap((j['dirApp'] as Map).cast<String, dynamic>(), 'dir');

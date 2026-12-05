@@ -5,6 +5,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/utils/approve_review_error_message.dart';
+import 'support/server_source.dart';
 
 FirebaseFunctionsException _e(String code, [String? message, dynamic details]) =>
     FirebaseFunctionsException(code: code, message: message ?? '', details: details);
@@ -50,14 +51,14 @@ void main() {
       expect(ApproveReviewError.of(_e('invalid-argument', 'raw'), canSetUp: true).message, ApproveReviewError.genericText);
     });
     test('AR-7 서버 판정 문구가 서버 원문과 같다(이 매핑의 열쇠)', () {
-      final src = File('functions/src/index.ts').readAsStringSync();
+      final src = readRepoSource('functions/src/index.ts');
       expect(src.contains('reason: "${ApproveReviewError.serverIdMissing}"'), isTrue);
       expect(src.contains('"${ApproveReviewError.serverIdChanged}"'), isTrue);
     });
   });
 
   group('AR 화면 catch 계약', () {
-    final src = File('lib/screens/business_admin/support_review_queue_screen.dart').readAsStringSync();
+    final src = readRepoSource('lib/screens/business_admin/support_review_queue_screen.dart');
     final start = src.indexOf('Future<void> _approveApp(');
     final body = src.substring(start, src.indexOf('Future<void> _rejectApp(', start));
     final catchBlock = body.substring(body.indexOf('} catch (e) {'));

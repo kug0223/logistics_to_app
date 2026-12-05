@@ -20,6 +20,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/screens/business_admin/to_management/edit_to_screen.dart';
+import 'support/server_source.dart';
 
 const _editPath = 'lib/screens/business_admin/to_management/edit_to_screen.dart';
 const _fnsPath = 'functions/src/index.ts';
@@ -27,7 +28,7 @@ const _fnsPath = 'functions/src/index.ts';
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), true, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>

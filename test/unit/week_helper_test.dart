@@ -1,5 +1,5 @@
 // test/unit/week_helper_test.dart
-// WeekHelper / WeeklyHolidayEligibility 단위 테스트
+// WeekHelper 단위 테스트
 //
 // 월요일 시작, 일요일 종료 기준 주 계산 검증.
 // WeeklyHolidayEligibility는 순수 값 객체 — 생성자 직접 사용.
@@ -136,119 +136,6 @@ void main() {
     test('weekEnd는 항상 일요일(weekday=7)', () {
       final end = WeekHelper.weekEnd(DateTime(2026, 6, 5));
       expect(end.weekday, equals(DateTime.sunday));
-    });
-  });
-
-  // ══════════════════════════════════════════════════════
-  // WeeklyHolidayEligibility.meetsHours
-  // ══════════════════════════════════════════════════════
-  group('WeeklyHolidayEligibility.meetsHours', () {
-    WeeklyHolidayEligibility _make({required int totalWorkMinutes}) {
-      return WeeklyHolidayEligibility(
-        isEligible: false,
-        workedDays: 5,
-        scheduledDaysPerWeek: 5,
-        totalWorkMinutes: totalWorkMinutes,
-        weeklyHolidayAmount: 0,
-        weekStart: DateTime(2026, 6, 1),
-        weekEnd: DateTime(2026, 6, 7),
-      );
-    }
-
-    test('900분(15시간) → true (경계값 포함)', () {
-      expect(_make(totalWorkMinutes: 900).meetsHours, isTrue);
-    });
-
-    test('899분 → false (경계값 미만)', () {
-      expect(_make(totalWorkMinutes: 899).meetsHours, isFalse);
-    });
-
-    test('0분 → false', () {
-      expect(_make(totalWorkMinutes: 0).meetsHours, isFalse);
-    });
-
-    test('2400분(40시간 주 풀타임) → true', () {
-      expect(_make(totalWorkMinutes: 2400).meetsHours, isTrue);
-    });
-  });
-
-  // ══════════════════════════════════════════════════════
-  // WeeklyHolidayEligibility.meetsDays
-  // ══════════════════════════════════════════════════════
-  group('WeeklyHolidayEligibility.meetsDays', () {
-    WeeklyHolidayEligibility _make({
-      required int workedDays,
-      required int scheduledDaysPerWeek,
-    }) {
-      return WeeklyHolidayEligibility(
-        isEligible: false,
-        workedDays: workedDays,
-        scheduledDaysPerWeek: scheduledDaysPerWeek,
-        totalWorkMinutes: 2400,
-        weeklyHolidayAmount: 0,
-        weekStart: DateTime(2026, 6, 1),
-        weekEnd: DateTime(2026, 6, 7),
-      );
-    }
-
-    test('근무일수 = 예정일수 → true', () {
-      expect(_make(workedDays: 5, scheduledDaysPerWeek: 5).meetsDays, isTrue);
-    });
-
-    test('근무일수 > 예정일수 → true', () {
-      expect(_make(workedDays: 6, scheduledDaysPerWeek: 5).meetsDays, isTrue);
-    });
-
-    test('근무일수 < 예정일수 → false', () {
-      expect(_make(workedDays: 4, scheduledDaysPerWeek: 5).meetsDays, isFalse);
-    });
-
-    test('근무일수 0, 예정일수 0 → true (0 ≥ 0)', () {
-      expect(_make(workedDays: 0, scheduledDaysPerWeek: 0).meetsDays, isTrue);
-    });
-  });
-
-  // ══════════════════════════════════════════════════════
-  // WeeklyHolidayEligibility.totalWorkHours
-  // ══════════════════════════════════════════════════════
-  group('WeeklyHolidayEligibility.totalWorkHours', () {
-    test('900분 → 15.0시간', () {
-      final e = WeeklyHolidayEligibility(
-        isEligible: true,
-        workedDays: 5,
-        scheduledDaysPerWeek: 5,
-        totalWorkMinutes: 900,
-        weeklyHolidayAmount: 82560,
-        weekStart: DateTime(2026, 6, 1),
-        weekEnd: DateTime(2026, 6, 7),
-      );
-      expect(e.totalWorkHours, equals(15.0));
-    });
-
-    test('2400분 → 40.0시간', () {
-      final e = WeeklyHolidayEligibility(
-        isEligible: true,
-        workedDays: 5,
-        scheduledDaysPerWeek: 5,
-        totalWorkMinutes: 2400,
-        weeklyHolidayAmount: 82560,
-        weekStart: DateTime(2026, 6, 1),
-        weekEnd: DateTime(2026, 6, 7),
-      );
-      expect(e.totalWorkHours, equals(40.0));
-    });
-
-    test('90분 → 1.5시간', () {
-      final e = WeeklyHolidayEligibility(
-        isEligible: false,
-        workedDays: 1,
-        scheduledDaysPerWeek: 5,
-        totalWorkMinutes: 90,
-        weeklyHolidayAmount: 0,
-        weekStart: DateTime(2026, 6, 1),
-        weekEnd: DateTime(2026, 6, 7),
-      );
-      expect(e.totalWorkHours, equals(1.5));
     });
   });
 }

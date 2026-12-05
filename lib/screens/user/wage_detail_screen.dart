@@ -162,7 +162,7 @@ class WageDetailScreen extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           onPressed: () => Navigator.pop(context),
         ),
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface,
         foregroundColor: AppColors.textPrimary,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
@@ -182,7 +182,7 @@ class WageDetailScreen extends StatelessWidget {
           children: [
             // ── 근무 정보 헤더 ───────────────────────────────────
             Container(
-              color: Colors.white,
+              color: AppColors.surface,
               padding: EdgeInsets.fromLTRB(20 * s, 20 * s, 20 * s, 20 * s),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -454,7 +454,7 @@ class WageDetailScreen extends StatelessWidget {
   // [wageDetail 없음] 단순 모드
   //   총 급여 108,715원
   //
-  // [wageDetail 있음] 세부 내역 모드 — 0원 항목은 표시 안 함
+  // 세부 내역 모드 — 0원 항목은 표시 안 함
   //   기본급            120,000원
   //   연장수당            8,000원    ← overtimeAmount > 0
   //   야간수당            7,000원    ← nightAmount > 0
@@ -626,7 +626,7 @@ class WageDetailScreen extends StatelessWidget {
     required List<Widget> children,
   }) {
     return Container(
-      color: Colors.white,
+      color: AppColors.surface,
       padding: EdgeInsets.fromLTRB(20 * s, 16 * s, 20 * s, 16 * s),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

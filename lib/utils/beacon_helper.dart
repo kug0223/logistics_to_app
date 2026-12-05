@@ -171,12 +171,6 @@ class BeaconHelper {
     return 0.89976 * pow(ratio, 7.7095) + 0.111;
   }
 
-  /// 거리(m) → RSSI 임계값 역산 (관리자 UI 힌트용)
-  static int distanceToRssi(double meters, {int txPower = -59}) {
-    if (meters <= 1) return txPower;
-    return (txPower - 10 * log(meters) / ln10).round();
-  }
-
   /// RSSI 기반 근접도 레이블
   static String proximityLabel(int rssi) {
     if (rssi >= -55) return '매우 가까움 (~1m)';

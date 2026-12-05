@@ -46,11 +46,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String src) => src
@@ -253,13 +254,11 @@ void main() {
     });
 
     test('WBP-GAP-07 successor 술어가 급여 writer 의 authority 와 같다', () {
-      // 확정·이체 writer 가 요구하는 것 = assertBizAdmin + canManageWage.
+      // 확정·이체 writer 가 요구하는 것 = 사업장 관계 + canManageWage — [R6-T2 J01·J02] 두 writer 모두 공용 인가 한 줄(같은 꼴).
       final confirm = _flat(_fn(raw, 'callableConfirmFinalWage'));
-      expect(confirm, contains('assertBizAdmin(callerUid, businessId)'));
-      expect(confirm, contains('memberPerms.canManageWage'));
+      expect(confirm, contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageWage"});'));
       final transfer = _flat(_fn(raw, 'callableMarkTransferredBatch'));
-      expect(transfer, contains('assertBizAdmin(callerUid, businessId)'));
-      expect(transfer, contains('perms.canManageWage !== true'));
+      expect(transfer, contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageWage"});'));
       // helper 가 모으는 후보도 같은 술어다.
       expect(_flat(helper), contains(
           '.where("permissions.canManageWage", "==", true)'));

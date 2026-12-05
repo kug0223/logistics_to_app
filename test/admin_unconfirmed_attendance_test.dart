@@ -84,17 +84,13 @@ class _CapturingShare extends SharePlatform with MockPlatformInterfaceMixin {
 
 class _Owner extends UserProvider {
   @override
-  UserModel? get currentUser => UserModel(uid: 'o1', username: 'o1', name: '사업주', email: 'o@alfit.local', role: UserRole.BUSINESS_ADMIN);
+  // [R6 J25] 사장 = 관리 목록 안 사업장만 허용(AdminPermissions 사실 입구) — 대역도 목록을 갖는다.
+  UserModel? get currentUser => UserModel(uid: 'o1', username: 'o1', name: '사업주', email: 'o@alfit.local', role: UserRole.BUSINESS_ADMIN,
+      managedBusinessIds: [_biz]);
   @override
   bool get isBusinessAdmin => true;
   @override
   bool get isSubAdmin => false;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
 }
 
 /// 화면에는 production 서비스가 만든 값을 그대로 건넨다(집계를 다시 만들지 않는다).
@@ -189,6 +185,15 @@ void main() {
   setUpAll(() async {
     FirebasePlatform.instance = _FakeCore();
     await Firebase.initializeApp();
+    // [R1-T1] 서버 읽기 경로(AlfitApi 묶음 · 서비스 호출자 uid)가 FirebaseAuth.currentUser 를 본다 — 로그인 세션 없음(null).
+    //   인증 플랫폼 채널 등록만 응답해 준다(admin_review_nested_response_test 와 같은 꼴 · 녹화 응답 채널은 그대로).
+    const authBase = 'dev.flutter.pigeon.firebase_auth_platform_interface.FirebaseAuthHostApi';
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    for (final m in ['registerIdTokenListener', 'registerAuthStateListener']) {
+      messenger.setMockMessageHandler('$authBase.$m',
+          (_) async => const StandardMessageCodec().encodeMessage(<Object?>['test/auth-events']));
+    }
+    messenger.setMockMethodCallHandler(const MethodChannel('test/auth-events'), (_) async => null);
     _tmp = await Directory.systemTemp.createTemp('alfit_unconf_');
     PathProviderPlatform.instance = _FakePathProvider(_tmp.path);
     _share = _CapturingShare();

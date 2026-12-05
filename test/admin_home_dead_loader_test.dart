@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
+import 'support/api_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // AH-V2-05A HOME-DEAD-LOADER-REMOVAL
@@ -17,7 +19,7 @@ const _homePath = 'lib/screens/business_admin/business_admin_home_screen.dart';
 //   판정 기준은 낮추지 않았다 — strict variant·같은 로더 재사용을 여전히 요구한다.
 const _readsPath = 'lib/screens/business_admin/admin_home_reads.dart';
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readRepoSource(p);
 String _codeOf(String b) =>
     b.split('\n').where((l) => !l.trimLeft().startsWith('//')).join('\n');
 
@@ -113,7 +115,7 @@ void main() {
       // 그 외 controller API는 Home에서 쓰지 않는다
       expect(home.contains('WorkforceController('), isFalse,
           reason: 'Home이 controller 인스턴스를 갖게 되면 05A 이전으로 되돌아간다');
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('ignore: unused_field 우회가 남아 있지 않다', () {
       expect(raw.contains('// ignore: unused_field'), isFalse,
@@ -164,7 +166,7 @@ void main() {
         '_loadStaffingReadiness',
         '_loadTodayAttendance',
       });
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('refresh가 실제 loader만 호출한다', () {
       final r = _bodyOf(home, 'Future<void> _refresh(');
@@ -206,7 +208,7 @@ void main() {
       expect(home.contains('if (state == AppLifecycleState.resumed) _autoRefresh();'),
           isTrue);
       expect(home.contains('onRefresh: _refresh'), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
   });
 
   // ───────────────────────────────────────────────────────────
@@ -217,8 +219,13 @@ void main() {
       final g = _bodyOf(home, 'Future<List<BusinessModel>> _getBusinesses(');
       expect(g.contains('if (_businesses.isNotEmpty) return _businesses;'), isTrue);
       expect(g.contains('_reads.businessesByIds('), isTrue);
-      expect(g.contains('up.effectiveBusinessId'), isTrue);
-      expect(g.contains('managedBusinessIds'), isTrue);
+      // [R6 J24] '서브관리자 = 선택 사업장 하나 · 사장 = 관리 목록'이 공용 AdminPermissions.focusScopeIds 로 — 같은 두 값.
+      expect(g.contains('AdminPermissions.fromUserProvider(up).focusScopeIds'), isTrue);
+      final ap = File('lib/permissions/admin_permissions.dart').readAsStringSync();
+      expect(ap.contains('AdminRole.subAdmin => [if (facts.selectedId != null) facts.selectedId!],'), isTrue);
+      expect(ap.contains('AdminRole.owner => facts.ownedIds,'), isTrue);
+      expect(ap.contains('final selected = up.effectiveBusinessId;'), isTrue);
+      expect(ap.contains('ownedIds: List.unmodifiable(u.managedBusinessIds)'), isTrue);
     });
 
     test('AH-V2-01 ERROR != ZERO 유지', () {
@@ -227,7 +234,7 @@ void main() {
       expect(att.contains('_todayCheckedIn      = null'), isTrue);
       final st = _bodyOf(home, 'Future<void> _loadStaffingReadiness(');
       expect(st.contains('_staffingReadiness = null'), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
   });
 
   // ───────────────────────────────────────────────────────────
@@ -256,7 +263,7 @@ void main() {
         expect(at, greaterThan(prev), reason: m);
         prev = at;
       }
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     // [AH-V2-05B 갱신] 05A는 순서를 건드리지 않았고, 05B에서 운영
     // urgency 기준으로 재정렬됐다. 9종 집합은 그대로다.
@@ -289,7 +296,7 @@ void main() {
       // [impl_26 · UX Master §150 「앱 전체 문구 정본과 두 홈 표현」(2026-11-11) · 대표 홈 정본 보충 표 · DU 0fa6948] 해요체 — `…못했습니다` → `…못했어요`(같은 오류 상태 문구).
       expect(home.contains('향후 인력 현황을 불러오지 못했어요'), isTrue);
       expect(home.contains('_partialStaffingNotice(s)'), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('AH-V2-04A/B/C 계약 유지', () {
       expect(home.contains(r"'근태 확인 $needsAttention건'"), isTrue);
@@ -300,7 +307,7 @@ void main() {
       expect(home.contains('targetLocationLabel()'), isTrue);
       expect(home.contains('initialFilter: (approval?.overdueCount ?? 0) > 0'),
           isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('§11 WorkDetailTimeService를 건드리지 않았다', () {
       final svc = _src('lib/services/work_detail_time_service.dart');
@@ -324,7 +331,7 @@ void main() {
     test('다른 화면의 TO 조회 경로는 살아 있다', () {
       final toFs = _src('lib/services/firestore/to_firestore.dart');
       expect(toFs.contains('getTOsByBusiness('), isTrue);
-      expect(toFs.contains("httpsCallable('callableGetTOsByBiz'"), isTrue);
+      expect(hasApiCall(toFs, 'callableGetTOsByBiz'), isTrue); // [R2] 옛 httpsCallable 꼴 또는 창구(AlfitApi) 꼴
     });
 
     // [POSTING-V2-03O.1] 공고 목록 revision consumer는 JobsRoot 하나로 모였다.

@@ -1,5 +1,6 @@
 // lib/utils/payment_due_date_calculator.dart
 import 'format_helper.dart';
+import '../time/time.dart';
 //
 // 지급 예정일(paymentDueDate) 계산 유틸리티
 //
@@ -47,7 +48,7 @@ class PaymentDueDateCalculator {
   /// 오늘이 paymentDueDate인지 확인 (지급일 도래 여부)
   static bool isDueToday(DateTime? paymentDueDate) {
     if (paymentDueDate == null) return false;
-    final today = FormatHelper.toKstDate(DateTime.now());
+    final today = FormatHelper.toKstDate(AppClock.now());
     return paymentDueDate.year  == today.year &&
            paymentDueDate.month == today.month &&
            paymentDueDate.day   == today.day;
@@ -56,7 +57,7 @@ class PaymentDueDateCalculator {
   /// 오늘 기준 지급 예정일이 오늘 이하인지 (지나쳤거나 당일)
   static bool isDueOnOrBefore(DateTime? paymentDueDate, {DateTime? reference}) {
     if (paymentDueDate == null) return false;
-    final ref = reference ?? DateTime.now();
+    final ref = reference ?? AppClock.now();
     final refDate = FormatHelper.toKstDate(ref);
     final dueDate = FormatHelper.toKstDate(paymentDueDate);
     return !dueDate.isAfter(refDate);

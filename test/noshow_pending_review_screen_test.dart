@@ -276,6 +276,48 @@ void main() {
   });
 
   group('NPR-B 해소 요청(확인 단계 → 제출)', () {
+    // ── [R6-T2 J18] unauthenticated 는 로그인 문제 — '슈퍼관리자 전용'(영구 권한 없음)으로 단정하지 않고 다시 시도 ──
+    testWidgets('NPR-J18a 조회가 unauthenticated — 권한 안내가 아니라 로그인 안내 + 다시 시도(재조회 가능)', (t) async {
+      final s = _Server([FirebaseFunctionsException(code: 'unauthenticated', message: 'x'), _resp()]);
+      await _pump(t, s);
+      expect(findVisibleText('슈퍼관리자만 볼 수 있습니다.'), findsNothing);
+      expect(findVisibleText('보류 상태를 확인하지 못했어요.'), findsOneWidget);
+      expect(findVisibleTextContaining('다시 로그인'), findsOneWidget);
+      await t.tap(findVisibleText('다시 시도'));
+      await t.pump(); await t.pump(const Duration(milliseconds: 50));
+      expect(findVisibleText('열린 보류 — 발생 0'), findsOneWidget);
+      expect(s.calls.length, 2);
+    });
+
+    // ── [R6-T2 J16] 결과 모름 = 표준 기준 하나(serverOutcomeUnknownCodes). 그 밖 코드는 서버가 거절(결과 앎) ──
+    for (final c in [
+      ('not-found', true), ('resource-exhausted', true), ('unauthenticated', true),
+      ('internal', false), ('aborted', false), ('unavailable', false),
+    ]) {
+      testWidgets('NPR-J16 제출 거절 ${c.$1} — ${c.$2 ? '결과 앎(다시 읽기 · requestId 버림)' : '결과 모름(같은 요청으로만 확인)'}', (t) async {
+        final s = _Server([
+          _resp(), _preview('MIGRATED'),
+          FirebaseFunctionsException(code: c.$1, message: '서버가 거절했습니다.'),
+          _resp(),
+        ]);
+        await _pump(t, s);
+        await _selectAndType(t, '날짜가 사실');
+        await _openConfirm(t);
+        await _commitTap(t);
+        await t.pump(); await t.pump(const Duration(milliseconds: 50));
+        if (c.$2) {
+          expect(s.calls.length, 4, reason: '거절 뒤 재조회 1회(쓰기 재전송 0)');
+          expect(s.calls[3]['dryRun'], true);
+          expect(s.calls[3].containsKey('resolution'), false);
+          expect(findVisibleText('같은 요청으로 결과 확인'), findsNothing);
+        } else {
+          expect(s.calls.length, 3, reason: '자동 재시도·재조회 0');
+          expect(findVisibleText('같은 요청으로 결과 확인'), findsOneWidget);
+          expect(findVisibleTextContaining('결과를 확인하지 못했어요'), findsOneWidget);
+        }
+      });
+    }
+
     testWidgets('NPR-B1 한 건 — 확인 단계가 서버 미리보기로 예상 결과를 보이고, 본 집합 그대로 제출한다', (t) async {
       // 실제 서버처럼: 해소는 occurrence 를 +1 하고(srvNsResolvePending), 응답 report.before 는 해소 '전' 값이다.
       final s = _Server([
@@ -561,6 +603,14 @@ void main() {
       await pumpWith(t, [_resp()], label: (uid) async => throw Exception('denied'));
       await t.pump();
       expect(findVisibleText('확인하지 못함'), findsOneWidget);
+    });
+
+    testWidgets('NPR-J14 [R6-T2] 이름 성공 null 은 「이름 없음」 — 읽기 실패(「확인하지 못함」)와 같은 말로 접지 않는다 · 본문 그대로', (t) async {
+      await pumpWith(t, [_resp()], label: (uid) async => null);
+      await t.pump();
+      expect(findVisibleText('이름 없음'), findsOneWidget);
+      expect(findVisibleText('확인하지 못함'), findsNothing);
+      expect(findVisibleTextContaining('열린 보류'), findsWidgets);
     });
 
     testWidgets('NPR-56c 미리보기가 해소 전·후 횟수·최근 90일·이용 제한을 서버 값 그대로 보인다', (t) async {

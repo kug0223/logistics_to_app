@@ -146,12 +146,6 @@ class ResponsiveHelper {
   /// base logical size를 그대로 돌려주고, 확대·축소는 OS TextScaler가 맡는다.
   /// 호출부(29곳) 시그니처 유지를 위해 context 인자는 남겨 둔다.
   static double getFontSize(BuildContext context, double baseSize) => baseSize;
-  static double buttonHeight(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    if (size.width < 600) return 48.0;  // 모바일
-    if (size.width < 1200) return 52.0; // 태블릿
-    return 56.0;                         // 데스크톱
-  }
   static double dialogHeight(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     if (size.width < 600) return 600.0;

@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 //   열·행동·현재 선택 접근성은 좁은 폭 렌더로 따로 확인한다.
 import 'package:provider/provider.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import '../../api/alfit_api.dart';
+import '../../permissions/admin_permissions.dart';
 import '../../theme/app_colors.dart';
 import '../../providers/user_provider.dart';
 import '../../models/core/business_model.dart';
@@ -34,29 +36,22 @@ class AllBusinessesScreen extends StatefulWidget {
 
 class _AllBusinessesScreenState extends State<AllBusinessesScreen>
     with LoadingStateMixin, KeepContentRefreshMixin {
-  final _listCF = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-      .httpsCallable('callableGetAllBusinesses',
-          options: HttpsCallableOptions(timeout: const Duration(seconds: 30)));
-  final _bizCF = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-      .httpsCallable('callableManageBusiness',
-          options: HttpsCallableOptions(timeout: const Duration(seconds: 15)));
-  final _ownerInfoCF = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-      .httpsCallable('callableGetOwnerInfosByIds',
-          options: HttpsCallableOptions(timeout: const Duration(seconds: 30)));
-  // [REG-2 SEC] 사업자등록증 Signed URL — license/ 경로는 Storage rules allow get: if false
+  static final _api = AlfitApi.instance.business;
+  static const _opts30 = ApiCallOptions(timeout: Duration(seconds: 30));
+  static const _opts15 = ApiCallOptions(timeout: Duration(seconds: 15));
+  Future<Map<String, dynamic>> _manage(Map<String, dynamic> data) => _api.manageBusiness(data, _opts15);
+  // 사업자등록증 Signed URL — license/ 경로는 Storage rules allow get: if false
   //   → CachedNetworkImage 직접 로드 불가. CF가 1시간 Signed URL 발급.
-  final _licenseCF = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-      .httpsCallable('callableGetBusinessLicenseSignedUrl',
-          options: HttpsCallableOptions(timeout: const Duration(seconds: 15)));
 
   List<_BusinessWithOwner> _businesses = [];
   String _statusFilter = 'ALL'; // 'ALL' | 'PENDING' | 'ACTIVE' | 'DEACTIVATED'
   bool _isProcessing = false;
 
+  // 사업장 상태 — 상태 표(A7) 밖 도메인 · 관리자 필터 이름
   static const _statusLabels = {
     'ALL': '전체',
-    'PENDING': '승인대기',
-    'ACTIVE': '활성',
+    'PENDING': '승인대기', // presentation-ok: 사업장 상태(표 밖 도메인)
+    'ACTIVE': '활성', // presentation-ok: 사업장 상태(표 밖 도메인)
     'DEACTIVATED': '비활성',
   };
 
@@ -66,7 +61,7 @@ class _AllBusinessesScreenState extends State<AllBusinessesScreen>
     // 방어 심층화: AuthWrapper 분기 외 2차 역할 확인
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (!context.read<UserProvider>().isSuperAdmin) {
+      if (AdminPermissions.fromUserProvider(context.read<UserProvider>()).role != AdminRole.superAdmin) {
         Navigator.pop(context);
         return;
       }
@@ -84,9 +79,9 @@ class _AllBusinessesScreenState extends State<AllBusinessesScreen>
     final t = beginContentLoad(canKeep: true);
     if (!t.keep) setLoading(true);
     try {
-      // [SA-01-CF] 슈퍼어드민 businesses list → callableGetAllBusinesses (Admin SDK, rate limiting 강제)
-      final cfResult = await _listCF.call<Map<String, dynamic>>({});
-      final rawList = (cfResult.data['businesses'] as List? ?? []).whereType<Map>().toList();
+      // 슈퍼어드민 businesses list → callableGetAllBusinesses (Admin SDK, rate limiting 강제)
+      final cfResult = await _api.getAllBusinesses({}, _opts30);
+      final rawList = (cfResult['businesses'] as List? ?? []).whereType<Map>().toList();
 
       final businesses = rawList.map((raw) {
         final id = raw['id'] as String? ?? '';
@@ -94,17 +89,16 @@ class _AllBusinessesScreenState extends State<AllBusinessesScreen>
         try { return BusinessModel.fromMap(data, id); } catch (_) { return null; }
       }).whereType<BusinessModel>().toList();
 
-      // [CF-MIGRATED] USER list CF 정책 — callableGetOwnerInfosByIds
+      // USER list CF 정책 — callableGetOwnerInfosByIds
       final ownerIds = businesses.map((b) => b.ownerId).toSet().toList();
-      // [REG-2] ownerMap에 legacy businessLicenseImageUrl 포함
+      // ownerMap에 legacy businessLicenseImageUrl 포함
       //   1순위: business.businessLicenseImageUrl (신규 — CF Signed URL 경유)
       //   2순위: owner.businessLicenseImageUrl (legacy — users/{uid} 토큰 URL 직접 접근 가능)
       final ownerMap = <String, ({String name, String email, String? licenseUrl})>{};
       if (ownerIds.isNotEmpty) {
         try {
-          final result = await _ownerInfoCF
-              .call<Map<String, dynamic>>({'ownerIds': ownerIds});
-          final raw = result.data['owners'] as Map? ?? {};
+          final result = await _api.getOwnerInfosByIds({'ownerIds': ownerIds}, _opts30);
+          final raw = result['owners'] as Map? ?? {};
           raw.forEach((k, v) {
             if (v is Map) {
               ownerMap[k.toString()] = (
@@ -191,14 +185,14 @@ class _AllBusinessesScreenState extends State<AllBusinessesScreen>
     setState(() => _isProcessing = true);
 
     try {
-      // [V9-FIX] CF 이전 — deactivatedBy 감사 추적 서버 강제
-      final res = await _bizCF.call<Map<String, dynamic>>({
+      // CF 이전 — deactivatedBy 감사 추적 서버 강제
+      final res = await _manage({
         'action': 'deactivate',
         'businessId': item.business.id,
       });
       if (!mounted) return;
       // [SA-DEACT.50] 저장 성공 ≠ 정리 완료 — 정리는 서버 트리거가 뒤이어 한다. 반복 요청(서버 후보)은 새 처리처럼 말하지 않는다.
-      ToastHelper.showSuccess(res.data['alreadyDeactivated'] == true
+      ToastHelper.showSuccess(res['alreadyDeactivated'] == true
           ? '이미 비활성화된 사업장입니다'
           : '사업장을 비활성화했습니다. 공고·근무 정리는 서버에서 이어서 진행됩니다');
       await _loadAllBusinesses();
@@ -220,7 +214,7 @@ class _AllBusinessesScreenState extends State<AllBusinessesScreen>
 
   Future<void> _approveBusinessLocked(_BusinessWithOwner item) async {
     if (_isProcessing) return;
-    // [REG-2] 사업자등록증이 전혀 없는 경우 warning confirm (CF 서버 차단 아님 — SUPER_ADMIN 재량 허용)
+    // 사업자등록증이 전혀 없는 경우 warning confirm (CF 서버 차단 아님 — SUPER_ADMIN 재량 허용)
     // 1순위: business.businessLicenseImageUrl (신규), 2순위: ownerLicenseUrl (legacy)
     final hasLicense = item.business.businessLicenseImageUrl != null ||
         item.ownerLicenseUrl != null;
@@ -248,9 +242,9 @@ class _AllBusinessesScreenState extends State<AllBusinessesScreen>
     setState(() => _isProcessing = true);
 
     try {
-      // [V9-FIX] CF 이전 — isApproved 법적 상태 전이 + approvedBy 서버 강제
+      // CF 이전 — isApproved 법적 상태 전이 + approvedBy 서버 강제
       // [BA-53] 이 화면이 본 값(등록증·사업자번호·사업장명)을 함께 보낸다 — 그 사이 바뀌었으면 서버가 승인하지 않는다.
-      final res = await _bizCF.call<Map<String, dynamic>>({
+      final res = await _manage({
         'action': 'approve',
         'businessId': item.business.id,
         'expected': {
@@ -260,7 +254,7 @@ class _AllBusinessesScreenState extends State<AllBusinessesScreen>
         },
       });
       if (!mounted) return;
-      ToastHelper.showSuccess(res.data['alreadyApproved'] == true ? '이미 승인된 사업장입니다' : '사업장이 승인되었습니다');
+      ToastHelper.showSuccess(res['alreadyApproved'] == true ? '이미 승인된 사업장입니다' : '사업장이 승인되었습니다');
       await _loadAllBusinesses();
     } on FirebaseFunctionsException catch (e) {
       if (!mounted) return;
@@ -294,13 +288,13 @@ class _AllBusinessesScreenState extends State<AllBusinessesScreen>
     setState(() => _isProcessing = true);
 
     try {
-      // [V9-FIX] CF 이전 — reactivatedBy 감사 추적 서버 강제
-      final res = await _bizCF.call<Map<String, dynamic>>({
+      // CF 이전 — reactivatedBy 감사 추적 서버 강제
+      final res = await _manage({
         'action': 'reactivate',
         'businessId': item.business.id,
       });
       if (!mounted) return;
-      ToastHelper.showSuccess(res.data['alreadyActive'] == true ? '이미 활성 상태인 사업장입니다' : '사업장이 재활성화되었습니다');
+      ToastHelper.showSuccess(res['alreadyActive'] == true ? '이미 활성 상태인 사업장입니다' : '사업장이 재활성화되었습니다');
       await _loadAllBusinesses();
     } on FirebaseFunctionsException catch (e) {
       if (mounted) ToastHelper.showError('처리 실패: ${e.message}');
@@ -402,6 +396,7 @@ class _AllBusinessesScreenState extends State<AllBusinessesScreen>
       return AppEmptyState(
         icon: Icons.business_outlined,
         title: switch (_statusFilter) {
+          // presentation-ok: 빈 목록 문장(사업장 상태 · 표 밖 도메인)
           'PENDING' => '승인 대기 중인 사업장이 없습니다',
           'DEACTIVATED' => '비활성화된 사업장이 없습니다',
           _ => '활성 사업장이 없습니다',
@@ -586,8 +581,7 @@ class _AllBusinessesScreenState extends State<AllBusinessesScreen>
   }
 
   /// 사업자등록증 행
-  ///
-  /// [REG-2 SEC] 소스 우선순위:
+  /// 소스 우선순위:
   ///   1순위: business.businessLicenseImageUrl (신규 — license/ 경로, 토큰 없음)
   ///          → Storage rules allow get: if false → CachedNetworkImage 직접 불가
   ///          → "보기" 탭 시 callableGetBusinessLicenseSignedUrl CF → Signed URL
@@ -687,11 +681,10 @@ class _AllBusinessesScreenState extends State<AllBusinessesScreen>
     String? signedUrl;
     String? errorMsg;
     try {
-      final result = await _licenseCF
-          .call<Map<String, dynamic>>({'businessId': businessId});
-      signedUrl = result.data['signedUrl'] as String?;
+      final result = await _api.getBusinessLicenseSignedUrl({'businessId': businessId}, _opts15);
+      signedUrl = result['signedUrl'] as String?;
     } on FirebaseFunctionsException catch (e) {
-      errorMsg = e.code == 'not-found'
+      errorMsg = ApiError.from(e).isNotFound
           ? '사업자등록증이 등록되지 않은 사업장입니다'
           : '이미지를 불러오는데 실패했습니다: ${e.message}';
     } catch (e) {
@@ -717,12 +710,12 @@ class _AllBusinessesScreenState extends State<AllBusinessesScreen>
       context: context,
       barrierDismissible: true,
       builder: (ctx) => Dialog(
-        backgroundColor: Colors.black87,
+        backgroundColor: AppColors.imageViewerBarrier,
         insetPadding: const EdgeInsets.all(16),
         child: Stack(
           children: [
             InteractiveViewer(
-              // [AUD-10 M3 · impl_70] 사업자등록증(대표자 개인정보 포함)은 디스크 캐시에 남기지 않는다 —
+              // 사업자등록증(대표자 개인정보 포함)은 디스크 캐시에 남기지 않는다 —
               //   신분증·통장사본 뷰어(ImageHelper noCache)와 같은 계약. 예전 CachedNetworkImage 는 Signed URL
               //   이미지를 기본 디스크 캐시에 최대 30일 남겼다. Image.network = 메모리 캐시만.
               child: Image.network(
@@ -731,17 +724,17 @@ class _AllBusinessesScreenState extends State<AllBusinessesScreen>
                 loadingBuilder: (_, child, progress) => progress == null
                     ? child
                     : const Center(
-                        child: CircularProgressIndicator(color: Colors.white),
+                        child: CircularProgressIndicator(color: AppColors.textOnDark),
                       ),
                 errorBuilder: (_, __, ___) => const Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.broken_image, color: Colors.white54, size: 48),
+                      Icon(Icons.broken_image, color: AppColors.textOnDarkMuted54, size: 48),
                       SizedBox(height: 8),
                       Text(
                         '이미지를 불러올 수 없습니다',
-                        style: TextStyle(color: Colors.white54),
+                        style: TextStyle(color: AppColors.textOnDarkMuted54),
                       ),
                     ],
                   ),
@@ -756,10 +749,10 @@ class _AllBusinessesScreenState extends State<AllBusinessesScreen>
                 child: Container(
                   padding: const EdgeInsets.all(4),
                   decoration: const BoxDecoration(
-                    color: Colors.black54,
+                    color: AppColors.scrim54,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.close, color: Colors.white, size: 20),
+                  child: const Icon(Icons.close, color: AppColors.textOnDark, size: 20),
                 ),
               ),
             ),
@@ -808,7 +801,7 @@ class _BusinessWithOwner {
   final String ownerName;
   final String ownerEmail;
   final int adminCount;
-  // [REG-2] legacy 사업자등록증 URL — users/{uid}.businessLicenseImageUrl
+  // legacy 사업자등록증 URL — users/{uid}.businessLicenseImageUrl
   // business.businessLicenseImageUrl(신규)이 없는 레거시 사업장 SUPER_ADMIN 폴백 표시용
   final String? ownerLicenseUrl;
 

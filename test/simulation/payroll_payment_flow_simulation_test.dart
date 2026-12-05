@@ -11,7 +11,6 @@
 //   F. 일괄 이체 WriteBatch 청크 분할 (450건 단위)
 //   G. 중간정산 요청 (InterimSettlementRequestModel)
 //   H. 월별 필터링 (yearMonth 기반)
-//   I. CSV Injection 방어 (generateTransferCsv + _sanitizeCsvField)
 //   J. 퀵필터 로직 (연체·오늘마감·계좌없음)
 //   K. PayrollWorkerSummary 집계
 //
@@ -435,9 +434,10 @@ void main() {
 
     test('SCENARIO-PAY-C05: wageStatusLabel — 4단계 레이블 매핑', () {
       expect(_makeAttendance(wageStatus: AttendanceModel.wagePending).wageStatusLabel, '미계산');
-      expect(_makeAttendance(wageStatus: AttendanceModel.wageCalculated).wageStatusLabel, '검토중');
+      // [R6-B J31 · A7 §5] 상태 이름 = 상태 표(의도된 기대 변경) — 급여 '검토중'→'정산 중' · '송금완료'→'이체 완료'(A7 §5-12·13)
+      expect(_makeAttendance(wageStatus: AttendanceModel.wageCalculated).wageStatusLabel, '정산 중');
       expect(_makeAttendance(wageStatus: AttendanceModel.wageConfirmed).wageStatusLabel, '확정');
-      expect(_makeAttendance(wageStatus: AttendanceModel.wageTransferred).wageStatusLabel, '송금완료');
+      expect(_makeAttendance(wageStatus: AttendanceModel.wageTransferred).wageStatusLabel, '이체 완료');
     });
 
     test('SCENARIO-PAY-C06: displayWage — confirmed 상태에서만 finalWage 반환', () {
@@ -863,96 +863,6 @@ void main() {
           !r.workDate.isBefore(monthStart) && r.workDate.isBefore(monthEnd)).toList();
       expect(july.length, 2);
       expect(july.map((r) => r.id), containsAll(['att-1', 'att-2']));
-    });
-  });
-
-  // ────────────────────────────────────────────────────────────────────────────
-  // I. CSV Injection 방어
-  // ────────────────────────────────────────────────────────────────────────────
-  group('SCENARIO-PAY-I: CSV Injection 방어 (generateTransferCsv)', () {
-    TransferRow _makeRow({
-      String workerName = '홍길동',
-      String bankName = '국민은행',
-      String accountNumber = '123-456-789',
-      String accountHolder = '홍길동',
-      int netAmount = 95000,
-      String memo = '7월 급여',
-    }) {
-      return TransferRow(
-        workerName: workerName,
-        bankName: bankName,
-        accountNumber: accountNumber,
-        accountHolder: accountHolder,
-        netAmount: netAmount,
-        memo: memo,
-      );
-    }
-
-    test('SCENARIO-PAY-I01: 이름에 "=SUM(A1)" 포함 시 작은따옴표 접두어 적용', () {
-      final csv = PayrollPaymentService.generateTransferCsv(
-          [_makeRow(workerName: '=SUM(A1)')]);
-      expect(csv, contains("'=SUM(A1)"));
-    });
-
-    test('SCENARIO-PAY-I02: 이름이 "+" 시작 시 작은따옴표 접두어', () {
-      final csv = PayrollPaymentService.generateTransferCsv(
-          [_makeRow(workerName: '+홍길동')]);
-      expect(csv, contains("'+홍길동"));
-    });
-
-    test('SCENARIO-PAY-I03: 이름이 "-" 시작 시 작은따옴표 접두어', () {
-      final csv = PayrollPaymentService.generateTransferCsv(
-          [_makeRow(workerName: '-홍길동')]);
-      expect(csv, contains("'-홍길동"));
-    });
-
-    test('SCENARIO-PAY-I04: 이름이 "@" 시작 시 작은따옴표 접두어', () {
-      final csv = PayrollPaymentService.generateTransferCsv(
-          [_makeRow(workerName: '@홍길동')]);
-      expect(csv, contains("'@홍길동"));
-    });
-
-    test('SCENARIO-PAY-I05: 일반 이름 → 변경 없음', () {
-      final csv = PayrollPaymentService.generateTransferCsv(
-          [_makeRow(workerName: '홍길동')]);
-      expect(csv, contains('"홍길동"'));
-      expect(csv, isNot(contains("'홍길동")));
-    });
-
-    test('SCENARIO-PAY-I06: 빈 이름 → 빈 문자열 (접두어 없음)', () {
-      final csv = PayrollPaymentService.generateTransferCsv(
-          [_makeRow(workerName: '')]);
-      // 빈 문자열은 접두어 없이 그대로
-      expect(csv, contains('""'));
-    });
-
-    test('SCENARIO-PAY-I07: 메모에 "=" 포함 시 접두어 적용', () {
-      final csv = PayrollPaymentService.generateTransferCsv(
-          [_makeRow(memo: '=CMD()')]);
-      expect(csv, contains("'=CMD()"));
-    });
-
-    test('SCENARIO-PAY-I08: CSV 헤더 행 포함 검증', () {
-      final csv = PayrollPaymentService.generateTransferCsv([]);
-      expect(csv, startsWith('이름,은행명,계좌번호,예금주,이체금액,메모'));
-    });
-
-    test('SCENARIO-PAY-I09: 복수 행 CSV — 모든 행 포함', () {
-      final rows = [
-        _makeRow(workerName: '홍길동', netAmount: 100000),
-        _makeRow(workerName: '김철수', netAmount: 200000),
-      ];
-      final csv = PayrollPaymentService.generateTransferCsv(rows);
-      expect(csv, contains('홍길동'));
-      expect(csv, contains('김철수'));
-      expect(csv, contains('100000'));
-      expect(csv, contains('200000'));
-    });
-
-    test('SCENARIO-PAY-I10: 은행명에 "+" 포함 시 접두어 적용', () {
-      final csv = PayrollPaymentService.generateTransferCsv(
-          [_makeRow(bankName: '+카카오뱅크')]);
-      expect(csv, contains("'+카카오뱅크"));
     });
   });
 

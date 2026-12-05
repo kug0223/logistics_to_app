@@ -77,7 +77,9 @@ test('S3 CleanupApplicationData', async () => {
 
 test('S4 ReportLate', async () => {
   base();
-  const M = '해당 사업장 관리 권한이 필요합니다';
+  // [R6-T2 · J05/J07] 지각 신고 관리자 판정이 공용 장치 authorizeBusiness(관계만)로 옮겨 거절 문구가 장치 문구로 통일됐다
+  //   (예전 '해당 사업장 관리 권한이 필요합니다'). code(permission-denied)·멤버 행 없으면 거절은 그대로.
+  const M = '해당 사업장에 대한 권한이 없습니다';
   const d = {userId: 'w1', businessId: 'b1', mode: 'late', attendanceId: 'att1'};
   expectStale(await deniedWith(X.callableReportLate, d, 'stale', M), 'ReportLate');
   assert.strictEqual(await deniedWith(X.callableReportLate, d, 'live', M), false);

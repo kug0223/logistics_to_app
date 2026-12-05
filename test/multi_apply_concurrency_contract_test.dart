@@ -12,13 +12,12 @@
 //   빨라진 것은 대기 시간이지 읽기·쓰기 총량이 아니다.
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _src() => File(
-    'lib/widgets/dialogs/apply/multi_apply_confirm_sheet.dart')
-    .readAsStringSync();
-String _svc() => File('lib/services/firestore/application_firestore.dart')
-    .readAsStringSync();
-String _fn() => File('functions/src/index.ts').readAsStringSync();
+String _src() => readRepoSource(
+    'lib/widgets/dialogs/apply/multi_apply_confirm_sheet.dart');
+String _svc() => readRepoSource('lib/services/firestore/application_firestore.dart');
+String _fn() => readRepoSource('functions/src/index.ts');
 
 /// 주석으로 시작하는 줄만 제거한다 (문서 주석은 남는다).
 String _codeOf(String raw) => raw
@@ -176,7 +175,7 @@ void main() {
   group('MA-6 — 서버 권위·알림 계약 불변', () {
     test('MA-60 클라이언트가 지원을 직접 쓰지 않는다', () {
       final svc = _flat(_codeOf(_svc()));
-      expect(svc, contains("httpsCallable('callableApplyToTO'"));
+      expect(svc, contains('AlfitApi.instance.application.applyToTO(')); // [R4-T2] 호출 창구(같은 함수 ApiFns.callableApplyToTO)
       expect(f.contains("collection('applications')"), false);
     });
 

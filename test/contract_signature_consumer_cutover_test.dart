@@ -32,6 +32,7 @@ import 'package:ALfit/models/core/employment_contract_model.dart';
 import 'package:ALfit/screens/contract/contract_pdf_builder.dart';
 import 'package:ALfit/screens/contract/contract_sign_screen.dart';
 import 'package:ALfit/services/contract_service.dart';
+import 'support/server_source.dart';
 
 ContractSnapshot _snapshot() => ContractSnapshot(
       businessName: '중앙물류센터 수도권 1센터',
@@ -477,8 +478,8 @@ void main() {
       // 예전 코드: `contract.employerSignatureUrl != null`
       //   → 이관이 끝난 계약이 관리자 화면에서 "미서명"으로 보였다.
       // 주석에도 같은 문구가 나오므로(왜 바꿨는지 적어 뒀다) **코드만** 본다.
-      final src = _codeOf(File('lib/screens/business_admin/'
-          'admin_contract_management_screen.dart').readAsStringSync());
+      final src = _codeOf(readRepoSource('lib/screens/business_admin/'
+          'admin_contract_management_screen.dart'));
       expect(src.contains('employerSignatureUrl != null'), isFalse,
           reason: '이관된 계약이 미서명으로 보인다');
       expect(src.contains('workerSignatureUrl != null'), isFalse);
@@ -490,7 +491,7 @@ void main() {
       // 예전 코드: `if (url.isEmpty) throw …employerSignatureUrl 없음`
       //   → 단계 C 에서 CF 가 URL 발급을 멈추면 **서명 자체가 막힌다**.
       final svc = _codeOf(
-          File('lib/services/contract_service.dart').readAsStringSync());
+          readRepoSource('lib/services/contract_service.dart'));
       expect(svc.contains("CF 응답에 employerSignatureUrl 없음"), isFalse,
           reason: '단계 C 에서 사업주 서명이 막힌다');
       expect(svc.contains("CF 응답에 sigUrl 없음"), isFalse,
@@ -504,7 +505,7 @@ void main() {
 
     test('SIGX-62 서버가 서명 경로를 응답에 담는다', () {
       // 클라이언트가 경로를 보려면 서버가 줘야 한다 — 양쪽이 한 쌍이다.
-      final fn = File('functions/src/index.ts').readAsStringSync();
+      final fn = readRepoSource('functions/src/index.ts');
       expect(fn, contains('employerSignatureStoragePath: storagePath,\n    };'),
           reason: '사업주 서명 응답에 경로가 없다');
       expect(fn, contains('workerSignatureStoragePath: sigStoragePath,'),
@@ -514,9 +515,9 @@ void main() {
     test('SIGX-62B 서버 응답 필드명과 클라이언트가 읽는 이름이 **같다**', () {
       // §2: "서버·클라이언트 중 한쪽만 다른 필드명을 쓰면 배포 금지."
       //   사람이 눈으로 맞추던 것을 기계가 맞춘다.
-      final fn = File('functions/src/index.ts').readAsStringSync();
+      final fn = readRepoSource('functions/src/index.ts');
       final svc = _codeOf(
-          File('lib/services/contract_service.dart').readAsStringSync());
+          readRepoSource('lib/services/contract_service.dart'));
       for (final field in [
         'employerSignatureStoragePath',
         'workerSignatureStoragePath',
@@ -531,7 +532,7 @@ void main() {
 
     test('SIGX-62C 응답 경로는 **실제 저장에 쓴 변수**와 같다', () {
       // 응답에만 따로 계산한 경로를 넣으면 다른 attempt 를 가리킬 수 있다.
-      final fn = File('functions/src/index.ts').readAsStringSync();
+      final fn = readRepoSource('functions/src/index.ts');
       // 줄바꿈·들여쓰기에 묶이지 않게 공백을 접는다.
       final flat = fn.replaceAll(RegExp(r'\s+'), ' ');
       // employer: 저장·Firestore·응답이 전부 `storagePath`

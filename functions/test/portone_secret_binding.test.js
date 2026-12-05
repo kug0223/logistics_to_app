@@ -15,12 +15,13 @@
 //   네트워크 호출은 전부 합성 double 이다.
 'use strict';
 
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
 const FUNCTIONS_DIR = __dirname.replace(/[\\/]test$/, '');
-const SRC = fs.readFileSync(path.join(FUNCTIONS_DIR, 'src', 'index.ts'), 'utf8');
+const SRC = readServerSource();
 const SRC_LINES = SRC.split(/\r?\n/);
 
 let pass = 0;
@@ -141,7 +142,7 @@ t('PSB-09 PORTONE 키·CI HMAC 키는 verifyPassAuth 핸들러 안에서만 읽�
   }
   // [ALFIT-AUTH-KAKAO-ONBOARDING.1] 새 모듈은 키를 **인자로 받기만** 한다 — 스스로 읽지 않는다.
   for (const f of ['auth_kakao.ts', 'auth_adapters.ts', 'signup_core.ts']) {
-    const s = fs.readFileSync(path.join(FUNCTIONS_DIR, 'src', f), 'utf8');
+    const s = fs.readFileSync(path.join(FUNCTIONS_DIR, 'src', 'auth', f), 'utf8');
     assert.ok(!/process\.env/.test(s), `${f} 가 process.env 를 직접 읽는다`);
   }
 });
@@ -154,17 +155,17 @@ t('PSB-09 PORTONE 키·CI HMAC 키는 verifyPassAuth 핸들러 안에서만 읽�
 //   지금: 판정은 순수 모듈(signup_core.parsePortOneCertification — certified === true 엄격 ·
 //         CI 없음 = 실패 · 성별 미제공 = null) · 키는 핸들러가 읽어 auth_kakao 로 넘김 ·
 //         옛 세 목적은 LEGACY_* 로 닫힘 · 저장은 passCertifications/signupSessions(auth_kakao).
-//   판정 함수는 **컴파일된 원문**(lib/signup_core.js)을 그대로 불러 합성 응답으로 돌린다.
-const CORE = require(path.join(FUNCTIONS_DIR, 'lib', 'signup_core.js'));
+//   판정 함수는 **컴파일된 원문**(lib/auth/signup_core.js)을 그대로 불러 합성 응답으로 돌린다.
+const CORE = require(path.join(FUNCTIONS_DIR, 'lib', 'auth', 'signup_core.js'));
 const vpaBody = (() => {
   const d = byName.get('verifyPassAuth');
   return SRC_LINES.slice(d.start - 1, d.end).join('\n');
 })();
 
 t('PSB-10 PORTONE 응답 판정은 순수 모듈의 엄격 판정이다 (code===0 && certified===true)', () => {
-  const ak = fs.readFileSync(path.join(FUNCTIONS_DIR, 'src', 'auth_kakao.ts'), 'utf8');
+  const ak = fs.readFileSync(path.join(FUNCTIONS_DIR, 'src', 'auth', 'auth_kakao.ts'), 'utf8');
   assert.ok(ak.includes('parsePortOneCertification(r.raw)'), 'auth_kakao 가 순수 판정을 쓰지 않는다');
-  const core = fs.readFileSync(path.join(FUNCTIONS_DIR, 'src', 'signup_core.ts'), 'utf8');
+  const core = fs.readFileSync(path.join(FUNCTIONS_DIR, 'src', 'auth', 'signup_core.ts'), 'utf8');
   assert.ok(core.includes('r.code !== 0 || !res || typeof res !== "object" || res["certified"] !== true'),
       '엄격 판정식이 바뀌었다');
 });

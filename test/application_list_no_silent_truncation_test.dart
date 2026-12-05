@@ -10,13 +10,14 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 const _helperFile = 'lib/services/firestore/application_firestore.dart';
 
 String _read(String path) {
   final f = File(path);
   if (!f.existsSync()) throw StateError('파일을 찾지 못했다: $path');
-  return f.readAsStringSync();
+  return readAppSource(path); // 나눈 파일(part)까지 이어 읽는다(R4-T1)
 }
 
 /// 주석을 지운 코드만 남긴다 — 표지를 주석에 두지 않기 위해.
@@ -71,7 +72,9 @@ void main() {
       final offenders = <String>[];
       for (final f in _libFiles()) {
         final src = _codeOf(f.readAsStringSync());
-        if (!src.contains("httpsCallable('callableGetApplicationsByBiz'")) continue;
+        // R4-T1: 호출은 서버 호출 창구(AlfitApi.application.getApplicationsByBiz)로 옮겼다 — 두 꼴 모두 직접 호출이다.
+        if (!src.contains("httpsCallable('callableGetApplicationsByBiz'") &&
+            !src.contains('application.getApplicationsByBiz(')) continue;
         // 헬퍼 자신만 예외다.
         if (f.path.replaceAll(r'\', '/').endsWith(_helperFile)) continue;
         offenders.add(f.path);
@@ -82,8 +85,15 @@ void main() {
 
     test('TRUNC-4 헬퍼 안에서는 한 번만 선언한다', () {
       final src = _codeOf(_read(_helperFile));
-      final n = "httpsCallable('callableGetApplicationsByBiz'".allMatches(src).length;
-      expect(n, 1, reason: '헬퍼 외의 선언이 파일 안에 생겼다');
+      // R4-T1: 창구 이전 뒤에는 '선언 1개' 대신 '이 파일의 호출이 전부 헬퍼 본문 안'으로 같은 뜻을 본다
+      //   (헬퍼는 첫 쪽 묶음/다음 쪽 직접 두 갈래에서 같은 창구 메서드를 부른다).
+      const call = 'application.getApplicationsByBiz(';
+      final helper = _slice(src, 'Future<List<Map<String, dynamic>>> fetchApplicationsByBizPaged(',
+          'extension ApplicationFirestore');
+      expect("httpsCallable('callableGetApplicationsByBiz'".allMatches(src).length, 0);
+      expect(call.allMatches(helper).length, greaterThan(0));
+      expect(call.allMatches(src).length, call.allMatches(helper).length,
+          reason: '헬퍼 외의 선언이 파일 안에 생겼다');
     });
   });
 

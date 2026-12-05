@@ -10,6 +10,7 @@
 //     · 법적 타임스탬프는 **필수가 전부 충족됐을 때만** 찍힌다
 //     · 맵을 통째로 바꾸지 않는다 — 건드리지 않은 항목이 남는다
 'use strict';
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const M = require('../lib/terms_consent_payload');
 
@@ -211,12 +212,11 @@ t('C15-2 시각은 호출자가 넘긴 서버 sentinel 을 그대로 쓴다', ()
 // ── 소스 계약: UID binding / 활성목록 출처 ───────────────────────────
 t('C11-2 writer 는 호출자 UID 로만 쓴다 — 대상 지정 불가', () => {
   const fs = require('fs');
-  const src = fs.readFileSync(require('path')
-    .join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+  const src = readServerSource();
   const i = src.indexOf('export const callableRecordTermsConsent');
   assert.ok(i > 0, 'callable 을 찾지 못했다');
   const body = src.slice(i, i + 4000);
-  assert.ok(body.includes('const callerUid = request.auth.uid;'),
+  assert.ok(body.includes('const callerUid = requireAuth(request);'), // [R1-T2] 인증 장치가 auth 의 uid 를 돌려준다
     '호출자 UID 를 auth 에서 가져와야 한다');
   assert.ok(body.includes('db.collection("users").doc(callerUid)'),
     '쓰기 대상이 호출자여야 한다');
@@ -227,8 +227,7 @@ t('C11-2 writer 는 호출자 UID 로만 쓴다 — 대상 지정 불가', () =>
 
 t('C15-3 활성 약관은 app_settings/legal_terms 에서만 온다', () => {
   const fs = require('fs');
-  const src = fs.readFileSync(require('path')
-    .join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+  const src = readServerSource();
   const i = src.indexOf('export const callableRecordTermsConsent');
   // [R7-PAYROLL-POLICY.5B.1] 고정 길이 창(4000자)으로 잘라 보고 있었다.
   //   발행본 확인이 들어오면서 함수가 자라자 `TERMS_VERSION_STALE` 이 창

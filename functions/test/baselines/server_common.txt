@@ -1,0 +1,2 @@
+# A3b 서버 공통 검사 기준선 — 규칙|파일|개수 (test/arch_server_common_guard.test.js)
+# 줄이면 같이 줄인다 · 0 이면 행 삭제 · 늘리지 않는다. 규칙 뜻은 test/support/server_common_scan.js 머리말.

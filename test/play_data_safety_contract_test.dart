@@ -14,8 +14,9 @@
 
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readRepoSource(p);
 
 /// Dart 원문에서 주석 줄을 걷어낸다 — 문자열 검사는 **코드**에만 걸린다.
 String _codeOf(String dart) => dart
@@ -276,7 +277,11 @@ void main() {
   });
 
   test('DS-F2 기기 식별자 수집기가 살아 있으면 선언이 있어야 한다', () {
-    expect(fcmSrc, contains('fcmTokens'));
+    // [N3 · AUD-11] 수집기는 그대로 살아 있다 — 앱이 users.fcmTokens 를 직접 쓰던 자리가
+    //   서버 callable(callableRegisterFcmToken) 등록으로 바뀌었을 뿐 기기 토큰을 서버에 보내는 것은 같다.
+    expect(fcmSrc, contains('_tokenRegistrar.register('));
+    expect(_codeOf(_read('lib/services/fcm_token_registrar.dart')),
+        contains("'callableRegisterFcmToken'"));
     expect(doc, contains('Device or other IDs'));
   });
 

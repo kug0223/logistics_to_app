@@ -23,6 +23,7 @@
 // 중복 상태를 Firestore 에 만들면 그것이 또 한 벌의 진실이 된다.
 
 import '../models/core/application_model.dart';
+import '../time/time.dart';
 import 'format_helper.dart';
 
 /// 연장 결정이 남아 있는가.
@@ -73,9 +74,7 @@ DateTime renewalCandidateEndBefore(
   DateTime todayKst, {
   int upcomingWindowDays = kRenewalUpcomingWindowDays,
 }) =>
-    FormatHelper.toKstDate(todayKst)
-        .add(Duration(days: upcomingWindowDays + 1))
-        .subtract(const Duration(hours: 9));
+    Kst.startOf(Kst.addDays(todayKst, upcomingWindowDays + 1));
 
 /// 이 지원서에 연장/종료 결정이 남아 있는가.
 ///
@@ -146,27 +145,6 @@ bool needsManagerRenewalAction(
 ) =>
     needsRenewalDecision(app, today) &&
     !activeProposalOldAppIds.contains(app.id);
-
-/// 이 관계가 근로자의 응답을 기다리는 중인가.
-bool isWaitingWorkerRenewalResponse(
-  ApplicationModel app,
-  DateTime today,
-  Set<String> activeProposalOldAppIds,
-) =>
-    needsRenewalDecision(app, today) &&
-    activeProposalOldAppIds.contains(app.id);
-
-/// 지난 일수. 만료 건에서만 의미가 있다(양수 = 며칠 지났다).
-int? renewalOverdueDays(ApplicationModel app, DateTime today) {
-  if (renewalDecisionStateOf(app, today) != RenewalDecisionState.expired) {
-    return null;
-  }
-  final end = app.actualResignDate ?? app.workEndDate;
-  if (end == null) return null;
-  return FormatHelper.toKstDate(today)
-      .difference(FormatHelper.toKstDate(end))
-      .inDays;
-}
 
 /// 만료가 먼저다. 같은 상태 안에서는 종료일이 이른 순.
 ///

@@ -16,6 +16,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 const _fnsPath = 'functions/src/index.ts';
 const _cardPath = 'lib/widgets/admin/cards/admin_to_group_card.dart';
@@ -24,7 +25,7 @@ const _toFsPath = 'lib/services/firestore/to_firestore.dart';
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), true, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -509,7 +510,9 @@ void main() {
       final code = _codeOf(_src(_toFsPath));
       expect(
           code.contains('Future<Map<String, dynamic>> batchDeleteSlots('), true);
-      expect(code.contains('return Map<String, dynamic>.from(result.data);'), true);
+      // [R2] 창구(AlfitApi)는 응답 data 를 Map 으로 준다 — 같은 결과를 그대로 돌려준다.
+      expect(code.contains('return Map<String, dynamic>.from(result.data);') ||
+          code.contains('return Map<String, dynamic>.from(result);'), true);
     });
 
     test('07-d 확인 문구가 결과를 단정하지 않는다 (§15)', () {

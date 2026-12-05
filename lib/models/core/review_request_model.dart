@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+import '../../time/time.dart';
 import '../../utils/firestore_helper.dart';
 
 /// 리뷰 요청 상태
@@ -83,11 +84,11 @@ class ReviewRequestModel {
       throw ArgumentError('ReviewRequestModel: document ${doc.id} has no data');
     }
     final data = raw as Map<String, dynamic>;
-    final deadline = (data['deadline'] as Timestamp?)?.toDate().toLocal();
+    final deadline = (data['deadline'] as Timestamp?)?.toDate();
     if (deadline == null) {
       throw ArgumentError('ReviewRequestModel: deadline is missing (id=${doc.id})');
     }
-    final createdAt = (data['createdAt'] as Timestamp?)?.toDate().toLocal();
+    final createdAt = (data['createdAt'] as Timestamp?)?.toDate();
     if (createdAt == null) {
       throw ArgumentError('ReviewRequestModel: createdAt is missing (id=${doc.id})');
     }
@@ -106,10 +107,10 @@ class ReviewRequestModel {
       adminReviewId: data['adminReviewId'],
       workerReviewId: data['workerReviewId'],
       isPublished: data['isPublished'] ?? false,
-      publishedAt: (data['publishedAt'] as Timestamp?)?.toDate().toLocal(),
+      publishedAt: (data['publishedAt'] as Timestamp?)?.toDate(),
       createdAt: createdAt,
       eligibilitySuspendedAt:
-          (data['eligibilitySuspendedAt'] as Timestamp?)?.toDate().toLocal(),
+          (data['eligibilitySuspendedAt'] as Timestamp?)?.toDate(),
     );
   }
 
@@ -180,18 +181,13 @@ class ReviewRequestModel {
     return ReviewPartyStatus.pending;
   }
 
-  bool get bothSubmitted =>
-      adminStatus == ReviewPartyStatus.submitted &&
-      workerStatus == ReviewPartyStatus.submitted;
-
-  bool get isDeadlinePassed => DateTime.now().isAfter(deadline);
+  bool get isDeadlinePassed => AppClock.now().isAfter(deadline);
 
   /// [R7-RER.2 §3B·§5] 근무 정산이 다시 확인 중이어서 리뷰 작성이 보류된 상태.
   ///
   /// 영구 차단이 아니다 — 급여가 다시 확정되면 서버가 보류를 푼다.
   bool get isEligibilitySuspended => eligibilitySuspendedAt != null;
 
-  bool get adminPending => adminStatus == ReviewPartyStatus.pending;
   bool get workerPending => workerStatus == ReviewPartyStatus.pending;
 
   String get periodText => '$reviewYear년 $reviewMonth월';

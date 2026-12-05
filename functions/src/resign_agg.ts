@@ -1,5 +1,5 @@
 /**
- * [BL284-01 · 판정288 A안] 퇴사 요청 집계용 서버 전용 파생 필드 — 순수 계산(외부 import 0).
+ * [BL284-01 · 판정288 A안] 퇴사 요청 집계용 서버 전용 파생 필드 — 순수 계산(외부 import 0 · KST 식은 순수 모듈 kst_core).
  *
  *   application 문서의 두 필드:
  *     resignRetroRequest  : boolean          — 소급 요청(효력일 KST 일 < 접수 KST 일)
@@ -13,6 +13,7 @@
  *   이 모듈은 Timestamp 클래스를 몰라도 되게 {seconds, nanoseconds} 만 본다.
  *   Timestamp 판정(instanceof)은 호출자가 isTs 로 넘긴다 — index.ts · backfill 스크립트가 같은 식을 쓴다.
  */
+import {kstCeilMidnightSeconds, kstEpochDayNumOfSeconds} from "./kst_core";
 
 export interface ResignTsLike {
   readonly seconds: number;
@@ -20,7 +21,6 @@ export interface ResignTsLike {
 }
 
 const DAY_S = 86400;
-const KST_S = 9 * 3600;
 export const RESIGN_AUTO_APPROVE_DELAY_S = 3 * DAY_S;
 // Firestore Timestamp 의 유효 범위(0001-01-01T00:00:00Z ~ 9999-12-31T23:59:59.999999999Z).
 const TS_MIN_S = -62135596800;
@@ -28,15 +28,12 @@ const TS_MAX_S = 253402300799;
 
 /** KST 달력 일 번호(UTC epoch 일 + 9h 이동). nanoseconds 는 같은 초 안이라 일 경계를 바꾸지 않는다. */
 export function resignKstDayNumber(t: ResignTsLike): number {
-  return Math.floor((t.seconds + KST_S) / DAY_S);
+  return kstEpochDayNumOfSeconds(t.seconds);
 }
 
 /** (seconds, nanoseconds) 이상인 가장 이른 KST 자정의 UTC epoch 초. 정확히 자정이면 그대로. */
 export function resignCeilKstMidnightSeconds(seconds: number, nanoseconds: number): number {
-  const k = seconds + KST_S;
-  const rem = ((k % DAY_S) + DAY_S) % DAY_S;
-  const midK = rem === 0 && nanoseconds === 0 ? k : k - rem + DAY_S;
-  return midK - KST_S;
+  return kstCeilMidnightSeconds(seconds, nanoseconds);
 }
 
 /** 비소급 요청의 자동 승인 경계(UTC epoch 초) = ceilKSTMidnight(r + 72h). */

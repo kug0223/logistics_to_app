@@ -6,6 +6,8 @@ import 'package:provider/provider.dart';
 
 import '../../providers/user_provider.dart';
 import '../../services/admin_stats_service.dart';
+import '../../time/time.dart';
+import '../../utils/toast_helper.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/dialog_helper.dart';
 import '../../utils/responsive_helper.dart';
@@ -16,7 +18,6 @@ import '../../utils/text_layout.dart';
 import '../../models/core/attendance_model.dart';
 import '../../screens/common/notification_screen.dart';
 import '../../utils/navigation_helper.dart';
-import '../../utils/toast_helper.dart';
 import '../../widgets/common/app_empty_state.dart';
 import '../../widgets/common/app_page_scaffold.dart';
 import '../../widgets/common/loading_widget.dart';
@@ -26,7 +27,6 @@ class AdminStatsScreen extends StatefulWidget {
   final List<String> businessIds;
 
   /// [R7-P1-7 후속 P17-S] 통계 reader 주입점.
-  ///
   ///   production 은 null → `AdminStatsService()` 그대로다. 화면의 파싱·파생·
   ///   문구·필터는 **바뀌지 않는다** — 읽기 한 칸만 갈아끼워 실제 콘텐츠를 그릴 수
   ///   있게 한 것이다. 테스트가 막혔던 이유는 화면의 lifecycle 이 아니라
@@ -47,12 +47,12 @@ class AdminStatsScreen extends StatefulWidget {
 class _AdminStatsScreenState extends State<AdminStatsScreen> {
   late final AdminStatsService _service = widget.service ?? AdminStatsService();
 
-  DateTime _buildNow = DateTime.now();
+  DateTime _buildNow = AppClock.now();
   late int _selectedYear;
   String? _filterBusinessId; // null = 전체
   bool _isLoading = true;
   bool _isFetching = false;
-  // [RACE-FIX] request generation counter.
+  // request generation counter.
   // 비즈니스 필터 변경 중 이전 fetch가 진행 중이면
   // 새 요청도 시작되고, 먼저 도착하는 stale response는 state 반영 금지.
   int _statsRequestId = 0;
@@ -67,7 +67,8 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
   @override
   void initState() {
     super.initState();
-    _selectedYear = DateTime.now().year;
+    // [R6 J27 D12] 올해 = KST 연도(1월 1일 KST 새벽 UTC−8 기기도 올해)
+    _selectedYear = Kst.today().year;
     _init();
   }
 
@@ -86,7 +87,9 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
       if (!mounted) return;
       setState(() => _businesses = bizOptions);
     } catch (e) {
+      // [R6 J14] 사업장 목록(필터)만 실패 — 통계 본문은 그대로 두고, 필터가 비어 보이는 이유를 알린다.
       debugPrint('⚠️ 사업장 목록 로드 실패: $e');
+      if (mounted) ToastHelper.showWarning('사업장 목록을 불러오지 못해 사업장별로 골라 볼 수 없어요. 새로고침해 주세요.');
     }
   }
 
@@ -98,7 +101,7 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
   Future<void> _loadStats({bool quiet = false}) async {
     if (!mounted) return;
     final keepOld = quiet && _data != null;
-    // [RACE-FIX] request generation counter — latest request wins.
+    // request generation counter — latest request wins.
     // 이전 if (_isFetching) return; 제거: 새 요청을 drop하지 않고 항상 시작.
     // stale response가 현재 state를 덮어쓰는 것은 requestId 불일치로 방지.
     // (async 중 _filterBusinessId / _selectedYear 변경에 무관하게 동작)
@@ -125,12 +128,12 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
         setState(() { _staleAfterChange = true; _isLoading = false; _isFetching = false; });
         return;
       }
-      setState(() { _data = data; _hasError = false; _isLoading = false; _isFetching = false; _buildNow = DateTime.now(); _staleAfterChange = false; });
+      setState(() { _data = data; _hasError = false; _isLoading = false; _isFetching = false; _buildNow = AppClock.now(); _staleAfterChange = false; });
     } catch (e) {
       debugPrint('❌ 연간 통계 로드 실패: $e');
       // stale error도 무시: 최신 request의 결과만 반영
       if (!mounted || requestId != _statsRequestId) return;
-      setState(() { if (keepOld) { _staleAfterChange = true; } else { _hasError = true; } _isLoading = false; _isFetching = false; _buildNow = DateTime.now(); });
+      setState(() { if (keepOld) { _staleAfterChange = true; } else { _hasError = true; } _isLoading = false; _isFetching = false; _buildNow = AppClock.now(); });
     }
   }
 
@@ -316,9 +319,9 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // [DESIGN-PATCH-3] GradientScaffold → AppPageScaffold — 관리자 통계 화면 flat admin 정렬
+    // GradientScaffold → AppPageScaffold — 관리자 통계 화면 flat admin 정렬
     // headerContent(interactive filter) → body 상단 persistent filter로 이동
-    // loading/error/empty 상태에서도 filter 접근 가능하도록 Column([header, Expanded(body)])
+    // loading/error/empty 상태에서도 filter 접근 가능하도록 Column
     return AppPageScaffold(
       title: '통계',
       actions: [
@@ -473,7 +476,6 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
     final data = _data;
     if (data == null) return _buildEmpty();
 
-    // [SECURITY-ADMIN-STATS-ATTENDANCE-COMPLETENESS 2026-09-05]
     // A: UNAVAILABLE — callable 실패 / limitReached / envelope 오류 / 행 파싱 실패
     // B: AVAILABLE + 0 records — 정상 응답, 해당 연도 출근 기록 없음
     // C: AVAILABLE + data — 정상 집계
@@ -608,7 +610,6 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
 
   Widget _buildKpiSection(AnnualStatsData data) {
     final theme = Theme.of(context);
-    // [SECURITY-ADMIN-STATS-ATTENDANCE-COMPLETENESS 2026-09-05]
     final attOk =
         data.attendanceStatsState == AttendanceStatsState.available;
     final prevAttOk =
@@ -638,7 +639,7 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
             color: AppColors.surface,
             borderRadius: BorderRadius.circular(14),
             boxShadow: [BoxShadow(
-                color: Colors.black.withValues(alpha: 0.05),
+                color: AppColors.shadow05,
                 blurRadius: 10, offset: const Offset(0, 2))],
           ),
           child: Column(
@@ -700,7 +701,7 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
             color: AppColors.surface,
             borderRadius: BorderRadius.circular(14),
             boxShadow: [BoxShadow(
-                color: Colors.black.withValues(alpha: 0.05),
+                color: AppColors.shadow05,
                 blurRadius: 10, offset: const Offset(0, 2))],
           ),
           // [STATS-TO-ATTENDANCE.27-T1] 네 칸 한 줄은 좁은 폭·큰 글자에서 칸마다 라벨이 세 줄로 갈렸다 —
@@ -764,7 +765,6 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
                 )),
                 Expanded(child: _StatCell(
                   label: '재고용률',
-                  // [SECURITY-ADMIN-REVIEW-STATS-AGGREGATE 2026-09-05]
                   // NO_DATA / SUPPRESSED / UNAVAILABLE / AVAILABLE 명시적 구분
                   value: switch (data.reviewStatsState) {
                     ReviewStatsState.available =>
@@ -886,7 +886,7 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
         borderRadius: BorderRadius.circular(14),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
+            color: AppColors.shadow04,
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -959,7 +959,7 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
                               return BarTooltipItem(
                                 '${t.month}월\n${_fmtWage(t.totalWage)}\n전체 근태 ${t.workCount}건',
                                 ResponsiveHelper.tinyStyle(context)
-                                    .copyWith(color: Colors.white),
+                                    .copyWith(color: AppColors.textOnDark),
                               );
                             },
                           ),
@@ -1077,7 +1077,7 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(14),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 8, offset: const Offset(0, 2))],
+        boxShadow: [BoxShadow(color: AppColors.shadow04, blurRadius: 8, offset: const Offset(0, 2))],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1154,7 +1154,7 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(14),
         boxShadow: [BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
+            color: AppColors.shadow04,
             blurRadius: 8, offset: const Offset(0, 2))],
       ),
       child: Column(
@@ -1453,34 +1453,3 @@ class _LegendDot extends StatelessWidget {
 }
 
 // ─── 진입점 ──────────────────────────────────────────────────
-
-Future<void> pushAdminStatsScreen(BuildContext context) async {
-  final userProvider = context.read<UserProvider>();
-  final user = userProvider.currentUser;
-  if (user == null) {
-    ToastHelper.showWarning('로그인 정보를 불러올 수 없습니다');
-    return;
-  }
-  // [ADMIN-STATS-WAGE-GATE 2026-09-04] SUB_ADMIN canManageWage 방어 게이트
-  // Home visibility guard에서 1차 차단하나, helper에서 fail-closed 재검증.
-  // BUSINESS_ADMIN(user.isSubAdmin == false)은 이 체크 통과.
-  if (userProvider.checkCurrentBusiness((p) => p.canManageWage) != PermissionCheck.allowed) {
-    ToastHelper.showWarning('급여 관리 권한이 없습니다.');
-    return;
-  }
-  final ids = user.managedBusinessIds;
-  // 다중 사업장 관리자
-  if (ids.isNotEmpty) {
-    await Navigator.push(context,
-        MaterialPageRoute(builder: (_) => AdminStatsScreen(businessIds: ids)));
-    return;
-  }
-  // 단일 사업장: BUSINESS_ADMIN은 businessId, SubAdmin은 subAdminOf → effectiveBusinessId로 통합
-  final effectiveBizId = userProvider.effectiveBusinessId;
-  if (effectiveBizId != null) {
-    await Navigator.push(context,
-        MaterialPageRoute(builder: (_) => AdminStatsScreen(businessIds: [effectiveBizId])));
-    return;
-  }
-  ToastHelper.showWarning('등록된 사업장이 없습니다');
-}

@@ -20,6 +20,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/services/firestore_service.dart';
+import 'support/server_source.dart';
 
 const _svcPath = 'lib/services/firestore_service.dart';
 const _toPath = 'lib/services/firestore/to_firestore.dart';
@@ -31,7 +32,7 @@ const _ctrlPath = 'lib/controllers/workforce_controller.dart';
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), true, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -106,10 +107,11 @@ void main() {
     });
 
     test('02-b loadFlexSlots가 초과를 예외로 올린다', () {
+      // [F2 · BUNDLE1 — loadFlexSlots 가 snapshot(snap) 대신 회차/직접 읽기 원자료 목록(docs: {id,data})을 쓴다. 같은 검사를 새 이름으로]
       final body = _flat(_codeOf(
           _bodyOf(_src(_svcPath), 'Future<FlexSlotLoad> loadFlexSlots(')));
       expect(
-          body.contains('if (snap.docs.length > kMaxFlexSlotsPerTO) { '
+          body.contains('if (docs.length > kMaxFlexSlotsPerTO) { '
               'throw FlexSlotOverflowException(toId, kMaxFlexSlotsPerTO); }'),
           true);
     });
@@ -117,8 +119,9 @@ void main() {
     test('02-c 초과 검사가 empty 검사보다 먼저다', () {
       final body = _codeOf(
           _bodyOf(_src(_svcPath), 'Future<FlexSlotLoad> loadFlexSlots('));
-      final overflowIdx = body.indexOf('snap.docs.length > kMaxFlexSlotsPerTO');
-      final emptyIdx = body.indexOf('if (snap.docs.isEmpty) return empty;');
+      // [F2 · BUNDLE1 — loadFlexSlots 가 snapshot(snap) 대신 회차/직접 읽기 원자료 목록(docs: {id,data})을 쓴다. 같은 검사를 새 이름으로]
+      final overflowIdx = body.indexOf('docs.length > kMaxFlexSlotsPerTO');
+      final emptyIdx = body.indexOf('if (docs.isEmpty) return empty;');
       expect(overflowIdx, greaterThan(-1));
       expect(emptyIdx, greaterThan(overflowIdx));
     });
@@ -186,12 +189,13 @@ void main() {
     test('04-a 여전히 one query → 두 projection', () {
       final body = _flat(_codeOf(
           _bodyOf(_src(_svcPath), 'Future<FlexSlotLoad> loadFlexSlots(')));
+      // [F2 · BUNDLE1 — loadFlexSlots 가 snapshot(snap) 대신 회차/직접 읽기 원자료 목록(docs: {id,data})을 쓴다. 같은 검사를 새 이름으로]
       expect('_flexSlotSnapshot(toId)'.allMatches(body).length, 1);
-      expect(body.contains('groupTOs: _slotItemsFromSnapshot(snap, model, toId),'),
+      expect(body.contains('groupTOs: _slotItemsFromSnapshot(docs, model, toId),'),
           true);
       expect(
           body.contains(
-              'slotDates: slotDatesFromRaw(snap.docs.map((d) => d.data())),'),
+              'slotDates: slotDatesFromRaw(docs.map((d) => d.data)),'),
           true);
     });
 

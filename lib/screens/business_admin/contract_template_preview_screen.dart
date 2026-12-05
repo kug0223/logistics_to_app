@@ -11,6 +11,7 @@ import '../../utils/text_layout.dart';
 import '../../widgets/common/app_page_scaffold.dart';
 import '../../widgets/common/notification_badge.dart';
 import '../common/notification_screen.dart';
+import '../../time/time.dart';
 
 /// 계약서 템플릿 미리보기 화면
 ///
@@ -67,7 +68,7 @@ class ContractTemplatePreviewScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final contractDate = DateTime.now();
+    final contractDate = AppClock.now();
     return AppPageScaffold(
       title: '미리보기',
       actions: [

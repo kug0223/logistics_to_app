@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/to_model.dart';
 import 'package:ALfit/models/core/work_detail_data.dart';
+import 'support/server_source.dart';
 
 // ── 오늘을 고정하지 않는다. 날짜가 지나면 깨지는 fixture 를 만들지 않기 위해
 //    모든 날짜는 기준일에 대한 상대값으로 만든다.
@@ -115,7 +116,7 @@ _FirstPosting _canonicalFirstPosting({
 }
 
 String _cfSource() =>
-    File('functions/src/index.ts').readAsStringSync();
+    readRepoSource('functions/src/index.ts');
 
 void main() {
   // ═══════════════════════════════════════════════════════════
@@ -311,21 +312,21 @@ void main() {
   // ═══════════════════════════════════════════════════════════
   group('[R7-P4.4D] 소비자 keying — 우회 reader 없음', () {
     test('CP9-R11 슬롯 원장 seed 는 canonicalId 로 만든다', () {
-      final src = File('lib/services/firestore_service.dart').readAsStringSync();
+      final src = readRepoSource('lib/services/firestore_service.dart');
       expect(src.contains('for (final w in workDetails) w.canonicalId:'), isTrue,
           reason: 'seed 키가 composite 면 서버 원장과 한 칸도 만나지 못한다');
     });
 
     test('CP9-R12 정규화는 한 곳에서만 한다', () {
       final src =
-          File('lib/models/core/work_detail_data.dart').readAsStringSync();
+          readRepoSource('lib/models/core/work_detail_data.dart');
       expect(src.contains('map[canonicalId] ?? map[id]'), isTrue,
           reason: 'fallback 규칙이 여러 곳에 흩어지면 화면마다 달라진다');
     });
 
     test('CP9-R13 노출 판정은 TOModel 하나가 소유한다', () {
       final jobTab =
-          File('lib/screens/user/tabs/user_job_tab.dart').readAsStringSync();
+          readRepoSource('lib/screens/user/tabs/user_job_tab.dart');
       expect(jobTab.contains('to.isVisibleToWorkerFlex(todayKey)'), isTrue,
           reason: '화면이 자기 규칙을 다시 쓰면 서버 게이트와 어긋난다');
     });

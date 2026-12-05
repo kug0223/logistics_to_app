@@ -27,6 +27,7 @@
  *     · 초대 수락 보존 판정은 index.ts 로 옮겼다(동의 전용 writer 와 같은 함수 하나).
  */
 
+// srv-common-ok: import 0 계약(consent_r4d_pure) — kst_core.KST_OFFSET_MS 와 같은 값(r5t2 K4)
 const KST_MS = 9 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -75,6 +76,7 @@ export function cr4ValidTsMs(v: unknown): number | null {
  * @return {number} KST 자정
  */
 export function cr4KstMidnightMs(ms: number): number {
+  // srv-common-ok: import 0 계약 — kst_core.kstFloorMidnightMs 와 같은 식(r5t2 K4)
   return Math.floor((ms + KST_MS) / DAY_MS) * DAY_MS - KST_MS;
 }
 
@@ -137,6 +139,7 @@ export function cr4KstYmdMs(s: unknown): number | null {
   if (back.getUTCFullYear() !== y || back.getUTCMonth() !== mo - 1 || back.getUTCDate() !== d) {
     return null;
   }
+  // srv-common-ok: import 0 계약 — kst_core.kstYmdToMs 와 같은 값(r5t2 K4)
   return utc - KST_MS;
 }
 

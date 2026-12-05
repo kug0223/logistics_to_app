@@ -1,0 +1,4 @@
+# [A6 TIME] 시계·KST 구조 시험 기준선 — 규칙|파일|개수(줄) (test/arch/clock_guard_test.dart)
+# 트랙 T2 몫(행의 파일 = TODO_by_file.csv track 열 · R0 에서 clock.txt 를 나눔). guard 는 clock.T1.txt + clock.T2.txt 를 합쳐 판정 · 각 트랙은 자기 파일만 줄인다.
+# clock_now = DateTime.now 직접 · to_local = .toLocal() · local_ctor = DateTime(…) 기기 local 생성 · kst_offset = 손으로 쓴 +9h. 고쳐서 줄면 줄이거나 지운다 · 새 줄 추가 금지(AppClock · Kst 를 쓴다).
+# [R5-T2 · 2026-12-04] utils·홈 묶음 → AppClock/Kst · 경과·고유값 clock-ok · 기기 local 월 경계·toLocal = J27 → T2 행 0.

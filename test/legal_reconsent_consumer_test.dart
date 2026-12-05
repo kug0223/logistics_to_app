@@ -276,11 +276,13 @@ void main() {
 
   // ── 소스 계약 ──────────────────────────────────────────────────────
 
-  String _code(String p) => File(p)
+  String codeOne(String p) => File(p)
       .readAsStringSync()
       .split('\n')
       .where((l) => !l.trimLeft().startsWith('//'))
       .join('\n');
+  String _code(String p) =>
+      p == _userHomeMain ? _userHomeFiles.map(codeOne).join('\n') : codeOne(p);
 
   test('T12 UI 가 버전 비교 정책을 복제하지 않는다', () {
     for (final p in const [
@@ -464,7 +466,6 @@ Future<void> _lckUBody(WidgetTester t, String id, double s, Map<String, String> 
 const _lckOrder = <String>['C0-LCK-QN', 'C0-LCK-QB', 'C0-LCK-UN', 'C0-LCK-UB'];
 const _lckInputs = <String>[
   'lib/widgets/auth/legal_consent_list.dart',
-  'lib/screens/auth/registration_recovery_screen.dart',
   'lib/screens/legal/legal_consent_screen.dart',
   'lib/utils/terms_consent_plan.dart',
   'lib/theme/app_colors.dart',
@@ -791,3 +792,15 @@ Future<Map<String, Object?>> _lckObserve(
     'png': pngPath, 'sidecar': '${vqOutDir.path}/${id}_locked.run.txt', 'inputs': inputs,
   };
 }
+
+// [R1-T2 · 근로자 홈 분할] user_home_screen.dart 는 part 5개(머리·약속·카드·추천·배치)로 나뉘었다 —
+//   같은 화면(같은 라이브러리) 원문으로 이어 읽어 기존 대조의 뜻을 그대로 유지한다.
+const _userHomeMain = 'lib/screens/user/user_home_screen.dart';
+const _userHomeFiles = [
+  _userHomeMain,
+  'lib/screens/user/user_home_header.dart',
+  'lib/screens/user/user_home_hero.dart',
+  'lib/screens/user/user_home_cards.dart',
+  'lib/screens/user/user_home_recommend.dart',
+  'lib/screens/user/user_home_layout.dart',
+];

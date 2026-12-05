@@ -188,12 +188,12 @@ void main() {
 
       expect(p.isRecruitable(kTo, d(5)), isFalse,
           reason: '그 날짜엔 신규 지원 가능한 근무가 남지 않았다 — 0 이 정상');
-      expect(p.countOn(d(5)), 0);
+      expect(_countOn(p, d(5)), 0);
 
       for (final day in [6, 7, 8, 9, 10, 11]) {
         expect(p.isRecruitable(kTo, d(day)), isTrue,
             reason: '10/$day 는 관계가 없다 — 사라지면 안 된다');
-        expect(p.countOn(d(day)), 1, reason: 'N 은 공고 수다');
+        expect(_countOn(p, d(day)), 1, reason: 'N 은 공고 수다');
       }
     });
 
@@ -204,7 +204,7 @@ void main() {
       );
       expect(p.isRecruitable(kTo, d(5)), isTrue,
           reason: '형제 근무(냉동분류)가 남아 있다');
-      expect(p.countOn(d(5)), 1);
+      expect(_countOn(p, d(5)), 1);
     });
 
     test('HRP-12 지원 하나로 공고가 통째로 사라지지 않는다', () {
@@ -508,3 +508,6 @@ void main() {
     });
   });
 }
+
+// [R6-B J42] HomeRecruitableProjection.countOn 삭제(앱 호출 0) — 같은 뜻: 그 날짜 공고 수 + 날짜 모름 공고 수.
+int _countOn(HomeRecruitableProjection p, DateTime d) => (p.byDate[d]?.length ?? 0) + p.unknownDateToIds.length;

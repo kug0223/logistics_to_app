@@ -308,7 +308,8 @@ void main() {
   final env = Platform.environment;
   final meta = env['CP03_META'] ?? '';
   final after = phase == 'after';
-  test('CP03 실행 조건', () {
+  // [F2 · E] DU 캡처 전용 실행 조건 — DU1_VQ_PHASE 없으면 건너뜀(장면 시험은 일반 스위트에서도 그대로 돈다)
+  test('CP03 실행 조건', skip: !const {'before', 'after'}.contains(vqPhase) ? '[F2] DU 캡처 전용 — DU1_VQ_PHASE 없으면 건너뜀' : null, () {
     expect(phase == 'before' || phase == 'after', isTrue, reason: 'DU1_VQ_PHASE=before|after');
     expect(env['DU1_VQ_DATE'], '2026-11-11', reason: '고정 KST 날짜');
     expect((env['DU1_VQ_RUN'] ?? '').isNotEmpty, isTrue);

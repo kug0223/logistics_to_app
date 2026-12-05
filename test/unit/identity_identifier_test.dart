@@ -81,19 +81,17 @@ void main() {
   group('UNASSESSED — 기준이 없으면 만들어내지 않는다', () {
     test('birthDate 없음 → 비교 불가', () {
       final e = of(birth: null, gender: '남성', foreign: true);
-      expect(e.prefix, isNull);
-      expect(e.assessable, isFalse);
+      expect(e.prefix, isNull); // [R6-B J42] assessable(= prefix != null) 삭제 — prefix null 이 같은 뜻
     });
 
     test('gender 없음 → 비교 불가 (V3 외국인의 실제 상태였다)', () {
       final e = of(birth: DateTime(1990, 1, 1), gender: null, foreign: true);
-      expect(e.prefix, isNull);
-      expect(e.assessable, isFalse);
+      expect(e.prefix, isNull); // [R6-B J42] assessable(= prefix != null) 삭제 — prefix null 이 같은 뜻
     });
 
     test('gender 빈 문자열도 기준이 아니다', () {
-      expect(of(birth: DateTime(1990, 1, 1), gender: '', foreign: true).assessable,
-          isFalse);
+      expect(of(birth: DateTime(1990, 1, 1), gender: '', foreign: true).prefix,
+          isNull); // [R6-B J42] assessable 삭제 — 같은 뜻
     });
 
     test('기준이 없을 때 임의 기본값을 만들지 않는다', () {

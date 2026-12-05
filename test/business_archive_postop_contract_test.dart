@@ -17,14 +17,14 @@
 //   PO-1x  상태 이름: 운영 종료 / 운영 중지 / 승인대기 / 승인됨
 //   PO-2x  기록 화면 피커는 종료 사업장을 포함, 운영 설정 화면은 제외
 //   PO-3x  서버: futureOnly 취소 경계, 보존 건 계약 유지, 대기 지원 알림, 공개 가드
-import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/models/core/business_model.dart';
 import 'package:ALfit/screens/business_admin/business_list_screen.dart';
+import 'support/server_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readRepoSource(p);
 
 BusinessModel _biz(Map<String, dynamic> m) =>
     BusinessModel.fromMap(
@@ -104,7 +104,11 @@ void main() {
       final s = _read('lib/screens/business_admin/business_list_screen.dart');
       expect(s, contains("'preview': true"));
       expect(s, contains("{'businessId': id, 'expected': expected}"));
-      expect(s, contains("code == 'ARCHIVE_PREVIEW_CHANGED' || code == 'ARCHIVE_BLOCKED'"));
+      // [R1-T1 이전 · R1-T2 시험 갱신] 사유 코드(details.code)는 A4 장치 ApiError.hasReason(ApiReason.*) 로 본다.
+      expect(s, contains('err.hasReason(ApiReason.archivePreviewChanged) || err.hasReason(ApiReason.archiveBlocked)'));
+      final r = _read('lib/api/api_reason.dart');
+      expect(r, contains("static const String archiveBlocked = 'ARCHIVE_BLOCKED';"));
+      expect(r, contains("static const String archivePreviewChanged = 'ARCHIVE_PREVIEW_CHANGED';"));
       expect(s, contains('preview = fresh; // 새 결과로 다시 보여 준다'));
       final i = s.indexOf('final message = BusinessListScreen.archiveConfirmMessage(');
       final j = s.indexOf('showDangerConfirm', i);

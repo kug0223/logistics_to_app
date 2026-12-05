@@ -16,11 +16,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/services/business_posting_readiness.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), isTrue, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync().replaceAll('\r\n', '\n');
+  return readRepoSource(p).replaceAll('\r\n', '\n');
 }
 
 const _home = 'lib/screens/business_admin/business_admin_home_screen.dart';
@@ -36,7 +37,7 @@ const _server = 'functions/src/index.ts';
 
 String _serverSrc() {
   // 큰 파일이라 필요한 함수 주변만 잘라 쓴다.
-  final s = File(_server).readAsStringSync().replaceAll('\r\n', '\n');
+  final s = readRepoSource(_server).replaceAll('\r\n', '\n');
   final i = s.indexOf('async function assertBusinessPostingReady(');
   expect(i, greaterThan(-1));
   return s.substring(i, i + 1400);
@@ -145,7 +146,7 @@ void main() {
       // [R7-P4.4C/C.1] 갱신. P4.4 시점에는 셋이었고 그것이 사실이었다.
       //   P4.4C 가 템플릿·고용주 날인을 더했고, P4.4C.1 이 네 축을
       //   transaction 안에서도 쓸 수 있는 evaluator 로 옮겼다.
-      final s = File(_server).readAsStringSync();
+      final s = readRepoSource(_server);
       final gi = s.indexOf('async function assertBusinessPostingReady(');
       final gate =
           s.substring(gi, s.indexOf('function postingNotReadyMessage(', gi));
@@ -244,29 +245,11 @@ void main() {
   // CP0-01. 회원가입이 남기는 것 (DEV 실측과 대조)
   // ══════════════════════════════════════════════════════════════
   group('CP0-01 BUSINESS_ADMIN 가입', () {
-    test('CP0-01a 가입은 사업자등록번호를 받지 않는다', () {
-      // DEV 실측: BUSINESS_ADMIN 1건, businessNumber=null.
-      // 가입 화면이 signUp 에 businessNumber 를 넘기지 않는다는 사실을
-      // 고정한다 — 아래 CP0-01b 의 전제다.
-      final reg = _src('lib/screens/auth/register_screen.dart');
-      final i = reg.indexOf('await userProvider.signUp(');
-      expect(i, greaterThan(-1));
-      final block = reg.substring(i, reg.indexOf(');', i));
-      expect(block.contains('businessNumber:'), isFalse);
-    });
-
-    test('CP0-01b 그래서 users 기준 중복 체크는 지금 대상이 없다', () {
-      // CF 는 users.businessNumber 로 조회한다. 가입이 그 필드를 쓰지 않으므로
-      // 신규 계정에서는 항상 빈 결과다 — 이 사실을 residual 로 들고 간다.
-      // (이번 Phase 에서 고치지 않는다. 사업자번호 authority 는 사업장
-      //  생성 writer 쪽 결정이 먼저다.)
-      final fns = File('functions/src/index.ts').readAsStringSync();
-      final i = fns.indexOf('export const callableCheckBusinessNumberDuplicate');
-      expect(i, greaterThan(-1));
-      final block = fns.substring(i, i + 900);
-      expect(block.contains('.collection("users")'), isTrue);
-      expect(block.contains('.where("businessNumber", "==", clean)'), isTrue);
-      expect(block.contains('.where("role", "==", "BUSINESS_ADMIN")'), isTrue);
+    test('CP0-01b [R6-T2 · J40] 옛 가입 사업자번호 중복 조회 endpoint 는 삭제됐다', () {
+      // 예전 residual: CF 가 users.businessNumber 로 조회했지만 가입이 그 필드를 쓰지 않아 늘 빈 결과였다.
+      //   현 가입 경로 호출 0 → 판정 J40 으로 export 를 지웠다(사업자번호 authority 는 사업장 생성 writer 쪽 결정).
+      final fns = readRepoSource('functions/src/index.ts');
+      expect(fns.contains('export const callableCheckBusinessNumberDuplicate'), isFalse);
     });
   });
 }

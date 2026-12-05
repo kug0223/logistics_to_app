@@ -25,11 +25,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String src) => src
@@ -224,8 +225,10 @@ void main() {
 
     test('BANK-READ-06 인가 축(canManageWage·확정·동의)은 바뀌지 않았다', () {
       final r = reader();
+      // [R6-T2 J05·J07] canManageWage 거절은 공용 인가(authorizeBusiness perm canManageWage)로 — 문구는 guard 의 기본 문구 그대로.
+      expect(r, contains('await authorizeBusiness(callerUid, callerBizId, {perm: "canManageWage"});'));
+      expect(File('functions/src/common/guard.ts').readAsStringSync(), contains('canManageWage: "급여 관리 권한이 없습니다.",'));
       for (final keep in [
-        '"급여 관리 권한이 없습니다."',
         '"확정된 지원서의 통장사본만 열람 가능합니다."',
         '"근로자가 서류 접근에 동의하지 않았습니다."',
       ]) {
@@ -509,7 +512,7 @@ void main() {
     });
 
     test('BANK-X-02 클라이언트는 서버가 준 값만 지운다 (§17)', () {
-      expect(screen, contains("(markResult.data as Map)['previousBankbookPath'] as String?"));
+      expect(screen, contains("(markData as Map)['previousBankbookPath'] as String?"));
       expect(screen, contains('await _storageService.deleteImage(prev);'));
       // 로컬 모델 값을 믿고 지우는 경로가 사라졌다.
       expect(screen, isNot(contains('final oldPath = user.bankbookImagePath;')));

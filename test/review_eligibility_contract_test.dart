@@ -24,13 +24,14 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 const _cfPath = 'functions/src/index.ts';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -331,7 +332,11 @@ void main() {
 
     test('07-d yearMonth 포맷이 writer와 같다 (YYYY-MM)', () {
       // [NOSHOW-ATOMICITY 2026-10-27] 자동 노쇼 writer 는 근무일마다 yearMonth 를 만든다(같은 YYYY-MM 형식)
-      expect(cf, contains(r'yearMonth: `${y}-${mm}`, workDateTs: Timestamp.fromDate(startUTC)'));
+      // [R2-T2] 근무일 KST 'YYYY-MM' 을 공용 장치 kstMonthKey 로 만든다(장치 본문 = 연 4자리-월 2자리).
+      expect(cf, contains('yearMonth: kstMonthKey(startUTC.getTime()),'));
+      expect(cf, contains('workDateTs: Timestamp.fromDate(startUTC)'));
+      expect(File('functions/src/common/kst.ts').readAsStringSync(),
+          contains(r'return `${srvKstPad4(w.year)}-${srvKstPad2(w.month)}`;'));
       expect(schedulerCode,
           contains(r'`${year}-${String(month).padStart(2, "0")}`'));
     });

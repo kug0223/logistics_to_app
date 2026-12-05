@@ -21,7 +21,7 @@ class TOSectionContainer extends StatelessWidget {
     return Container(
       padding: padding ?? ResponsiveHelper.cardPadding(context),
       decoration: BoxDecoration(
-        color: backgroundColor ?? Colors.white,
+        color: backgroundColor ?? AppColors.surface,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           // [PERF] blurRadius 15→8: 스크롤 중 8~9개 카드 동시 페인트 부하 경감

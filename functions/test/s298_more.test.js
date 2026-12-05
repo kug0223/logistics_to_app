@@ -49,6 +49,8 @@ test('L2 살아 있는 계약 ref — 지난 계약 21건 뒤의 살아 있는 �
 test('N1 FCM data 에 recipientUid(알림 문서 경로 uid · data 의 같은 키보다 서버 값이 이긴다)', async () => {
   F.reset(); sent = [];
   F.put('users/u1', {fcmTokens: ['tok1']});
+  // [SRVFIX1] 소유 색인(열린 주인) — 색인 없는 토큰은 발송 0(srvfix1_fcm_unowned_token 시험)
+  F.put('fcm_token_owners/' + require('crypto').createHash('sha256').update('tok1', 'utf8').digest('hex'), {uid: 'u1', closed: false, sessionId: 'sess_u1', sessionSeq: 1});
   F.put('users/u1/notifications/n1', {title: 't', body: 'b', type: 'workCanceled', data: {businessId: 'b1', recipientUid: 'spoof'}});
   const snap = {data: () => F.get('users/u1/notifications/n1')};
   await X.onNotificationCreated({time: new RealDate(NOW).toISOString(), params: {userId: 'u1', notificationId: 'n1'}, data: snap});

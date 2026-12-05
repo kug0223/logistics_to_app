@@ -2,6 +2,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // DS-08B.3 RENEWAL-CONSENT-INHERITANCE-ALIGNMENT
@@ -27,7 +28,7 @@ const _consentFields = [
   'documentAccessConsentVersion',
 ];
 
-String _source() => File(_indexPath).readAsStringSync();
+String _source() => readRepoSource(_indexPath);
 
 /// 주석 줄을 제거한 사본. 설명 주석이 배선 스캔에 잡히는 것을 막는다.
 String _codeOf(String body) => body
@@ -271,9 +272,9 @@ void main() {
     test('지원 동의 문구가 v2 문안이다', () {
       // [DS-08B.4] 접근 종료 기준이 바뀌면서 문구도 함께 개정됐다.
       // [DS-08B.5] 문구와 버전이 drift하지 않도록 한 파일로 모았다.
-      final consent = File(
+      final consent = readRepoSource(
         'lib/widgets/dialogs/apply/document_access_consent.dart',
-      ).readAsStringSync();
+      );
       // [CONSENT-R4 후보 사본] 새 문안 v4 — 신분증 7일 · 계좌 30일(옛 '급여처리 관계가 유효한 동안' 대체) · 동일 고용관계 갱신.
       expect(consent.contains('신분증은 마지막 근무일부터 7일 동안'), isTrue);
       expect(consent.contains('마지막 급여 지급부터 30일 동안'), isTrue);
@@ -286,7 +287,7 @@ void main() {
         'lib/widgets/dialogs/apply/apply_confirm_dialog.dart',
         'lib/widgets/dialogs/apply/multi_apply_confirm_sheet.dart',
       ]) {
-        expect(File(path).readAsStringSync().contains('DocumentAccessConsent.card('),
+        expect(readRepoSource(path).contains('DocumentAccessConsent.card('),
             isTrue);
       }
     });
@@ -353,16 +354,22 @@ void main() {
     test('신분증 권한 축이 canManageWage 그대로다', () {
       // [AUD-2 G-1c · server_295/296] 권한 판정은 공통 helper(srvIdCardAuthorizedBusinesses)로 옮겼다 — 축(canManageWage)은 그대로.
       final signed = _codeOf(_callableBody(source, 'callableGetIdCardSignedUrl'));
-      expect(signed.contains('srvIdCardAuthorizedBusinesses(request.auth.uid'), isTrue);
+      // [R2-T2] 호출자 uid = requireAuth(request)(common/guard.ts · request.auth.uid).
+      expect(signed.contains('const authUid = requireAuth(request);'), isTrue);
+      expect(signed.contains('srvIdCardAuthorizedBusinesses(authUid'), isTrue);
       final a0 = source.indexOf('async function srvIdCardAuthorizedBusinesses(');
       final authz = source.substring(a0, source.indexOf('async function srvIdCardGrantBusinessOf(', a0));
-      expect(authz.contains('m.data()?.permissions?.canManageWage === true'), isTrue);
+      // [R6-T2 J04] 후보마다 공용 판정표(srvDecideBizAuthz · 현재 멤버 행 + perm canManageWage) — 축은 그대로.
+      expect(authz.replaceAll(RegExp(r'\s+'), ' ').contains('memberExists: m.exists, memberData: m.data(), }, {perm: "canManageWage"}'), isTrue);
+      expect(File('functions/src/common/guard.ts').readAsStringSync()
+          .contains('const flags = (docs.memberData?.permissions as Record<string, boolean> | undefined) ?? {};'), isTrue);
       expect(signed.contains('canManageWorkers') || authz.contains('canManageWorkers'), isFalse);
     });
 
     test('통장사본 권한 축이 canManageWage 그대로다', () {
       final bank = _codeOf(_callableBody(source, 'callableGetBankbookSignedUrl'));
-      expect(bank.contains('permissions?.canManageWage'), isTrue);
+      // [R6-T2 J05] 공용 인가(perm canManageWage)가 members.permissions 를 읽는다.
+      expect(bank.contains('await authorizeBusiness(callerUid, callerBizId, {perm: "canManageWage"});'), isTrue);
       expect(bank.contains('canManageWorkers'), isFalse);
     });
 

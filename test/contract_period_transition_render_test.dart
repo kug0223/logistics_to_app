@@ -24,11 +24,12 @@ import 'package:ALfit/screens/contract/contract_pdf_builder.dart';
 import 'package:ALfit/utils/contract_period.dart';
 import 'package:ALfit/utils/format_helper.dart';
 import 'package:ALfit/utils/period_revision_notice.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), isTrue, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync().replaceAll('\r\n', '\n');
+  return readRepoSource(p).replaceAll('\r\n', '\n');
 }
 
 DateTime _d(String iso) => FormatHelper.parseKstDateKey(iso)!;

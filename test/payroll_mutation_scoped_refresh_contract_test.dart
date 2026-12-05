@@ -11,11 +11,11 @@
 //   중간정산 lock 은 그대로 두고, 한쪽만 갱신된 화면을 만들지 않는다.
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _src() => File(
-    'lib/screens/business_admin/payroll/payroll_payment_dashboard_screen.dart')
-    .readAsStringSync();
-String _fn() => File('functions/src/index.ts').readAsStringSync();
+String _src() => readRepoSource(
+    'lib/screens/business_admin/payroll/payroll_payment_dashboard_screen.dart');
+String _fn() => readRepoSource('functions/src/index.ts');
 
 /// 주석으로 시작하는 줄만 제거한다 (문서 주석은 남는다).
 String _codeOf(String raw) => raw
@@ -116,7 +116,11 @@ void main() {
     });
 
     test('PM-22 거절도 변경요청 목록만 갱신한다', () {
-      final h = handler('Future<void> _rejectChangeRequest', 'void _toggleBatchMode()');
+      // [R3-T2] T1 분할로 거절 처리기가 part(_actions) 끝 메서드가 됐다 — 끝 표지를 그 메서드의 닫는 줄로(part 순서 무관).
+      final st = code.indexOf('Future<void> _rejectChangeRequest');
+      expect(st, greaterThan(-1));
+      final en = RegExp(r'\r?\n  \}\r?\n').firstMatch(code.substring(st))!.start;
+      final h = _flat(code.substring(st, st + en));
       expect(h, contains('_refreshAfterMutation(changeRequests: true)'));
       expect(h, isNot(contains('base: true')));
     });

@@ -20,6 +20,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:ALfit/models/core/business_work_type_model.dart';
 import 'package:ALfit/models/core/user_model.dart';
 import 'package:ALfit/providers/notification_provider.dart';
+import 'package:ALfit/permissions/admin_permissions.dart';
 import 'package:ALfit/providers/user_provider.dart';
 import 'package:ALfit/screens/business_admin/work_type_detail_screen.dart';
 import 'package:ALfit/theme/role_theme.dart';
@@ -152,7 +153,7 @@ void main() {
     final out = <String>[
       'mq padding=${mq.padding} viewPadding=${mq.viewPadding} viewInsets=${mq.viewInsets} size=${mq.size}',
       '본문 [${pos.axis.name}] $vp max=${pos.maxScrollExtent.toStringAsFixed(1)} off=${pos.pixels.toStringAsFixed(1)}',
-      'provider isBusinessAdmin=${up.isBusinessAdmin} can(manageTo)=${up.can((p) => p.canManageTo)}',
+      'provider isBusinessAdmin=${up.isBusinessAdmin} can(manageTo)=${AdminPermissions.fromUserProvider(up).can(Perm.manageTo, up.effectiveBusinessId)}',
       'fixture name=${wt.name} active=${wt.isActive} env=${wt.workEnvironment} thumb=${wt.thumbnailUrl} images=${wt.images}',
     ];
     final precSpans = <List<double>>[];

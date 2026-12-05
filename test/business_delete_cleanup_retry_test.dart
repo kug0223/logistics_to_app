@@ -26,11 +26,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// 주석을 뺀 실행 코드만 — 계약은 주석에 대한 것이 아니다.
@@ -271,7 +272,9 @@ void main() {
       final del = _flat(_codeOf(_slice(raw,
           'export const callableDeleteBusinessImage', 'Admin SDK로 삭제')));
       expect(del, contains('if (!srvIsOwnedBusinessStoragePath(businessId, filePath)) {'));
-      expect(del, contains('adminIds.includes(callerUid)'));
+      // [R6-T2 J01] 소속 검증(소유자·adminIds)은 공용 판정표 ownerOrAdminOnly 로 — 하위 관리자 금지 경계 그대로.
+      expect(del, contains('await authorizeBusiness(callerUid, businessId, { ownerOrAdminOnly: true,'));
+      expect(File('functions/src/common/guard.ts').readAsStringSync(), contains('if (adminIds.includes(callerUid)) return "admin";'));
       expect(del, isNot(contains('bizCleanup')));
       expect(deactivate(), isNot(contains('bizCleanup')));
     });

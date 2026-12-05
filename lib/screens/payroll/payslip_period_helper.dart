@@ -7,6 +7,7 @@
 import '../../models/core/attendance_model.dart';
 import '../../models/core/wage_detail_model.dart';
 import '../../utils/format_helper.dart';
+import '../../time/kst.dart' show Kst;
 
 // ─── 발행 유형 ───────────────────────────────────────────────────
 
@@ -25,18 +26,6 @@ extension PayslipIssueTypeX on PayslipIssueType {
     }
   }
 
-  static PayslipIssueType fromPayScheduleType(String? type) {
-    switch (type) {
-      case 'same_day':
-      case 'next_day':
-        return PayslipIssueType.daily;
-      case 'weekly':
-        return PayslipIssueType.weekly;
-      case 'monthly':
-      default:
-        return PayslipIssueType.monthly;
-    }
-  }
 }
 
 // ─── 주차 정보 ────────────────────────────────────────────────────
@@ -57,7 +46,6 @@ class WeekPeriod {
   });
 
   String get label => '$year년 $month월 $weekNo주차 (${_fmt(start)}~${_fmt(end)})';
-  String get shortLabel => '$month월 $weekNo주차';
 
   String _fmt(DateTime d) => '${d.month}/${d.day}';
 
@@ -72,14 +60,14 @@ class PayslipPeriodHelper {
   ///   [weeksOfMonth] 와 **같은 기준**(월요일이 속한 달 · 월~일)을 KST 달력으로 고른다 — 화면마다 따로 계산하지 않는다.
   ///   예전 근무자 상세(_WorkerPayDetailScreen)는 '1일 이전 월요일'부터 세어(subtract) 칩보다 1주차 컸고, 기기 시간대 날짜를 썼다.
   static WeekPeriod weekOfWorkDate(DateTime workDate) {
-    final k = FormatHelper.toKstDate(workDate); // UTC 필드 = KST 달력일
-    final monday = DateTime(k.year, k.month, k.day - (k.weekday - 1)); // 시간대·일광절약 영향 없는 달력 계산
+    // [R6 J27 D14] 주·월 경계 = 근무일 키(`DateTime.utc` · 성분 = KST 달력일 · 시간대·일광절약 영향 없음).
+    final monday = Kst.weekStart(workDate); // 근무일(KST 자정 instant) → 그 주 월요일 키
     for (final w in weeksOfMonth(monday.year, monday.month)) {
       if (w.start.year == monday.year && w.start.month == monday.month && w.start.day == monday.day) return w;
     }
     // 월요일은 그 달 주 목록에 항상 있다(weeksOfMonth = 그 달 첫 월요일부터 7일씩) — 방어용.
     return WeekPeriod(weekNo: ((monday.day - 1) ~/ 7) + 1, start: monday,
-        end: DateTime(monday.year, monday.month, monday.day + 6), year: monday.year, month: monday.month);
+        end: DateTime.utc(monday.year, monday.month, monday.day + 6), year: monday.year, month: monday.month);
   }
 
   /// 특정 연월의 주차 목록 반환 — 월요일 기준 월~일(Mon~Sun)
@@ -91,12 +79,12 @@ class PayslipPeriodHelper {
   ///   - 월 초 이전 달 주차에 속하는 날(예: 7/1~7/5)은 포함 안 됨
   ///     → 이체현황과 동일하게 제외 처리
   static List<WeekPeriod> weeksOfMonth(int year, int month) {
-    final lastDay = DateTime(year, month + 1, 0); // 해당 월 말일
+    final lastDay = DateTime.utc(year, month + 1, 0); // 해당 월 말일(근무일 키 · R6 J27 D14)
 
     // 주 귀속 원칙: 월요일이 해당 월에 속하는 주만 이 월의 주차로 계산.
     // → 7/1이 수요일이면 7/6(첫 월요일)부터 시작. 6/29주는 6월 마지막주.
     // → 이체현황·급여명세서 모두 동일 기준. 절대 subtract(월요일 포함) 방식으로 바꾸지 말 것.
-    final firstDay = DateTime(year, month, 1);
+    final firstDay = DateTime.utc(year, month, 1); // 근무일 키(R6 J27 D14)
     final daysToMonday = (1 - firstDay.weekday + 7) % 7;
     DateTime weekStart = firstDay.add(Duration(days: daysToMonday));
 
@@ -165,8 +153,6 @@ class PayslipPeriodHelper {
     return weeks[weekNo - 1].label;
   }
 
-  /// 월별 기간 레이블 (e.g. "2026년 5월")
-  static String monthLabel(int year, int month) => '$year년 $month월';
 }
 
 // ─── 집계 임금명세서 데이터 ────────────────────────────────────────

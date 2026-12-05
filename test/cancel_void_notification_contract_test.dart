@@ -10,12 +10,13 @@
 //   수신자·문구·목적지는 그대로 두고 쓰는 주체만 서버로 옮겼다.
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _fn() => File('functions/src/index.ts').readAsStringSync();
+String _fn() => readRepoSource('functions/src/index.ts');
 String _appSvc() =>
-    File('lib/services/firestore/application_firestore.dart').readAsStringSync();
+    readRepoSource('lib/services/firestore/application_firestore.dart');
 String _contractSvc() =>
-    File('lib/services/contract_service.dart').readAsStringSync();
+    readRepoSource('lib/services/contract_service.dart');
 
 /// 주석으로 시작하는 줄(`//`·`///`)을 지운다 — 표지는 코드에서만 찾는다.
 String _codeOf(String raw) => raw

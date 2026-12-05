@@ -70,12 +70,6 @@ class _AdminProvider extends UserProvider {
   bool get isBusinessAdmin => true;
   @override
   bool get isSubAdmin => false;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
 }
 
 const _bizA = '강남 물류센터';

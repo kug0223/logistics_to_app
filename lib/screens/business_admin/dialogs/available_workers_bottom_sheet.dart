@@ -35,7 +35,7 @@ class AvailableWorkersBottomSheet extends StatefulWidget {
   final String endTime;
   final int requiredCount;
 
-  /// [R7-4 C7] 확정 인원. **모르면 null** 이다 — 0 이 아니다.
+  /// 확정 인원. **모르면 null** 이다 — 0 이 아니다.
   ///
   ///   여기는 초대를 보내는 화면이다. 정원 조회가 빗나간 것을 `확정 0명`으로
   ///   적으면, 이미 다 찬 자리를 `부족 2명`이라고 말하면서 초대를 권하게 된다.
@@ -58,7 +58,7 @@ class AvailableWorkersBottomSheet extends StatefulWidget {
     @visibleForTesting this.service,
   });
 
-  /// [E1-W3·SHEET] 응답이 불명확했고 저장을 **확인하지 못한** 대상 uid.
+  /// 응답이 불명확했고 저장을 **확인하지 못한** 대상 uid.
   ///
   ///   성공 콜백이 아니다 — 호출자는 이것만으로 성공을 추정하지 않는다.
   ///   호출자(업무별 창)는 이 대상을 기억했다가 **성공한 목록 재조회**에서
@@ -68,7 +68,7 @@ class AvailableWorkersBottomSheet extends StatefulWidget {
   /// 테스트 전용 — 후보 조회·초대 호출 대체. null 이면 실제 서비스.
   final AvailableWorkersService? service;
 
-  /// [INVITE-REFRESH] 초대가 **실제로 저장된 직후** 한 번 호출된다.
+  /// 초대가 **실제로 저장된 직후** 한 번 호출된다.
   ///
   ///   시트가 닫히는 경로는 하나가 아니다(스와이프·바깥 탭). 닫힘 결과값에
   ///   기대면 그 경로에서 갱신이 빠진다. 그래서 성공 시점에 알린다 —
@@ -93,24 +93,24 @@ class _AvailableWorkersBottomSheetState
   /// filter + sort 적용 후 display 목록
   List<AvailableWorkerModel> _displayCandidates = [];
 
-  /// [R7.2A] CF poolComplete 파싱값 — 응답 누락 시 false (보수적 default)
+  /// CF poolComplete 파싱값 — 응답 누락 시 false (보수적 default)
   bool _poolComplete = false;
   bool _hasMore = false;
-  /// [R7.2A.2] weekly attendance query 성공 여부 — UNKNOWN != ZERO
+  /// weekly attendance query 성공 여부 — UNKNOWN != ZERO
   /// false: weekly 메타/filter/sort 비활성화 (0으로 오표시/오정렬 방지)
   bool _weeklyContextAvailable = false;
   String? _nextCursor;
   bool _isLoading = true;
   bool _isLoadingMore = false;
   String? _error;
-  /// [R8 O05] 같은 입력으로는 다시 성공할 수 없는 오류인가.
+  /// 같은 입력으로는 다시 성공할 수 없는 오류인가.
   bool _staleRequest = false;
 
   // ── 초대 상태 ────────────────────────────────────────────────────────────────
   final Set<String> _invitedUids = {};
   final Map<String, bool> _invitingUids = {};
 
-  /// [E1-AMBIGUOUS-INVITE] 응답이 불명확했고, 다시 읽기에도 실패한 사람.
+  /// 응답이 불명확했고, 다시 읽기에도 실패한 사람.
   ///   저장 여부를 모른다 — 이 행에는 `근무 제안` 대신 `다시 확인`만 둔다.
   final Set<String> _unconfirmedUids = {};
 
@@ -190,7 +190,7 @@ class _AvailableWorkersBottomSheetState
         _poolComplete = result.poolComplete;
         _hasMore = result.hasMore;
         _nextCursor = result.nextCursor;
-        // [R7.2A.2] weekly context 갱신 — failure 전환 처리
+        // weekly context 갱신 — failure 전환 처리
         _weeklyContextAvailable = result.weeklyContextAvailable;
         if (!result.weeklyContextAvailable) {
           // weekly sort → 추천순 복원 (fake zero sort 방지)
@@ -227,7 +227,7 @@ class _AvailableWorkersBottomSheetState
     if (_filterWorkExperience) {
       list = list.where((w) => w.hasSameWorkExperience).toList();
     }
-    // [R7.2A.2] weekly filter: context 가용 시에만 적용 (UNKNOWN != ZERO)
+    // weekly filter: context 가용 시에만 적용 (UNKNOWN != ZERO)
     if (_weeklyContextAvailable && _filterWeeklyRange != _WeeklyRange.all) {
       list = list.where((w) {
         final c = w.weeklyBusinessCount;
@@ -247,7 +247,7 @@ class _AvailableWorkersBottomSheetState
     // ── Sort ─────────────────────────────────────────────────────────────────
     // Dart List.sort() stable 가정 금지 (§16).
     // tie-break: 명시적 추천 index map 사용 (§17-19).
-    // [R7.2A.2] weekly sort: context 가용 시에만 적용 (UNKNOWN != ZERO)
+    // weekly sort: context 가용 시에만 적용 (UNKNOWN != ZERO)
     if (_sortMode != _SortMode.recommended && _weeklyContextAvailable) {
       final indexMap = <String, int>{
         for (var i = 0; i < _recommendedOrder.length; i++)
@@ -348,7 +348,7 @@ class _AvailableWorkersBottomSheetState
                               const EdgeInsets.symmetric(horizontal: 16),
                         ),
                         // ─ 이번 주 이 사업장 근무 (weekly context 가용 시만) ──
-                        // [R7.2A.2] unavailable이면 섹션 숨김 (UNKNOWN != ZERO)
+                        // unavailable이면 섹션 숨김 (UNKNOWN != ZERO)
                         if (_weeklyContextAvailable) ...[
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -507,7 +507,7 @@ class _AvailableWorkersBottomSheetState
         targetUid: worker.uid,
         workDate: widget.date,
         slotId: widget.slotId,
-        // [Phase 8.1B.4] workType+시간 3중 매칭으로 정확한 WorkDetail 식별 (wage 오파생 방지)
+        // workType+시간 3중 매칭으로 정확한 WorkDetail 식별 (wage 오파생 방지)
         selectedWorkType: widget.workType,
         workDetailStartTime: widget.startTime,
         workDetailEndTime: widget.endTime,
@@ -518,12 +518,12 @@ class _AvailableWorkersBottomSheetState
         _invitingUids.remove(worker.uid);
       });
       ToastHelper.showSuccess('근무 제안을 보냈습니다.');
-      // [INVITE-REFRESH] 서버가 pendingCount 를 올렸다 — 이 시트를 연 화면도
+      // 서버가 pendingCount 를 올렸다 — 이 시트를 연 화면도
       //   그 사실을 알아야 같은 세션에서 `대기 N`이 어긋나지 않는다.
       widget.onInviteSucceeded?.call();
     } catch (e) {
       if (!mounted) return;
-      // [E1-AMBIGUOUS-INVITE] 응답이 불명확하면 실패로 단정하지 않는다 —
+      // 응답이 불명확하면 실패로 단정하지 않는다 —
       //   대상 지원서를 다시 읽어 정한다.
       if (isAmbiguousInviteError(e) ||
           (_ambiguousUids.contains(worker.uid) &&
@@ -533,7 +533,7 @@ class _AvailableWorkersBottomSheetState
         return;
       }
       setState(() => _invitingUids.remove(worker.uid));
-      // [PILOT-INVITE-FENCE-UI] 시범 운영 차단은 "전송 실패 — 다시 시도"가 아니다.
+      // 시범 운영 차단은 "전송 실패 — 다시 시도"가 아니다.
       //   다시 보내도 같은 결과이므로 재시도를 권하지 않는다. 정확한 reason 에만 적용한다.
       if (isPilotInviteCreateBlockedError(e)) {
         ToastHelper.showWarning(kPilotInviteCreateBlockedMessage);
@@ -552,7 +552,7 @@ class _AvailableWorkersBottomSheetState
     }
   }
 
-  /// [E1-AMBIGUOUS-INVITE] 이 사람의 이 공고 지원서를 다시 읽는다.
+  /// 이 사람의 이 공고 지원서를 다시 읽는다.
   ///   saved    → 성공과 같다(`제안 보냄` + 상위 성공 콜백)
   ///   notSaved → 다시 보낼 수 있다. 서버가 같은 사람·같은 공고 중복을 막는다
   ///   unknown  → `다시 확인`만 둔다. 모르는 채로 재발송을 권하지 않는다
@@ -593,13 +593,13 @@ class _AvailableWorkersBottomSheetState
     }
   }
 
-  /// [SYSTEM-INTEGRATION-R2.3 §20] 네 가지는 서로 다르다.
+  /// 네 가지는 서로 다르다.
   ///
   ///   SUCCESS_ZERO  이 근무지역의 초대를 허용한 후보가 없다
   ///   ERROR         후보를 불러오지 못했다        ← 0명으로 표시하지 않는다
   ///   NO_PERMISSION TO 관리 권한이 없다
   ///   UNKNOWN       근무 지역을 판단하지 못했다    ← 0명도 ERROR도 아니다
-  /// [R8 O05] 이 요청이 **같은 입력으로 다시 보내도 실패하는** 종류인가.
+  /// 이 요청이 **같은 입력으로 다시 보내도 실패하는** 종류인가.
   ///
   ///   서버가 업무 식별자를 맞추지 못했거나(목록이 낡음) 같은 이름의 업무가
   ///   둘이라 고를 수 없을 때는 `invalid-argument` 로 돌아온다. 그 상태에서
@@ -610,7 +610,7 @@ class _AvailableWorkersBottomSheetState
 
   String _parseError(Object e) {
     final s = e.toString().toLowerCase();
-    // [R8 O05] 서버가 준 구체적인 안내를 일반 문구로 덮지 않는다.
+    // 서버가 준 구체적인 안내를 일반 문구로 덮지 않는다.
     //   "목록을 새로고침한 뒤 다시 시도해주세요" / "근무 시간을 골라 다시
     //   시도해주세요" 처럼 복구 방법이 담겨 있다.
     if (_isStaleRequestError(e)) {
@@ -634,7 +634,7 @@ class _AvailableWorkersBottomSheetState
   // ── Build ─────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
-    // [R7-4 C7] 확정 수를 모르면 부족도 말할 수 없다.
+    // 확정 수를 모르면 부족도 말할 수 없다.
     final confirmed = widget.confirmedCount;
     final shortage = confirmed == null ? null : widget.requiredCount - confirmed;
     final shortageLabel =
@@ -717,7 +717,7 @@ class _AvailableWorkersBottomSheetState
                     ),
                   ),
                   const Spacer(),
-                  // [R7.2A.2] 정렬 팝업: weekly context 가용 시만 (unavailable 시 추천순만 의미 있음)
+                  // 정렬 팝업: weekly context 가용 시만 (unavailable 시 추천순만 의미 있음)
                   if (_weeklyContextAvailable)
                   PopupMenuButton<_SortMode>(
                     initialValue: _sortMode,
@@ -792,7 +792,7 @@ class _AvailableWorkersBottomSheetState
     }
 
     if (_error != null) {
-      // [F272-OVF-AVAILABLE-ERROR] 큰 글자에서 시트 본문 높이를 넘을 수 있는 오류 안내를 스크롤로 — 글·단추 그대로
+      // 큰 글자에서 시트 본문 높이를 넘을 수 있는 오류 안내를 스크롤로 — 글·단추 그대로
       return SingleChildScrollView(
         child: Padding(
         padding: const EdgeInsets.all(24),
@@ -807,7 +807,7 @@ class _AvailableWorkersBottomSheetState
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
-            // [R8 O05] 같은 입력으로는 다시 성공할 수 없는 오류에는
+            // 같은 입력으로는 다시 성공할 수 없는 오류에는
             //   `다시 시도` 를 주지 않는다 — 누를수록 같은 실패만 반복된다.
             if (_staleRequest)
               OutlinedButton(
@@ -827,7 +827,7 @@ class _AvailableWorkersBottomSheetState
 
     // 기본 pool 자체 비어있음 (§48)
     if (_recommendedOrder.isEmpty && !_hasMore) {
-      // [F267-OVF-AVAILABLE] 큰 글자(B 2.0)에서 시트 본문 높이를 넘는 0 명 안내를 스크롤로 — 글·아이콘 그대로
+      // 큰 글자(B 2.0)에서 시트 본문 높이를 넘는 0 명 안내를 스크롤로 — 글·아이콘 그대로
       return SingleChildScrollView(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
@@ -837,7 +837,7 @@ class _AvailableWorkersBottomSheetState
               const Icon(Icons.person_search_outlined,
                   size: 48, color: AppColors.grey400),
               const SizedBox(height: 12),
-              // [R2.3 §20] SUCCESS_ZERO — 조회는 됐고, 해당하는 사람이 없다.
+              // SUCCESS_ZERO — 조회는 됐고, 해당하는 사람이 없다.
               //   자격이 거주지가 아니라 **초대 동의**로 바뀌었으므로 이유도 그렇게 말한다.
               Text(
                 '이 지역의 근무 초대를 받도록\n설정한 인력이 아직 없어요.',
@@ -854,7 +854,7 @@ class _AvailableWorkersBottomSheetState
     // FULL_POOL filter 결과 없음 (§49-50)
     // poolComplete==true일 때만 — false empty 금지 (PAGED partial 기반 empty state 금지)
     if (_isFullPool && _displayCandidates.isEmpty && _activeFilterCount > 0) {
-      // [F272-OVF-AVAILABLE-FILTER0] 큰 글자에서 시트 본문 높이를 넘을 수 있는 필터 0 안내를 스크롤로 — 글·단추 그대로
+      // 큰 글자에서 시트 본문 높이를 넘을 수 있는 필터 0 안내를 스크롤로 — 글·단추 그대로
       return SingleChildScrollView(
         child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
@@ -908,7 +908,7 @@ class _AvailableWorkersBottomSheetState
     );
   }
 
-  /// [SYSTEM-INTEGRATION-R2.2] 후보 상세 — 기존 WorkerDetailDialog 재사용.
+  /// 후보 상세 — 기존 WorkerDetailDialog 재사용.
   ///
   /// 새 프로필 화면을 만들지 않는다. 지원 검토에서 쓰는 그 다이얼로그를
   /// 읽기 전용(`showApprovalButtons: false`, `isConfirmed: false`)으로 연다.
@@ -940,9 +940,9 @@ class _AvailableWorkersBottomSheetState
     final isInvited = _invitedUids.contains(worker.uid);
     final isUnconfirmed = _unconfirmedUids.contains(worker.uid);
 
-    // [R7.2A] 통합 메타데이터 줄 (§38-40)
+    // 통합 메타데이터 줄 (§38-40)
     // exact workType count / totalWorkDays / 신규 badge 미노출 (R3-D / §41-43)
-    // [R7.2A.2] UNKNOWN != ZERO: weekly context unavailable 시 weekly 메타 숨김
+    // UNKNOWN != ZERO: weekly context unavailable 시 weekly 메타 숨김
     // → 0회로 오표시하지 않음; experience 메타는 별도 정상 데이터이므로 유지
     final weeklyText = _weeklyContextAvailable
         ? '이번 주 ${worker.weeklyBusinessCount}회' // [R7.3.1-B] "이 사업장" 제거
@@ -962,7 +962,7 @@ class _AvailableWorkersBottomSheetState
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           // ── 이름 + 지역 + 통합 메타데이터 ──────────────────────────────
-          // [SYSTEM-INTEGRATION-R2.2] 정보 영역만 tap 대상이다.
+          // 정보 영역만 tap 대상이다.
           //   초대 버튼과 분리해 두어야 상세를 보려다 초대가 나가지 않는다.
           Expanded(
             child: InkWell(
@@ -1067,7 +1067,7 @@ class _AvailableWorkersBottomSheetState
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 minimumSize: Size.zero,
-                // [R7.3.1-A] visual compact 유지 + tappable 영역 >= 48dp 확보
+                // visual compact 유지 + tappable 영역 >= 48dp 확보
                 tapTargetSize: MaterialTapTargetSize.padded,
               ),
               child: Text(
@@ -1113,7 +1113,7 @@ class _FilterPreviewCount extends StatelessWidget {
   final bool filterExp;
   final _WeeklyRange filterRange;
   final Set<String> filterDistricts;
-  /// [R7.2A.2] weekly context 가용 여부 — false 시 weeklyRange 적용 안 함
+  /// weekly context 가용 여부 — false 시 weeklyRange 적용 안 함
   final bool weeklyContextAvailable;
 
   const _FilterPreviewCount({
@@ -1128,7 +1128,7 @@ class _FilterPreviewCount extends StatelessWidget {
   Widget build(BuildContext context) {
     var list = List.of(recommendedOrder);
     if (filterExp) list = list.where((w) => w.hasSameWorkExperience).toList();
-    // [R7.2A.2] weekly context 가용 시만 적용 (UNKNOWN != ZERO)
+    // weekly context 가용 시만 적용 (UNKNOWN != ZERO)
     if (weeklyContextAvailable && filterRange != _WeeklyRange.all) {
       list = list.where((w) {
         final c = w.weeklyBusinessCount;

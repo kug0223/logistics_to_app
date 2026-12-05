@@ -3,6 +3,8 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../time/time.dart';
+
 /// [R7-PAYROLL-POLICY.5A] 이 약관 변경이 이용자에게 어떤 방향인가.
 ///
 /// 사전고지 기간이 여기서 갈린다 — `service_terms` 제3조 ②.
@@ -40,8 +42,7 @@ enum LegalChangeType {
 /// KST 자정이기를 요구한다 — UTC 자정으로 만들면 국내 사용자에게 하루
 /// 어긋나기 때문이다. 변환을 여기 한 곳에만 두고, 서버의 `kstMidnightMs`
 /// 와 같은 값을 내는지는 테스트로 고정한다.
-DateTime kstMidnightOfDate(int year, int month, int day) =>
-    DateTime.utc(year, month, day).subtract(const Duration(hours: 9));
+DateTime kstMidnightOfDate(int year, int month, int day) => Kst.midnightOf(year, month, day);
 
 /// [R7-PAYROLL-POLICY.5A] 고지됐지만 아직 시행되지 않은 발행본.
 ///
@@ -78,7 +79,7 @@ class UpcomingLegalRevision {
     return UpcomingLegalRevision(
       version: version,
       revisionId: revisionId,
-      effectiveAt: at is Timestamp ? at.toDate().toLocal() : null,
+      effectiveAt: at is Timestamp ? at.toDate() : null,
       title: raw['title'] is String ? raw['title'] as String : null,
       content: raw['content'] is String ? raw['content'] as String : null,
     );
@@ -222,7 +223,7 @@ class EffectiveLegalTerms {
             : null,
         order: e['order'] is int ? e['order'] as int : 0,
         effectiveAt: at is int
-            ? DateTime.fromMillisecondsSinceEpoch(at).toLocal()
+            ? DateTime.fromMillisecondsSinceEpoch(at)
             : null,
       ));
     }
@@ -231,7 +232,7 @@ class EffectiveLegalTerms {
       // 판정이 없으면 "문제 없음" 으로 읽지 않는다 — parse 가 throw 한다.
       integrity: RequiredLegalIntegrity.parse(data['requiredIntegrity']),
       upcoming: UpcomingLegalItemInfo.parseList(data['upcomingItems']),
-      serverNow: DateTime.fromMillisecondsSinceEpoch(nowMs).toLocal(),
+      serverNow: DateTime.fromMillisecondsSinceEpoch(nowMs),
     );
   }
 }
@@ -264,7 +265,7 @@ class UpcomingLegalItemInfo {
         itemId: id,
         version: version,
         effectiveAt: at is int
-            ? DateTime.fromMillisecondsSinceEpoch(at).toLocal()
+            ? DateTime.fromMillisecondsSinceEpoch(at)
             : null,
       ));
     }
@@ -335,9 +336,9 @@ class LegalTermsItem {
       revisionId: (map['revisionId'] as String?)?.isNotEmpty == true
           ? map['revisionId'] as String
           : null,
-      updatedAt: (map['updatedAt'] as Timestamp?)?.toDate().toLocal(),
+      updatedAt: (map['updatedAt'] as Timestamp?)?.toDate(),
       order: (map['order'] as num?)?.toInt() ?? 0,
-      effectiveAt: (map['effectiveAt'] as Timestamp?)?.toDate().toLocal(),
+      effectiveAt: (map['effectiveAt'] as Timestamp?)?.toDate(),
       upcoming: UpcomingLegalRevision.tryFromMap(map['upcoming']),
     );
   }
@@ -404,7 +405,7 @@ class LegalTerms {
           .map((e) { try { return LegalTermsItem.fromMap(e as Map<String, dynamic>); } catch (_) { return null; } })
           .whereType<LegalTermsItem>()
           .toList(),
-      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate().toLocal(),
+      updatedAt: (data['updatedAt'] as Timestamp?)?.toDate(),
       updatedBy: data['updatedBy'] as String?,
     );
   }
@@ -415,7 +416,7 @@ class LegalTerms {
 
   /// Firestore에 존재하지 않을 때 기본값 (한국 법령 기준)
   static LegalTerms defaultTerms() {
-    final now = DateTime.now();
+    final now = AppClock.now();
     return LegalTerms(
       items: [
         LegalTermsItem(

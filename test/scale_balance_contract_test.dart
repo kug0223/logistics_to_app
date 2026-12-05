@@ -36,8 +36,17 @@ void main() {
       if (e is! File || !e.path.endsWith('.dart')) continue;
       final src = e.readAsStringSync();
       for (final m in RegExp(r'RichText\(').allMatches(src)) {
-        final head = src.substring(m.start, (m.start + 260).clamp(0, src.length));
-        if (!head.contains('textScaler:')) misses.add('${e.path}:${'\n'.allMatches(src.substring(0, m.start)).length + 1}');
+        // [F2 · 고정 260자 창은 인자가 긴 RichText(keep_words_text.dart — textScaler 가 7번째 인자)를 놓쳤다.
+        //   같은 뜻: 그 RichText( 호출의 괄호 짝까지(인자 목록 전체)에서, 그 호출 자신의 인자(깊이 1)로 textScaler 를 찾는다]
+        var depth = 0;
+        var own = false;
+        for (var i = m.end - 1; i < src.length; i++) {
+          final c = src.codeUnitAt(i);
+          if (c == 0x28) depth++;
+          if (c == 0x29 && --depth == 0) break;
+          if (depth == 1 && src.startsWith('textScaler:', i)) own = true;
+        }
+        if (!own) misses.add('${e.path}:${'\n'.allMatches(src.substring(0, m.start)).length + 1}');
       }
     }
     expect(misses, isEmpty, reason: 'RichText 는 MediaQuery 배율을 자동으로 쓰지 않는다 — Text.rich 를 쓰거나 textScaler 를 넘긴다');

@@ -19,6 +19,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/perm_source.dart';
+import 'support/server_source.dart';
 
 const _homePath = 'lib/screens/business_admin/business_admin_home_screen.dart';
 // [R7-P1-4 H4] 홈의 원시 외부 읽기는 `admin_home_reads.dart` 경계로 옮겼다.
@@ -34,7 +36,7 @@ const _cfPath = 'functions/src/index.ts';
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync().replaceAll('\r\n', '\n');
+  return homeGateView(p, readRepoSource(p).replaceAll('\r\n', '\n')); // [R6-T2] 홈 게이트 Perm 꼴 → 옛 원문 꼴(perm_source · 플래그 대응 확인)
 }
 
 String _codeOf(String b) =>
@@ -159,7 +161,8 @@ void main() {
   // ═══════════════════════════════════════════════════════════════
   group('[08D.5.1-01] canonical permission', () {
     test('01-a 서버 per-business gate가 canManageContract다', () {
-      expect(cf, contains('const canContr = !isSubAdmin || perms["canManageContract"] === true;'));
+      // [R6-T2 J01] 사업장별 권한 판정은 공통 판정표 한 벌(srvBizHasPerm · owner/admin 통과 · 서브관리자 플래그) — 같은 gate.
+      expect(cf, contains('const canContr = srvBizHasPerm(az, "canManageContract");'));
       expect(cf, contains('canContr ? srvHomeExpiringContract(bizId, todayMs)'));
     });
 
@@ -174,15 +177,18 @@ void main() {
       final seg = makeCode.substring(makeCode.indexOf("label: '계약 확인 필요'"));
       expect(seg, contains("if (!_verified(up, (p) => p.canManageContract)) {"));
       // [impl_57 · 홈 A안] 토스트 '계약서 관리 권한이 없습니다.' → '계약서 관리 권한이 없어요'
-      expect(seg, contains("ToastHelper.showWarning('계약서 관리 권한이 없어요')"));
+      // [R6-T2 J25] 직접 토스트 → _permBlockedToast(확인된 거부만 같은 문구 · perm_source 가 helper 본문 확인)
+      expect(homeBlockedToastPinned(seg, 'manageContract', '계약서 관리 권한이 없어요'), isTrue);
     });
 
     test('01-d 같은 도메인 알림도 canManageContract다', () {
+      // [R2-T2] 손 람다 (p) => p.canManageX → 같은 플래그를 그대로 읽는 공용 장치 Perm.X.flagOf.
+      expect(permFlagOfField('manageContract'), 'canManageContract');
       final notif = _src('lib/screens/common/notification_screen.dart');
       final at = notif.indexOf('case NotificationType.contractExpiringReminder:');
       expect(at, isNot(-1));
       expect(notif.substring(at, at + 500),
-          contains('requiredPermission: (p) => p.canManageContract'));
+          contains('requiredPermission: Perm.manageContract.flagOf'));
     });
 
     test('01-e 네 곳 어디에도 canManageWage가 없다', () {
@@ -223,11 +229,11 @@ void main() {
         expect(l.length - l.trimLeft().length, 4,
             reason: '모든 task 게이트는 최상위 형제다: "$l"');
       }
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('02-c 9종 게이트가 정확히 9개다', () {
       expect(RegExp(r'if \(_verified\(up, ').allMatches(makeCode).length, 9);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
   });
 
   // ═══════════════════════════════════════════════════════════════
@@ -404,7 +410,7 @@ void main() {
       expect(seg, contains('ExpiringContractsScreen('));
       // source 바인딩은 라벨 앞줄에 있다
       expect(makeCode, contains('final expiring = cs?.upcoming.expiringContract;'));
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('07-b scope / businessIds 계약 무변경', () {
       final seg = makeCode.substring(makeCode.indexOf("label: '계약 확인 필요'"));
@@ -430,14 +436,14 @@ void main() {
       expect(home, contains('Widget _buildFutureShortageRow('));
       final hero = _codeOf(_bodyOf(home, 'Widget _buildAdaptiveHero('));
       expect(RegExp(r'ctaLabel:').allMatches(hero).length, 4);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('07-f section gate 무변경', () {
       final gate = _codeOf(_bodyOf(home, 'bool _showTaskSection('));
       expect(gate, contains('if (hasHealthNotice) return true;'));
       expect(_codeOf(_bodyOf(home, 'bool get _showTodaySection')),
           contains('_hasTodayRoster == true'));
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('07-g read / callable / listener 0, Functions 무변경', () {
       expect(RegExp(r'Future<void> _load\w+\(').allMatches(home).length, 5);
@@ -445,7 +451,7 @@ void main() {
       // 08D.6의 index correction도 그대로다
       final idx = _src('firestore.indexes.json');
       expect(idx, contains('"fieldPath": "resignRequestedAt", "order": "ASCENDING"'));
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('07-h visual 무변경', () {
       final w = _codeOf(_bodyOf(home, 'Widget _buildActionRowWidget('));

@@ -12,11 +12,12 @@
 //   여기서 바뀐 것은 "누가 알림 문서를 쓰는가"뿐이다.
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _svc() => File('lib/services/contract_service.dart').readAsStringSync();
-String _fn() => File('functions/src/index.ts').readAsStringSync();
+String _svc() => readRepoSource('lib/services/contract_service.dart');
+String _fn() => readRepoSource('functions/src/index.ts');
 String _apply() =>
-    File('lib/services/firestore/application_firestore.dart').readAsStringSync();
+    readRepoSource('lib/services/firestore/application_firestore.dart');
 
 /// 주석으로 시작하는 줄(`//`·`///`)을 지운다 — 표지는 코드에서만 찾는다.
 String _codeOf(String raw) => raw

@@ -12,17 +12,17 @@
 //   모름. 모름은 canonical 상태를 되물어 정정하고, 그래도 모르면 모른다고 한다.
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
+import 'package:ALfit/utils/server_reject_codes.dart';
 
 String _svc() =>
-    File('lib/services/firestore/application_firestore.dart').readAsStringSync();
-String _wrap() => File('lib/services/firestore_service.dart').readAsStringSync();
-String _multi() => File('lib/widgets/dialogs/apply/multi_apply_confirm_sheet.dart')
-    .readAsStringSync();
+    readRepoSource('lib/services/firestore/application_firestore.dart');
+String _wrap() => readRepoSource('lib/services/firestore_service.dart');
+String _multi() => readRepoSource('lib/widgets/dialogs/apply/multi_apply_confirm_sheet.dart');
 String _single() =>
-    File('lib/widgets/dialogs/apply/apply_work_dialog.dart').readAsStringSync();
-String _long() => File('lib/widgets/dialogs/apply/longterm_apply_sheet.dart')
-    .readAsStringSync();
-String _fn() => File('functions/src/index.ts').readAsStringSync();
+    readRepoSource('lib/widgets/dialogs/apply/apply_work_dialog.dart');
+String _long() => readRepoSource('lib/widgets/dialogs/apply/longterm_apply_sheet.dart');
+String _fn() => readRepoSource('functions/src/index.ts');
 
 /// 주석으로 시작하는 줄(`//`·`///`)을 지운다 — 표지는 코드에서만 찾는다.
 String _codeOf(String raw) => raw
@@ -69,7 +69,9 @@ void main() {
 
   group('AR-2 — 서버가 말한 이유는 보존된다', () {
     test('AR-20 도메인 코드는 불확실 목록에 없다', () {
-      final set = _sliceOf(svc, 'const Set<String> _kApplyUncertainCodes = {', '};');
+      // [R6 닫기 · J16] 지원 서비스는 사본 대신 표준 집합 serverOutcomeUnknownCodes 를 쓴다 — 값 자체를 단언한다.
+      expect(sf, contains('if (serverOutcomeUnknownCodes.contains(e.code))'));
+      final set = serverOutcomeUnknownCodes.map((c) => "'$c'").join(',');
       for (final domain in [
         'already-exists', 'failed-precondition', 'permission-denied',
         'invalid-argument', 'resource-exhausted', 'not-found', 'unauthenticated',
@@ -84,7 +86,8 @@ void main() {
     });
 
     test('AR-22 already-exists 는 실패가 아니라 "이미 지원중"이다', () {
-      expect(sf, contains("if (e.code == 'already-exists') { return ApplyResult.alreadyApplied(msg); }"));
+      // [R5-T2] 코드 문자열은 같은 값의 공용 상수 ApiCode.alreadyExists(= 'already-exists') — T1 R5 이동.
+      expect(sf, contains("if (e.code == ApiCode.alreadyExists) { return ApplyResult.alreadyApplied(msg); }"));
       expect(sf, contains('bool get isApplied => outcome == ApplyOutcome.success || outcome == ApplyOutcome.alreadyApplied;'));
     });
 
@@ -97,9 +100,10 @@ void main() {
 
   group('AR-3 — 전송 불확실은 따로 센다', () {
     test('AR-30 불확실 코드는 전송 계층 것뿐이다', () {
-      final set = _sliceOf(svc, 'const Set<String> _kApplyUncertainCodes = {', '};');
-      for (final c in ['deadline-exceeded', 'unavailable', 'cancelled', 'internal', 'unknown']) {
-        expect(set, contains("'$c'"), reason: c);
+      // [R6 닫기 · J16] 표준 집합 — 옛 5개 + aborted(④a J16 판정: aborted 도 결과 모름).
+      expect(sf, contains('if (serverOutcomeUnknownCodes.contains(e.code))'));
+      for (final c in ['deadline-exceeded', 'unavailable', 'cancelled', 'internal', 'unknown', 'aborted']) {
+        expect(serverOutcomeUnknownCodes, contains(c), reason: c);
       }
     });
 
@@ -137,7 +141,9 @@ void main() {
       final reader = _sliceOf(svc,
           'Future<List<ApplicationModel>> getMyApplicationsForTOFresh(String toId) async {',
           'Future<ApplyResult> applyToTO({');
-      expect(_flat(reader), contains("httpsCallable('callableGetMyApplications'"));
+      // [R4-T2] 호출 창구 = AlfitApi(같은 callable) · 묶음(캐시 가능)을 거치지 않는다(viaBundle: false).
+      expect(_flat(reader), contains('AlfitApi.instance.application.getMyApplications('));
+      expect(_flat(reader), contains('const ApiCallOptions(viaBundle: false)'));
       expect(_flat(reader), contains("'toId': toId,"));
       expect(reader.contains('_myApplicationsCache'), false);
     });
@@ -224,9 +230,8 @@ void main() {
       //   행동은 같다 — 닻만 옮긴다. 그리고 그 경계의 기본값이 정말
       //   그 서비스 메서드인지 **짝으로** 확인한다(이름만 맞추지 않는다).
       expect(_flat(single), contains('_reads.myApplicationsForTOFresh(to.id)'));
-      final reads = _flat(File(
-              'lib/widgets/dialogs/apply/apply_work_reads.dart')
-          .readAsStringSync());
+      final reads = _flat(readRepoSource(
+              'lib/widgets/dialogs/apply/apply_work_reads.dart'));
       expect(reads,
           contains('myApplicationsForTOFresh: svc.getMyApplicationsForTOFresh'));
     });

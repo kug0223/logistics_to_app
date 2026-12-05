@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 
 // Models
@@ -19,6 +18,7 @@ import '../../../services/analytics_service.dart';
 import '../../../services/contract_template_service.dart';
 import '../../../services/business_posting_readiness.dart';
 import '../../../providers/user_provider.dart';
+import '../../../permissions/admin_permissions.dart';
 
 // Utils
 import '../../../utils/format_helper.dart';
@@ -45,9 +45,16 @@ import '../../common/notification_screen.dart';
 import '../../../widgets/common/notification_badge.dart';
 import '../../../widgets/common/app_empty_state.dart';
 import '../../../utils/server_reject_codes.dart';
+import '../../../time/time.dart';
+import '../../../api/api_result.dart';
+import 'to_form_reads.dart';
+import '../../../api/api_code.dart';
+
+part 'create_to_load_existing.dart';
+part 'create_to_sections.dart';
 
 class AdminCreateTOScreen extends StatefulWidget {
-  /// [HOTFIX HOME.POSTING.ENTRY.1-R1] caller context 상속용 optional 파라미터.
+  /// caller context 상속용 optional 파라미터.
   /// SUB_ADMIN Home 공고등록 진입 시 effectiveBusinessId를 전달해
   /// CreateTO 최초 사업장이 Home context와 일치하도록 한다.
   /// - 유효하면(approved 목록에 존재) → 반드시 해당 사업장 초기 선택
@@ -56,7 +63,7 @@ class AdminCreateTOScreen extends StatefulWidget {
   const AdminCreateTOScreen({super.key, this.initialBusinessId, this.initialTO});
 
   final String? initialBusinessId;
-  /// [REPOST-R1] CLOSED TO에서 다시 모집하기 진입 시 설정.
+  /// CLOSED TO에서 다시 모집하기 진입 시 설정.
   /// 사업장 확정 후 _loadDataFromTO()로 1회 자동 불러오기.
   /// sourceToId 없음 — 새 독립 공고 생성.
   final TOModel? initialTO;
@@ -66,6 +73,10 @@ class AdminCreateTOScreen extends StatefulWidget {
 }
 
 class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
+  // part 파일의 extension 이 setState 를 부를 수 있게 한다(동작 그대로 · protected 경고 회피).
+  @override
+  void setState(VoidCallback fn) => super.setState(fn);
+
   final _formKey = GlobalKey<FormState>();
   final _firestoreService = FirestoreService();
   final TextEditingController _titleController = TextEditingController();
@@ -160,7 +171,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
   @override
   void initState() {
     super.initState();
-    // [POSTING-V2-03B.1-C2] 열린 뒤의 접근 변화를 반영한다.
+    // 열린 뒤의 접근 변화를 반영한다.
     //   watch를 쓰지 않는 화면이라 명시적으로 구독한다.
     _accessProvider = Provider.of<UserProvider>(context, listen: false)
       ..addListener(_onAccessStateChanged);
@@ -188,7 +199,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
   // 데이터 로딩
   // ============================================================
 
-  // ── [POSTING-V2-03B.1-C2] 열린 상태에서의 접근 변화 ──────────────
+  // ── 열린 상태에서의 접근 변화 ──────────────
   //
   // _myBusinesses / _selectedBusiness는 진입 시 1회 계산되는 local state이고
   // 이 화면은 UserProvider를 watch하지 않는다. 그래서 provider가 이미 최신
@@ -199,7 +210,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
   Set<String> _computeEligible(UserProvider up) {
     final assigned = up.currentUser?.subAdminBusinessIds ?? const <String>[];
     return assigned
-        .where((id) => up.canForBusiness(id, (p) => p.canManageTo))
+        .where((id) => (AdminPermissions.fromUserProvider(up).check(Perm.manageTo, id) == PermissionCheck.allowed))
         .toSet();
   }
 
@@ -260,7 +271,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
             ? await _firestoreService.getBusinessesByIdsOrThrow(bizIds)
             : [];
       } else {
-        final managedIds = userProvider.currentUser?.managedBusinessIds ?? [];
+        final managedIds = AdminPermissions.fromUserProvider(userProvider).facts.ownedIds; // [R6 J24] 사장 관리 목록(앱 힌트 · 서버가 다시 인가)
         membershipBusinesses =
             await _firestoreService.getBusinessesByIdsOrThrow(managedIds);
       }
@@ -273,11 +284,11 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
       // BUSINESS_ADMIN/SUPER_ADMIN은 canForBusiness가 항상 true라 영향이 없다.
       final allBusinesses = membershipBusinesses
           .where((b) =>
-              userProvider.canForBusiness(b.id, (p) => p.canManageTo))
+              (AdminPermissions.fromUserProvider(userProvider).check(Perm.manageTo, b.id) == PermissionCheck.allowed))
           .toList();
 
       final approvedBusinesses = allBusinesses.where((b) => b.isApproved).toList();
-      // [P4.4C-SEAL-02] 날인은 **선택 사업장 owner** 것을 본다 — 아래 checks 에서
+      // 날인은 **선택 사업장 owner** 것을 본다 — 아래 checks 에서
       //   사업장별로 읽는다. 예전에는 SubAdmin 이면 무조건 true 였고, 그 밖에는
       //   호출자 자신의 날인을 봤다. 둘 다 계약 writer 가 쓰는 값과 다르다.
       //
@@ -289,7 +300,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
 
       if (!mounted) return;
 
-      // [HOTFIX-1C-UNAPPROVED] initialBusinessId가 미승인 사업장을 가리킬 때:
+      // initialBusinessId가 미승인 사업장을 가리킬 때:
       // approved 목록 fallback(B auto-jump) 금지 — 현재 effectiveBusinessId context 상속.
       // Policy (§ HOME.POSTING.ENTRY.1-R1): 미승인이어도 membership 유효 → A 선택 + 승인 필요 안내.
       // checks는 approvedBusinesses만 포함하므로, 미승인 A의 initCheck는 null → B fallback이 발생함.
@@ -338,7 +349,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
       //   - 계약서 템플릿: 전역 합산
       final checks = await Future.wait(
         approvedBusinesses.map((biz) async {
-          // [R7-P4.4E.2 BLOCKER] 여기서 license 를 **다시 판정하고 있었다.**
+          // 여기서 license 를 **다시 판정하고 있었다.**
           //
           //   이 인라인 술어는 owner 문서에서 `businessLicenseImageUrl`(레거시
           //   URL)만 봤다. 그런데 서버가 기록하는 canonical 은
@@ -372,11 +383,11 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
 
       if (!mounted) return;
 
-      // [P4.4B-TPL-01] 템플릿은 **사업장별**이다 — 합산하지 않는다.
+      // 템플릿은 **사업장별**이다 — 합산하지 않는다.
       //   `checks` 가 이미 사업장별 목록을 들고 있으므로, 아래에서 선택된
       //   사업장(`sel`)의 것만 본다.
 
-      // [HOTFIX HOME.POSTING.ENTRY.1-R1] 사업장 선택 우선순위:
+      // 사업장 선택 우선순위:
       //   1. widget.initialBusinessId가 approved 목록에 존재 → 반드시 해당 사업장 선택
       //      (Home effectiveBusiness context 상속 — A incomplete여도 B로 자동 전환 금지)
       //   2. workTypes-ready 첫 번째 사업장
@@ -411,7 +422,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
         if (_allPrerequisitesMet) _formUnlocked = true;
         _isLoading = false;
       });
-      // [REPOST-R1] 사업장 확정 후 initialTO 자동 불러오기 (1회).
+      // 사업장 확정 후 initialTO 자동 불러오기 (1회).
       // 성공 경로에서만 실행 — 미승인/빈 사업장 early-return은 여기 도달하지 않음.
       if (mounted &&
           widget.initialTO != null &&
@@ -460,17 +471,12 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
     await _reCheckPrerequisites();
   }
 
-  /// [P4.4C-SEAL-02] 사업장 owner 의 고용주 날인이 있는가. 못 읽었으면 false — 준비됨으로 올리지 않는다(서버가 최종 gate).
+  /// 사업장 owner 의 고용주 날인이 있는가. 못 읽었으면 false — 준비됨으로 올리지 않는다(서버가 최종 gate).
   ///   [PERF-L53] 두 사전 점검 경로가 같은 규칙을 쓰도록 하나로 뺐다(예전 두 곳의 인라인 그대로).
   Future<bool> _employerSealOf(String ownerId) async {
     if (ownerId.isEmpty) return false;
-    try {
-      final ownerSnap =
-          await FirebaseFirestore.instance.collection('users').doc(ownerId).get();
-      return (ownerSnap.data()?['sealBase64'] as String?)?.isNotEmpty == true;
-    } catch (_) {
-      return false;
-    }
+    final r = await ApiResult.guard(() => readUserSealBase64(ownerId));
+    return r.when(ok: (seal) => seal?.isNotEmpty == true, failure: (_) => false);
   }
 
   /// 사전조건 화면에서 "다시 확인" 또는 준비 화면 복귀 시 재체크
@@ -482,7 +488,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
     }
     setState(() => _isLoading = true);
     try {
-      // [P4.4B-TPL-01] 업무유형·계약서 **둘 다 선택된 사업장 기준**이다.
+      // 업무유형·계약서 **둘 다 선택된 사업장 기준**이다.
       //
       //   예전에는 계약서만 전 사업장 합산이었다. 그런데 템플릿은
       //   `businesses/{id}/contract_templates` **서브컬렉션**이고, 계약 발송
@@ -493,7 +499,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
       //   사업장 축은 열려 있었다.
       // [PERF-L53] 업무 · 템플릿 · 등록증 · 날인을 **함께** 읽는다(예전 3 왕복 → 1). 실패 의미는 그대로다.
       // [5D.2A] license: 선택된 사업장의 canonical OR ownerId legacy — 호출자 uid 아님
-      // [P4.4C-SEAL-02] 고용주 날인 — 선택 사업장 owner 의 것.
+      // 고용주 날인 — 선택 사업장 owner 의 것.
       final results = await Future.wait([
         _firestoreService.getBusinessWorkTypes(_selectedBusiness!.id),
         _contractTemplateService.getTemplates(_selectedBusiness!.id),
@@ -515,7 +521,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
         _contractTemplatesReady = ContractTemplateModel
             .selectableForNewContract(selectedTemplates).isNotEmpty;
         _hasLicense = hasLicense;
-        // [P4.4C-SEAL-02] 사업장 전환 경로도 **그 사업장 owner** 날인을 본다.
+        // 사업장 전환 경로도 **그 사업장 owner** 날인을 본다.
         _hasSeal = employerSeal;
         if (_allPrerequisitesMet) {
           _formUnlocked = true;
@@ -553,443 +559,6 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
       debugPrint('❌ 사업장 정보 로드 실패: $e');
       if (mounted) ToastHelper.showError('사업장 정보를 불러올 수 없습니다');
     }
-  }
-
-  // ============================================================
-  // 기존 공고 불러오기
-  // ============================================================
-
-  Future<void> _showLoadFromExistingDialog() async {
-    if (_selectedBusiness == null) {
-      ToastHelper.showWarning('먼저 사업장을 선택해주세요');
-      return;
-    }
-
-    final rootNav = Navigator.of(context, rootNavigator: true);
-    DialogHelper.showLoading(context, message: '공고 목록 불러오는 중...');
-
-    try {
-      _recentTOsForLoad = await _firestoreService.getTOsByBusiness(
-        _selectedBusiness!.id,
-        limit: 30,
-      );
-    } catch (e) {
-      debugPrint('❌ TO 목록 로드 실패: $e');
-      if (mounted) ToastHelper.showError('공고 목록을 불러올 수 없습니다');
-      return;
-    } finally {
-      if (rootNav.mounted && rootNav.canPop()) rootNav.pop();
-    }
-
-    await Future<void>.delayed(Duration.zero);
-    if (!mounted) return;
-
-    final selectedTO = await DialogHelper.showSheet<TOModel>(
-      context,
-      isScrollControlled: true,
-      builder: (_) => _buildLoadFromExistingSheet(),
-    );
-
-    if (selectedTO != null && mounted) {
-      _loadDataFromTO(selectedTO);
-    }
-  }
-
-  void _loadDataFromTO(TOModel to) {
-    setState(() {
-      _titleController.text = to.title;
-      _groupTitleController.text = to.groupTitle ?? '';
-      _descriptionController.text = to.description ?? '';
-      _hoursBeforeStart = to.hoursBeforeStart ?? 2;
-      // 단기/장기 타입 동기화
-      _selectedJobType = to.type;
-      // 장기(contract) 계약 필드 복원 (날짜는 과거이므로 제외, 구조만 복원)
-      if (to.type == 'contract') {
-        _contractPeriodType = to.contractPeriodType;
-        _selectedWeekdays
-          ..clear()
-          ..addAll(to.workDays);
-        // rangeStart/rangeEnd는 과거값이므로 복사하지 않음 (새 공고에 맞게 직접 입력)
-      } else {
-        _contractPeriodType = null;
-        _selectedWeekdays.clear();
-        _selectedDates.clear();
-      }
-      _workDetails.clear();
-      for (final work in to.workDetails) {
-        _workDetails.add(WorkDetailInput(
-          // 새 공고에 옮긴다 — 서버가 이 id 가 지금 활성인 같은 이름의 업무인지 다시 본다.
-          workTypeId: work.workTypeId,
-          workType: work.workType,
-          workTypeIcon: work.workTypeIcon,
-          workTypeColor: work.workTypeColor,
-          workTypeBackgroundColor: work.workTypeBackgroundColor,
-          wage: work.wage,
-          wageType: work.wageType,
-          requiredCount: work.requiredCount,
-          startTime: work.startTime,
-          endTime: work.endTime,
-          shiftType: work.shiftType,
-          nightAllowanceApplied: work.nightAllowanceApplied,
-          nightIncluded: work.nightIncluded,
-          breakMinutes: work.breakMinutes,
-          baseHourlyWage: work.baseHourlyWage,
-          payScheduleType: work.payScheduleType,
-          payScheduleDay: work.payScheduleDay,
-          payScheduleTime: work.payScheduleTime,
-          taxDeductionType: work.taxDeductionType,
-          description: work.description,
-        ));
-      }
-    });
-    ToastHelper.showSuccess('공고 정보를 불러왔습니다');
-  }
-
-  /// 기존 공고 불러오기 — 바텀시트 버전 (DialogHelper.showSheet 전용)
-  Widget _buildLoadFromExistingSheet() {
-    String searchQuery = '';
-    // [DU600b · 판정114 S030] 아래 안내 원문 — 화면 글(낱말 사이 · '·' 뒤에서만 줄바꿈)과 읽기 이름이 같은 원문을 쓴다.
-    const loadNote = '공고 제목·관리용 카드명·공통 안내·근무유형·요일·업무 설정을 불러옵니다. 날짜와 공개 설정은 포함되지 않습니다.';
-    return StatefulBuilder(
-      builder: (context, setSheetState) {
-        final theme = Theme.of(context);
-        // MEDIUM-2: searchQuery를 소문자로 보관 → 항목마다 toLowerCase() 호출 1회 절감
-        final filteredTOs = searchQuery.isEmpty
-            ? _recentTOsForLoad
-            : _recentTOsForLoad
-                .where((to) => to.title.toLowerCase().contains(searchQuery))
-                .toList();
-
-        // [DU600b · 판정114 S030] 큰 글자(B 320 · 2.0)에서 머리 · 검색 · 아래 안내 띠가 커져 빈 목록이 안내 띠 앞에서 반쯤 잘렸다(DU488 B) —
-        //   보통 글자(배율 1.0)는 이전 그대로 화면 높이의 72%, 글자를 키운 만큼 시트도 키워(최대 = 시트가 허용하는 높이) 본문 칸을 먼저 확보한다.
-        //   본문(빈 목록 · 목록)은 그 안에서 따로 스크롤하고 아래 안내 띠는 자연 높이 그대로다.
-        return SizedBox(
-          height: MediaQuery.of(context).size.height *
-              (0.72 * MediaQuery.textScalerOf(context).scale(14) / 14).clamp(0.72, 1.0),
-          child: Column(
-            children: [
-              // 시트 헤더
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  ResponsiveHelper.spacing(context, 20),
-                  ResponsiveHelper.spacing(context, 16),
-                  ResponsiveHelper.spacing(context, 8),
-                  ResponsiveHelper.spacing(context, 8),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.file_copy_outlined,
-                        color: theme.primaryColor,
-                        size: ResponsiveHelper.iconSize(context, 22)),
-                    SizedBox(width: ResponsiveHelper.spacing(context, 8)),
-                    Expanded(
-                      // [DU488] 큰 글자에서 '불러 / 오기'처럼 음절 사이에서 끊겼다 — 낱말 사이에서만 줄을 바꾼다. 읽기 도구에는 원문.
-                      child: Text(TextLayout.keepWords('기존 공고 불러오기'),
-                          semanticsLabel: '기존 공고 불러오기',
-                          style: ResponsiveHelper.subtitleStyle(context)
-                              .copyWith(fontWeight: FontWeight.bold)),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close),
-                      iconSize: ResponsiveHelper.iconSize(context, 20),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                    ),
-                  ],
-                ),
-              ),
-              // 검색창
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  ResponsiveHelper.spacing(context, 16),
-                  0,
-                  ResponsiveHelper.spacing(context, 16),
-                  ResponsiveHelper.spacing(context, 8),
-                ),
-                child: TextField(
-                  decoration: InputDecoration(
-                    hintText: '공고 제목 검색...',
-                    prefixIcon: Icon(Icons.search,
-                        size: ResponsiveHelper.iconSize(context, 20)),
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: ResponsiveHelper.spacing(context, 16),
-                      vertical: ResponsiveHelper.spacing(context, 12),
-                    ),
-                  ),
-                  style: ResponsiveHelper.bodyStyle(context),
-                  onChanged: (v) =>
-                      setSheetState(() => searchQuery = v.toLowerCase()),
-                ),
-              ),
-              // 목록
-              Expanded(
-                child: filteredTOs.isEmpty
-                    // [DU488] 큰 글자(320 × 2.0)에서 빈 목록이 남은 높이보다 커서 아래로 29px 넘쳤다 — 맞으면 가운데, 모자라면 스크롤.
-                    ? Center(
-                        child: SingleChildScrollView(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.inbox_outlined,
-                                  size: ResponsiveHelper.iconSize(context, 48),
-                                  color: AppColors.grey400),
-                              SizedBox(
-                                  height: ResponsiveHelper.spacing(context, 12)),
-                              Text(
-                                searchQuery.isEmpty
-                                    ? '등록된 공고가 없습니다'
-                                    : '검색 결과가 없습니다',
-                                style: ResponsiveHelper.bodyStyle(context,
-                                    color: AppColors.grey600),
-                              ),
-                            ],
-                          ),
-                        ),
-                      )
-                    : ListView.separated(
-                        padding: EdgeInsets.symmetric(
-                            horizontal: ResponsiveHelper.spacing(context, 12)),
-                        itemCount: filteredTOs.length,
-                        separatorBuilder: (_, __) =>
-                            const Divider(height: 1, color: AppColors.divider),
-                        itemBuilder: (ctx, index) =>
-                            _buildTOListTile(filteredTOs[index], ctx),
-                      ),
-              ),
-              // D: 정확한 안내 텍스트
-              Container(
-                padding: EdgeInsets.all(ResponsiveHelper.spacing(context, 12)),
-                color: AppColors.grey100,
-                child: Row(
-                  children: [
-                    Icon(Icons.info_outline,
-                        size: ResponsiveHelper.iconSize(context, 16),
-                        color: AppColors.grey600),
-                    SizedBox(width: ResponsiveHelper.spacing(context, 8)),
-                    Expanded(
-                      // [DU487] grey600(grey100 위 4.23) → textSecondary(중립 칩 짝 textSecondary/grey100 과 같다 · 기준 4.5 이상).
-                      // [DU600b · 판정114 S030] 가운뎃점 덩어리가 B 폭보다 길어 낱말 안에서 끊겼다('…요 / 일…' · DU488 B) — 낱말 사이와 '·' 뒤에서만 줄을 바꾼다
-                      //   (DU349 OCR 안내 · 계약서 미리보기 안내와 같은 꼴 · 문구 그대로 · 읽기 도구에는 원문).
-                      child: Text(
-                        TextLayout.keepWords(loadNote).replaceAll('·\u2060', '·\u200B'),
-                        semanticsLabel: loadNote,
-                        style: ResponsiveHelper.smallStyle(context,
-                            color: AppColors.textSecondary),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildTOListTile(TOModel to, BuildContext ctx) {
-    final isFlexNoRange = to.isFlexType && to.rangeStart == null;
-    final displayDate = to.rangeStart ?? to.createdAt;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () => Navigator.pop(ctx, to),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: ResponsiveHelper.spacing(ctx, 4),
-            vertical: ResponsiveHelper.spacing(ctx, 12),
-          ),
-          child: Row(
-            children: [
-              Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: ResponsiveHelper.spacing(ctx, 10),
-                  vertical: ResponsiveHelper.spacing(ctx, 6),
-                ),
-                decoration: BoxDecoration(
-                  color: to.isContractType
-                      ? AppColors.longTermBg
-                      : Theme.of(ctx).primaryColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  isFlexNoRange
-                      ? '${to.totalSlots}일'
-                      : DateFormat('MM/dd').format(displayDate),
-                  style: ResponsiveHelper.smallStyle(
-                    ctx,
-                    color: to.isContractType
-                        ? AppColors.longTermDark
-                        : Theme.of(ctx).primaryColor,
-                  ).copyWith(fontWeight: FontWeight.w600),
-                ),
-              ),
-              SizedBox(width: ResponsiveHelper.spacing(ctx, 12)),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      to.title,
-                      style: ResponsiveHelper.bodyStyle(ctx)
-                          .copyWith(fontWeight: FontWeight.w600),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    SizedBox(height: ResponsiveHelper.spacing(ctx, 2)),
-                    Row(
-                      children: [
-                        // [단기] / [고정] 배지 — 항상 표시
-                        Container(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: ResponsiveHelper.spacing(ctx, 5),
-                            vertical: ResponsiveHelper.spacing(ctx, 2),
-                          ),
-                          decoration: BoxDecoration(
-                            color: to.isContractType
-                                ? AppColors.longTermBg
-                                : Theme.of(ctx)
-                                    .primaryColor
-                                    .withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            to.isContractType ? '장기' : '단기',
-                            style: ResponsiveHelper.tinyStyle(
-                              ctx,
-                              color: to.isContractType
-                                  ? AppColors.longTermDark
-                                  : Theme.of(ctx).primaryColor,
-                            ).copyWith(fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                        SizedBox(width: ResponsiveHelper.spacing(ctx, 6)),
-                        Icon(Icons.people_outline,
-                            size: ResponsiveHelper.iconSize(ctx, 12),
-                            color: AppColors.grey500),
-                        SizedBox(width: ResponsiveHelper.spacing(ctx, 4)),
-                        Text('${to.totalRequired}명',
-                            style: ResponsiveHelper.tinyStyle(ctx,
-                                color: AppColors.grey600)),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              Icon(Icons.chevron_right,
-                  color: AppColors.grey400,
-                  size: ResponsiveHelper.iconSize(ctx, 20)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ============================================================
-  // 업무 상세 관리
-  // ============================================================
-
-  Future<void> _showAddWorkDetailDialog() async {
-    if (_selectedBusiness == null) {
-      ToastHelper.showWarning('사업장을 먼저 선택해주세요');
-      return;
-    }
-    if (_businessWorkTypes.isEmpty) {
-      ToastHelper.showWarning('업무를 먼저 등록해주세요');
-      return;
-    }
-
-    final result = await WorkDetailDialog.showAddDialog(
-      context: context,
-      businessWorkTypes: _businessWorkTypes,
-    );
-
-    if (result != null && mounted) {
-      final isDuplicate = _workDetails.any((w) =>
-          w.workType == result.workType &&
-          w.startTime == result.startTime &&
-          w.endTime == result.endTime);
-      if (isDuplicate) {
-        ToastHelper.showWarning('동일한 업무·시간대가 이미 추가되어 있습니다');
-        return;
-      }
-      setState(() { _workDetails.add(result); _hasChanges = true; });
-    }
-  }
-
-  Future<void> _editWorkDetail(int index) async {
-    final detail = _workDetails[index];
-    if (!detail.isValid) return;
-
-    final tempData = WorkDetailData(
-      workType: detail.workType!,
-      workTypeIcon: detail.workTypeIcon,
-      workTypeColor: detail.workTypeColor,
-      workTypeBackgroundColor: detail.workTypeBackgroundColor ?? '#E3F2FD',
-      wage: detail.wage!,
-      wageType: detail.wageType,
-      requiredCount: detail.requiredCount!,
-      startTime: detail.startTime!,
-      endTime: detail.endTime!,
-      shiftType: detail.shiftType,
-      nightAllowanceApplied: detail.nightAllowanceApplied,
-      nightIncluded: detail.nightIncluded,
-      breakMinutes: detail.breakMinutes,
-      baseHourlyWage: detail.baseHourlyWage,
-      payScheduleType: detail.payScheduleType,
-      payScheduleDay: detail.payScheduleDay,
-      payScheduleTime: detail.payScheduleTime,
-      taxDeductionType: detail.taxDeductionType,
-      description: detail.description,
-    );
-
-    final result = await WorkDetailDialog.showEditDialog(
-      context: context,
-      work: tempData,
-      businessWorkTypes: _businessWorkTypes,
-    );
-
-    if (result != null && mounted) {
-      setState(() {
-        _workDetails[index] = WorkDetailInput(
-          // [D7] 수정은 업무 정체성을 바꾸지 않는다 — 고른 업무유형 id 를 그대로 둔다.
-          workTypeId: detail.workTypeId,
-          workType: result['workType'] ?? detail.workType,
-          workTypeIcon: result['workTypeIcon'] ?? detail.workTypeIcon,
-          workTypeColor: result['workTypeColor'] ?? detail.workTypeColor,
-          workTypeBackgroundColor:
-              result['workTypeBackgroundColor'] ?? detail.workTypeBackgroundColor,
-          wage: result['wage'],
-          wageType: result['wageType'],
-          requiredCount: result['requiredCount'],
-          startTime: result['startTime'],
-          endTime: result['endTime'],
-          shiftType: result['shiftType'],
-          nightAllowanceApplied: result['nightAllowanceApplied'] ?? true,
-          nightIncluded: result['nightIncluded'] ?? false,
-          breakMinutes: result['breakMinutes'] ?? 0,
-          baseHourlyWage: result['baseHourlyWage'],
-          payScheduleType: result['payScheduleType'],
-          payScheduleDay: result['payScheduleDay'],
-          payScheduleTime: result['payScheduleTime'],
-          taxDeductionType: result['taxDeductionType'] ?? detail.taxDeductionType,
-          description: result['description'],
-        );
-        _hasChanges = true;
-      });
-    }
-  }
-
-  void _removeWorkDetail(int index) {
-    setState(() {
-      _workDetails.removeAt(index);
-      _hasChanges = true;
-    });
   }
 
   // ============================================================
@@ -1068,7 +637,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
 
   /// 날짜 하나가 이미 마감시간 지났는지 확인
   bool _isSlotExpired(DateTime date) {
-    final now = DateTime.now();
+    final now = AppClock.now();
     final today = FormatHelper.toKstDate(now);
     final dateOnly = FormatHelper.toKstDate(date);
 
@@ -1081,14 +650,10 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
     return _workDetails.every((w) {
       final start = w.startTime;
       if (start == null) return false;
-      final parts = start.split(':');
-      if (parts.length != 2) return false;
-      final h = int.tryParse(parts[0]);
-      final m = int.tryParse(parts[1]);
-      if (h == null || m == null) return false;
-      final deadline = DateTime(
-        date.year, date.month, date.day, h, m,
-      ).subtract(Duration(hours: _hoursBeforeStart));
+      // [R6 J27 D6] 선택 날짜(달력 키 성분) + KST 벽시계 시작 − 마감 시간 → 시각(기기 시간대 무관).
+      final startAt = Kst.at(Kst.dayOfCivil(date), start);
+      if (startAt == null) return false;
+      final deadline = startAt.subtract(Duration(hours: _hoursBeforeStart));
       return now.isAfter(deadline);
     });
   }
@@ -1126,7 +691,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
       return;
     }
 
-    // [POSTING-V2-03B.1-C2] 제출 직전 접근 상태 재검증.
+    // 제출 직전 접근 상태 재검증.
     //   선택하지 않은 사업장에는 realtime listener가 없다 — 폼을 채우는 동안
     //   외부에서 권한이 회수돼도 provider가 모를 수 있다. 서버가 마지막에
     //   거부하게 두는 대신 여기서 확인한다. 새 권한 query를 만들지 않고
@@ -1139,7 +704,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
       final stillAllowed = targetBizId != null &&
           (submitUp.currentUser?.subAdminBusinessIds.contains(targetBizId) ??
               false) &&
-          submitUp.canForBusiness(targetBizId, (p) => p.canManageTo);
+          (AdminPermissions.fromUserProvider(submitUp).check(Perm.manageTo, targetBizId) == PermissionCheck.allowed);
       if (!stillAllowed) {
         _scrollToSection(_businessSectionKey);
         ToastHelper.showError('선택한 사업장의 공고 관리 권한이 변경되었습니다');
@@ -1150,7 +715,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
     }
 
     // LOW-2: DateTime.now()를 메서드 진입 시점에 한 번만 캡처
-    final now = DateTime.now();
+    final now = AppClock.now();
     final todayOnly = FormatHelper.toKstDate(now);
 
     if (_selectedJobType == TOType.flex) {
@@ -1159,7 +724,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
         ToastHelper.showError('날짜를 선택해주세요');
         return;
       }
-      // [impl_58 · server_296 A6] 서버 상한(한 번에 366일)과 같은 경계.
+      // 서버 상한(한 번에 366일)과 같은 경계.
       if (_selectedDates.length > kPostingDatesMaxPerRequest) {
         _scrollToSection(_dateSectionKey);
         ToastHelper.showError(tooManyDatesMessage);
@@ -1193,7 +758,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
           ToastHelper.showWarning('계약 종료일이 과거 날짜입니다. 즉시 마감 처리됩니다');
         }
       }
-      // [D-3 수정] custom 기간에서 rangeStart가 과거 날짜인 경우 경고
+      // custom 기간에서 rangeStart가 과거 날짜인 경우 경고
       // 저장 자체는 허용하나 관리자에게 의도 재확인 유도
       if (_contractPeriodType == 'custom' && _rangeStart != null) {
         if (_rangeStart!.isBefore(todayOnly)) {
@@ -1258,7 +823,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
       return;
     }
 
-    // [impl_58 · server_296 A4] 서버 경계(정수 1–999)와 같게 — 예전 10,000 상한은 서버가 거절하는 값을 통과시켰다.
+    // 서버 경계(정수 1–999)와 같게 — 예전 10,000 상한은 서버가 거절하는 값을 통과시켰다.
     if (_workDetails.any((w) => (w.requiredCount ?? 0) > kRequiredCountMax)) {
       ToastHelper.showError(requiredCountInvalidMessage);
       return;
@@ -1271,10 +836,8 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
     if (!userProvider.isSubAdmin) {
       if (uid != null) {
         // sealBase64는 users/{uid} 문서에만 저장 — businesses 문서 폴백 불필요
-        final userDoc = await FirebaseFirestore.instance
-            .collection('users').doc(uid).get();
+        final String? sealBase64 = await readUserSealBase64(uid);
         if (!mounted) return;
-        final String? sealBase64 = userDoc.data()?['sealBase64'] as String?;
 
         if (sealBase64 == null || sealBase64.isEmpty) {
           final goToSettings = await DialogHelper.showConfirm(
@@ -1363,13 +926,13 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
         // 비-custom 계약기간은 rangeStart가 null일 수 있음 → 오늘로 기본값 (시간 제거)
         rangeStart: _selectedJobType == TOType.contract
             ? () {
-                final d = _rangeStart ?? DateTime.now();
-                // [TZ-FIX] DateTime(y,m,d)는 기기 로컬 자정 → UTC+12에서 epoch = 하루 이전 21:00 KST
+                final d = _rangeStart ?? AppClock.now();
+                // DateTime(y,m,d)는 기기 로컬 자정 → UTC+12에서 epoch = 하루 이전 21:00 KST
                 // DateTime.utc(y,m,d,-9,0) = KST 00:00 UTC epoch (Dart가 -9h → 전날 15:00 UTC로 정규화)
                 return DateTime.utc(d.year, d.month, d.day, -9, 0);
               }()
             : null,
-        // [TZ-FIX] rangeEnd/workStartAvailable* 동일 패턴 — KST 자정 UTC 기준으로 저장
+        // rangeEnd/workStartAvailable* 동일 패턴 — KST 자정 UTC 기준으로 저장
         rangeEnd: _selectedJobType == TOType.contract && _contractPeriodType == 'custom' && _rangeEnd != null
             ? DateTime.utc(_rangeEnd!.year, _rangeEnd!.month, _rangeEnd!.day, -9, 0)
             : null,
@@ -1400,7 +963,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
                     : '공고가 등록되었습니다';
         ToastHelper.showSuccess(label);
         AnalyticsService.logTOCreate(toType: _selectedJobType);
-        // [SYSTEM-INTEGRATION-POSTING-1] 방금 만든 공고를 바로 찾을 수 있게 한다.
+        // 방금 만든 공고를 바로 찾을 수 있게 한다.
         //   등록 후 돌아가면 목록은 새로고침되지만 어느 것이 방금 만든
         //   공고인지 알 수 없었다 — 필터에 가려 안 보이는 경우도 있다.
         //   알림 deep link가 이미 쓰는 reveal 경로를 그대로 쓴다(새 경로 없음).
@@ -1420,20 +983,20 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
           final limitStr = parts.length >= 2 ? parts.last.trim() : '4';
           ToastHelper.showError('진행중인 공고가 최대 $limitStr개입니다.\n기존 공고를 마감 후 새 공고를 등록해주세요.');
         } else if (postingInputRejectMessageOf(e) case final inputMsg?) {
-          // [impl_58 · server_296 A3/A4/A6] 허용 밖 항목 · 정원 · 날짜 거절은 무엇을 고칠지 말한다(서버 code 로만 판정).
+          // 허용 밖 항목 · 정원 · 날짜 거절은 무엇을 고칠지 말한다(서버 code 로만 판정).
           ToastHelper.showError(inputMsg);
         } else if (PostingNotReady.parse(e) case final notReady?) {
-          // [P4.4C-ERR-01] 서버가 어느 축에서 막았는지 코드로 내려준다.
+          // 서버가 어느 축에서 막았는지 코드로 내려준다.
           //   예전에는 `e.message` 를 그대로 띄웠다 — 이제 접두어가 붙어
           //   있으므로 그대로 쓰면 `POSTING_NOT_READY:...` 가 샌다.
           //   문구 소유를 클라이언트가 갖고, 해당 준비 단계를 알 수 있게 한다.
           ToastHelper.showError(notReady.message);
         } else if (e is FirebaseFunctionsException &&
-            e.code == 'permission-denied') {
+            e.code == ApiCode.permissionDenied) {
           // [POSTING-QUOTA-42] 권한 거절은 등록 실패 일반 문구와 다른 사실이다.
           ToastHelper.showError('공고 관리 권한이 없습니다.\n공고 관리 권한이 있는 관리자에게 문의하세요.');
         } else if (e is FirebaseFunctionsException &&
-            e.code == 'failed-precondition') {
+            e.code == ApiCode.failedPrecondition) {
           // 우리가 아는 코드가 아니다 — 준비 단계를 단정하지 않는다.
           ToastHelper.showError('공고 등록 조건을 확인해 주세요');
         } else {
@@ -1450,7 +1013,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
   // ============================================================
 
   /// 알림 action 위젯 — 3가지 상태(loading·prerequisite·form) 공통.
-  /// [M1-FIX] disabled=true 시 탭 차단 (form에서 _isCreating 중 이동 금지).
+  /// disabled=true 시 탭 차단 (form에서 _isCreating 중 이동 금지).
   Widget _buildNotificationAction({bool disabled = false}) {
     return NotificationBadge(
       child: IconButton(
@@ -1467,7 +1030,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
     );
   }
 
-  /// [DU606b · 판정182 §2] 앱 바 '불러오기' 글 단추 — 툴바 오른쪽 또는 툴바 바로 아래 줄, 한 곳에만 놓인다(같은 위젯 · 같은 동작).
+  /// 앱 바 '불러오기' 글 단추 — 툴바 오른쪽 또는 툴바 바로 아래 줄, 한 곳에만 놓인다(같은 위젯 · 같은 동작).
   Widget _buildLoadAction() {
     return Padding(
       padding: EdgeInsets.only(
@@ -1490,7 +1053,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
     letterSpacing: -0.5,
   );
 
-  /// [DU606b · 판정182 §2] 좁은 폭(320 · 글자 1.0)에서 '불러오기' 글 단추 + 알림이 툴바 오른쪽을 차지해 머리 제목이 '공고 …' 로 잘렸다.
+  /// 좁은 폭(320 · 글자 1.0)에서 '불러오기' 글 단추 + 알림이 툴바 오른쪽을 차지해 머리 제목이 '공고 …' 로 잘렸다.
   ///   AppPageScaffold 는 액션을 48 씩으로 어림해 제목이 들어간다고 보고 툴바에 둔다. 실제 글 단추 폭(글 폭 + 아이콘 18 + 간격 8 +
   ///   안쪽 여백 12 · 16 — 글자 1.0 의 최댓값이라 경계 폭에서는 아래 줄 쪽으로 기운다)으로 다시 재서 제목 자리에 안 들어가면 참.
   ///   AppPageScaffold 가 이미 제목을 툴바 아래 줄로 내리는 폭 · 배율(B 320 · 2.0)에서는 거짓 — 이전과 같다. 글자는 줄이지 않는다.
@@ -1546,13 +1109,13 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
       return _buildPrerequisiteScreen();
     }
 
-    // [DU606b · 판정182 §2] 제목 자리가 모자라면 '불러오기' 는 같은 앱 바의 툴바 아래 줄로(뒤로가기 · 알림 · 제목은 툴바 그대로).
+    // 제목 자리가 모자라면 '불러오기' 는 같은 앱 바의 툴바 아래 줄로(뒤로가기 · 알림 · 제목은 툴바 그대로).
     final loadBelow = _loadActionBelow(context);
 
     return PopScope(
       canPop: !_isCreating && !_hasChanges,
       onPopInvokedWithResult: (didPop, _) async {
-        // [M1-FIX] 등록 진행 중(_isCreating)에는 다이얼로그 없이 즉시 차단
+        // 등록 진행 중(_isCreating)에는 다이얼로그 없이 즉시 차단
         if (didPop || _isCreating || !_hasChanges) return;
         final leave = await DialogHelper.showConfirm(
           context,
@@ -1569,7 +1132,7 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
         // B: 아이콘 전용 → TextButton.icon "불러오기" + 알림
         actions: [
           if (!loadBelow) _buildLoadAction(),
-          // [M1-FIX] 등록 진행 중에는 다른 화면 이동 차단
+          // 등록 진행 중에는 다른 화면 이동 차단
           _buildNotificationAction(disabled: _isCreating),
         ],
         // [DU606b] 툴바 아래 줄 — 오른쪽 끝에 같은 글 단추(AppPageScaffold 가 아래 1px 구분선을 붙인다).
@@ -1589,14 +1152,14 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
             //   listPadding 의 기본 꼬리(16 * scale)로 되돌린다.
             padding: ResponsiveHelper.listPadding(context),
             children: [
-              // [UI-COMPACT] 사업장 + 근무 유형 통합 카드 (카드 2개 → 1개)
+              // 사업장 + 근무 유형 통합 카드 (카드 2개 → 1개)
               KeyedSubtree(
                 key: _businessSectionKey,
                 child: _buildBusinessAndTypeSection(),
               ),
               SizedBox(height: ResponsiveHelper.spacing(context, 12)),
 
-              // [UI-COMPACT] 공고 제목 + 카드 제목 통합 카드 (카드 2개 → 1개)
+              // 공고 제목 + 카드 제목 통합 카드 (카드 2개 → 1개)
               KeyedSubtree(
                 key: _titleSectionKey,
                 child: _buildTitleAndGroupSection(),
@@ -1638,9 +1201,10 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
                 onDaysBeforeChanged: (d) => setState(() { _publishDaysBefore = d; _hasChanges = true; }),
                 publishTime: _publishTime,
                 onTimeChanged: (t) => setState(() { _publishTime = t; _hasChanges = true; }),
+                // [R6 J27 D6] 미리보기에는 근무일 키를 넘긴다(달력 선택값 = 성분 → dayOfCivil).
                 previewDates: _selectedJobType == TOType.contract
-                    ? (_rangeStart != null ? [_rangeStart!] : [])
-                    : _selectedDates,
+                    ? (_rangeStart != null ? [Kst.dayOfCivil(_rangeStart!)] : [])
+                    : _selectedDates.map(Kst.dayOfCivil).toList(),
                 isLongTerm: _selectedJobType == TOType.contract,
                 postingDurationDays: _postingDurationDays,
                 onPostingDurationChanged: (d) => setState(() { _postingDurationDays = d; _hasChanges = true; }),
@@ -1654,12 +1218,12 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
           ),
         ),
         // G: CTA → bottomNavigationBar (SafeArea(top: false) 필수)
-        // [DU1 구현54 C1 S030] Scaffold 는 키보드가 올라와도 bottomNavigationBar 를 올리지 않는다 — 공통 안내 입력 중
+        // Scaffold 는 키보드가 올라와도 bottomNavigationBar 를 올리지 않는다 — 공통 안내 입력 중
         //   '공고 등록' 이 키보드(300) 뒤에 가려졌다(320·2.0 / 360·1.0 실측). 키보드 높이만큼 위로 올려 입력 중에도 닿게 한다.
         //   Scaffold 본문은 (하단 바 높이) 기준으로 줄어들어 이중 여백이 생기지 않는다.
         bottomNavigationBar: Padding(
           padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-          // [DU1 구현57 F56-1] 실패 토스트가 이 하단 행동 위로 뜨게 영역을 등록한다(재시도 버튼 라벨 동시 노출)
+          // 실패 토스트가 이 하단 행동 위로 뜨게 영역을 등록한다(재시도 버튼 라벨 동시 노출)
           child: ToastAvoidArea(child: SafeArea(
             top: false,
             child: Padding(
@@ -1680,411 +1244,4 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
     );     // PopScope
   }
 
-  /// 공고 등록 사전조건 체크 화면 — 3가지를 한 번에 보여줌
-  // [SCAFFOLD_MIGRATION] Scaffold → AppPageScaffold (prerequisite state)
-  /// [R7-P4.4E.2 §15] 남은 개수는 **Home 이 센 것**을 그대로 쓴다.
-  ///
-  ///   여기서 다시 세면 두 화면이 다른 숫자를 말한다(실제로 4 vs 5 였다).
-  ///   Home 이 아직 계산하지 않았으면 숫자를 지어내지 않는다.
-  String _pendingSetupSentence() {
-    final snap = FirstPostingReadinessStore.current.value;
-    // [PERF-L16 근본 수정] 다시 세는 동안에도 아는 값으로 말한다(공용 판단 `displayValue`).
-    final r = snap.displayValue;
-    if (r == null || r.allReady) {
-      return '준비 상태를 확인한 뒤 공고를 등록할 수 있습니다.';
-    }
-    final remaining = FirstPostingReadiness.totalTasks - r.completedCount;
-    return '아직 $remaining가지 준비가 남아 있습니다.\n준비를 마치면 공고를 등록할 수 있어요.';
-  }
-
-  Widget _buildPrerequisiteScreen() {
-    if (_businessLoadFailed) {
-      return AppPageScaffold(
-        title: '공고 등록',
-        actions: [_buildNotificationAction()],
-        body: AppEmptyState(
-          key: const ValueKey('create-to-business-load-failed'),
-          icon: Icons.error_outline,
-          title: '사업장 정보를 불러오지 못했어요',
-          subtitle: '잠시 뒤 다시 시도해 주세요.',
-          action: TextButton(
-            onPressed: () {
-              setState(() => _businessLoadFailed = false);
-              _loadMyBusinesses();
-            },
-            child: const Text('다시 시도'),
-          ),
-        ),
-      );
-    }
-    final theme = Theme.of(context);
-    return AppPageScaffold(
-      title: '공고 등록',
-      actions: [_buildNotificationAction()],
-      body: SingleChildScrollView(
-        padding: EdgeInsets.all(ResponsiveHelper.spacing(context, 20)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // [R7-P4.4E.2 §15] 준비 항목을 여기서 **다시 나열하지 않는다.**
-            //
-            //   예전에는 이 화면이 큰 카드 5개로 Home 과 똑같은 체크리스트를
-            //   한 번 더 소유했다. 그래서 같은 사업장을 두고 Home 은 "4가지 중
-            //   1개 완료", 이 화면은 "5가지" 라고 말했고, 서버의 기술 축
-            //   (사업자등록증)이 사용자 task 로 한 번 더 노출됐다.
-            //
-            //   Home 이 setup owner 다(P4.2C). 여기는 **gate + 돌아갈 길**만
-            //   맡는다. 무엇이 남았는지는 Home 한 곳에서만 센다.
-            Container(
-              width: double.infinity,
-              padding: EdgeInsets.all(ResponsiveHelper.spacing(context, 18)),
-              decoration: BoxDecoration(
-                color: theme.primaryColor.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(16),
-                border:
-                    Border.all(color: theme.primaryColor.withValues(alpha: 0.18)),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.checklist_rounded,
-                          color: theme.primaryColor,
-                          size: ResponsiveHelper.iconSize(context, 24)),
-                      SizedBox(width: ResponsiveHelper.spacing(context, 10)),
-                      Expanded(
-                        child: Text('공고 등록 준비가 필요해요',
-                            style: ResponsiveHelper.subtitleStyle(context)
-                                .copyWith(fontWeight: FontWeight.bold)),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: ResponsiveHelper.spacing(context, 8)),
-                  Text(
-                    _pendingSetupSentence(),
-                    style: ResponsiveHelper.smallStyle(context,
-                        color: AppColors.grey600),
-                  ),
-                ],
-              ),
-            ),
-
-            SizedBox(height: ResponsiveHelper.spacing(context, 16)),
-
-            // 복구 목적지는 Home 하나다 — 새 navigation 대상을 만들지 않는다.
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () {
-                  Navigator.of(context).maybePop();
-                  AdminTabSwitcher.instance
-                      .switchToTab(AdminTabSwitcher.homeTab);
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: theme.primaryColor,
-                  foregroundColor: Colors.white,
-                  padding: EdgeInsets.symmetric(
-                      vertical: ResponsiveHelper.spacing(context, 14)),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-                child: const Text('준비 단계 보기',
-                    style: TextStyle(fontWeight: FontWeight.w700)),
-              ),
-            ),
-
-            SizedBox(height: ResponsiveHelper.spacing(context, 32)),
-
-            // 다시 확인 + 공고 등록하기 버튼
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    // [APPROVAL-RECOVERY] 미승인 사업장이 있으면 서버 재판정까지 수행.
-                    //   복구 진입점은 이 버튼 하나로만 둔다 — 같은 기능을
-                    //   여러 버튼에 중복 구현하지 않는다.
-                    onPressed: _isRecheckingApproval ? null : _onRecheckPressed,
-                    icon: _isRecheckingApproval
-                        ? SizedBox(
-                            width: ResponsiveHelper.iconSize(context, 18),
-                            height: ResponsiveHelper.iconSize(context, 18),
-                            child: const CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.refresh),
-                    label: const Text('다시 확인'),
-                    style: OutlinedButton.styleFrom(
-                      padding: EdgeInsets.symmetric(
-                          vertical: ResponsiveHelper.spacing(context, 14)),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                    ),
-                  ),
-                ),
-                SizedBox(width: ResponsiveHelper.spacing(context, 12)),
-                Expanded(
-                  flex: 2,
-                  child: ElevatedButton.icon(
-                    onPressed: _allPrerequisitesMet
-                        ? () => setState(() => _formUnlocked = true)
-                        : null,
-                    icon: const Icon(Icons.edit_note),
-                    label: const Text('공고 등록하기'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: theme.primaryColor,
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor: AppColors.grey300,
-                      padding: EdgeInsets.symmetric(
-                          vertical: ResponsiveHelper.spacing(context, 14)),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// [UI-COMPACT] 사업장 + 근무 유형 통합 카드 (카드 2개 → 1개)
-  Widget _buildBusinessAndTypeSection() {
-    return TOSectionContainer(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 사업장 선택
-          AppSelectField<BusinessModel>(
-            value: _selectedBusiness,
-            hintText: '사업장을 선택하세요',
-            sheetTitle: '사업장 선택',
-            items: _myBusinesses,
-            labelOf: (b) => b.name,
-            prefixIcon: Icons.business,
-            // [DU606b · 판정126 §4 · 판정182 §2 장부146] 긴 사업장 이름이 B(320 · 2.0)에서 'QA 평택 제2…' 로 잘렸다(DU600b TA att bz full=false) —
-            //   이 칸만 낱말 단위로 두 줄까지 보인다(그래도 남으면 끝 말줄임 · 전체 이름은 선택 목록 · 읽는 이름 원문). 공용 기본값 그대로 · O002 와 같은 opt-in.
-            wrapLabel: true,
-            onChanged: (value) {
-              if (value != null) {
-                setState(() {
-                  _selectedBusiness = value;
-                  _workDetails.clear();
-                  _hasChanges = true;
-                });
-                _loadWorkTypes();
-              }
-            },
-          ),
-          SizedBox(height: ResponsiveHelper.spacing(context, 12)),
-          const Divider(height: 1, thickness: 0.5),
-          SizedBox(height: ResponsiveHelper.spacing(context, 12)),
-          // 근무 유형
-          Text('근무 유형',
-              style: ResponsiveHelper.subtitleStyle(context)
-                  .copyWith(fontWeight: FontWeight.bold)),
-          SizedBox(height: ResponsiveHelper.spacing(context, 10)),
-          Row(
-            children: [
-              Expanded(
-                child: _buildJobTypeChip(
-                    label: '단기 근무', value: TOType.flex, icon: Icons.today),
-              ),
-              SizedBox(width: ResponsiveHelper.spacing(context, 10)),
-              Expanded(
-                child: _buildJobTypeChip(
-                    label: '장기 근무', value: TOType.contract, icon: Icons.event_note),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// [UI-COMPACT] 공고 제목 + 카드 제목 통합 카드 (카드 2개 → 1개)
-  Widget _buildTitleAndGroupSection() {
-    final theme = Theme.of(context);
-    return TOSectionContainer(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 공고 제목
-          Text(
-            '공고 제목',
-            style: ResponsiveHelper.subtitleStyle(context).copyWith(
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          SizedBox(height: ResponsiveHelper.spacing(context, 12)),
-          TextFormField(
-            controller: _titleController,
-            style: ResponsiveHelper.bodyStyle(context),
-            decoration: InputDecoration(
-              hintText: '예: 분류작업, 피킹업무',
-              hintStyle: ResponsiveHelper.smallStyle(
-                context,
-                color: AppColors.textTertiary, // [DU319] grey400 1.88 → textTertiary
-              ),
-              prefixIcon: Icon(
-                Icons.title,
-                color: theme.primaryColor,
-                size: ResponsiveHelper.iconSize(context, 24),
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: AppColors.grey300),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: AppColors.grey300),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: theme.primaryColor, width: 2),
-              ),
-            ),
-            validator: (value) {
-              if (value == null || value.trim().isEmpty) {
-                return '공고 제목을 입력해주세요';
-              }
-              if (value.trim().length < 2) {
-                return '제목은 최소 2자 이상이어야 합니다';
-              }
-              if (value.trim().length > 100) {
-                return '제목은 100자 이내여야 합니다';
-              }
-              return null;
-            },
-          ),
-          SizedBox(height: ResponsiveHelper.spacing(context, 12)),
-          const Divider(height: 1, thickness: 0.5),
-          SizedBox(height: ResponsiveHelper.spacing(context, 12)),
-          // 카드 제목 (선택)
-          Text(
-            '공고 카드 제목 (선택)',
-            style: ResponsiveHelper.subtitleStyle(context).copyWith(
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          SizedBox(height: ResponsiveHelper.spacing(context, 4)),
-          // [DU319] 360·1.0 에서 '공 / 고 제목' 으로 끊겼다 — 낱말 단위 · grey500(2.68) → textTertiary(5.25)
-          Text(
-            TextLayout.keepWords('관리자 화면에서 표시할 카드 제목입니다. 비워두면 공고 제목이 사용됩니다.'),
-            semanticsLabel: '관리자 화면에서 표시할 카드 제목입니다. 비워두면 공고 제목이 사용됩니다.',
-            style: ResponsiveHelper.smallStyle(context, color: AppColors.textTertiary),
-          ),
-          SizedBox(height: ResponsiveHelper.spacing(context, 10)),
-          TextFormField(
-            controller: _groupTitleController,
-            style: ResponsiveHelper.bodyStyle(context),
-            decoration: InputDecoration(
-              hintText: '예: 5월 분류작업 묶음',
-              hintStyle: ResponsiveHelper.smallStyle(context, color: AppColors.textTertiary), // [DU319] grey400 → textTertiary
-              prefixIcon: Icon(
-                Icons.label_outline,
-                color: theme.primaryColor,
-                size: ResponsiveHelper.iconSize(context, 24),
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: AppColors.grey300),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: AppColors.grey300),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: theme.primaryColor, width: 2),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 근무 유형 선택 칩 (단기/고정)
-  Widget _buildJobTypeChip({
-    required String label,
-    required String value,
-    required IconData icon,
-  }) {
-    final isSelected = _selectedJobType == value;
-    return GestureDetector(
-      onTap: () async => _onJobTypeChanged(value),
-      child: Container(
-        // [UI-COMPACT] 수직 패딩 16→10: 칩 높이 축소
-        padding:
-            EdgeInsets.symmetric(vertical: ResponsiveHelper.spacing(context, 10)),
-        decoration: BoxDecoration(
-          color: isSelected ? Theme.of(context).primaryColor : AppColors.grey100,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: Theme.of(context).primaryColor.withValues(alpha: 0.3),
-                    blurRadius: 8,
-                    offset: const Offset(0, 4),
-                  ),
-                ]
-              : null,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon,
-                color: isSelected ? Colors.white : AppColors.grey700,
-                size: ResponsiveHelper.iconSize(context, 20)),
-            SizedBox(width: ResponsiveHelper.spacing(context, 8)),
-            Flexible(
-              child: Text(label,
-                  style: ResponsiveHelper.subtitleStyle(context).copyWith(
-                    color: isSelected ? Colors.white : AppColors.grey700,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 1),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDateSelector() {
-    return TODateSelector(
-      isLongTerm: _selectedJobType == TOType.contract,
-      selectedDates: _selectedDates,
-      onDateToggle: _onDateToggle,
-      onClearAll: _clearAllDates,
-      rangeStart: _rangeStart,
-      rangeEnd: _rangeEnd,
-      selectedWeekdays: _selectedWeekdays,
-      onRangeStartChanged: (date) => setState(() { _rangeStart = date.year == 0 ? null : date; _hasChanges = true; }),
-      onRangeEndChanged: (date) => setState(() { _rangeEnd = date; _hasChanges = true; }),
-      onWeekdayToggle: _onWeekdayToggle,
-      contractPeriodType: _contractPeriodType,
-      onContractPeriodTypeChanged: (type) => setState(() {
-        _contractPeriodType = type;
-        _hasChanges = true;
-        if (type != 'custom') _rangeEnd = null;
-        // 계약 타입 변경 시 근무 시작 가능기간 초기화
-        _workStartAvailableFrom = null;
-        _workStartAvailableUntil = null;
-      }),
-      workStartAvailableFrom: _workStartAvailableFrom,
-      workStartAvailableUntil: _workStartAvailableUntil,
-      onWorkStartAvailableFromChanged: (date) => setState(() {
-        _workStartAvailableFrom = date;
-        _hasChanges = true;
-      }),
-      onWorkStartAvailableUntilChanged: (date) => setState(() {
-        _workStartAvailableUntil = date;
-        _hasChanges = true;
-      }),
-    );
-  }
 }

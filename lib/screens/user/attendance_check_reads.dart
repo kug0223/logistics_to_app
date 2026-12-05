@@ -35,12 +35,12 @@ class AttendanceCheckReads {
   ///   실패는 throw 로 올린다 — 빈 목록으로 바꾸면 "계약 없음"과 구별되지 않는다.
   final Future<List<EmploymentContractModel>> Function(String uid) myContracts;
 
-  /// [PERF-L39 · 2026-11-26] 오늘 근무의 사업장 문서 — 목록을 읽을 때 **기다리지 않고** 미리 받아 둔다.
+  /// 오늘 근무의 사업장 문서 — 목록을 읽을 때 **기다리지 않고** 미리 받아 둔다.
   ///   출근·퇴근을 누른 뒤 같은 문서를 처음부터 다시 읽던 왕복 하나를 없앤다.
   ///   null(시험 대역 등)이면 미리 받지 않고, 누를 때 기존처럼 읽는다. 판정 권위는 그대로 서버다.
   final Future<BusinessModel?> Function(String businessId)? businessById;
 
-  /// [PERF-L38 · 판정291 B1] 서버 시각 표본(ms) — 오늘 출근할 근무가 있으면 화면을 읽을 때 **미리** 받아 둔다.
+  /// 서버 시각 표본(ms) — 오늘 출근할 근무가 있으면 화면을 읽을 때 **미리** 받아 둔다.
   ///   null(시험 대역 등)이면 미리 받지 않고 누를 때 기존 확인을 한다. 확인 실패는 null 이다(정상 근거 아님).
   final Future<int?> Function()? serverTimeMs;
 
@@ -55,7 +55,7 @@ class AttendanceCheckReads {
       todayAttendance: ({required String userId, required String applicationId}) =>
           svc.getTodayAttendance(userId: userId, applicationId: applicationId),
       myContracts: (uid) => ContractService().getByWorker(uid),
-      businessById: svc.getBusinessById,
+      businessById: svc.getBusinessByIdOrThrow, // [R6 J14] 실패는 던짐 — 미리 읽기는 삼키고 누를 때 새로 읽는다
       serverTimeMs: DeviceIntegrityService().fetchServerTimeMs,
       myApplicationsLiveComplete: svc.myApplicationsLiveComplete,
     );

@@ -23,6 +23,7 @@
 //     RI-5  callable 응답이 판정을 함께 내려 준다
 //     RI-6  §9 매트릭스
 'use strict';
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -41,8 +42,7 @@ function t(id, fn) {
   }
 }
 
-const indexSrc = () => fs
-  .readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8')
+const indexSrc = () => readServerSource()
   .split('\n').filter((l) => !l.trimStart().startsWith('//')).join('\n');
 
 function callableBody(name) {

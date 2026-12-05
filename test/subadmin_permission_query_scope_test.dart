@@ -120,51 +120,33 @@ class _SubP extends UserProvider {
   @override
   bool get subAdminPermissionsLoaded => loaded;
 
+  // [R6-T1b J22] 실제 Provider 와 같은 사실 — 하이드레이션 전에는 권한 맵이 비어 있고 구독 상태도 모름이다
+  //   (AdminPermissions 는 이 사실을 읽는다 · 옛 checkForBusiness 덮어쓰기는 더는 판정 경로가 아니다).
   @override
   MemberPermissions? permissionsForBusiness(String businessId) =>
-      perms[businessId];
+      loaded ? perms[businessId] : null;
 
   @override
-  PermissionWatchState permissionWatchStateFor(String businessId) =>
-      watchError.contains(businessId)
+  PermissionWatchState permissionWatchStateFor(String businessId) => !loaded
+      ? PermissionWatchState.unknown
+      : watchError.contains(businessId)
           ? PermissionWatchState.error
           : PermissionWatchState.verified;
+
+  @override
+  bool get permissionsLoaded => loaded;
+
+  @override
+  MemberPermissions? get memberPermissions => permissionsForBusiness(_selected);
 
   @override
   PermissionWatchState get currentBusinessPermissionHealth =>
       permissionWatchStateFor(_selected);
 
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) {
-    final p = perms[businessId];
-    return p != null && check(p);
-  }
 
-  @override
-  PermissionCheck checkForBusiness(
-      String businessId, bool Function(MemberPermissions p) check) {
-    if (!loaded) return PermissionCheck.unknown;
-    if (watchError.contains(businessId)) return PermissionCheck.error;
-    return canForBusiness(businessId, check)
-        ? PermissionCheck.allowed
-        : PermissionCheck.denied;
-  }
 
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) =>
-      checkForBusiness(_selected, check);
 
-  @override
-  bool can(bool Function(MemberPermissions p) check) =>
-      canForBusiness(_selected, check);
 
-  @override
-  bool canForAnyBusiness(bool Function(MemberPermissions p) check,
-          {required bool whenUnknown}) =>
-      !loaded
-          ? whenUnknown
-          : (currentUser?.subAdminBusinessIds ?? const <String>[])
-              .any((id) => canForBusiness(id, check));
 
   @override
   VoidCallback watchBusinessPermissions(String businessId) => () {};
@@ -191,20 +173,6 @@ class _OwnerP extends UserProvider {
   }
   @override
   bool get subAdminPermissionsLoaded => true;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(String b, bool Function(MemberPermissions p) c) => true;
-  @override
-  PermissionCheck checkForBusiness(String b, bool Function(MemberPermissions p) c) =>
-      PermissionCheck.allowed;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) c) =>
-      PermissionCheck.allowed;
-  @override
-  bool canForAnyBusiness(bool Function(MemberPermissions p) c,
-          {required bool whenUnknown}) =>
-      true;
   @override
   PermissionWatchState get currentBusinessPermissionHealth =>
       PermissionWatchState.verified;
@@ -403,7 +371,7 @@ AdminHomeSummaryModel _summary() {
 
 StaffingReadinessModel _staffing() => StaffingReadinessModel(
       available: true, partial: false, failedBusinessCount: 0,
-      publishedPostingCount: 1,
+     
       days: [
         StaffingDayData.fromMap({
           'date': _todayStr, 'requiredCount': 1, 'confirmedCount': 1,
@@ -746,7 +714,8 @@ void main() {
       expect(calls.of('roster'), ['A']);
       expect(calls.of('attendance'), ['A']);
       expect(calls.of('readiness'), ['A']);
-      expect(_texts(t), contains('출근 예정 전'));
+      // [U304b-A] 근태 loader 결과의 화면 원문이 `출근 x/y`·`출근 예정 전` → `누적 출퇴근 기록 · 출근 I건 · 퇴근 O건` 으로 바뀌었다.
+      expect(_texts(t), contains('누적 출퇴근 기록'));
     });
 
     testWidgets('SPH-3 A↔B 전환 — B 에서 금지 조회 0, A 값이 남지 않고, A 로 돌아오면 다시 읽는다',
@@ -755,20 +724,20 @@ void main() {
       final up = _SubP(
           assigned: ['A', 'B'], perms: {'A': _toPerm, 'B': _wagePerm});
       await _pumpHome(t, up, calls);
-      expect(_texts(t), contains('출근 예정 전'));
+      expect(_texts(t), contains('누적 출퇴근 기록'));
 
       up.switchTo('B');
       await _frames(t);
       expect(calls.of('roster'), ['A'], reason: 'B 로 바꾼 뒤 명단을 묻지 않는다');
       expect(calls.of('readiness'), ['A']);
       expect(calls.of('staffing'), ['A', 'B']);
-      expect(_texts(t), isNot(contains('출근 예정 전')), reason: 'A 의 출근 값이 B 에 남으면 안 된다');
+      expect(_texts(t), isNot(contains('누적 출퇴근 기록')), reason: 'A 의 출근 값이 B 에 남으면 안 된다');
 
       up.switchTo('A');
       await _frames(t);
       expect(calls.of('roster'), ['A', 'A']);
       expect(calls.of('readiness').last, 'A');
-      expect(_texts(t), contains('출근 예정 전'));
+      expect(_texts(t), contains('누적 출퇴근 기록'));
     });
 
     testWidgets('SPH-4 같은 사업장에서 권한이 바뀌면 그 loader 만 다시 돈다', (t) async {
@@ -786,14 +755,14 @@ void main() {
       expect(calls.of('roster'), ['B']);
       expect(calls.count('readiness'), 0, reason: '공고 권한은 그대로다');
       expect(calls.count('staffing'), staffingBefore, reason: '권한과 무관한 loader 는 다시 돌지 않는다');
-      expect(_texts(t), contains('출근 예정 전'));
+      expect(_texts(t), contains('누적 출퇴근 기록'));
 
       // 회수 → 묻지 않고 값을 지운다.
       up.perms['B'] = _wagePerm;
       up.changed();
       await _frames(t);
       expect(calls.of('roster'), ['B']);
-      expect(_texts(t), isNot(contains('출근 예정 전')));
+      expect(_texts(t), isNot(contains('누적 출퇴근 기록')));
     });
 
     testWidgets('SPH-5 권한 확인 전에는 묻지 않고, 확인되면 그때 읽는다', (t) async {

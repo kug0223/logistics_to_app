@@ -1,13 +1,13 @@
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 /// [SA-AUDIT.49] 슈퍼관리자 쓰기의 안내가 실제 서버 결과와 맞는가.
 ///   근거(LOCAL, DEV 배포 원본 직접 실행): c49/sa49-biz.json · c49/sa49-blacklist.json
 ///     - 사업장 비활성: 연쇄가 돌면 진행 공고 마감·대기 반려·확정 21건 취소, 안 돌면 공고가 근로자 목록에 그대로.
 ///       어느 쪽이든 재활성으로 복구되지 않는다.
 ///     - 블랙리스트 사유: 지원 거절·로그인 안내에 그대로 보인다.
-String _src(String p) => File(p).readAsStringSync().replaceAll('\r\n', '\n');
+String _src(String p) => readAppSource(p).replaceAll('\r\n', '\n');
 
 void main() {
   final biz = _src('lib/screens/super_admin/all_businesses_screen.dart');

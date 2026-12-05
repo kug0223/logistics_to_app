@@ -1,6 +1,7 @@
 import 'contract_template_model.dart';
 import 'employment_contract_model.dart';
 import '../../utils/firestore_helper.dart';
+import '../../presentation/status_tables.dart' show StatusPresentations;
 
 /// 보관된 계약서 슬롯 — applicationId 없는 5-필드 전용 모델.
 /// ContractSlot(applicationId 포함)을 재사용하지 않는다.
@@ -140,16 +141,9 @@ class HistoricalContractDetail {
   /// 알 수 없는 값(null·미래 신규 상태 포함)은 "보존됨"으로 표시한다.
   /// 원시 값은 [status] 필드에 그대로 보존된다.
   String get displayStatus {
-    switch (status) {
-      case 'completed':
-        return '계약 완료';
-      case 'voided':
-        return '계약 무효화';
-      case 'pending_employer':
-      case 'pending_worker':
-        return '서명 대기';
-      default:
-        return '보존됨';
-    }
+    // [R6-B J31 · A7 §5-16] 이름 = 계약 표(관리자 · 이력 화면은 관리자 전용) — '계약 무효화' → '무효'
+    //   · '서명 대기' → '사업주 서명 대기' / '근무자 서명 대기'(누구 차례인지).
+    final p = StatusPresentations.ofContractRaw(status);
+    return p.known ? p.label : '보존됨';
   }
 }

@@ -13,6 +13,10 @@ import '../pickers/date_picker_bottom_sheet.dart';
 import 'styled_dialog.dart';
 import '../common/app_empty_state.dart';
 import '../../utils/text_layout.dart';
+import '../../api/api_code.dart';
+import '../../utils/server_reject_codes.dart' show serverOutcomeUnknownCodes;
+import '../../time/time.dart';
+import '../../presentation/presentation.dart' show StatusPresentations;
 
 /// 고정근무 관리 다이얼로그
 class LongTermWorkManagementDialog extends StatefulWidget {
@@ -56,7 +60,7 @@ class _LongTermWorkManagementDialogState
           child: longTermWorks.isEmpty
               ? _buildEmptyState()
               : Builder(builder: (context) {
-                  final now = DateTime.now();
+                  final now = AppClock.now();
                   return ListView.builder(
                     padding: ResponsiveHelper.cardPadding(context),
                     itemCount: longTermWorks.length,
@@ -219,14 +223,16 @@ class _LongTermWorkManagementDialogState
     String statusText;
     String? detailText;
 
+    // [R6-B J31/J32] 이름·아이콘·색 = 퇴사 표(StatusPresentations.resign) 한 곳 — '퇴사 승인 대기중' → '퇴사 승인 대기 중'(A7 §5-3)
+    //   · 거절 error → neutral(A7 §5-19 · 지난 사건) · 승인 아이콘 check_circle → 표 check_circle_outline.
+    final rs = StatusPresentations.ofResign(app.resignStatus);
     switch (app.resignStatus) {
-      case AppStatus.pending:
-        // [DU271] 의미색 10% 면·원색 글자(1.99~3.23) → 토큰 쌍(대기 4.81·거절 5.80·승인 6.47)
-        bgColor = AppColors.warningBg;
-        textColor = AppColors.warningDark;
-        icon = Icons.schedule;
-        statusText = '퇴사 승인 대기중';
-        final requestDate = DateFormat('M월 d일').format(app.resignRequestDate ?? DateTime.now());
+      case AppStatus.pending: // presentation-ok: J31 이름·아이콘·색 = 퇴사 표 · 이 분기는 날짜·사유 안내 문장만
+        bgColor = rs.bg;
+        textColor = rs.fg;
+        icon = rs.icon!;
+        statusText = rs.label;
+        final requestDate = DateFormat('M월 d일').format(app.resignRequestDate ?? AppClock.now());
         // [D3-RETRO-EXCLUDE] 소급 요청은 자동 승인되지 않는다 — 일정은 서버와 같은 식(KST 날짜)으로 정한다.
         //   이전 식(경과 시간 floor)은 D+3 이 지나면 음수 일수를 보였다.
         final plan = ResignAutoApproval.of(
@@ -236,20 +242,20 @@ class _LongTermWorkManagementDialogState
         );
         detailText = '$requestDate 퇴사 요청 (${plan.workerDetailText})';
         break;
-      case AppStatus.rejected:
-        bgColor = AppColors.errorBg;
-        textColor = AppColors.errorDark;
-        icon = Icons.cancel;
-        statusText = '퇴사 요청 거절됨';
+      case AppStatus.rejected: // presentation-ok: J31 이름·아이콘·색 = 퇴사 표 · 이 분기는 날짜·사유 안내 문장만
+        bgColor = rs.bg;
+        textColor = rs.fg;
+        icon = rs.icon!;
+        statusText = rs.label;
         detailText = app.resignRejectReason ?? '사유 없음';
         break;
       case AppStatus.approved:
-      case AppStatus.autoApproved:
-        bgColor = AppColors.successBg;
-        textColor = AppColors.successDark;
-        icon = Icons.check_circle;
-        statusText = app.resignStatus == AppStatus.autoApproved ? '퇴사 자동 승인됨' : '퇴사 승인됨';
-        final resignDate = DateFormat('M월 d일').format(app.actualResignDate ?? DateTime.now());
+      case AppStatus.autoApproved: // presentation-ok: J31 이름·아이콘·색 = 퇴사 표 · 이 분기는 날짜·사유 안내 문장만
+        bgColor = rs.bg;
+        textColor = rs.fg;
+        icon = rs.icon!;
+        statusText = rs.label;
+        final resignDate = DateFormat('M월 d일').format(app.actualResignDate ?? AppClock.now());
         detailText = '$resignDate자로 퇴사 처리';
         break;
       default:
@@ -349,15 +355,15 @@ class _LongTermWorkManagementDialogState
       final resignDate = await DatePickerBottomSheet.show(
         context: context,
         title: '퇴사 희망일 선택',
-        minDate: DateTime.now(),
-        maxDate: app.workEndDate ?? DateTime.now().add(const Duration(days: 365)),
+        minDate: AppClock.now(),
+        maxDate: app.workEndDate ?? AppClock.now().add(const Duration(days: 365)),
       );
 
       if (resignDate == null || !mounted) return;
 
       // [D3-RETRO-EXCLUDE] 희망일이 오늘(KST)보다 이르면 소급 요청 — 서버가 자동 승인하지 않는다.
       final isRetro = ResignAutoApproval.isRetro(
-          requestedAt: DateTime.now(), requestDate: resignDate);
+          requestedAt: AppClock.now(), requestDate: resignDate);
       final confirmed = await DialogHelper.showConfirm(
         context,
         title: '퇴사 요청',
@@ -384,22 +390,22 @@ class _LongTermWorkManagementDialogState
       if (success) {
         ToastHelper.showSuccess('퇴사 요청이 완료되었습니다.');
         widget.onChanged();
-        // [PERF-L46] 이 창은 열 때 받은 목록을 그린다 — 남겨 두면 방금 한 요청이 반영되지 않은 버튼이 그대로 보였다.
+        // 이 창은 열 때 받은 목록을 그린다 — 남겨 두면 방금 한 요청이 반영되지 않은 버튼이 그대로 보였다.
         //   닫고, 뒤 화면이 새로 읽은 상태로 보여 준다.
         Navigator.pop(context);
       } else {
         ToastHelper.showError('퇴사 요청 중 오류가 발생했습니다.');
       }
     } on FirebaseFunctionsException catch (e) {
-      // [AUD-5 ②-2] 예전에는 모든 실패가 '퇴사 요청 중 오류' 하나였다 — 응답만 끊기고 서버는 PENDING 을 기록한 경우에도
+      // 예전에는 모든 실패가 '퇴사 요청 중 오류' 하나였다 — 응답만 끊기고 서버는 PENDING 을 기록한 경우에도
       //   실패라고 말했고(3일 뒤 자동 승인), 재시도는 '이미 진행 중' 거절을 같은 오류로 보여 창이 그대로 남았다.
       if (!mounted) return;
       final msg = e.message ?? '';
-      if (e.code == 'failed-precondition' && msg.contains('이미 진행 중인 퇴사 요청')) {
+      if (e.code == ApiCode.failedPrecondition && msg.contains('이미 진행 중인 퇴사 요청')) {
         // 이미 접수돼 있다(앞선 시도가 실제로 기록됐을 수 있다) — 실패가 아니라 현재 상태로 맞춘다.
         ToastHelper.showSuccess('이미 퇴사 요청이 접수돼 있어요.');
         _reloadParentAndClose();
-      } else if (const {'deadline-exceeded', 'unavailable', 'internal', 'unknown', 'cancelled'}.contains(e.code)) {
+      } else if (serverOutcomeUnknownCodes.contains(e.code)) { // [R6-C2 · J16] 표준 결과 모름 집합(aborted 포함) — 화면별 집합 0
         // 결과를 모른다 — 요청이 접수됐을 수 있으니 실패로 단정하지 않고, 뒤 화면이 서버 상태를 다시 읽게 한다.
         ToastHelper.showWarning('응답을 받지 못했어요. 퇴사 요청이 접수됐는지 목록에서 확인해 주세요.');
         _reloadParentAndClose();
@@ -414,7 +420,7 @@ class _LongTermWorkManagementDialogState
     }
   }
 
-  /// [AUD-5 ②-2] 서버 상태가 이 창이 그린 목록과 달라졌을 수 있다 — 뒤 화면이 다시 읽게 하고 닫는다.
+  /// 서버 상태가 이 창이 그린 목록과 달라졌을 수 있다 — 뒤 화면이 다시 읽게 하고 닫는다.
   void _reloadParentAndClose() {
     widget.onChanged();
     if (mounted) Navigator.pop(context);
@@ -441,7 +447,7 @@ class _LongTermWorkManagementDialogState
       if (success) {
         ToastHelper.showSuccess('퇴사 요청이 취소되었습니다.');
         widget.onChanged();
-        Navigator.pop(context); // [PERF-L46] 위와 같다 — 낡은 목록을 남기지 않는다
+        Navigator.pop(context); // 위와 같다 — 낡은 목록을 남기지 않는다
       } else {
         ToastHelper.showError('취소 중 오류가 발생했습니다.');
       }

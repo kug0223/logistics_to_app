@@ -114,7 +114,7 @@ class _AttendanceRuleGuideViewState extends State<AttendanceRuleGuideView> {
               onPressed: () => setState(() => _showExamples = !_showExamples),
               style: TextButton.styleFrom(padding: EdgeInsets.zero),
               child: Text(_showExamples ? '시간 예시 접기' : '시간 예시 보기',
-                  // [DU1 구현127 C124-2] 현 위치 사례 펼침/접기 보조 행동 글자 — infoDark(#1976D2)는 초대 수락 grey50 상자에서 4.41:1
+                  // 현 위치 사례 펼침/접기 보조 행동 글자 — infoDark(#1976D2)는 초대 수락 grey50 상자에서 4.41:1
                   //   (작은 글 4.5 미만, 구현127 관측). 앱의 행동 파랑 brand(흰 5.58 · grey50 5.35)로 한 값만 바꾼다. 크기·굵기·문구·배치·상태는 그대로.
                   style: ResponsiveHelper.smallStyle(context, color: AppColors.brand)),
             ),

@@ -3,6 +3,7 @@ import '../../models/core/application_model.dart';
 import '../../utils/calendar_helper.dart';
 import '../../utils/format_helper.dart';
 import '../../theme/app_colors.dart';
+import '../../time/kst.dart';
 import 'app_calendar.dart';
 
 /// 사용자 근무 스케줄 캘린더
@@ -53,19 +54,19 @@ class ScheduleCalendar extends StatelessWidget {
     //   서버(`callableSetAvailability`)와 `filterValidDates` 가 KST day key 로
     //   `today ~ +90일` 을 자르는데, 여기만 기기 날짜를 쓰면 기기 시간대에
     //   따라 **저장되지 않을 날짜를 열어 주게** 된다.
-    final kstToday = FormatHelper.toKstDate(DateTime.now());
-    final todayOnly = DateTime(kstToday.year, kstToday.month, kstToday.day);
-    final maxDate = todayOnly.add(const Duration(days: 90));
+    //   [R6-B J27] 오늘 = Kst.today() · 달력 칸 = Kst.dayOfCivil(성분) — 둘 다 근무일 키라 비교가 기기 시간대와 무관.
+    final todayOnly = Kst.today();
+    final maxDate = Kst.addDays(todayOnly, 90);
 
     // 에디트 모드 enabledDayPredicate: today~+90 이내만 활성화
     bool editModePredicate(DateTime day) {
-      final dayOnly = DateTime(day.year, day.month, day.day);
+      final dayOnly = Kst.dayOfCivil(day);
       return !dayOnly.isBefore(todayOnly) && !dayOnly.isAfter(maxDate);
     }
 
     // 일반 모드 enabledDayPredicate: 과거는 이벤트 있을 때만, 미래 항상
     bool normalModePredicate(DateTime day) {
-      final dayOnly = DateTime(day.year, day.month, day.day);
+      final dayOnly = Kst.dayOfCivil(day);
       if (!dayOnly.isBefore(todayOnly)) return true;
       final events = dateIndex != null
           ? CalendarHelper.getEventsForDayFromIndex(day, dateIndex!)
@@ -143,7 +144,7 @@ class ScheduleCalendar extends StatelessWidget {
         }
 
         if (hasPending) {
-          if (shortTermApps.any((a) => a.status == AppStatus.pending)) {
+          if (shortTermApps.any((a) => a.status == AppStatus.pending)) {  // presentation-ok: J32 승인 예외 — 달력 범례 점 색은 기존 명시 판정(DU1 후속101 C101-3 · 장기 별 warningDark 와 구분) · 상태 칩 아님
             // [DU1 후속101 C101-3] 단기 대기 점 warningMedium(#FB8C00, 흰 바탕 2.37) → warningDarkest(#E65100, 3.79).
             //   같은 주황 계열이라 '대기 = 주황 점' 의미와 홈 이번 주 대기 점(같은 색)이 그대로 이어진다.
             markers.add(_dot(AppColors.warningDarkest, isLongTerm: false, halo: onFilled));
@@ -180,7 +181,7 @@ class ScheduleCalendar extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: onFilledBackground ? Colors.white : AppColors.info,
+                  color: onFilledBackground ? AppColors.surface : AppColors.info,
                   width: 1.5,
                 ),
               ),
@@ -228,11 +229,11 @@ class ScheduleCalendar extends StatelessWidget {
   ///   별(10px)은 점(7px)보다 3px 높아 꼭대기가 날짜 숫자 밑선에 거의 닿는다. 위쪽까지 테두리를 그리면
   ///   선택일의 흰 숫자와 흰 테두리가 이어져 숫자가 별에 붙어 보이므로 위쪽은 그리지 않는다.
   static const List<Shadow> _starHalo = [
-    Shadow(color: Colors.white, offset: Offset(1, 0)),
-    Shadow(color: Colors.white, offset: Offset(-1, 0)),
-    Shadow(color: Colors.white, offset: Offset(0, 1)),
-    Shadow(color: Colors.white, offset: Offset(0.7, 0.7)),
-    Shadow(color: Colors.white, offset: Offset(-0.7, 0.7)),
+    Shadow(color: AppColors.surface, offset: Offset(1, 0)),
+    Shadow(color: AppColors.surface, offset: Offset(-1, 0)),
+    Shadow(color: AppColors.surface, offset: Offset(0, 1)),
+    Shadow(color: AppColors.surface, offset: Offset(0.7, 0.7)),
+    Shadow(color: AppColors.surface, offset: Offset(-0.7, 0.7)),
   ];
 
   Widget _dot(Color color, {required bool isLongTerm, bool halo = false}) {
@@ -248,7 +249,7 @@ class ScheduleCalendar extends StatelessWidget {
         shape: BoxShape.circle,
         // 흰 테두리 1px — 옆 점과의 간격(margin 1.5 × 2 = 3)보다 좁아 이웃 점을 덮지 않고,
         //   점 위 숫자 밑선과의 간격(약 3px)도 남긴다(1.5px 는 DPR1 에서 숫자 7 끝과 이어져 보였다).
-        boxShadow: halo ? const [BoxShadow(color: Colors.white, spreadRadius: 1)] : null,
+        boxShadow: halo ? const [BoxShadow(color: AppColors.surface, spreadRadius: 1)] : null,
       ),
     );
   }

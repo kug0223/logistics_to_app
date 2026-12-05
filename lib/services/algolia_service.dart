@@ -64,7 +64,8 @@ class AlgoliaService {
 
       if (response.statusCode != 200) {
         if (kDebugMode) debugPrint('❌ Algolia 검색 실패 (${response.statusCode}): ${response.body}');
-        return [];
+        // [R6-B J14] 검색 실패 ≠ 결과 0건 — 호출부(일자리 탭)가 실패 화면·다시 시도로 받는다.
+        throw StateError('Algolia 검색 실패 (${response.statusCode})');
       }
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -74,8 +75,9 @@ class AlgoliaService {
           .whereType<String>()
           .toList();
     } catch (e) {
+      // [R6-B J14] 검색 실패를 빈 결과로 접지 않는다 — 일자리 탭 _loadTOs 의 catch 가 실패 화면을 낸다.
       debugPrint('❌ Algolia 검색 오류: $e');
-      return [];
+      rethrow;
     }
   }
 }

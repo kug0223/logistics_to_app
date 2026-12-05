@@ -402,12 +402,12 @@ class _NotificationCardState extends State<NotificationCard>
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               const Icon(Icons.drafts_outlined,
-                                  color: Colors.white, size: 22),
+                                  color: AppColors.textOnDark, size: 22),
                               const SizedBox(height: 2),
                               Text(
                                 '읽음',
                                 style: ResponsiveHelper.tinyStyle(context,
-                                    color: Colors.white),
+                                    color: AppColors.textOnDark),
                               ),
                             ],
                           ),
@@ -423,11 +423,11 @@ class _NotificationCardState extends State<NotificationCard>
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.delete_outline, color: Colors.white, size: 22),
+                            const Icon(Icons.delete_outline, color: AppColors.textOnDark, size: 22),
                             const SizedBox(height: 2),
                             Text(
                               '삭제',
-                              style: ResponsiveHelper.tinyStyle(context, color: Colors.white),
+                              style: ResponsiveHelper.tinyStyle(context, color: AppColors.textOnDark),
                             ),
                           ],
                         ),

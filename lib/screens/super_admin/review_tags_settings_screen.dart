@@ -5,7 +5,6 @@
 //   같은 전환에서 **대비까지 함께** 옮긴다(계약 관리 화면이 쓰는 flat TabBar 계약).
 
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import '../../utils/responsive_helper.dart';
 import '../../utils/text_layout.dart';
@@ -20,6 +19,8 @@ import '../../widgets/common/app_page_scaffold.dart';
 import '../../widgets/common/loading_widget.dart';
 import '../../widgets/common/app_tab_label.dart';
 import '../../utils/action_guard.dart';
+import '../../permissions/admin_permissions.dart';
+import 'review_tags_settings_reads.dart';
 
 /// 리뷰 태그 관리 화면
 ///
@@ -45,7 +46,6 @@ class ReviewTagsSettingsScreen extends StatefulWidget {
 
 class _ReviewTagsSettingsScreenState extends State<ReviewTagsSettingsScreen> 
     with SingleTickerProviderStateMixin {
-  FirebaseFirestore get _firestore => FirebaseFirestore.instance;
   late TabController _tabController;
   
   bool _isLoading = true;
@@ -58,9 +58,6 @@ class _ReviewTagsSettingsScreenState extends State<ReviewTagsSettingsScreen>
     'businessPositive': 'businessPositiveTags',
     'businessImprovement': 'businessImprovementTags',
   };
-
-  DocumentReference<Map<String, dynamic>> get _doc =>
-      _firestore.collection('settings').doc('review_tags');
 
   List<String> _listOf(String type) => switch (type) {
         'positive' => _positiveTags,
@@ -81,7 +78,7 @@ class _ReviewTagsSettingsScreenState extends State<ReviewTagsSettingsScreen>
     _tabController = TabController(length: 2, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (!context.read<UserProvider>().isSuperAdmin) {
+      if (AdminPermissions.fromUserProvider(context.read<UserProvider>()).role != AdminRole.superAdmin) {
         Navigator.pop(context);
         return;
       }
@@ -97,8 +94,7 @@ class _ReviewTagsSettingsScreenState extends State<ReviewTagsSettingsScreen>
 
   Future<Map<String, dynamic>?> _read() async {
     if (widget.load != null) return widget.load!();
-    final doc = await _doc.get();
-    return doc.exists ? doc.data() : null;
+    return readReviewTagsDoc();
   }
 
   void _apply(Map<String, dynamic> data) {
@@ -116,10 +112,7 @@ class _ReviewTagsSettingsScreenState extends State<ReviewTagsSettingsScreen>
         // 문서가 없으면 기본 목록으로 한 번 만든다. 이미 누가 만들었으면 덮지 않는다.
         final defaults = ReviewTagsModel.defaults().toMap();
         if (widget.load == null) {
-          await _firestore.runTransaction((tx) async {
-            if ((await tx.get(_doc)).exists) return;
-            tx.set(_doc, {...defaults, 'updatedAt': FieldValue.serverTimestamp()});
-          });
+          await createReviewTagsIfAbsent(defaults);
           data = await _read() ?? defaults;
         } else {
           data = defaults;
@@ -140,10 +133,7 @@ class _ReviewTagsSettingsScreenState extends State<ReviewTagsSettingsScreen>
   Future<void> _mutate(String type, String tag, {required bool add}) async {
     final field = _fields[type]!;
     if (widget.mutate != null) return widget.mutate!(field, tag, add: add);
-    await _doc.update({
-      field: add ? FieldValue.arrayUnion([tag]) : FieldValue.arrayRemove([tag]),
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    await mutateReviewTag(field, tag, add: add);
   }
 
   /// 저장 뒤(성공·실패 모두) 서버 값으로 화면을 맞춘다.
@@ -152,7 +142,9 @@ class _ReviewTagsSettingsScreenState extends State<ReviewTagsSettingsScreen>
       final data = await _read();
       if (data != null && mounted) setState(() => _apply(data));
     } catch (e) {
+      // [J14] 다시 읽기 실패 — 화면 목록이 최신이 아닐 수 있다고 알린다('다시 불러왔다'고 말하지 않는다).
       debugPrint('❌ 태그 다시 읽기 실패: $e');
+      if (mounted) ToastHelper.showWarning('저장된 태그 목록을 다시 불러오지 못했어요. 화면을 닫았다 열면 최신 목록을 볼 수 있어요');
     }
   }
 
@@ -341,7 +333,7 @@ class _ReviewTagsSettingsScreenState extends State<ReviewTagsSettingsScreen>
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
+            color: AppColors.shadow05,
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),

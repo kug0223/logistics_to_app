@@ -10,6 +10,7 @@ import '../../utils/navigation_key.dart';
 import '../../services/app_version_service.dart';
 import '../../utils/perf_log.dart';
 import 'forced_update_screen.dart';
+import '../../theme/app_colors.dart';
 
 class SplashScreen extends StatefulWidget {
   /// [VERSION-GATE] 테스트가 실제 Navigation 까지 돌릴 수 있게 판정만 주입한다.
@@ -114,7 +115,12 @@ class _SplashScreenState extends State<SplashScreen>
 
     // 애니메이션이 아직이면 조금 기다렸다 보낸다(시각적 점프 방지).
     if (_entryController.status != AnimationStatus.completed) {
-      await _entryController.forward().orCancel.catchError((_) => 0.0);
+      // orCancel 은 화면이 닫혀 티커가 취소될 때만 TickerCanceled 로 끝난다 — 기다릴 것이 없을 뿐 오류가 아니다.
+      try {
+        await _entryController.forward().orCancel;
+      } on TickerCanceled {
+        // 아래 mounted 검사가 처리한다.
+      }
       if (!mounted || seq != _gateSeq) return;
     }
 
@@ -273,7 +279,7 @@ class _SplashLoadingColumn extends StatelessWidget {
           width: 22,
           height: 22,
           child: CircularProgressIndicator(
-            color: Color(0x99FFFFFF),
+            color: AppColors.textOnDarkMuted60,
             strokeWidth: 2,
           ),
         ),
@@ -385,7 +391,7 @@ class _SplashBody extends StatelessWidget {
               height: size.width * 0.75,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.white.withValues(alpha: 0.07),
+                color: AppColors.surface.withValues(alpha: 0.07),
               ),
             ),
           ),
@@ -398,7 +404,7 @@ class _SplashBody extends StatelessWidget {
               height: size.width * 0.65,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.white.withValues(alpha: 0.05),
+                color: AppColors.surface.withValues(alpha: 0.05),
               ),
             ),
           ),
@@ -424,7 +430,7 @@ class _SplashLogo extends StatelessWidget {
           style: TextStyle(
             fontSize: 58,
             fontWeight: FontWeight.w800,
-            color: Colors.white,
+            color: AppColors.textOnDark,
             letterSpacing: 4,
             height: 1,
           ),
@@ -438,7 +444,7 @@ class _SplashLogo extends StatelessWidget {
             height: 9,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Colors.white.withValues(alpha: 0.75),
+              color: AppColors.surface.withValues(alpha: 0.75),
             ),
           ),
         ),
@@ -456,7 +462,7 @@ class _SplashTagline extends StatelessWidget {
       '나에게 딱 맞는 알바 매칭',
       style: TextStyle(
         fontSize: 14,
-        color: Colors.white.withValues(alpha: 0.75),
+        color: AppColors.textOnDark.withValues(alpha: 0.75),
         fontWeight: FontWeight.w400,
         letterSpacing: 0.5,
       ),
@@ -483,7 +489,7 @@ class _PulseDots extends StatelessWidget {
             height: 6,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Colors.white.withValues(alpha: 0.2 + opacity * 0.6),
+              color: AppColors.surface.withValues(alpha: 0.2 + opacity * 0.6),
             ),
           );
         }),

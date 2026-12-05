@@ -22,9 +22,9 @@ import 'package:ALfit/screens/payroll/payslip_period_helper.dart';
 import 'package:ALfit/utils/attendance_list_pdf.dart';
 import 'package:ALfit/utils/off_main.dart';
 import 'package:ALfit/utils/pdf_font_cache.dart';
+import 'support/app_source.dart';
 
-String _code(String p) => File(p)
-    .readAsStringSync()
+String _code(String p) => readAppSource(p)
     .replaceAll('\r\n', '\n')
     .split('\n')
     .map((l) {

@@ -3,6 +3,7 @@
 
 import 'package:flutter/material.dart';
 import '../models/core/id_card_access_request_model.dart';
+import '../presentation/presentation.dart';
 import '../services/firestore_service.dart';
 import '../theme/app_colors.dart';
 import 'responsive_helper.dart';
@@ -20,10 +21,12 @@ class IdCardHelper {
   /// [targetUserIds] - 대상 사용자 UID 목록
   /// 
   /// 반환: {userId: 'approved' | 'pending' | 'none'}
+  /// [bundle7] [viaBundle] = 데워진 읽기 묶음으로 판정만 받는다(응답·상태 문자열 같음 · 만료 정리는 비동기 1회).
   static Future<Map<String, String>> loadStatusBatch({
     required FirestoreService firestoreService,
     required String requesterId,
     required List<String> targetUserIds,
+    bool viaBundle = false,
   }) async {
     if (targetUserIds.isEmpty) return {};
 
@@ -32,14 +35,16 @@ class IdCardHelper {
       final accessMap = await firestoreService.checkIdCardAccessBatch(
         requesterId: requesterId,
         targetUserIds: targetUserIds,
+        viaBundle: viaBundle,
       );
       return {
         for (final uid in targetUserIds)
           uid: _toStatusString(accessMap[uid]),
       };
-    } catch (e) {
+    } catch (e) { // err-ok: J14 선택 필드(신분증 배지)만 '확인 불가'(unknown) — 명단·확정 본문은 그대로 · 요청 가능으로 세지 않음
+      // 예전에는 {} 라 모든 사람이 '신분증미요청'(요청 가능)으로 보였다. 못 읽은 칸만 모름으로 말한다.
       debugPrint('⚠️ 신분증 상태 조회 실패: $e');
-      return {};
+      return {for (final uid in targetUserIds) uid: IdCardBadgeStatus.unknown};
     }
   }
 
@@ -68,74 +73,12 @@ class IdCardHelper {
   }
 
   /// 신분증 상태 정보 가져오기
+  ///   [R5-T2] 상태 → 아이콘·문구·색은 표시 표 `IdCardBadgePresentations`(lib/presentation/id_card_badge_table.dart) 한 곳 —
+  ///   예전 switch 9 갈래 + default(→ 'none' 값)와 같은 답(test/presentation/id_card_badge_table_test.dart).
+  ///   색을 고른 '왜'(R7-P1-6 §14 · impl_58/59)는 표 파일 머리에 있다.
   static IdCardStatusInfo getStatusInfo(String status) {
-    switch (status) {
-      // [R7-P1-6 §14] 완료된 것은 참고 정보다 — gray.
-      //   green은 `확정`(약속이 섰다)에 쓴다. 서류가 갖춰진 사실까지 green으로
-      //   말하면 한 카드에 강한 색이 여러 개가 되고, 정작 지금 눌러야 하는
-      //   것이 묻힌다.
-      case 'approved':
-        return IdCardStatusInfo(
-          icon: Icons.verified,
-          label: '신분증완료',
-          color: AppColors.grey500,
-        );
-      case 'pending':
-        return IdCardStatusInfo(
-          icon: Icons.hourglass_top,
-          label: '신분증요청중',
-          color: AppColors.warning,
-        );
-      case 'expired':
-        return IdCardStatusInfo(
-          icon: Icons.timer_off_outlined,
-          label: '신분증만료',
-          color: AppColors.grey500,
-        );
-      // [R7-P1-6 §14] rejected는 **과거 사실**이다. red 배지로 계속 띄우면
-      //   그 사람이 문제인 것처럼 읽히는데, 실제로 해야 할 일은 다시 요청하는
-      //   것이다. 지금 할 수 있는 일이므로 orange, 문구도 다음 행동으로 쓴다.
-      //   실제 `[재요청]` 버튼은 action row가 갖는다(isRequestable에 포함).
-      case 'rejected':
-        return IdCardStatusInfo(
-          icon: Icons.replay,
-          label: '신분증 재요청 필요',
-          color: AppColors.warningDark,
-        );
-      // [impl_58 · server_296 §2] 열람 권한이 왜 끝났는지 — 둘 다 다시 요청하면 된다(요청 가능 · 행의 [재요청]).
-      case 'revokedLegacy':
-        return IdCardStatusInfo(
-          icon: Icons.replay,
-          label: '자동 열람 종료',
-          color: AppColors.warningDark,
-        );
-      case 'revokedExpired':
-        return IdCardStatusInfo(
-          icon: Icons.timer_off_outlined,
-          label: '열람 7일 지남',
-          color: AppColors.warningDark,
-        );
-      // [impl_59 · server_296 §2] 이 열람권으로는 볼 수 없는 이유 — 사실 안내(회색). 할 일이 정해진 두 사유(위)와 색을 나눈다.
-      case 'revokedNotMember':
-        return IdCardStatusInfo(
-          icon: Icons.lock_outline,
-          label: '열람 대상이 아니에요',
-          color: AppColors.grey500,
-        );
-      case 'revokedInactive':
-        return IdCardStatusInfo(
-          icon: Icons.event_busy_outlined,
-          label: '확정된 근무가 아니라 열람할 수 없어요',
-          color: AppColors.grey500,
-        );
-      case 'none':
-      default:
-        return IdCardStatusInfo(
-          icon: Icons.lock_outline,
-          label: '신분증미요청',
-          color: AppColors.grey400,
-        );
-    }
+    final l = IdCardBadgePresentations.of(status);
+    return IdCardStatusInfo(icon: l.icon, label: l.label, color: l.color);
   }
   // ═══════════════════════════════════════════════════════════
   // 일괄 신분증 요청 기능
@@ -153,6 +96,7 @@ class IdCardHelper {
   /// [userIds] - 필터링할 사용자 ID 목록
   ///
   /// 반환: 요청 가능 상태(none/expired/rejected)인 사용자 ID 목록
+  // 판정 대기 J42: 시험 전용(앱 호출 0)
   static List<String> filterRequestableUsers({
     required Map<String, String> statusMap,
     required List<String> userIds,
@@ -282,7 +226,7 @@ class IdCardHelper {
                             vertical: ResponsiveHelper.spacing(context, 12),
                           ),
                           decoration: BoxDecoration(
-                            color: isSelected ? AppColors.brandSurface : Colors.white,
+                            color: isSelected ? AppColors.brandSurface : AppColors.surface,
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: isSelected ? AppColors.brand : AppColors.grey300,
@@ -322,7 +266,7 @@ class IdCardHelper {
                       hintText: '사유를 입력해주세요',
                       hintStyle: ResponsiveHelper.bodyStyle(context, color: AppColors.grey400),
                       filled: true,
-                      fillColor: Colors.white,
+                      fillColor: AppColors.surface,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide(color: AppColors.border),
@@ -457,23 +401,6 @@ class IdCardHelper {
     );
   }
 
-  /// 신분증 상태 배지 (컴팩트 버전 - 아이콘만)
-  static Widget buildStatusIcon(BuildContext context, String status, {double size = 16}) {
-    final info = getStatusInfo(status);
-    
-    return Container(
-      padding: EdgeInsets.all(ResponsiveHelper.spacing(context, 4)),
-      decoration: BoxDecoration(
-        color: info.color.withValues(alpha: 0.15),
-        shape: BoxShape.circle,
-      ),
-      child: Icon(
-        info.icon,
-        size: ResponsiveHelper.iconSize(context, size),
-        color: info.color,
-      ),
-    );
-  }
 }
 
 /// 신분증 상태 정보 클래스

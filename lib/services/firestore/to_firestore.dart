@@ -53,10 +53,12 @@ Map<String, dynamic> slotDeadlineUpdateData({
       final parts = newDef.startTime.split(':');
       if (parts.length >= 2) {
         // startTime은 항상 KST — DateTime.utc()로 생성 후 KST→UTC(-9h) 변환
-        deadline = DateTime.utc(
-          slot.date.year, slot.date.month, slot.date.day,
-          int.tryParse(parts[0]) ?? 0, int.tryParse(parts[1]) ?? 0,
-        ).subtract(const Duration(hours: 9)).subtract(Duration(hours: hoursBeforeStart));
+        // [D296-DL-01] 근무일은 KST 달력일로 정한다 — slot.date 는 KST 자정 instant 를 기기 시간대로 읽은 값이라
+        //   UTC·미국 기기에서 .day 가 하루 앞선다(마감이 하루 일찍). FormatHelper.toKstDate 는 기기 시간대와 무관하다.
+        final kstDay = FormatHelper.toKstDate(slot.date);
+        deadline = Kst.midnightOf(kstDay.year, kstDay.month, kstDay.day)
+            .add(Duration(hours: int.tryParse(parts[0]) ?? 0, minutes: int.tryParse(parts[1]) ?? 0))
+            .subtract(Duration(hours: hoursBeforeStart));
       }
     } else if (deadlineType == 'FIXED_TIME' && fixedDeadline != null) {
       deadline = fixedDeadline.toUtc();
@@ -115,18 +117,18 @@ extension TOFirestore on FirestoreService {
   Future<int> countAllActiveTO(String uid) async {
     if (uid.isEmpty) return 0;
     try {
-      final myBusinesses = await getMyBusiness(uid);
+      // [R6-C2 · J14] 던지는 변형 — 조회 실패가 0 개(=한도 여유)로 접히지 않고 아래 catch 의 fail-closed(999)로 간다.
+      final myBusinesses = await getMyBusinessOrThrow(uid);
       if (myBusinesses.isEmpty) return 0;
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableGetTOsByBiz');
       // Future.wait의 클로저에서 total += 직접 수정하면 race condition 발생 — fold로 안전하게 합산
       final counts = await Future.wait<int>(myBusinesses.map((biz) async {
-        final result = await callable.call({
+        // 옛 시간 제한(기본 60초) 유지 — 명세 30초.
+        final result = await AlfitApi.instance.posting.getTOsByBiz({
           'businessId': biz.id,
           'statuses': [TOStatus.active, TOStatus.full, TOStatus.scheduled],
           'limit': 1000,
-        });
-        final tos = result.data['tos'] as List? ?? [];
+        }, const ApiCallOptions(timeout: Duration(seconds: 60)));
+        final tos = result['tos'] as List? ?? [];
         return tos.length;
       }));
       return counts.fold<int>(0, (acc, c) => acc + c);
@@ -151,7 +153,7 @@ extension TOFirestore on FirestoreService {
   static const Duration _publishedTOsCacheTTL = Duration(minutes: 2);
 
   Future<int> getMaxActiveTOLimit({String? adminUID}) async {
-    final now = DateTime.now();
+    final now = AppClock.now();
 
     // 관리자별 개별 한도 우선 조회
     if (adminUID != null && adminUID.isNotEmpty) {
@@ -214,7 +216,7 @@ extension TOFirestore on FirestoreService {
     return r.to;
   }
 
-  /// [SYSTEM-INTEGRATION-POSTING-1] 없는 공고와 못 읽은 공고를 구분해서 돌려준다.
+  /// 없는 공고와 못 읽은 공고를 구분해서 돌려준다.
   ///
   /// [getTO]는 둘 다 null로 만든다. 그 값을 그대로 화면에 쓰면 네트워크가
   /// 끊긴 순간에 멀쩡한 공고가 "삭제된 공고"로 보인다 — 근로자에게는 자기
@@ -225,17 +227,35 @@ extension TOFirestore on FirestoreService {
   /// - 문서 없음 또는 소프트 삭제 → (null, failed: false)
   /// - 읽기 실패 → (null, failed: true)
   Future<({TOModel? to, bool failed})> getTOOrFailure(String toId) async {
+    final r = await getTOLookup(toId);
+    return (to: r.to, failed: r.failed);
+  }
+
+  /// [getTOOrFailure] 와 같은 읽기 — 못 읽은 **이유**(권한 거절 / 일시 실패)를 보존한다.
+  ///
+  /// - 문서 있음·삭제 아님 → found
+  /// - 문서 없음 또는 소프트 삭제(또는 해석 불가) → missing (예전 `(null, failed: false)` 그대로)
+  /// - permission-denied → denied (지금 이 계정으로는 볼 수 없다 — 영구 숨김이라 단정하지 않는다)
+  /// - 그 밖의 실패 → failed (연결·시간 초과 등 — 다시 읽으면 될 수 있다)
+  Future<TOLookup> getTOLookup(String toId) async {
     try {
       final doc = await _firestore.collection('tos').doc(toId).get(const GetOptions(source: Source.server));
-      if (!doc.exists) return (to: null, failed: false);
+      if (!doc.exists) return const TOLookup.missing();
       final model = TOModel.tryFromMap(doc.data()!, doc.id);
-      // [BUG-SOFT FIX] 소프트 삭제 TO 단건 조회 차단 — FCM 딥링크·공유 링크로 삭제 공고 접근 시 null 반환
+      // 소프트 삭제 TO 단건 조회 차단 — FCM 딥링크·공유 링크로 삭제 공고 접근 시 null 반환
       // getTOsByIds(복수), getPublishedTOs 등 다른 조회 메서드의 isSoftDeleted 필터와 동작 통일
-      if (model?.isSoftDeleted == true) return (to: null, failed: false);
-      return (to: model, failed: false);
+      if (model == null || model.isSoftDeleted) return const TOLookup.missing();
+      return TOLookup.found(model);
     } catch (e) {
-      debugPrint('❌ [TO] 공고 조회 실패: $e');
-      return (to: null, failed: true);
+      final kind = classifyTOReadError(e);
+      debugPrint(kind == TOLookupKind.denied
+          ? '🔒 [TO] 공고 읽기 권한 없음(현재): $toId'
+          : '❌ [TO] 공고 조회 실패: $e');
+      return switch (kind) {
+        TOLookupKind.denied => const TOLookup.denied(),
+        TOLookupKind.unauthenticated => const TOLookup.unauthenticated(), // [J18] 인증 실패 — 권한 거절로 기억하지 않는다
+        _ => const TOLookup.failed(),
+      };
     }
   }
 
@@ -243,7 +263,7 @@ extension TOFirestore on FirestoreService {
   // 목록 조회
   // ───────────────────────────────────────────────────────
 
-  /// 사업장 공고 목록 (관리자용) — [CF 이전 2026-07-13] callableGetTOsByBiz
+  /// 사업장 공고 목록 (관리자용) — callableGetTOsByBiz
   Future<List<TOModel>> getTOsByBusiness(
     String businessId, {
     bool activeOnly = false,
@@ -251,14 +271,11 @@ extension TOFirestore on FirestoreService {
     int? limit,
   }) async {
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableGetTOsByBiz',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 30)));
-      final result = await callable.call<Map<String, dynamic>>({
+      final result = await AlfitApi.instance.posting.getTOsByBiz({
         'businessId': businessId,
         if (limit != null) 'limit': limit,
       });
-      var models = (result.data['tos'] as List? ?? [])
+      var models = (result['tos'] as List? ?? [])
           .whereType<Map>()
           .map((m) {
             final raw = _cfHydrate(Map<String, dynamic>.from(m));
@@ -266,7 +283,7 @@ extension TOFirestore on FirestoreService {
             return TOModel.tryFromMap(raw, id);
           })
           .whereType<TOModel>()
-          .where((t) => !t.isSoftDeleted) // [BUG-SOFT FIX] 소프트 삭제 공고 관리자 목록 제외
+          .where((t) => !t.isSoftDeleted) // 소프트 삭제 공고 관리자 목록 제외
           .toList();
       if (activeOnly) {
         models = models.where((t) => TOStatus.openStates.contains(t.status)).toList();
@@ -283,11 +300,11 @@ extension TOFirestore on FirestoreService {
     }
   }
 
-  /// 공개 공고 목록 (지원자용) — [CF-MIGRATED D6-CP2] callableGetPublishedTOs
+  /// 공개 공고 목록 (지원자용) — callableGetPublishedTOs
   /// Admin SDK → isPublished + status 복합 필터 서버 강제, rules limit 루프홀 차단
   /// TTL 2분 인메모리 캐시: 탭 재진입·30초 자동갱신 시 CF 반복 호출 방지
   Future<List<TOModel>> getPublishedTOs() async {
-    final now = DateTime.now();
+    final now = AppClock.now();
     // ── TTL 캐시 히트 ──────────────────────────────────────────
     if (_cachedPublishedTOs != null &&
         _cachedPublishedTOsAt != null &&
@@ -296,11 +313,8 @@ extension TOFirestore on FirestoreService {
       return _cachedPublishedTOs!;
     }
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableGetPublishedTOs',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
-      final result = await callable.call<Map<String, dynamic>>({});
-      final tos = _parsePublishedTOs(result.data); // [PERF-L9 · impl_15] 근로자 홈 묶음과 같은 해석 함수
+      final result = await AlfitApi.instance.posting.getPublishedTOs({});
+      final tos = _parsePublishedTOs(result); // 근로자 홈 묶음과 같은 해석 함수
       _cachedPublishedTOs = tos;
       _cachedPublishedTOsAt = now;
       return tos;
@@ -319,7 +333,7 @@ extension TOFirestore on FirestoreService {
     _cachedPublishedTOsAt = null;
   }
 
-  /// 공개 공고 페이지네이션 조회 (지원자용) — [CF-MIGRATED D6-CP2] callableGetPublishedTOsPaged
+  /// 공개 공고 페이지네이션 조회 (지원자용) — callableGetPublishedTOsPaged
   /// DocumentSnapshot 커서 → lastToId(String) 커서로 전환
   /// [FIXED] orderBy('createdAt') 서버 정렬 복원 — CF(Admin SDK)는 rules 쿼리 필터 버그 없음
   Future<Map<String, dynamic>> getPublishedTOsPaged({
@@ -328,16 +342,23 @@ extension TOFirestore on FirestoreService {
     TOFilterState? filter,
   }) async {
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableGetPublishedTOsPaged',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
-      final result = await callable.call<Map<String, dynamic>>({
+      final req = <String, dynamic>{
         'pageSize': pageSize,
         if (lastToId != null) 'lastToId': lastToId,
         if (filter?.type != null) 'type': filter!.type,
         if (filter?.city != null) 'city': filter!.city,
         if (filter?.district != null) 'district': filter!.district,
-      });
+      };
+      // [bundle3] 첫 쪽은 읽기 묶음 함수로 보낸다 — 일자리 탭이 묶음 인스턴스를 먼저 데워 내 지원(묶음) 첫 진입이 콜드를 치르지 않게.
+      //   응답은 같은 handler 의 것 그대로(구서버면 원래 호출).
+      //   묶음 여부·계측 이름은 이 자리의 것 그대로(viaBundle: false = 아래 viaBundle 이 정한다).
+      Future<Map<String, dynamic>> direct() =>
+          AlfitApi.instance.posting.getPublishedTOsPaged(req, const ApiCallOptions(viaBundle: false));
+      final data = lastToId == null
+          ? await ReadBundleHub.instance.viaBundle('callableGetPublishedTOsPaged', req, direct,
+              perfCall: 'jobsFind/readBundle')
+          : await direct();
+      final result = (data: data);
       final items = (result.data['tos'] as List? ?? [])
           .whereType<Map>()
           .map((m) {
@@ -364,7 +385,7 @@ extension TOFirestore on FirestoreService {
   /// ID 목록으로 공고 배치 조회 (Algolia 검색 결과 fetch용)
   /// 마감/비공개 TO는 클라이언트에서 필터링 (Algolia 인덱스와 Firestore 상태 불일치 방어)
   ///
-  /// [TO-PERM-FIX] documentId whereIn LIST 쿼리 → 개별 doc GET 병렬 호출로 전환
+  /// documentId whereIn LIST 쿼리 → 개별 doc GET 병렬 호출로 전환
   /// LIST 규칙: isUser() && request.query.filters.isPublished==true 강제
   /// → documentId whereIn 쿼리에 isPublished 서버 필터 없음 → PERMISSION_DENIED
   /// GET 규칙: isLoggedIn() && isPublished==true (resource.data 기반) → 개별 GET으로 해결
@@ -378,7 +399,13 @@ extension TOFirestore on FirestoreService {
           .get(const GetOptions(source: Source.server))
           .then<DocumentSnapshot<Map<String, dynamic>>?>(
               (snap) => snap,
-              onError: (_) => null,
+              // [R6 J14] 규칙 거부(permission-denied)만 '보이지 않는 공고'로 뺀다 — 비공개·마감 TO 는 GET 규칙이
+              //   막는 것이 정상 결과다(위 설명). 그 밖의 읽기 실패(연결·시간 초과 등)는 던져 검색 결과를
+              //   '없음'으로 줄이지 않는다(일자리 탭은 검색 실패 화면 · B 셀 algolia 와 같은 길).
+              onError: (Object e) {
+                if (e is FirebaseException && e.code == ApiCode.permissionDenied) return null; // err-ok: J14 규칙 거부 = 비공개 공고(정상 제외 · 읽기 실패 아님)
+                throw e;
+              },
           )),
     );
     return snaps
@@ -388,38 +415,6 @@ extension TOFirestore on FirestoreService {
         .whereType<TOModel>()
         .where((to) => to.isPublished && !to.isClosed && !to.isSoftDeleted)
         .toList();
-  }
-
-  /// 최근 등록 공고 (기존 공고 연결용) — [CF 이전 2026-07-13] callableGetTOsByBiz
-  Future<List<TOModel>> getRecentTOsByBusiness(
-    String businessId, {
-    int days = 60,
-  }) async {
-    try {
-      final cutoff = DateTime.now().subtract(Duration(days: days));
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableGetTOsByBiz',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 30)));
-      final result = await callable.call<Map<String, dynamic>>({
-        'businessId': businessId,
-        'createdAtGteMs': cutoff.millisecondsSinceEpoch,
-        'orderByCreatedAtDesc': true,
-        'limit': 20,
-      });
-      return (result.data['tos'] as List? ?? [])
-          .whereType<Map>()
-          .map((m) {
-            final raw = _cfHydrate(Map<String, dynamic>.from(m));
-            final id = raw.remove('id') as String? ?? '';
-            return TOModel.tryFromMap(raw, id);
-          })
-          .whereType<TOModel>()
-          .where((t) => !t.isSoftDeleted) // [BUG-SOFT FIX] 소프트 삭제 공고 '기존 공고 연결' 목록 제외
-          .toList();
-    } catch (e) {
-      debugPrint('❌ [TO] 최근 공고 조회 실패: $e');
-      return [];
-    }
   }
 
   // ───────────────────────────────────────────────────────
@@ -460,20 +455,20 @@ extension TOFirestore on FirestoreService {
   }) async {
     NetworkChecker.instance.assertOnline('공고 등록을 하려면 인터넷 연결이 필요합니다.');
 
-    // [impl_58 · server_296 A4/A6] 서버와 같은 경계(정원 1–999 정수 · 날짜 ≤366 · 실제 달력 날짜)를 **보내기 전에** 본다 —
+    // 서버와 같은 경계(정원 1–999 정수 · 날짜 ≤366 · 실제 달력 날짜)를 **보내기 전에** 본다 —
     //   공고 문서를 만든 뒤 슬롯 생성에서 거절돼 롤백하는 왕복을 줄인다. 서버 재검증은 그대로다(같은 code 로 같은 안내).
     assertPostingInputWithinServerBounds(
       requiredCounts: workDetails.map((w) => w.requiredCount),
       dateStrings: type == TOType.flex && dates != null ? _flexDateStrings(dates) : null,
     );
 
-    // [HIGH-02] 개수 제한은 callableCreateTO CF에서 서버 측 강제 — 클라이언트 체크 제거
+    // 개수 제한은 callableCreateTO CF에서 서버 측 강제 — 클라이언트 체크 제거
     GlobalLoadingController.show('공고 등록 중...');
     try {
       // 사업장 주소 조회
       String? businessAddress, businessCity, businessDistrict;
       try {
-        final biz = await getBusinessById(businessId);
+        final biz = await getBusinessByIdOrThrow(businessId); // [R6-C2 · J14] 실패는 아래 catch(주소 없이 진행 · 기존 동작)
         businessAddress = biz?.address;
         businessCity = biz?.city;
         businessDistrict = biz?.district;
@@ -493,8 +488,8 @@ extension TOFirestore on FirestoreService {
 
       if (publishMode == 'scheduled' && publishDaysBefore != null && publishTime != null) {
         final baseDate = type == TOType.flex
-            ? (dates?.reduce((a, b) => a.isBefore(b) ? a : b) ?? DateTime.now())
-            : (rangeStart ?? DateTime.now());
+            ? (dates?.reduce((a, b) => a.isBefore(b) ? a : b) ?? AppClock.now())
+            : (rangeStart ?? AppClock.now());
 
         final parts = publishTime.split(':');
         if (parts.length < 2) {
@@ -508,14 +503,14 @@ extension TOFirestore on FirestoreService {
             isPublished = true;
             debugPrint('⚠️ [TO] publishTime 파싱 실패 (즉시 공개 폴백): $publishTime');
           } else {
-            // [TZ-FIX] DateTime(y,m,d,h,min)은 기기 로컬 → UTC+9 이외 기기에서 epoch 오류
+            // DateTime(y,m,d,h,min)은 기기 로컬 → UTC+9 이외 기기에서 epoch 오류
             // DateTime.utc(y,m,d, h-9, min)로 KST h:min → UTC 변환 (음수 시 Dart가 전일로 정규화)
             final candidate = DateTime.utc(
               baseDate.year, baseDate.month, baseDate.day,
               hour - 9, minute,
             ).subtract(Duration(days: publishDaysBefore));
 
-            if (candidate.isBefore(DateTime.now())) {
+            if (candidate.isBefore(AppClock.now())) {
               isPublished = true; // 과거 시간이면 즉시 공개
             } else {
               publishAt = candidate;
@@ -567,7 +562,7 @@ extension TOFirestore on FirestoreService {
         publishDaysBefore: publishDaysBefore,
         publishTime: publishTime,
         creatorUID: creatorUID,
-        createdAt: DateTime.now(), // CF에서 serverTimestamp로 덮어씀
+        createdAt: AppClock.now(), // CF에서 serverTimestamp로 덮어씀
         status: toStatus,
       ).toMap()
         ..remove('createdAt')       // CF에서 serverTimestamp 강제
@@ -579,21 +574,19 @@ extension TOFirestore on FirestoreService {
           !isDraft &&
           dates != null &&
           dates.isNotEmpty;
-      // [DEFERRED-PUBLISH-FIX] publishMode:'scheduled'은 CF에서 publishAt 필수 검증에 걸림
+      // publishMode:'scheduled'은 CF에서 publishAt 필수 검증에 걸림
       // deferPublish 전용 publishMode:'deferred'로 마킹 → CF에서 별도 처리 + rules 전환 허용
       final initialData = deferPublish
           ? {...toData, 'isPublished': false, 'status': TOStatus.scheduled, 'publishMode': 'deferred'}
           : toData;
 
-      // [HIGH-02] CF callableCreateTO — 개수 제한 서버 강제 + serverTimestamp 설정
+      // CF callableCreateTO — 개수 제한 서버 강제 + serverTimestamp 설정
       // CF SDK는 Firestore Timestamp 타입을 허용하지 않으므로 밀리초 정수로 변환 후 전달
-      final cfResult = await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableCreateTO')
-          .call({'toData': _sanitizeForCF(initialData)});
-      final toId = cfResult.data['toId'] as String;
+      final cfResult = await AlfitApi.instance.posting.createTO({'toData': _sanitizeForCF(initialData)});
+      final toId = cfResult['toId'] as String;
       debugPrint('✅ [TO] 공고 생성: $toId');
 
-      // flex: slots 생성 — [TZ-FIX] callableCreateFlexSlots CF에서 KST 기준 서버 계산
+      // flex: slots 생성 — callableCreateFlexSlots CF에서 KST 기준 서버 계산
       // 실패 시 부분 생성된 슬롯 + TO 문서 모두 롤백 삭제
       if (type == TOType.flex && dates != null && dates.isNotEmpty) {
         try {
@@ -629,10 +622,7 @@ extension TOFirestore on FirestoreService {
           //   삭제된 공고의 슬롯은 어떤 reader 도 노출하지 않는다.
           //   롤백 실패가 원래 오류를 가리지 않게 원래 오류를 다시 던진다.
           try {
-            await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-                .httpsCallable('callableDeleteTO',
-                    options: HttpsCallableOptions(timeout: const Duration(seconds: 20)))
-                .call<Map<String, dynamic>>({'toId': toId});
+            await AlfitApi.instance.posting.deleteTO({'toId': toId});
           } catch (rollbackError) {
             debugPrint('❌ 공고 롤백 실패 (미공개 상태로 남음): $rollbackError');
           }
@@ -641,18 +631,15 @@ extension TOFirestore on FirestoreService {
         }
 
         // 슬롯 생성 완료 후 callablePublishTO로 ACTIVE 전환
-        // [CAPACITY-STAGE3A] deferred direct write 제거 — capacity quota 우회 차단
+        // deferred direct write 제거 — capacity quota 우회 차단
         // callablePublishTO TX: capacity 강제 + postingCapacityScopeKey atomic 기록
         // publishMode:'deferred' → CF가 'immediate'로 정규화 (downstream 의존성 없음)
         if (deferPublish) {
           try {
-            final publishCallable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-                .httpsCallable('callablePublishTO',
-                    options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
-            await publishCallable.call<Map<String, dynamic>>({'toId': toId});
+            await AlfitApi.instance.posting.publishTO({'toId': toId});
             clearCache(toId: toId);
           } on FirebaseFunctionsException catch (e) {
-            if (e.code == 'resource-exhausted' &&
+            if (e.code == ApiCode.resourceExhausted &&
                 (e.message ?? '').contains('MAX_ACTIVE_TO_LIMIT')) {
               final parts = (e.message ?? '').split(':');
               final limitStr = parts.length >= 2 ? parts.last : '4';
@@ -686,27 +673,30 @@ extension TOFirestore on FirestoreService {
   @visibleForTesting
   static bool isAmbiguousCallableError(Object e) {
     if (e is FirebaseFunctionsException) {
-      return const {'deadline-exceeded', 'unavailable', 'unknown', 'internal', 'cancelled'}
-          .contains(e.code);
+      return serverOutcomeUnknownCodes.contains(e.code); // [R6 닫기 · J16] 표준 집합(aborted 포함)
     }
     return true; // 네트워크·타임아웃 등 Functions 오류가 아닌 실패
   }
 
   Future<bool> _flexSlotsCompletedOnServer(String toId, Object e) async {
     if (!isAmbiguousCallableError(e)) return false;
-    try {
-      final snap = await _firestore
-          .collection('tos')
-          .doc(toId)
-          .get(const GetOptions(source: Source.server));
-      final d = snap.data();
-      if (d == null || d['isDeleted'] == true) return false;
-      final total = d['totalSlots'];
-      return total is int && total > 0;
-    } catch (readError) {
-      debugPrint('⚠️ [TO] 생성 결과 재확인 실패 — 롤백으로 진행: $readError');
-      return false;
-    }
+    // 읽지 못함 = 완료를 확인하지 못함 → false(롤백). 빈 값이 아니라 '확인 안 됨'의 뜻이다.
+    final r = await ApiResult.guard(() => _firestore
+        .collection('tos')
+        .doc(toId)
+        .get(const GetOptions(source: Source.server)));
+    return r.when(
+      ok: (snap) {
+        final d = snap.data();
+        if (d == null || d['isDeleted'] == true) return false;
+        final total = d['totalSlots'];
+        return total is int && total > 0;
+      },
+      failure: (readError) {
+        debugPrint('⚠️ [TO] 생성 결과 재확인 실패 — 롤백으로 진행: $readError');
+        return false;
+      },
+    );
   }
 
   Future<void> assertActiveTOLimit(String uid) async {
@@ -725,16 +715,13 @@ extension TOFirestore on FirestoreService {
   // 수정
   // ───────────────────────────────────────────────────────
 
-  // [CF-이전 2026-07-14] callableUpdateTO — assertBizAdmin 교차검증 + updatedBy 감사 로그 강제
+  // callableUpdateTO — assertBizAdmin 교차검증 + updatedBy 감사 로그 강제
   // null 값 = 필드 삭제, publishAt = ms epoch 정수로 전달 (Timestamp/FieldValue 직렬화 불가)
   // [STALE-EDIT] expectedEditRevision: 클라이언트 로드 시점 TO.editRevision — CF에서 충돌 감지
   Future<void> updateTO(String toId, Map<String, dynamic> updates, {required int expectedEditRevision}) async {
     GlobalLoadingController.show('공고 수정 중...');
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableUpdateTO',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
-      await callable.call<Map<String, dynamic>>({
+      await AlfitApi.instance.posting.updateTO({
         'toId': toId,
         'updates': updates,
         'expectedEditRevision': expectedEditRevision,
@@ -754,14 +741,11 @@ extension TOFirestore on FirestoreService {
   Future<bool> publishTO(String toId) async {
     GlobalLoadingController.show('공고 공개 중...');
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callablePublishTO',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
-      await callable.call<Map<String, dynamic>>({'toId': toId});
+      await AlfitApi.instance.posting.publishTO({'toId': toId});
       clearCache(toId: toId);
       return true;
     } on FirebaseFunctionsException catch (e) {
-      if (e.code == 'resource-exhausted' &&
+      if (e.code == ApiCode.resourceExhausted &&
           (e.message ?? '').contains('MAX_ACTIVE_TO_LIMIT')) {
         final parts = (e.message ?? '').split(':');
         final limitStr = parts.length >= 2 ? parts.last : '4';
@@ -828,9 +812,8 @@ extension TOFirestore on FirestoreService {
   Future<bool> deleteTO(String toId) async {
     GlobalLoadingController.show('공고 삭제 중...');
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableDeleteTO');
-      await callable.call({'toId': toId});
+      // 옛 시간 제한(기본 60초) 유지 — 명세 20초.
+      await AlfitApi.instance.posting.deleteTO({'toId': toId}, const ApiCallOptions(timeout: Duration(seconds: 60)));
       clearCache(toId: toId);
       ToastHelper.showSuccess('공고가 삭제되었습니다.');
       return true;
@@ -850,7 +833,7 @@ extension TOFirestore on FirestoreService {
         ToastHelper.showWarning(postingDeleteIncompleteMessage);
         return true;
       }
-      // [POSTING-RACE-46 · 판정294] 확인 뒤 새 지원이 들어와 삭제가 막혔다. 그 사이 늦은 지원서 정리가
+      // 확인 뒤 새 지원이 들어와 삭제가 막혔다. 그 사이 늦은 지원서 정리가
       //   반영됐을 수 있어 목록을 새로 읽는다. 안내는 서버 메시지(공고 종료 안내) 그대로.
       if (isPostingRelationAfterCheck(e)) {
         clearCache(toId: toId);
@@ -879,25 +862,6 @@ extension TOFirestore on FirestoreService {
   // 슬롯 (flex 전용)
   // ───────────────────────────────────────────────────────
 
-  /// 특정 슬롯의 총 필요 인원 (workDetails.requiredCount 합계, 지원명단 정원 표시용)
-  Future<int> getSlotTotalRequired(String toId, String slotId) async {
-    try {
-      final doc = await _firestore
-          .collection('tos').doc(toId)
-          .collection('slots').doc(slotId)
-          .get(const GetOptions(source: Source.server));
-      if (!doc.exists) return 0;
-      final workDetails = doc.data()?['workDetails'] as List? ?? [];
-      return workDetails.whereType<Map>().fold<int>(
-        0,
-        (acc, wd) => acc + ((Map<String, dynamic>.from(wd)['requiredCount'] as num?)?.toInt() ?? 0),
-      );
-    } catch (e) {
-      debugPrint('⚠️ getSlotTotalRequired 조회 실패 [$toId/$slotId]: $e');
-      return 0;
-    }
-  }
-
   /// [SYSTEM-INTEGRATION-R2] 하루치 FLEX 모집 단위(wdId) 전체 — 지원서와 무관.
   ///
   /// 지원자가 한 명도 없는 모집 단위도 부족으로 존재한다. 지원서에서 그룹을
@@ -913,17 +877,20 @@ extension TOFirestore on FirestoreService {
     required String businessId,
     required int dayStartMs,
   }) async {
-    final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable('callableGetDayStaffingDetail',
-            options: HttpsCallableOptions(timeout: const Duration(seconds: 30)));
-    final result = await callable.call<Map<String, dynamic>>({
+    final req = <String, dynamic>{
       'businessId': businessId,
       'dateMs': dayStartMs,
-    });
-    return (result.data['rows'] as List? ?? [])
-        .map(DayStaffingRow.tryFromMap)
-        .whereType<DayStaffingRow>()
-        .toList();
+    };
+    //   묶음 여부·계측 이름은 아래 viaBundle 이 정한다(viaBundle: false = 개별 호출).
+    Future<Map<String, dynamic>> individual() =>
+        AlfitApi.instance.attendance.getDayStaffingDetail(req, const ApiCallOptions(viaBundle: false));
+
+    // 업무별 현황 회차 — 별도 함수 콜드 대신 데워진 읽기 묶음 인스턴스로 보낸다.
+    //   서버는 같은 handler·같은 auth(응답·오류 code 동일). 호출 순서·병렬은 그대로(이 자리에서 한 번).
+    final data = await ReadBundleHub.instance
+        .viaBundle('callableGetDayStaffingDetail', req, individual, perfCall: 'dayStaffing/readBundle');
+    // [BUNDLE1] 해석은 관리자 홈 묶음과 같은 함수.
+    return parseDayStaffingRows(data);
   }
 
   /// 슬롯 문서의 workDetails별 requiredCount 맵 반환
@@ -1026,7 +993,7 @@ extension TOFirestore on FirestoreService {
 
     if (!visibleOnly) return result.slots;
 
-    final now = DateTime.now();
+    final now = AppClock.now();
     return result.slots
         .where((s) => s.visibleFrom == null || !s.visibleFrom!.isAfter(now))
         .toList();
@@ -1043,7 +1010,7 @@ extension TOFirestore on FirestoreService {
   /// 상한 초과는 [FlexSlotOverflowException]. **추가 조회는 없다.**
   Future<SlotLoadResult> getSlotCandidates(String toId) async {
     try {
-      // [PERF-F7] 무제한 슬롯 읽기 차단
+      // 무제한 슬롯 읽기 차단
       // [POSTING-V2-03C.1] 상한+1을 읽어 truncation을 탐지한다 —
       //   같은 공고를 어느 화면에서 읽든 completeness semantics가 같아야 한다.
       final snap = await _firestore
@@ -1110,21 +1077,21 @@ extension TOFirestore on FirestoreService {
       final slots = preloadedSlots ?? await getSlots(toId, requireComplete: true);
       if (slots.isEmpty) return;
 
-      final today = DateTime.now();
-      final todayMidnight = DateTime(today.year, today.month, today.day);
+      // [R6 J27 D3] 오늘 = KST 근무일 키 · 슬롯 날짜(저장 시각) → Kst.dayOf 로 같은 달력에서 비교.
+      final today = Kst.today();
 
-      // [PAST-01 FIX] 이미 지난 슬롯은 deadline 재계산 건너뜀(날짜는 바뀌지 않으므로 목록의 날짜로 고른다)
+      // 이미 지난 슬롯은 deadline 재계산 건너뜀(날짜는 바뀌지 않으므로 목록의 날짜로 고른다)
       // 과거 슬롯의 applicationDeadline=null + isAutoClosed 조합 시 의도치 않은 재오픈 방지
-      final targets = slots.where((s) => !s.date.isBefore(todayMidnight)).toList();
+      final targets = slots.where((s) => !Kst.dayOf(s.date).isBefore(today)).toList();
 
-      // [F291-C03 같은 뿌리 · 2026-11-26] 예전에는 위에서 **읽어 둔** 슬롯의 workDetails 로 배열을 다시 만들어 batch 로
+      // 예전에는 위에서 **읽어 둔** 슬롯의 workDetails 로 배열을 다시 만들어 batch 로
       //   통째로 덮어썼다(트랜잭션·버전 조건 없음). 읽은 뒤 쓰기 전 사이에 다른 관리자가 그 슬롯의 업무를 마감/재오픈하면
       //   그 변경이 옛 사본으로 덮여 사라졌다(갱신 유실 — 업무 일괄 마감 C03 과 같은 구조).
       //   이제 슬롯마다 트랜잭션에서 **최신 문서**를 읽어 같은 계산(`slotDeadlineUpdateData` · 규칙 무변경)으로 고친 뒤
       //   쓴다 — 겹치면 트랜잭션이 최신 문서로 다시 시도한다(C03 의 `_updateWorkDetailsInArrayAtomic` 과 같은 방식).
       //   슬롯은 서로 다른 문서라 동시에 10개씩 보낸다. 하나라도 못 하면 실패로 던진다(PARTIAL WRITE != SUCCESS 유지 —
       //   호출부는 예전처럼 '슬롯 동기화 실패' 로 알린다). 해석하지 못한 최신 문서도 실패다(예전 requireComplete 와 같은 뜻).
-      final now = DateTime.now();
+      final now = AppClock.now();
       final failed = <String>[];
       const chunk = 10;
       for (var i = 0; i < targets.length; i += chunk) {
@@ -1151,7 +1118,7 @@ extension TOFirestore on FirestoreService {
                   fixedDeadline: fixedDeadline,
                   now: now,
                 ),
-                // [impl_21 · Q25] 업무 배열을 바꿨다 — 슬롯 수정 토큰을 올려, 이 변경 전에 열린 슬롯 수정 폼의
+                // 업무 배열을 바꿨다 — 슬롯 수정 토큰을 올려, 이 변경 전에 열린 슬롯 수정 폼의
                 //   저장을 서버(callableUpdateSlotWorkDetails · STALE-EDIT)가 거절하게 한다(옛 폼이 덮어쓰지 않게).
                 'editRevision': fresh.editRevision + 1,
               });
@@ -1172,78 +1139,8 @@ extension TOFirestore on FirestoreService {
     }
   }
 
-  /// 특정 슬롯 전체 수정 (업무 구성·금액·인원·마감시간)
-  /// [TOCTOU-FIX] totalRequired delta를 트랜잭션 내에서 서버 현재 값 기준으로 계산
-  ///   이전: oldTotalRequired를 호출자(UI)가 제공 → 동시 편집 시 delta 오계산
-  ///   현재: 트랜잭션에서 슬롯 현재 workDetails를 읽어 delta 계산 → 원자적 보장
-  Future<void> updateSlotFull({
-    required String toId,
-    required String slotId,
-    required List<WorkDetailData> workDetails,
-    DateTime? applicationDeadline,
-    String? title,
-    int? oldTotalRequired, // 더 이상 사용 안 함 — 하위 호환 파라미터 유지
-    DateTime? visibleFrom,
-    bool clearVisibleFrom = false,
-  }) async {
-    if (workDetails.any((d) => d.requiredCount <= 0)) {
-      throw ArgumentError('requiredCount는 1 이상이어야 합니다');
-    }
-    final slotRef = _firestore
-        .collection('tos').doc(toId)
-        .collection('slots').doc(slotId);
-    final toRef = _firestore.collection('tos').doc(toId);
-    final newTotalRequired = workDetails.fold<int>(0, (s, d) => s + d.requiredCount);
-
-    // [impl_21 · Q25 · 2026-11-26] 배열(`workDetails`)은 거래 안에서 **최신 문서**와 짝지어 만든다(아래).
-    //   예전에는 호출 화면이 들고 있던 편집 사본을 그대로 썼다 — 폼을 연 뒤 다른 관리자/서버가 같은 슬롯의
-    //   업무를 마감(closedAt/closedBy)·재오픈·긴급 종료하면 저장이 그 변경을 지웠다(C03 과 같은 갱신 유실).
-    //   지금 lib 에 이 함수의 호출자는 없다(슬롯 수정은 `callableUpdateSlotWorkDetails`) — 되살려 써도 같은 유실이 없게 고친다.
-    final slotUpdate = <String, dynamic>{
-      'applicationDeadline': applicationDeadline != null
-          ? Timestamp.fromDate(applicationDeadline.toUtc())
-          : FieldValue.delete(),
-      if (title != null && title.isNotEmpty) 'title': title
-      else 'title': FieldValue.delete(),
-      if (clearVisibleFrom) 'visibleFrom': FieldValue.delete()
-      else if (visibleFrom != null) 'visibleFrom': Timestamp.fromDate(visibleFrom.toUtc()),
-    };
-
-    await _firestore.runTransaction((tx) async {
-      // 슬롯 현재 totalRequired를 서버에서 읽어 delta 계산 (클라이언트 스테일 값 배제)
-      final currentSlot = await tx.get(slotRef);
-      int currentRequired = 0;
-      var freshDetails = const <WorkDetailData>[];
-      var currentRevision = 0;
-      if (currentSlot.exists) {
-        final data = currentSlot.data()!;
-        final wds = data['workDetails'] as List? ?? [];
-        currentRequired = wds.whereType<Map>().fold<int>(0, (s, wd) {
-          final map = Map<String, dynamic>.from(wd);
-          return s + ((map['requiredCount'] as num?)?.toInt() ?? 0);
-        });
-        freshDetails = WorkDetailData.listFromFirestore(wds);
-        currentRevision = (data['editRevision'] as num?)?.toInt() ?? 0;
-      }
-      final delta = newTotalRequired - currentRequired;
-
-      // [impl_21 · Q25] 상태 필드(마감·긴급)는 최신 문서의 것을 wdId(없으면 업무 정체)로 짝지어 보존하고,
-      //   폼이 소유한 정의(시간·금액·인원·마감시각)만 폼 값으로 쓴다. 겹치면 거래가 최신 문서로 다시 돈다.
-      //   슬롯 수정 토큰(editRevision)도 올린다 — 서버 슬롯 수정(STALE-EDIT)이 이 변경 뒤의 옛 폼을 거절하게.
-      tx.update(slotRef, {
-        ...slotUpdate,
-        'workDetails': WorkDetailData.listToFirestore(
-            WorkDetailData.withStatusFrom(workDetails, freshDetails)),
-        'editRevision': currentRevision + 1,
-      });
-      if (delta != 0) {
-        tx.update(toRef, {'totalRequired': FieldValue.increment(delta)});
-      }
-    });
-
-    clearCache(toId: toId);
-    debugPrint('✅ [Slot] 슬롯 $slotId 전체 수정 완료');
-  }
+  // [R6-T1b J43] 호출 0 이던 updateSlotFull 삭제 — 슬롯 수정은 callableUpdateSlotWorkDetails(서버) 한 경로.
+  //   기존 지원서 시간 소급 변경 없음(DESIGN-SLOT-S4)은 서버 경로 회귀 시험이 지킨다.
 
   /// 선택한 슬롯들 일괄 마감 — CF callableCloseSlots 위임 (Admin SDK로 보안 규칙 우회)
   /// PENDING 취소·카운터 감소·알림 발송은 CF에서 처리.
@@ -1261,17 +1158,15 @@ extension TOFirestore on FirestoreService {
   }) async {
     if (slotIds.isEmpty) return const {};
     GlobalLoadingController.show(cleanupOnly ? '남은 정리 중...' : '슬롯 마감 중...');
-    final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable('callableCloseSlots');
     Map<String, dynamic> data = const {};
     try {
-      final res = await callable.call({
+      // 응답을 원래 모양 그대로 받는다(Map 이 아니면 빈 값 — 예전과 같다).
+      final raw = await ApiTransport.instance.callRaw(ApiFns.callableCloseSlots, {
         'toId': toId,
         'slotIds': slotIds,
         'businessId': businessId,
         if (cleanupOnly) 'cleanupOnly': true,
       });
-      final raw = res.data;
       if (raw is Map) data = Map<String, dynamic>.from(raw);
     } on FirebaseFunctionsException catch (e) {
       debugPrint('❌ [Slot] 일괄 마감 실패: ${e.code} — ${e.message}');
@@ -1296,17 +1191,14 @@ extension TOFirestore on FirestoreService {
   }) async {
     if (slotIds.isEmpty) return {'success': true, 'reopenedCount': 0};
     GlobalLoadingController.show('슬롯 재오픈 중...');
-    final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable('callableReopenSlots',
-            options: HttpsCallableOptions(timeout: const Duration(seconds: 30)));
     try {
-      final result = await callable.call({
+      final result = await ApiTransport.instance.callRaw(ApiFns.callableReopenSlots, {
         'toId': toId,
         'slotIds': slotIds,
         'businessId': businessId,
       });
       clearCache(toId: toId);
-      final data = (result.data as Map?)?.cast<String, dynamic>() ?? {};
+      final data = (result as Map?)?.cast<String, dynamic>() ?? {};
       debugPrint('✅ [Slot] ${data['reopenedCount'] ?? slotIds.length}개 슬롯 일괄 재오픈 완료 (CF)');
       return data;
     } on FirebaseFunctionsException catch (e) {
@@ -1338,36 +1230,18 @@ extension TOFirestore on FirestoreService {
   }) async {
     if (slotIds.isEmpty) return const {};
     GlobalLoadingController.show('슬롯 삭제 중...');
-    final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable('callableDeleteSlots');
     try {
-      final result = await callable.call<Map<String, dynamic>>({
+      final result = await AlfitApi.instance.posting.deleteSlots({
         'toId': toId,
         'slotIds': slotIds,
         'businessId': businessId,
       });
       clearCache(toId: toId);
       debugPrint('✅ [Slot] ${slotIds.length}개 슬롯 일괄 삭제 완료 (CF)');
-      return Map<String, dynamic>.from(result.data);
+      return Map<String, dynamic>.from(result);
     } finally {
       GlobalLoadingController.hide();
     }
-  }
-
-  /// TO 문서의 공개 설정(publishMode/publishDaysBefore/publishTime) 업데이트
-  Future<void> updateTOPublishSettings({
-    required String toId,
-    required String publishMode,
-    required int expectedEditRevision,
-    int? publishDaysBefore,
-    String? publishTime,
-  }) async {
-    await updateTO(toId, {
-      'publishMode': publishMode,
-      'publishDaysBefore': publishDaysBefore,
-      'publishTime': publishTime,
-    }, expectedEditRevision: expectedEditRevision);
-    debugPrint('✅ [TO] 공개 설정 업데이트: $publishMode D-${publishDaysBefore ?? '-'} $publishTime');
   }
 
   /// publish 설정 변경 시 모든 슬롯의 visibleFrom 일괄 업데이트
@@ -1399,16 +1273,18 @@ extension TOFirestore on FirestoreService {
             publishTime != null) {
           final parts = publishTime.split(':');
           if (parts.length >= 2) {
-            // [NEW-03 수정] int.parse → int.tryParse: 잘못된 publishTime 입력 시 FormatException 크래시 방지
+            // int.parse → int.tryParse: 잘못된 publishTime 입력 시 FormatException 크래시 방지
             // createTO·_createSlots는 이미 tryParse 사용 중 — 여기서도 통일
             final hour = int.tryParse(parts[0]);
             final minute = int.tryParse(parts[1]);
             if (hour == null || minute == null || hour > 23 || minute > 59) continue;
-            // [TZ-01 FIX] DateTime.utc()로 KST→UTC 명시 변환 — CF calcVisibleFromMs와 동일 패턴
+            // DateTime.utc로 KST→UTC 명시 변환 — CF calcVisibleFromMs와 동일 패턴
             // DateTime(y,m,d,h,min)은 기기 로컬 타임존 기준이므로 UTC 에뮬레이터에서 9시간 오차 발생
             // DateTime.utc(y,m,d,h-9,min)은 "KST h시"를 UTC로 직접 표현 (Dart가 분/시 언더플로 자동 처리)
+            // 공개 시각도 KST 근무일 기준(기기 시간대 날짜 사용 0).
+            final kstDay = FormatHelper.toKstDate(slot.date);
             final visibleFrom = DateTime.utc(
-              slot.date.year, slot.date.month, slot.date.day,
+              kstDay.year, kstDay.month, kstDay.day,
               hour - 9, minute,
             ).subtract(Duration(days: publishDaysBefore));
             batch.update(slotRef, {
@@ -1441,7 +1317,7 @@ extension TOFirestore on FirestoreService {
       '${d.month.toString().padLeft(2, '0')}-'
       '${d.day.toString().padLeft(2, '0')}').toList();
 
-  /// [TZ-FIX] CF callableCreateFlexSlots — KST 기준 서버 계산으로 기기 타임존 무관
+  /// CF callableCreateFlexSlots — KST 기준 서버 계산으로 기기 타임존 무관
   /// dates를 "YYYY-MM-DD" 문자열로 전달 → CF에서 KST→UTC 명시 변환
   Future<void> _callCreateFlexSlots({
     required String toId,
@@ -1456,13 +1332,9 @@ extension TOFirestore on FirestoreService {
     String? publishTime,
     String? slotTitle,
   }) async {
-    final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable('callableCreateFlexSlots',
-            options: HttpsCallableOptions(timeout: const Duration(seconds: 120)));
-
     final dateStrings = _flexDateStrings(dates);
 
-    await callable.call({
+    await AlfitApi.instance.posting.createFlexSlots({
       'toId': toId,
       'businessId': businessId,
       'dates': dateStrings,

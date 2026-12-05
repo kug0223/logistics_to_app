@@ -4,6 +4,7 @@ import '../../utils/format_helper.dart';
 import '../../utils/responsive_helper.dart';
 import '../../utils/text_layout.dart';
 import '../../theme/app_colors.dart';
+import '../../time/time.dart';
 
 /// ⚡ 출퇴근 빠른 시간 선택 바텀시트
 ///
@@ -55,7 +56,7 @@ class AttendanceQuickTimeSheet extends StatefulWidget {
   ///   KST 02:17 에 `현재 17:20` 이 기본값이 되고 그대로 저장됐다(15시간 뒤 퇴근).
   ///   시각을 9시간 더하지 않고 기존 변환([FormatHelper.formatTime] = instant → KST HH:mm)을 쓴다.
   static ({int hour, int minute}) roundedKstNow([DateTime? instant]) {
-    final hm = FormatHelper.formatTime(instant ?? DateTime.now()).split(':');
+    final hm = FormatHelper.formatTime(instant ?? AppClock.now()).split(':');
     final hour = int.parse(hm[0]);
     final minute = int.parse(hm[1]);
     final roundedStep = (minute / 10).round();
@@ -129,7 +130,7 @@ class _AttendanceQuickTimeSheetState extends State<AttendanceQuickTimeSheet> {
     final actionLabel = isCheckIn ? '출근' : '퇴근';
     final actionIcon = isCheckIn ? Icons.login : Icons.logout;
     final actionColor = isCheckIn ? AppColors.success : AppColors.purple;
-    // [DU301 Q2] 출근/퇴근 의미는 머리 아이콘에만 둔다. 출근 success 전경(10% 면 위 2.53) → successDark,
+    // 출근/퇴근 의미는 머리 아이콘에만 둔다. 출근 success 전경(10% 면 위 2.53) → successDark,
     //   퇴근 purple 은 그대로. 10% 면은 기존 의미색(감사300 §3).
     final actionIconColor = isCheckIn ? AppColors.successDark : AppColors.purple;
     final confirmLabel = '$_timeString 로 $actionLabel 처리';
@@ -185,7 +186,7 @@ class _AttendanceQuickTimeSheetState extends State<AttendanceQuickTimeSheet> {
                   ),
                   SizedBox(width: ResponsiveHelper.spacing(context, 12)),
                   Expanded(
-                    // [DU301 Q5] 큰 글자에서 낱말 단위로 줄을 바꾼다(읽기 이름 원문)
+                    // 큰 글자에서 낱말 단위로 줄을 바꾼다(읽기 이름 원문)
                     child: Text(
                       TextLayout.keepWords(widget.title),
                       semanticsLabel: widget.title,
@@ -193,7 +194,7 @@ class _AttendanceQuickTimeSheetState extends State<AttendanceQuickTimeSheet> {
                           .copyWith(fontWeight: FontWeight.bold),
                     ),
                   ),
-                  // [DU301 Q3] 닫기 누름 48×48(축소 배율 없이)
+                  // 닫기 누름 48×48(축소 배율 없이)
                   IconButton(
                     onPressed: () => Navigator.pop(context),
                     constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -204,7 +205,7 @@ class _AttendanceQuickTimeSheetState extends State<AttendanceQuickTimeSheet> {
 
               SizedBox(height: ResponsiveHelper.spacing(context, 16)),
 
-              // [DU301 Q4] 내용만 스크롤하고 취소/확정은 아래에 둔다(큰 글자·작은 화면에서 세로로 넘쳤다)
+              // 내용만 스크롤하고 취소/확정은 아래에 둔다(큰 글자·작은 화면에서 세로로 넘쳤다)
               Flexible(
                 child: SingleChildScrollView(
                   child: Column(
@@ -212,7 +213,7 @@ class _AttendanceQuickTimeSheetState extends State<AttendanceQuickTimeSheet> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       // 선택 시간 표시 카드
-                      // [DU301 Q2] 의미색 gradient·선 → 중립 단색 면 + 본문색 숫자(감사300 §3). 크기·반경 그대로
+                      // 의미색 gradient·선 → 중립 단색 면 + 본문색 숫자(감사300 §3). 크기·반경 그대로
                       Container(
                         padding: EdgeInsets.symmetric(
                           vertical: ResponsiveHelper.spacing(context, 14),
@@ -285,7 +286,7 @@ class _AttendanceQuickTimeSheetState extends State<AttendanceQuickTimeSheet> {
                                     onTap: () => _adjustMinutes(-10),
                                     borderRadius: const BorderRadius.horizontal(
                                         left: Radius.circular(12)),
-                                    // [DU301 Q3] 누름 높이 최소 48
+                                    // 누름 높이 최소 48
                                     child: ConstrainedBox(
                                       constraints: const BoxConstraints(minHeight: 48),
                                       child: Padding(
@@ -345,7 +346,7 @@ class _AttendanceQuickTimeSheetState extends State<AttendanceQuickTimeSheet> {
                                     onTap: () => _adjustMinutes(10),
                                     borderRadius: const BorderRadius.horizontal(
                                         right: Radius.circular(12)),
-                                    // [DU301 Q3] 누름 높이 최소 48
+                                    // 누름 높이 최소 48
                                     child: ConstrainedBox(
                                       constraints: const BoxConstraints(minHeight: 48),
                                       child: Padding(
@@ -392,7 +393,7 @@ class _AttendanceQuickTimeSheetState extends State<AttendanceQuickTimeSheet> {
                     child: OutlinedButton(
                       onPressed: () => Navigator.pop(context),
                       style: OutlinedButton.styleFrom(
-                        // [DU301 Q3] 누름 최소 48(확정과 같은 줄 높이 52)
+                        // 누름 최소 48(확정과 같은 줄 높이 52)
                         minimumSize: const Size(48, 52),
                         padding: EdgeInsets.symmetric(
                             vertical: ResponsiveHelper.spacing(context, 14)),
@@ -415,10 +416,10 @@ class _AttendanceQuickTimeSheetState extends State<AttendanceQuickTimeSheet> {
                     child: ElevatedButton(
                       onPressed: () => Navigator.pop(context, _timeString),
                       style: ElevatedButton.styleFrom(
-                        // [DU301 Q1] 확정은 일반 진행 — brand(Standards §9.1). 이전 출근 success 흰 글 2.78
+                        // 확정은 일반 진행 — brand(Standards §9.1). 이전 출근 success 흰 글 2.78
                         backgroundColor: AppColors.brand,
                         foregroundColor: AppColors.surface,
-                        // [DU301 Q3] 주 행동 최소 52
+                        // 주 행동 최소 52
                         minimumSize: const Size(48, 52),
                         padding: EdgeInsets.symmetric(
                             vertical: ResponsiveHelper.spacing(context, 14)),
@@ -426,7 +427,7 @@ class _AttendanceQuickTimeSheetState extends State<AttendanceQuickTimeSheet> {
                             borderRadius: BorderRadius.circular(12)),
                         elevation: 0,
                       ),
-                      // [DU301 Q5] 큰 글자에서 낱말 단위로 줄을 바꾼다(읽기 이름 원문)
+                      // 큰 글자에서 낱말 단위로 줄을 바꾼다(읽기 이름 원문)
                       child: Text(
                         TextLayout.keepWords(confirmLabel),
                         semanticsLabel: confirmLabel,
@@ -454,13 +455,13 @@ class _AttendanceQuickTimeSheetState extends State<AttendanceQuickTimeSheet> {
   }) {
     final selected = _isSelected(hour, minute);
     return Material(
-      // [DU301 Q1] 선택 칩 채움 → brand(이전 출근 success 흰 글 2.78)
+      // 선택 칩 채움 → brand(이전 출근 success 흰 글 2.78)
       color: selected ? AppColors.brand : AppColors.grey100,
       borderRadius: BorderRadius.circular(20),
       child: InkWell(
         onTap: () => _select(hour, minute),
         borderRadius: BorderRadius.circular(20),
-        // [DU301 Q3] 누름 최소 48×48 — 글은 가운데
+        // 누름 최소 48×48 — 글은 가운데
         child: ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           child: Align(

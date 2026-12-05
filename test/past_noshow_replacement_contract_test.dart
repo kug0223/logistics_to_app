@@ -31,6 +31,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 const _fnsPath = 'functions/src/index.ts';
 const _dayDialogPath =
@@ -41,7 +42,7 @@ const _attDialogPath =
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -156,7 +157,9 @@ void main() {
 
     test('근태 화면의 기존 당일 게이트는 그대로다', () {
       final a = _flat(_codeOf(_src(_attDialogPath)));
-      expect(a.contains('final todayKst = FormatHelper.toKstDate(DateTime.now());'),
+      // [R3-T2] 지금 = 공용 시계 AppClock.now()(운영 = DateTime.now()) — 같은 KST 당일 게이트.
+      expect(a.contains('final todayKst = FormatHelper.toKstDate(DateTime.now());') ||
+              a.contains('final todayKst = FormatHelper.toKstDate(AppClock.now());'),
           true);
       expect(a.contains('return const SizedBox.shrink();'), true);
     });

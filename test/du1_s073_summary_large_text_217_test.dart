@@ -81,7 +81,8 @@ void main() {
     await Firebase.initializeApp();
   });
 
-  testWidgets('S073-D217 summary 큰 글자 수입 구분', (t) async {
+  // [F2 · E] DU 캡처 전용 — D217_PHASE 없으면 건너뜀(testWidgets skip 은 bool · env 있을 때 동작 그대로)
+  testWidgets('S073-D217 summary 큰 글자 수입 구분', skip: !const {'baseline', 'after'}.contains(Platform.environment['D217_PHASE']), (t) async {
     await _d217Run(t);
   });
 }

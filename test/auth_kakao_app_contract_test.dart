@@ -18,6 +18,7 @@ import 'package:ALfit/services/auth_service.dart';
 import 'package:ALfit/utils/identity_identifier.dart';
 import 'package:ALfit/screens/auth/signup/signup_flow_controller.dart';
 import 'package:ALfit/screens/common/foreign_id_document_screen.dart';
+import 'support/app_source.dart';
 
 UserModel _u({
   String? nationalityStatus,
@@ -55,9 +56,19 @@ void main() {
       // 사유 없으면 기본 사유(signIn 과 같다)
       expect(LoginGate.fromMap({'isBlacklisted': true}, now: now).message, contains('사유: 이용 정책 위반'));
     });
-    test('AKA-G2 옛 가입 미완료 → 세션 유지(복구 화면) · 거절 → 문구', () {
-      expect(LoginGate.fromMap({'accountStatus': 'pending'}, now: now).kind, LoginGateKind.incompleteLegacy);
-      expect(LoginGate.fromMap({'accountStatus': 'registration_pending'}, now: now).signsOut, isFalse);
+    test('AKA-G2 옛 가입 미완료 → 세션 정리 + 안내 한 문장(복구 화면 L1 삭제) · 거절 → 문구', () {
+      for (final st in const ['pending', 'registration_pending']) {
+        final v = LoginGate.fromMap({'accountStatus': st}, now: now);
+        expect(v.kind, LoginGateKind.incompleteLegacy, reason: st);
+        expect(v.signsOut, isTrue, reason: st);
+        expect(v.message, '예전 가입 방식으로 만든 계정이라 이어서 진행할 수 없어요. 카카오로 새로 가입해 주세요.', reason: st);
+      }
+      // 아이디 로그인도 같은 문장으로 세션을 끊는다(복구 화면 라우팅 0).
+      final signIn = File('lib/services/auth_service.dart').readAsStringSync();
+      final pend = signIn.indexOf("if (status == 'registration_pending' || status == 'pending') {");
+      expect(pend, greaterThan(0));
+      expect(signIn.indexOf('await _auth.signOut();', pend), lessThan(signIn.indexOf('throw Exception(LoginGate.legacySignupClosedMessage);', pend)));
+      expect(File('lib/screens/auth/login_screen.dart').readAsStringSync().contains('RegistrationRecoveryScreen'), isFalse);
       final r = LoginGate.fromMap({'accountStatus': 'rejected', 'rejectionReason': 'X'}, now: now);
       expect(r.kind, LoginGateKind.rejected);
       expect(r.message, '가입이 거절되었습니다.\n사유: X');
@@ -263,7 +274,7 @@ void main() {
   });
 
   group('AKA-S 소스 계약', () {
-    String src(String p) => File(p).readAsStringSync();
+    String src(String p) => readAppSource(p);
     test('AKA-S1 시작 화면이 AuthWrapper 의 로그아웃 상태 화면 · 옛 가입 입구(RegisterScreen) 0', () {
       final main = src('lib/main.dart');
       expect(main, contains('return const AuthStartScreen();'));
@@ -287,7 +298,7 @@ void main() {
       expect(fn.indexOf("if (documentKind != null) 'documentKind': documentKind"), greaterThan(c));
       // 외국인등록증은 옛 가입 함수가 아니라 새 writer
       final f = src('lib/screens/common/foreign_id_document_screen.dart');
-      expect(f, contains("'callableRegisterForeignIdDocument'"));
+      expect(f, contains('ApiFns.callableRegisterForeignIdDocument')); // [R2-T2] 호출 창구 = ApiTransport(같은 함수)
       final fCode = f.split('\n').where((l) => !l.trimLeft().startsWith('//')).join('\n');
       expect(fCode.contains('callableFinalizeForeignIdentity'), isFalse);
     });

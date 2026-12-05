@@ -9,89 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../utils/identity_identifier.dart';
 
-/// 외국인등록증 OCR 결과
-class ForeignIdOcrResult {
-  /// 성명 (외국인등록증 기재 공식 이름, 정규화된 ASCII)
-  final String? legalName;
-
-  /// 외국인등록번호 13자리 평문 (서버 전송용 — 화면 표시는 maskedForeignId 사용)
-  final String? foreignIdRaw;
-
-  /// 체류자격 (예: E-9, F-4, H-2)
-  final String? visaType;
-
-  /// 체류기간만료일 (ISO 8601: YYYY-MM-DD)
-  final String? stayExpiryDate;
-
-  final bool legalNameFailed;
-  final bool foreignIdFailed;
-  final bool visaTypeFailed;
-  final bool stayExpiryFailed;
-
-  // ── [Phase A.4] OCR quality tracking ─────────────────────────────────────
-
-  /// Full-card Korean OCR에서 diacritic normalization이 발생했는지.
-  final bool legalNameHadDiacritic;
-
-  /// 성명 최종 선택 OCR source.
-  /// - 'LATIN_REGION' : 2차 Latin region OCR 결과 (더 정확)
-  /// - 'FULL_OCR'     : 1차 Korean OCR 정규화 결과 (fallback)
-  /// - 'NONE'         : 인식 실패
-  final String legalNameOcrSource;
-
-  const ForeignIdOcrResult({
-    this.legalName,
-    this.foreignIdRaw,
-    this.visaType,
-    this.stayExpiryDate,
-    this.legalNameFailed = false,
-    this.foreignIdFailed = false,
-    this.visaTypeFailed = false,
-    this.stayExpiryFailed = false,
-    this.legalNameHadDiacritic = false,
-    this.legalNameOcrSource = 'NONE',
-  });
-
-  String? get maskedForeignId {
-    if (foreignIdRaw == null || foreignIdRaw!.length < 7) return null;
-    final front = foreignIdRaw!.substring(0, 6);
-    final genderDigit = foreignIdRaw!.substring(6, 7);
-    return '$front-$genderDigit******';
-  }
-
-  bool get isFullyRecognized =>
-      !legalNameFailed && !foreignIdFailed && !visaTypeFailed;
-
-  bool get shouldPromptNameVerification =>
-      legalNameHadDiacritic || legalNameOcrSource == 'FULL_OCR';
-
-  ForeignIdOcrResult copyWith({
-    String? legalName,
-    String? foreignIdRaw,
-    String? visaType,
-    String? stayExpiryDate,
-    bool? legalNameFailed,
-    bool? foreignIdFailed,
-    bool? visaTypeFailed,
-    bool? stayExpiryFailed,
-    bool? legalNameHadDiacritic,
-    String? legalNameOcrSource,
-  }) {
-    return ForeignIdOcrResult(
-      legalName: legalName ?? this.legalName,
-      foreignIdRaw: foreignIdRaw ?? this.foreignIdRaw,
-      visaType: visaType ?? this.visaType,
-      stayExpiryDate: stayExpiryDate ?? this.stayExpiryDate,
-      legalNameFailed: legalNameFailed ?? this.legalNameFailed,
-      foreignIdFailed: foreignIdFailed ?? this.foreignIdFailed,
-      visaTypeFailed: visaTypeFailed ?? this.visaTypeFailed,
-      stayExpiryFailed: stayExpiryFailed ?? this.stayExpiryFailed,
-      legalNameHadDiacritic:
-          legalNameHadDiacritic ?? this.legalNameHadDiacritic,
-      legalNameOcrSource: legalNameOcrSource ?? this.legalNameOcrSource,
-    );
-  }
-}
+part 'foreign_id_ocr_parse.dart';
 
 /// 외국인등록증 OCR 서비스
 ///
@@ -99,11 +17,9 @@ class ForeignIdOcrResult {
 ///   목표: 카드에 인쇄된 영문 이름 문자열을 그대로 prefill.
 ///   언어별 발음 복원, 이름 dictionary 교정, fuzzy matching 금지.
 ///
-/// [TWO-PASS OCR 구조 — Phase A.4/A.5]
 ///   Pass 1: Full-card Korean OCR → semantic zone 이름 추출
 ///   Pass 2: Name candidate bbox union crop → Latin OCR
 ///
-/// [Phase A.5 이름 추출 개선]
 ///   - 인라인 레이블 분리: "명 NAM PON-" → "NAM PON-" (CARD B 대응)
 ///   - 멀티라인 하이픈 체인: "NAM NATALIYA PON-" + "ENOVNA" → "NAM NATALIYA PON-ENOVNA"
 ///   - 다중 토큰 우선: 단일 토큰 "KORI"보다 2+토큰 "SUKHMINDER SINGH" 우선 (CARD C 대응)
@@ -167,7 +83,7 @@ class ForeignIdOcrService {
       caseSensitive: false);
 
   // ──────────────────────────────────────────────────────────────────────────
-  // [Phase A.3/A.4] 외국인 이름 Latin diacritic 정규화
+  // 외국인 이름 Latin diacritic 정규화
   // ──────────────────────────────────────────────────────────────────────────
 
   /// [FULL13-REEVAL.3] 근로자가 **직접 입력한** 영문 이름 ↔ 같은 사진의 OCR 이름.
@@ -189,7 +105,7 @@ class ForeignIdOcrService {
       return DocFieldOutcome.unreadable;
     }
     if (normalizeForeignLatinName(o) == t) return DocFieldOutcome.matched;
-    // [DOC-RACE.6 · E] 이름 영역 OCR 은 'LATIN_REGION' 뿐 아니라
+    // 이름 영역 OCR 은 'LATIN_REGION' 뿐 아니라
     //   'LATIN_REGION_EXPECTED_LINES'·'LATIN_REGION_NAME_ANCHOR' 로도 온다.
     //   기기 실측에서 합성 등록증의 출처는 EXPECTED_LINES 였고, 정확 비교였던 탓에
     //   다른 이름이 MISMATCH 가 아니라 UNREADABLE(→ OCR_UNCERTAIN)로 떨어졌다.
@@ -431,7 +347,7 @@ class ForeignIdOcrService {
 
   /// [visibleForTesting] P2 crop 지오메트리 단위 테스트용 진입점.
   @visibleForTesting
-  static Rect? computeP2CropRectFromBboxes(
+  static Rect? computeP2CropRectFromBboxes( // 판정 대기 J42: 시험 전용(앱 호출 0)
     List<Rect> nameBboxes, {
     required double imageWidth,
     required double imageHeight,
@@ -588,7 +504,7 @@ class ForeignIdOcrService {
     }
   }
 
-  /// [Phase A.6/A.7/A.7.1/A.8] Latin region OCR / Full OCR 중 최선 선택 — P2 arbitration.
+  /// Latin region OCR / Full OCR 중 최선 선택 — P2 arbitration.
   ///
   /// p2HasSpatialInfo: P2 crop이 P1 name bbox 기반이고 per-line matching 수행됨.
   /// p2IsComplete: P2 expected line 모두 매칭됨 (dangling 없음).
@@ -604,14 +520,13 @@ class ForeignIdOcrService {
   ///
   ///   Case A: p2HasSpatialInfo=true, p2IsComplete=true, confidence≥0.20
   ///           → P2 override (per-line 완전 매칭 + spatial 확인)
-  ///             단, [A.8] P2 = [single letter] + P1 exact → P1 preserved.
+  ///             단, [A.8] P2 = + P1 exact → P1 preserved.
   ///
   ///   Case B: p2HasSpatialInfo=false, fullOcrName==null
   ///           → P2 last-resort fallback (P1이 아무것도 못 찾음)
   ///
   ///   Case C: p2HasSpatialInfo=false, fullOcrName!=null  (P1 VALID + P2 NO SPATIAL)
   ///           → P1 유지 (공간 증거 없는 P2가 P1을 override하면 안 됨)
-  ///           [A.7.1 핵심 수정]
   ///
   ///   모든 나머지 → P1 (또는 NONE)
   ///
@@ -643,7 +558,7 @@ class ForeignIdOcrService {
     }
 
     // [Phase A.8] P1/P2 단일 문자 prefix arbitration.
-    // P2 = [single ASCII 대문자] + " " + P1 exact → P1 preserved.
+    // P2 = + " " + P1 exact → P1 preserved.
     // 이유: 레이블 열 OCR bleed ("S NAM…") — 문자 삭제가 아닌 trusted P1 선택.
     // 보호: P1="S KUMAR", P2="S KUMAR" → p2.length < p1.length+2 → false (정상 경로).
     if (p2Accepted && fullOcrName != null && latinRegionName != null) {
@@ -744,7 +659,7 @@ class ForeignIdOcrService {
     List<Rect> p2ExpectedLineRegions = const []; // [Phase A.7] per-line regions
 
     try {
-      // [Phase A.5 §16-18] P2 crop 우선순위:
+      // P2 crop 우선순위:
       //   A. name candidate lines bbox union (rawNameLines 기반)
       //   B/C. anchor-derived fallback
       Rect? p2Region;
@@ -778,7 +693,7 @@ class ForeignIdOcrService {
         p2HasSpatialInfo = false;
       }
 
-      // [Phase A.6/A.7] P2 local 좌표 변환.
+      // P2 local 좌표 변환.
       // _computeP2CropRect를 imageW=99999로 호출했으므로 p2Region.left/top은 이미 ≥0.
       if (p2Region != null && nameBboxes.isNotEmpty) {
         // [Phase A.6] union region (fallback scoring용)
@@ -890,7 +805,7 @@ class ForeignIdOcrService {
                       '${latinNormalized != null ? '"$latinNormalized"' : "(none)"}');
                 }
               } else {
-                // ── [Phase A.6/A.8] P2 fallback (no per-line bboxes) ────────
+                // ── P2 fallback (no per-line bboxes) ────────
 
                 if (expectedNameRegion != null) {
                   // [Phase A.6] P1 union region 존재 — 공간 overlap 스코어링
@@ -1011,339 +926,7 @@ class ForeignIdOcrService {
   //   - result: ForeignIdOcrResult (Full OCR pass)
   //   - rawName: 이름 raw 텍스트 (debug FINAL SELECTION 출력용)
   //   - rawNameLines: 이름 추출에 사용된 원본 라인들 (P2 crop bbox 탐색용)
-  static (ForeignIdOcrResult, String, List<String>) _parse(String rawText) {
-    final text = rawText.trim();
-
-    String? legalName;
-    String? foreignIdRaw;
-    String? visaType;
-    String? stayExpiryDate;
-    bool legalNameHadDiacritic = false;
-    final rawNameLines = <String>[];
-
-    var dbgNameSrc  = 'NONE';
-    var dbgRegSrc   = 'NONE';
-    var dbgRawName  = '';
-    final dbgRejected = <Map<String, String>>[];
-
-    // ── 외국인등록번호 ──
-    // [Phase A.5] 유연한 구분자: [-–—\s]{0,3} (하이픈+공백 2자 허용)
-    final idMatch = _foreignIdPattern.firstMatch(text);
-    if (idMatch != null) {
-      foreignIdRaw = '${idMatch.group(1)}${idMatch.group(2)}';
-      if (kDebugMode) dbgRegSrc = 'PRIMARY';
-    } else {
-      final confusionMatch = _foreignIdPatternConfusion.firstMatch(text);
-      if (confusionMatch != null) {
-        final front = (confusionMatch.group(1) ?? '').replaceAll('O', '0');
-        final back = (confusionMatch.group(2) ?? '')
-            .replaceAll('O', '0').replaceAll('I', '1').replaceAll('l', '1');
-        if (RegExp(r'^\d{6}$').hasMatch(front) &&
-            RegExp(r'^[5-9]\d{6}$').hasMatch(back)) {
-          foreignIdRaw = '$front$back';
-          if (kDebugMode) dbgRegSrc = 'CONFUSION';
-        }
-      }
-    }
-
-    // [A.10] Context-aware registration extraction:
-    // 앞부분 6자리 내부에 공백이 있는 OCR 변형 처리 (예: "941 205-6760126").
-    // 등록번호 레이블 인접 줄에서만 digit 추출 → 전역 digit concat 금지.
-    if (foreignIdRaw == null) {
-      final ctxLines = text.split(RegExp(r'[\n\r]+'));
-      for (int i = 0; i < ctxLines.length; i++) {
-        if (!_registrationLabelPattern.hasMatch(ctxLines[i])) continue;
-        // 레이블 same line(offset=0) 및 바로 다음 line(offset=1) 검사
-        for (var offset = 0; offset <= 1 && i + offset < ctxLines.length; offset++) {
-          final digits =
-              ctxLines[i + offset].replaceAll(RegExp(r'[^0-9]'), '');
-          if (digits.length == 13 &&
-              RegExp(r'^[5-9]').hasMatch(digits.substring(6))) {
-            foreignIdRaw = digits;
-            if (kDebugMode) dbgRegSrc = 'CONTEXT_SPACED';
-            break;
-          }
-        }
-        if (foreignIdRaw != null) break;
-      }
-    }
-
-    // ── 체류자격 ──
-    final visaMatch = _visaTypePattern.firstMatch(text);
-    if (visaMatch != null) visaType = visaMatch.group(1);
-
-    // ── 체류기간만료일 ──
-    final expiryLabelMatch = _expiryAfterLabelPattern.firstMatch(text);
-    if (expiryLabelMatch != null) {
-      final y = expiryLabelMatch.group(1)!;
-      final m = expiryLabelMatch.group(2)!.padLeft(2, '0');
-      final d = expiryLabelMatch.group(3)!.padLeft(2, '0');
-      stayExpiryDate = '$y-$m-$d';
-    }
-
-    // ── 성명 — semantic zone anchor 기반 ──────────────────────────────────
-    //
-    // [Phase A.5 개선]:
-    //   1. Pre-look: anchor 직전 2줄에서 인라인 레이블 제거 후 Latin 콘텐츠 추출
-    //      (CARD B: "명 NAM NATALIYA PON-" — Name anchor 직전 줄)
-    //   2. Inline: anchor 라인에서 레이블 제거 후 동일 라인 값 추출
-    //      (CARD B: "Name ENOVNA" → "ENOVNA")
-    //   3. Forward: anchor 이후 최대 5줄 스캔 (field boundary에서 중단)
-    //   4. 하이픈 체인 조합 후 다중 토큰 우선 선택
-    //      (CARD C: 단일 토큰 "KORI"보다 2+ 토큰 "SUKHMINDER SINGH" 우선)
-
-    final allLines = text.split(RegExp(r'[\n\r]+'));
-
-    // [A.9/A.10] Context-aware visa normalization: Fi4 / F4 / F - 4 → F-X
-    // context 증거 없이 전역 적용 금지.
-    // [A.10] Extended context:
-    //   same-line: 체류자격 | 자격 | 재외동포 | Status
-    //   OR: 인접 줄(±1)에 "Status" 단독 등장
-    if (visaType == null) {
-      final visaCtxSameLinePattern =
-          RegExp(r'(?:자격|재외동포|Status)', caseSensitive: false);
-      final statusOnlyPattern = RegExp(r'^Status\s*$', caseSensitive: false);
-      for (var ci = 0; ci < allLines.length; ci++) {
-        final line = allLines[ci];
-        final hasSameLineCtx = visaCtxSameLinePattern.hasMatch(line);
-        final prevTrimmed = ci > 0 ? allLines[ci - 1].trim() : '';
-        final nextTrimmed =
-            ci + 1 < allLines.length ? allLines[ci + 1].trim() : '';
-        final hasAdjacentStatus = statusOnlyPattern.hasMatch(prevTrimmed) ||
-            statusOnlyPattern.hasMatch(nextTrimmed);
-        if (!hasSameLineCtx && !hasAdjacentStatus) continue;
-        final m = _visaContextFallbackPattern.firstMatch(line);
-        if (m != null) {
-          final letter = m.group(1)!.toUpperCase();
-          final digits = m.group(2)!;
-          visaType = '$letter-$digits';
-          break;
-        }
-      }
-    }
-
-    anchorLoop:
-    for (int ai = 0; ai < allLines.length; ai++) {
-      final anchorLine = allLines[ai];
-      if (!_nameLabelPattern.hasMatch(anchorLine)) continue;
-
-      // anchor 라인에서 레이블 제거 후 inline 값
-      final inlineRaw =
-          anchorLine.replaceFirst(_nameLabelPattern, '').trim();
-
-      // 프래그먼트 수집 (normalized, rawLine) 순서 리스트
-      final fragments = <(String, String)>[];
-
-      // 1. Pre-look: anchor 직전 최대 2줄
-      for (int pi = max(0, ai - 2); pi < ai; pi++) {
-        final rawLine = allLines[pi].trim();
-        if (rawLine.isEmpty) continue;
-        if (_fieldBoundaryPattern.hasMatch(rawLine)) continue;
-        final stripped = _stripNameLabelAndKorean(rawLine);
-        if (stripped.isEmpty) continue;
-        final norm = normalizeForeignLatinName(stripped);
-        if (_isValidNameNormalized(norm)) {
-          fragments.add((norm, rawLine));
-        } else {
-          if (kDebugMode) {
-            dbgRejected.add({'text': rawLine, 'reason': 'prelook:invalid'});
-          }
-        }
-      }
-
-      // 2. Inline: anchor 라인 레이블 이후 값
-      var inlineFragmentAdded = false; // [A.9]
-      if (inlineRaw.isNotEmpty) {
-        final norm = normalizeForeignLatinName(inlineRaw);
-        if (_isValidNameNormalized(norm)) {
-          fragments.add((norm, anchorLine));
-          inlineFragmentAdded = true; // [A.9] inline 성공 → forward scan skip
-        } else {
-          if (kDebugMode) {
-            dbgRejected.add({'text': inlineRaw, 'reason': 'inline:invalid'});
-          }
-        }
-      }
-
-      // 3. Forward: anchor 이후 최대 5줄
-      // [A.9] inline에서 유효한 이름을 이미 찾았으면 forward scan skip.
-      // (예: "성명BAI YUEE" → inline "BAI YUEE" 성공 후 "CHINA P. R." 수집 방지)
-      if (!inlineFragmentAdded) {
-        for (int fi = ai + 1; fi < allLines.length && fi <= ai + 5; fi++) {
-          final rawLine = allLines[fi].trim();
-          if (rawLine.isEmpty) continue;
-          if (_fieldBoundaryPattern.hasMatch(rawLine)) break;
-
-          final stripped = _stripNameLabelAndKorean(rawLine);
-          final norm = normalizeForeignLatinName(
-              stripped.isNotEmpty ? stripped : rawLine);
-          if (_isValidNameNormalized(norm)) {
-            fragments.add((norm, rawLine));
-          } else {
-            if (kDebugMode) {
-              dbgRejected.add({'text': rawLine, 'reason': 'forward:invalid'});
-            }
-          }
-        }
-      }
-
-      if (fragments.isEmpty) continue;
-
-      // 하이픈 체인 조합 → candidate 리스트
-      final candidates = _assembleNameFragments(fragments);
-      if (candidates.isEmpty) continue;
-
-      // 다중 토큰 우선 정렬 (CARD C: KORI 1토큰 < SUKHMINDER SINGH 2토큰)
-      candidates.sort((a, b) => _wordCount(b.$1).compareTo(_wordCount(a.$1)));
-
-      final best = candidates.first;
-      legalName = best.$1;
-      legalNameHadDiacritic = best.$2;
-      rawNameLines.addAll(best.$3);
-
-      if (kDebugMode) {
-        dbgNameSrc = 'ANCHOR';
-        // dbgRawName: contributing rawLines에서 diacritic 포함 줄 우선
-        dbgRawName = best.$3.firstWhere(
-          (r) => r.contains(RegExp(r'[À-ỿ]')),
-          orElse: () => best.$3.isNotEmpty ? best.$3.first : '',
-        );
-      }
-      break anchorLoop;
-    }
-
-    // ── 성명 — 라틴 대문자 fallback ──────────────────────────────────────
-    if (legalName == null) {
-      final excludedFromFallback = <String>{};
-      for (int i = 0; i < allLines.length - 1; i++) {
-        if (_nationalityLabelPattern.hasMatch(allLines[i])) {
-          final next = normalizeForeignLatinName(allLines[i + 1].trim());
-          if (next.isNotEmpty) excludedFromFallback.add(next);
-        }
-      }
-
-      for (final m in _latinNamePattern.allMatches(text)) {
-        final rawCandidate = m.group(1)?.trim() ?? '';
-        if (rawCandidate.isEmpty) continue;
-
-        final candidate = normalizeForeignLatinName(rawCandidate);
-
-        if (candidate.length < 4) {
-          if (kDebugMode) dbgRejected.add({'text': rawCandidate, 'reason': 'fallback:too_short'});
-          continue;
-        }
-        if (_foreignIdPattern.hasMatch(candidate)) {
-          if (kDebugMode) dbgRejected.add({'text': rawCandidate, 'reason': 'fallback:looks_like_id'});
-          continue;
-        }
-        if (_visaTypePattern.hasMatch(candidate)) {
-          if (kDebugMode) dbgRejected.add({'text': rawCandidate, 'reason': 'fallback:looks_like_visa'});
-          continue;
-        }
-        if (_nameLabelKeywords.contains(candidate)) {
-          if (kDebugMode) dbgRejected.add({'text': rawCandidate, 'reason': 'fallback:label_keyword'});
-          continue;
-        }
-        if (_isCardBoilerplate(candidate)) {
-          if (kDebugMode) dbgRejected.add({'text': rawCandidate, 'reason': 'fallback:boilerplate'});
-          continue;
-        }
-        if (excludedFromFallback.contains(candidate)) {
-          if (kDebugMode) dbgRejected.add({'text': rawCandidate, 'reason': 'fallback:nationality_label_next'});
-          continue;
-        }
-
-        String finalCandidate = candidate;
-        if (finalCandidate.endsWith('-')) {
-          final afterPos = text.indexOf(rawCandidate) + rawCandidate.length;
-          if (afterPos < text.length) {
-            final rest = text.substring(afterPos);
-            final contMatch =
-                RegExp(r'^[ \t]*[\n\r]+([A-Za-zÀ-ỿ][A-Za-zÀ-ỿ \-]{1,40})')
-                    .firstMatch(rest);
-            if (contMatch != null) {
-              final cont = normalizeForeignLatinName(contMatch.group(1)!.trim());
-              if (cont.isNotEmpty &&
-                  !_isCardBoilerplate(cont) &&
-                  !_nameLabelKeywords.contains(cont) &&
-                  !excludedFromFallback.contains(cont)) {
-                finalCandidate = finalCandidate + cont;
-              }
-            }
-          }
-        }
-
-        // [Phase A.5 §10] doc-wide fallback: 단일 단어 → null (LOW confidence)
-        // wrong autofill보다 NONE 우선. anchor zone 밖에서 single token은 신뢰도 낮음.
-        if (_wordCount(finalCandidate) < 2) {
-          if (kDebugMode) {
-            dbgRejected.add({
-              'text': rawCandidate,
-              'reason': 'fallback:single_token_low_confidence',
-            });
-          }
-          continue;
-        }
-
-        legalName = finalCandidate;
-        // [Phase A.5 closure] diacritic flag는 실제 accent/extended-Latin 문자가
-        // 정규화된 경우에만 true. 단순 대소문자 변환·공백 정규화는 해당 없음.
-        legalNameHadDiacritic = rawCandidate.contains(RegExp(r'[À-ỿ]'));
-        rawNameLines.add(rawCandidate);
-        if (kDebugMode) {
-          dbgNameSrc = 'FALLBACK';
-          dbgRawName = rawCandidate;
-        }
-        break;
-      }
-    }
-
-    // ── Parser I/O 디버그 출력 ──────────────────────────────────────────────
-    if (kDebugMode) {
-      debugPrint('=== OCR PARSER (pass1) ===');
-      if (dbgRawName.isNotEmpty && dbgRawName != legalName) {
-        debugPrint('  rawNameCandidate: $dbgRawName');
-        debugPrint('  normalizedNameCandidate: ${legalName ?? "(none)"}');
-      } else {
-        debugPrint('  nameCandidate: ${legalName ?? "(none)"}');
-      }
-      debugPrint('  nameCandidateSource: $dbgNameSrc');
-      debugPrint('  legalNameHadDiacritic: $legalNameHadDiacritic');
-      debugPrint('  rawNameLines: $rawNameLines');
-      final rawId = foreignIdRaw;
-      final maskedReg = rawId != null && rawId.length == 13
-          ? '${rawId.substring(0, 6)}-${rawId[6]}******'
-          : '(none)';
-      debugPrint('  registrationCandidate: $maskedReg');
-      debugPrint('  registrationSource: $dbgRegSrc');
-      debugPrint('  visaType: ${visaType ?? "(none)"}');
-      debugPrint('  stayExpiryDate: ${stayExpiryDate ?? "(none)"}');
-      if (dbgRejected.isNotEmpty) {
-        debugPrint('  rejectedNameCandidates:');
-        for (final r in dbgRejected) {
-          debugPrint('    { text: "${r['text']}", reason: ${r['reason']} }');
-        }
-      }
-      debugPrint('=== END OCR PARSER ===');
-    }
-
-    return (
-      ForeignIdOcrResult(
-        legalName: legalName,
-        foreignIdRaw: foreignIdRaw,
-        visaType: visaType,
-        stayExpiryDate: stayExpiryDate,
-        legalNameFailed: legalName == null,
-        foreignIdFailed: foreignIdRaw == null,
-        visaTypeFailed: visaType == null,
-        stayExpiryFailed: stayExpiryDate == null,
-        legalNameHadDiacritic: legalNameHadDiacritic,
-        legalNameOcrSource: legalName != null ? 'FULL_OCR' : 'NONE',
-      ),
-      dbgRawName,
-      List<String>.unmodifiable(rawNameLines),
-    );
-  }
+  static (ForeignIdOcrResult, String, List<String>) _parse(String rawText) => _ocrParse(rawText);
 
   /// 테스트 전용 production parser 직접 호출 진입점.
   @visibleForTesting
@@ -1600,7 +1183,7 @@ class ForeignIdOcrService {
 
   /// [Phase A.8] P2 단일 문자 prefix arbitration 확인.
   ///
-  /// P2 = [single ASCII 대문자] + " " + P1 exact인지 검사.
+  /// P2 = + " " + P1 exact인지 검사.
   ///
   /// 조건:
   ///   - P1 ≥ 2 tokens (단일 토큰 P1은 arbitration 대상 아님 — 이니셜 보호)
@@ -1632,7 +1215,7 @@ class ForeignIdOcrService {
   /// 레이블 제거 후 _isValidNameNormalized() 검증 필수.
   ///
   /// Returns: (matchedPairs [(normalized, raw)], matchedCount)
-  /// [Phase A.7/A.7.1] P2 expected line matching.
+  /// P2 expected line matching.
   ///
   /// P1 이름 라인별 bbox(P2 local coords)를 기준으로, 각 expected region에
   /// overlap이 가장 높은 P2 TextLine을 매칭.
@@ -1768,7 +1351,7 @@ class ForeignIdOcrService {
     return (assembled.first.$1, true); // isDangling=true
   }
 
-  /// [Phase A.7/A.7.1] @visibleForTesting — P2 expected line matching 단위 테스트 진입점.
+  /// @visibleForTesting — P2 expected line matching 단위 테스트 진입점.
   ///
   /// 반환: (assembledName, matchedLineCount, expectedLineCount, isDangling)
   ///
@@ -1806,7 +1389,7 @@ class ForeignIdOcrService {
       // 날짜 레이블 — field-label이 fallback candidate로 올라오는 것 차단
       // 'ISSUE'는 ISSUE DATE / 발급일자 차단, 'PERIOD'는 Period of Sojourn 차단
       'ISSUE', 'PERIOD',
-      // [Phase A.5 closure] Expiry 계열 — "Expiry Date" → EXPIRY DATE가
+      // Expiry 계열 — "Expiry Date" → EXPIRY DATE가
       // legalName fallback으로 올라오는 false positive 차단
       'EXPIRY',
     ];

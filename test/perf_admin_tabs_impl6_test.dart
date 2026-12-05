@@ -7,13 +7,14 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:provider/provider.dart';
 
 import 'package:ALfit/models/core/attendance_model.dart';
-import 'package:ALfit/models/core/business_member_model.dart';
+// [F2] business_member_model import 제거 — 지운 죽은 메서드만 MemberPermissions 를 썼다
 import 'package:ALfit/models/core/business_model.dart';
 import 'package:ALfit/models/core/user_model.dart';
 import 'package:ALfit/providers/notification_provider.dart';
@@ -40,8 +41,7 @@ class _FakeCore extends FirebasePlatform with MockPlatformInterfaceMixin {
   List<FirebaseAppPlatform> get apps => [_FakeApp()];
 }
 
-String _code(String p) => File(p)
-    .readAsStringSync()
+String _code(String p) => readAppSource(p)
     .replaceAll('\r\n', '\n')
     .split('\n')
     .where((l) => !l.trimLeft().startsWith('//'))
@@ -87,13 +87,7 @@ class _WageAdmin extends UserProvider {
   bool get isSubAdmin => false;
   @override
   String? get effectiveBusinessId => null;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
+  // [F2 · R6 에서 UserProvider 의 옛 can/canForBusiness/checkForBusiness/checkCurrentBusiness 가 삭제됐다 — 이 대역의 같은 이름 메서드는 아무것도 재정의하지 않고 호출 0(죽은 코드)이라 지웠다]
 }
 
 BusinessModel _biz() => BusinessModel(id: 'biz1', name: '강남 물류센터', ownerId: 'admin1', businessNumber: '000-00-00000',
@@ -382,7 +376,9 @@ void main() {
     });
 
     test('L27-6 WorkDetailTime — 슬롯 문서와 TO 문서를 함께 보낸다(처리 순서는 그대로)', () {
-      final b = _flat(_bodyOf(_code(_wdts), 'static Future<Map<String, dynamic>> load('));
+      // [R6 C1 · F 겹침] 몸통은 BUNDLE1 에서 공용 _load( 로 옮겨졌다(load = _load 위임) — 같은 순서 계약을 그 몸통에서 본다.
+      //   J14 로 실패는 이제 rethrow(빈 맵 0)다 — 순서 단언은 그대로.
+      final b = _flat(_bodyOf(_code(_wdts), 'static Future<Map<String, dynamic>> _load('));
       final toStart = b.indexOf('final toDocsFuture =');
       expect(toStart, greaterThan(-1));
       expect(toStart, lessThan(b.indexOf('final slotDocs = await slotDocsFuture;')));

@@ -26,11 +26,13 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/ui/day_staffing_row.dart';
+import 'support/perm_source.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -133,8 +135,12 @@ void main() {
     });
 
     test('02-d 충원 권한 = canManageTo (지원 검토·승인과 같은 capability)', () {
-      expect(fn.contains('dsPerms?.canManageTo !== true'), isTrue);
-      expect(fn.contains('assertBizAdmin'), isTrue);
+      // [R3-T2] 손 판정(assertBizAdmin + dsPerms.canManageTo !== true)이 공용 장치 authorizeBusiness(perm canManageTo)로 —
+      //   장치가 assertBizAdmin 뒤 관계(슈퍼·소유자·adminIds) 아니면 같은 플래그를 `!== true` 로 막는다(같은 답).
+      expect(fn.contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageTo"});'), isTrue);
+      final guard = File('functions/src/common/guard.ts').readAsStringSync();
+      expect(guard.contains('if (flags[p] !== true) throw new HttpsError("permission-denied", opts.deniedMessage ?? SRV_BIZ_PERM_DENIED[p]);'), isTrue);
+      expect(guard.contains('canManageTo: "TO 관리 권한이 없습니다."'), isTrue);
     });
 
     test('02-e 일부 실패를 전체 현황처럼 내려보내지 않는다', () {
@@ -194,7 +200,9 @@ void main() {
     });
 
     test('03-f 초대 CTA는 canManageTo에서만 뜬다', () {
-      expect(code.contains("_canForSelectedBiz((p) => p.canManageTo)"), isTrue);
+      // [R6 J20] 손 람다 → 공용 Perm(같은 플래그를 읽는지 함께 확인).
+      expect(code.contains("_canForSelectedBiz(Perm.manageTo)"), isTrue);
+      expect(permAllowedByField('manageTo'), 'canManageTo');
     });
 
     test('03-g 기존 CTA를 재사용한다 — 새 버튼/화면을 만들지 않았다', () {
@@ -207,8 +215,14 @@ void main() {
       final svc = _codeOf(_src(_toSvcPath));
       final body = _after(svc, 'getDayStaffingDetail({', 1200);
       expect(body.contains('callableGetDayStaffingDetail'), isTrue);
-      expect(body.contains('DayStaffingRow.tryFromMap'), isTrue);
-      expect(body.contains('return [];'), isFalse,
+      // [F2 · BUNDLE1 — 행 해석이 관리자 홈 묶음과 같은 parseDayStaffingRows 로 옮겨졌다. 같은 뜻을 그 함수에서 본다]
+      final cut = body.indexOf(RegExp(r'\r?\n  \}\r?\n')); // 함수 끝(2칸 닫는 중괄호)
+      final fn = cut < 0 ? body : body.substring(0, cut);
+      expect(fn.contains('return parseDayStaffingRows(data);'), isTrue);
+      final parse = _after(_codeOf(_src('lib/services/firestore/admin_home_bundle_firestore.dart')),
+          'List<DayStaffingRow> parseDayStaffingRows(', 300);
+      expect(parse.contains('DayStaffingRow.tryFromMap'), isTrue);
+      expect(fn.contains('return [];') || fn.contains('catch ('), isFalse,
           reason: '실패를 빈 목록으로 바꾸면 부족이 사라진다');
     });
   });

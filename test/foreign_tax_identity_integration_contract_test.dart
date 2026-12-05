@@ -11,11 +11,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -187,7 +188,7 @@ void main() {
       // [ALFIT-AUTH-KAKAO-ONBOARDING.1 갱신] 파생은 서버 helper(signup_core deriveFromForeignId) — 같은 표(5·7 남성 / 6·8 여성 · 범위 밖 null).
       expect(_codeOf(reg), contains('const derived = normalized ? skDeriveFromForeignId(normalized) : null;'));
       expect(_codeOf(reg), contains('const bts = srvPassBirthDateToTimestamp(derived.birthDate);'));
-      final core = _flat(_src('functions/src/signup_core.ts'));
+      final core = _flat(_src('functions/src/auth/signup_core.ts'));
       expect(core, contains('if (code < 5 || code > 8) return null;'));
       expect(core, contains('gender: (code === 5 || code === 7) ? "남성" : "여성"'));
     });
@@ -202,8 +203,7 @@ void main() {
     });
 
     test('20 릴리스 로그에 번호가 없다 (R1.3A 회귀)', () {
-      final screen = _codeOf(_src('lib/screens/auth/foreign_register_screen.dart'));
-      expect(screen, isNot(contains('rawId.substring(0, 8)')));
+      // [L1 · 12-04] 옛 외국인 가입 화면은 지웠다(서버 LEGACY_SIGNUP_CLOSED) — 남은 auth_service 만 본다.
       final auth = _codeOf(_src('lib/services/auth_service.dart'));
       expect(auth, isNot(contains('rawForeignId.substring(0, 8)')));
     });

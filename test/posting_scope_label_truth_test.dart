@@ -27,6 +27,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/utils/admin_business_scope_label.dart';
+import 'support/server_source.dart';
+import 'support/posting_scope_contract.dart'; // [F2]
 
 const _jobsPath = 'lib/screens/business_admin/jobs_root_screen.dart';
 const _wfPath =
@@ -39,7 +41,7 @@ const _createToPath =
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), true, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// `//` 주석 줄 제거 — 설명 주석이 코드로 오탐되는 것을 막는다.
@@ -139,7 +141,15 @@ void main() {
       for (final p in [_jobsPath, _wfPath]) {
         final body =
             _flat(_codeOf(_bodyOf(_src(p), 'String _computeScopeLabel(')));
-        expect(body.contains('isSuperAdmin: user?.isSuperAdmin ?? false,'), true,
+        // [R1-T1 이전 · R1-T2 시험 갱신] 근무 탭은 A5 장치 역할(AdminRole.superAdmin = user.isSuperAdmin · 사용자 없음 = unknown → false).
+        expect(
+            body.contains('isSuperAdmin: user?.isSuperAdmin ?? false,') ||
+                body.contains(
+                    'isSuperAdmin: AdminPermissions.of(context, listen: false).role == AdminRole.superAdmin,') ||
+                // [R6 J24] 공고 탭도 같은 역할 장치(AdminPermissions.role).
+                body.contains(
+                    'isSuperAdmin: AdminPermissions.fromUserProvider(up).role == AdminRole.superAdmin,'),
+            true,
             reason: '$p 가 SUPER_ADMIN을 전달하지 않는다');
       }
     });
@@ -176,8 +186,9 @@ void main() {
           notif.contains(
               'final isUser = userProvider.isUser && !userProvider.isSubAdmin;'),
           true);
+      // [R6 J22] 역할 판정 PermissionFacts.roleOf — 슈퍼관리자는 allowed.
       expect(
-          notif.contains('if (!up.isSubAdmin) return _AdminAccessResult.allowed;'),
+          _flat(notif).contains('case AdminRole.owner: case AdminRole.superAdmin: return _AdminAccessResult.allowed;'),
           true);
       // SUPER_ADMIN은 알림 화면 자체에 접근한다
       final superHome =
@@ -188,9 +199,9 @@ void main() {
     // [POSTING-V2-03N.1] scope 결정이 load() 인라인에서 _scopeOf로 빠졌다.
     //   판정 내용은 그대로다.
     test('00-i SUPER_ADMIN query scope는 그대로 전체다 (§10)', () {
-      final body = _flat(_codeOf(
-          _bodyOf(_src(_ctrlPath), '({List<String>? ids, List<String> unresolved}) _scopeOf(')));
-      expect(body.contains('if (user.isSuperAdmin) return (ids: null, unresolved: const <String>[]);'), true,
+      // [F2 · R6 J24 — 판정 본문이 _scopeOfStatic → AdminPermissions.scope(Perm.manageTo) 로 옮겨졌다. 같은 뜻을 정본 위치에서(test/support/posting_scope_contract.dart)]
+      final sc = PostingScopeContract.read();
+      expect(sc.singleResolver && sc.superAdminAll, true,
           reason: 'display 수정이 query scope를 건드렸다');
     });
   });
@@ -413,12 +424,21 @@ void main() {
           _flat(_codeOf(_bodyOf(_src(_wfPath), 'String _computeScopeLabel(')));
       for (final arg in [
         'isSubAdmin: up.isSubAdmin,',
-        'managedBusinessIds: user?.managedBusinessIds ?? const [],',
         'subAdminBusinessNames: up.subAdminBusinessNames,',
       ]) {
         expect(jobs.contains(arg), true, reason: 'jobs: $arg');
         expect(wf.contains(arg), true, reason: 'workforce: $arg');
       }
+      // [R1-T1 이전 · R1-T2 시험 갱신] 사장 범위: 공고 탭은 user.managedBusinessIds, 근무 탭은 A1 범위 출처
+      //   AdminScopeSnapshot.scopeIds(사장이면 같은 managedBusinessIds · 서브/슈퍼관리자 값은 resolver 가 보지 않는다).
+      // [R6 J24] 공고 탭 사장 범위 = AdminPermissions 사실 ownedIds(= 사장의 managedBusinessIds 그대로 · 그 밖 역할은 빈 목록).
+      expect(jobs.contains('managedBusinessIds: AdminPermissions.fromUserProvider(up).facts.ownedIds,'), true);
+      expect(File('lib/permissions/admin_permissions.dart').readAsStringSync()
+          .contains('return PermissionFacts(role: role, uid: u.uid, ownedIds: List.unmodifiable(u.managedBusinessIds));'), true);
+      expect(wf.contains('managedBusinessIds: AdminScopeSnapshot.fromUserProvider(up).scopeIds,'), true);
+      final snap = _flat(_codeOf(_src('lib/business_scope/admin_business_context.dart')));
+      expect(snap.contains('scopeIds: user.isBusinessAdmin ? List.unmodifiable(user.managedBusinessIds) : const [],'),
+          true);
       // [SUBADMIN-SCOPE.40] 서브관리자 범위 = 공고 권한이 확인된 배정(서버 R5-D2 가 canManageTo 를 요구한다).
       //   공고 탭 범위 표기는 실제로 요청한 범위를 말하고, 요청 전에는 배정으로 말한다.
       // [DU243 — DU236 J4] 근무 탭은 SubAdmin 선택 사업장이 있으면 그 한 곳, 없으면 배정으로 말한다(실제 조회 범위).
@@ -522,13 +542,12 @@ void main() {
   // ── §17, §27 query scope 무변경 ─────────────────────────────────
   group('SCOPE-10 범위 밖 무변경', () {
     test('10-a load()의 query scope가 그대로다', () {
-      final body = _flat(_codeOf(
-          _bodyOf(_src(_ctrlPath), '({List<String>? ids, List<String> unresolved}) _scopeOf(')));
-      expect(body.contains('final s = up.subAdminBusinessesFor((p) => p.canManageTo); '
-          'return (ids: s.allowed, unresolved: s.unresolved);'),
-          true);
-      expect(body.contains('return (ids: user.managedBusinessIds, unresolved: const <String>[]);'), true);
-      expect(body.contains('if (user.isSuperAdmin) return (ids: null, unresolved: const <String>[]);'), true);
+      // [F2 · R6 J24 — 판정 본문이 _scopeOfStatic → AdminPermissions.scope(Perm.manageTo) 로 옮겨졌다. 같은 뜻을 정본 위치에서(test/support/posting_scope_contract.dart)]
+      final sc = PostingScopeContract.read();
+      expect(sc.singleResolver, true);
+      expect(sc.subAdminByCanManageTo, true);
+      expect(sc.ownerManaged, true);
+      expect(sc.superAdminAll, true);
       // load()는 그 resolver 하나만 쓴다
       final load = _flat(_codeOf(_bodyOf(_src(_ctrlPath), 'Future<void> _runOneLoad(')));
       expect(load.contains('_scopeOf(user, userProvider)'), true);
@@ -540,9 +559,10 @@ void main() {
           code.contains(
               'final bizIds = userProvider.currentUser?.subAdminBusinessIds ?? [];'),
           true);
+      // [R6 J24] 사장 관리 목록 = AdminPermissions 사실(ownedIds = managedBusinessIds 그대로).
       expect(
           code.contains(
-              'final managedIds = userProvider.currentUser?.managedBusinessIds ?? [];'),
+              'final managedIds = AdminPermissions.fromUserProvider(userProvider).facts.ownedIds;'),
           true);
     });
 
@@ -551,12 +571,12 @@ void main() {
       //   scope label은 그 변화와 무관하게 businessIds만 본다 — 그 독립성을 고정한다.
       final shell =
           _codeOf(_src('lib/screens/business_admin/business_admin_shell.dart'));
-      expect(shell.contains('if (up.canManagePostingAnywhere) 1,'), true);
+      // [R6 J20·J22] 공고 탭 = AdminPermissions.checkAny · 카드 = 대상 사업장 check(Perm.manageTo).
+      expect(shell.contains('if (!perms.checkAny(Perm.manageTo).hidesAffordance) 1,'), true);
       final card =
           _codeOf(_src('lib/widgets/admin/cards/admin_to_group_card.dart'));
       expect(
-          card.contains('up.canForBusiness(widget.groupItem.businessId, '
-              '(p) => p.canManageTo)'),
+          card.contains('AdminPermissions.fromUserProvider(up).check(Perm.manageTo, widget.groupItem.businessId)'),
           true);
       // scope label resolver가 permission을 참조하지 않는다
       final label = _codeOf(_src(_labelPath));

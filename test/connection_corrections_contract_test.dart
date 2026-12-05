@@ -28,11 +28,13 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/perm_source.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -109,7 +111,7 @@ void main() {
   group('R2.2-02 stale invitation', () {
     test('02-a 서버가 INVITED에 모집 완료 여부를 실어 준다', () {
       final fn = _tsSliceOf(cf, 'export const callableGetMyApplications',
-          'export const callableGetMyInvitations');
+          'export const callableGetSentPendingInvitations');
       expect(fn.contains('workInstanceFull'), isTrue);
       // [INVITE-CLOSURE-PROJECTION] 정원 판정은 수락 tx 와 같은 투영 함수가 한다.
       expect(fn.contains('srvInviteUnitProjection('), isTrue);
@@ -207,8 +209,9 @@ void main() {
         'export const callableGetMyScheduleChanges');
 
     test('04-a 후보 조회 권한 = canManageTo (초대 action과 같은 capability)', () {
-      expect(cand.contains('awPerms?.canManageTo !== true'), isTrue);
-      expect(cand.contains('"TO 관리 권한이 없습니다."'), isTrue);
+      // [R4-T2] 공용 장치 authorizeBusiness(canManageTo) — 거절 문구는 장치 표(common/guard.ts).
+      expect(cand.contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageTo"});'), isTrue);
+      expect(File('functions/src/common/guard.ts').readAsStringSync().contains('canManageTo: "TO 관리 권한이 없습니다."'), isTrue);
     });
 
     test('04-b 지원 검토와 같은 allowlist 한 벌을 쓴다', () {
@@ -295,7 +298,7 @@ void main() {
       // [INVITE-TERMINAL] CANCELED 분기에 사업장 쪽 철회 사유가 붙어 본문이 길어졌다 — 창만 넓힌다.
       // [E2-INVITED-SEAT] 라벨 본문은 공용 함수(inviteStateLabelOf)로 옮겼다.
       expect(dlg.contains('inviteStateLabelOf(app, capacity: capacity)'), isTrue);
-      final b = File('lib/widgets/admin/invite_state_label.dart').readAsStringSync();
+      final b = readRepoSource('lib/widgets/admin/invite_state_label.dart');
       for (final s in ['초대 중', '초대 거절', '초대 철회', '응답 만료']) {
         expect(b.contains(s), isTrue, reason: s);
       }
@@ -322,7 +325,9 @@ void main() {
     });
 
     test('05-h 권한 없으면 ERROR가 아니라 조회하지 않는다', () {
-      expect(dlg.contains('final canSeeInvites = _canForSelectedBiz((p) => p.canManageTo)'), isTrue);
+      // [R6 J20] 손 람다 → 공용 Perm(같은 플래그를 읽는지 함께 확인).
+      expect(dlg.contains('final canSeeInvites = _canForSelectedBiz(Perm.manageTo)'), isTrue);
+      expect(permAllowedByField('manageTo'), 'canManageTo');
     });
 
     test('05-i 초대만 있는 날도 목록을 그린다', () {

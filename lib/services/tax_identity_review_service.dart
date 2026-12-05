@@ -1,5 +1,6 @@
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
+
+import '../api/alfit_api.dart';
 
 /// [PII-B4-R1] 세무 identity 육안 확인 상태.
 ///
@@ -121,26 +122,21 @@ class TaxIdentityReview {
 class TaxIdentityReviewService {
   TaxIdentityReviewService._();
 
-  static FirebaseFunctions get _fn =>
-      FirebaseFunctions.instanceFor(region: 'asia-northeast3');
-
   /// 이 사업장의 확인 사실을 읽는다. 원본 이미지는 오지 않는다.
-  static Future<TaxIdentityReview?> load({
+  ///   [R6 J14] 결과형 — 읽기 실패는 [ApiFailure](종류 보존) · 성공이면 사실 한 벌(확인 전 상태도 성공 값이다).
+  static Future<ApiResult<TaxIdentityReview>> load({
     required String businessId,
     required String targetUid,
   }) async {
-    try {
-      final res = await _fn
-          .httpsCallable('callableGetTaxIdentityReview')
-          .call<Map<String, dynamic>>({
+    final r = await ApiResult.guard(() async {
+      final data = await ApiTransport.instance.callRaw(ApiFns.callableGetTaxIdentityReview, {
         'businessId': businessId,
         'targetUid': targetUid,
       });
-      return TaxIdentityReview.fromMap(Map<String, dynamic>.from(res.data));
-    } catch (e) {
-      debugPrint('❌ 세무 identity 확인 상태 조회 실패: $e');
-      return null;
-    }
+      return TaxIdentityReview.fromMap(Map<String, dynamic>.from(data as Map));
+    }, fn: ApiFns.callableGetTaxIdentityReview.name);
+    if (r case ApiFailure(:final error)) debugPrint('❌ 세무 identity 확인 상태 조회 실패: $error');
+    return r;
   }
 
   /// [§22] 관리자가 확인을 **누른 순간에만** 원본을 연다.
@@ -149,14 +145,12 @@ class TaxIdentityReviewService {
     required String targetUid,
     required int expectedIdDocumentVersion,
   }) async {
-    final res = await _fn
-        .httpsCallable('callableGetTaxIdentityIdCardUrl')
-        .call<Map<String, dynamic>>({
+    final res = await AlfitApi.instance.wage.getTaxIdentityIdCardUrl({
       'businessId': businessId,
       'targetUid': targetUid,
       'expectedIdDocumentVersion': expectedIdDocumentVersion,
     });
-    return (res.data['signedUrl'] ?? '') as String;
+    return (res['signedUrl'] ?? '') as String;
   }
 
   /// [PII-B4-R1.4 §39·§48] 신고용 식별번호를 **확인을 누른 순간에만** 연다.
@@ -170,15 +164,13 @@ class TaxIdentityReviewService {
     required int expectedIdDocumentVersion,
     required String expectedTaxIdentityFingerprint,
   }) async {
-    final res = await _fn
-        .httpsCallable('callableGetTaxIdentityNumber')
-        .call<Map<String, dynamic>>({
+    final res = await AlfitApi.instance.wage.getTaxIdentityNumber({
       'businessId': businessId,
       'targetUid': targetUid,
       'expectedIdDocumentVersion': expectedIdDocumentVersion,
       'expectedTaxIdentityFingerprint': expectedTaxIdentityFingerprint,
     });
-    return (res.data['identifier'] ?? '') as String;
+    return (res['identifier'] ?? '') as String;
   }
 
   /// 확인 결과를 현재 값에 묶어 기록한다.
@@ -192,9 +184,7 @@ class TaxIdentityReviewService {
     required String expectedTaxIdentityFingerprint,
     String? note,
   }) async {
-    final res = await _fn
-        .httpsCallable('callableReviewTaxIdentity')
-        .call<Map<String, dynamic>>({
+    final res = await AlfitApi.instance.wage.reviewTaxIdentity({
       'businessId': businessId,
       'targetUid': targetUid,
       'decision': decision,
@@ -202,6 +192,6 @@ class TaxIdentityReviewService {
       'expectedTaxIdentityFingerprint': expectedTaxIdentityFingerprint,
       if (note != null) 'note': note,
     });
-    return (correctionOpened: res.data['correctionOpened'] == true);
+    return (correctionOpened: res['correctionOpened'] == true);
   }
 }

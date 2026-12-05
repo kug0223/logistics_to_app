@@ -6,7 +6,6 @@
 //   SRC 퇴사 요청·고정근무자 — 같은 꼴의 배선(차례 확인·유지 잠금)을 소스로 확인(이 두 화면은 읽기 경계가 Firestore 직접이라 화면 시험 대신)
 // ignore_for_file: depend_on_referenced_packages
 import 'dart:async';
-import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:firebase_core/firebase_core.dart';
@@ -31,6 +30,7 @@ import 'package:ALfit/screens/user/dialogs/my_requests_dialog.dart';
 import 'package:ALfit/screens/user/dialogs/my_requests_reads.dart';
 
 import 'support/visible_text.dart';
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake with MockPlatformInterfaceMixin implements FirebaseAppPlatform {
   @override
@@ -57,13 +57,6 @@ class _Admin extends UserProvider {
   bool get isBusinessAdmin => true;
   @override
   bool get isSubAdmin => false;
-  @override
-  bool can(bool Function(MemberPermissions p) c) => true;
-  @override
-  bool canForBusiness(String b, bool Function(MemberPermissions p) c) => true;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
 }
 
 const _fnCh = 'dev.flutter.pigeon.cloud_functions_platform_interface.CloudFunctionsHostApi.call';
@@ -236,7 +229,7 @@ Future<Future<void> Function()> _pumpMr(WidgetTester t, _MrReads r) async {
   return reload;
 }
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readAppSource(p);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

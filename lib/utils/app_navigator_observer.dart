@@ -24,9 +24,6 @@ class AppNavigatorObserver extends NavigatorObserver {
 
   Route<dynamic>? _currentRoute;
 
-  /// 현재 root navigator top route (null = stack 비어 있음)
-  Route<dynamic>? get currentRoute => _currentRoute;
-
   /// 현재 root navigator top route의 settings.name
   /// FCM route: 'fcm:[destinationKey]' 형식
   /// 일반 route: null (anonymous MaterialPageRoute)

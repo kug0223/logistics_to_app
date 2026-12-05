@@ -24,13 +24,13 @@ Color _badgeColor(BadgeType type) {
 List<Color> _badgeGradient(BadgeType type) {
   switch (type) {
     case BadgeType.trustScore:
-      return [const Color(0xFFFFCA28), const Color(0xFFE65100)]; // amber-deep-orange
+      return [AppColors.badgeAmberStart, AppColors.warningDarkest]; // amber-deep-orange
     case BadgeType.attendance:
-      return [const Color(0xFF66BB6A), const Color(0xFF1B5E20)]; // green
+      return [AppColors.badgeGreenStart, AppColors.badgeGreenEnd]; // green
     case BadgeType.experience:
-      return [const Color(0xFFBA68C8), const Color(0xFF6A1B9A)]; // purple
+      return [AppColors.badgePurpleStart, AppColors.badgePurpleEnd]; // purple
     case BadgeType.specialty:
-      return [const Color(0xFF42A5F5), const Color(0xFF0D47A1)]; // blue
+      return [AppColors.badgeBlueStart, AppColors.badgeBlueEnd]; // blue
   }
 }
 
@@ -153,7 +153,7 @@ class BadgeDisplayWidget extends StatelessWidget {
             ),
             shape: BoxShape.circle,
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.4),
+              color: AppColors.surface.withValues(alpha: 0.4),
               width: 1.5,
             ),
             boxShadow: [
@@ -244,7 +244,7 @@ class BadgeDetailDialog extends StatelessWidget {
               ),
               shape: BoxShape.circle,
               border: Border.all(
-                color: Colors.white.withValues(alpha: 0.5),
+                color: AppColors.surface.withValues(alpha: 0.5),
                 width: 2.5,
               ),
               boxShadow: [
@@ -276,8 +276,8 @@ class BadgeDetailDialog extends StatelessWidget {
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           colors: [
-                            Colors.white.withValues(alpha: 0.28),
-                            Colors.white.withValues(alpha: 0.0),
+                            AppColors.surface.withValues(alpha: 0.28),
+                            AppColors.surface.withValues(alpha: 0.0),
                           ],
                         ),
                       ),
@@ -472,7 +472,7 @@ class AllBadgesDialog extends StatelessWidget {
     };
 
     return Dialog(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       insetPadding: EdgeInsets.symmetric(
         horizontal: ResponsiveHelper.spacing(context, 16),
@@ -498,18 +498,18 @@ class AllBadgesDialog extends StatelessWidget {
               child: Row(
                 children: [
                   Icon(Icons.emoji_events,
-                      color: Colors.white,
+                      color: AppColors.textOnDark,
                       size: ResponsiveHelper.iconSize(context, 24)),
                   SizedBox(width: ResponsiveHelper.spacing(context, 12)),
                   Text(
                     '획득한 배지 (${badges.length}개)',
                     style: ResponsiveHelper.subtitleStyle(context)
-                        .copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+                        .copyWith(color: AppColors.textOnDark, fontWeight: FontWeight.bold),
                   ),
                   const Spacer(),
                   IconButton(
                     onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close, color: Colors.white),
+                    icon: const Icon(Icons.close, color: AppColors.textOnDark),
                   ),
                 ],
               ),
@@ -610,7 +610,7 @@ class AllBadgesDialog extends StatelessWidget {
                   ),
                 ],
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.4),
+                  color: AppColors.surface.withValues(alpha: 0.4),
                   width: 1.5,
                 ),
               ),

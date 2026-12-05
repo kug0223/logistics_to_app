@@ -24,6 +24,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'dialog_snapshot_cache.dart';
+
 class SensitiveCacheCleanup {
   SensitiveCacheCleanup._();
 
@@ -96,6 +98,8 @@ class SensitiveCacheCleanup {
 
   /// 로그아웃 — 메모리 캐시는 바로, 디스크 정리는 기다리지 않는다(로그아웃을 늦추지 않는다).
   static void onSignOut() {
+    // [U304b perf1 · L2] 관리자 다이얼로그 직전 결과(메모리 · 이름 등 포함)도 다음 계정에 남기지 않는다.
+    DialogSnapshotCache.clearAll();
     clearMemoryImageCache();
     unawaited(clearDiskImageCache());
     unawaited(clearShareFolders());

@@ -22,6 +22,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 const _svcPath = 'lib/services/firestore_service.dart';
 const _dialogsPath = 'lib/screens/business_admin/dialogs/to_list_dialogs.dart';
@@ -32,7 +33,7 @@ const _fnsPath = 'functions/src/index.ts';
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), true, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -375,8 +376,11 @@ void main() {
     test('06-b close mutation 로직은 건드리지 않았다 (§8)', () {
       final body = _flat(_codeOf(
           _bodyOf(_src(_svcPath), 'Future<bool> closeTOManually(')));
-      expect(body.contains("httpsCallable('callableCloseTOManually',"), true);
-      expect(body.contains("await callable.call<Map<String, dynamic>>({'toId': toId});"),
+      // [R3-T2] 호출은 창구 callRaw(응답 버림 · 같은 함수 · 같은 payload)로 옮겨 갔다(T1).
+      expect(body.contains("httpsCallable('callableCloseTOManually',") ||
+          body.contains("ApiTransport.instance.callRaw(ApiFns.callableCloseTOManually, {'toId': toId});"), true);
+      expect(body.contains("await callable.call<Map<String, dynamic>>({'toId': toId});") ||
+              body.contains("await ApiTransport.instance.callRaw(ApiFns.callableCloseTOManually, {'toId': toId});"),
           true,
           reason: '서버 계약이 정상이므로 payload를 바꿀 이유가 없다');
       expect(body.contains('expectedEditRevision'), false,

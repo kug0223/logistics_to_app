@@ -16,7 +16,6 @@
 //   `widget.business` 만 읽고 Firestore 를 치지 않으므로 실제 화면을 그대로
 //   그릴 수 있다. 신규 모드는 `initState` 에서 `UserProvider` 를 읽으므로
 //   provider 를 함께 넣는다.
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,6 +32,7 @@ import 'package:ALfit/models/core/user_model.dart';
 import 'package:ALfit/providers/notification_provider.dart';
 import 'package:ALfit/providers/user_provider.dart';
 import 'package:ALfit/screens/business_admin/business_form_screen.dart';
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake
     with MockPlatformInterfaceMixin
@@ -248,8 +248,7 @@ void main() {
   // ═══════════════════════════════════════════════════════════
   group('[R7-PREDEVICE-STABILIZATION.1] 자리를 줄여 숨기지 않았다', () {
     final src =
-        File('lib/screens/business_admin/business_form_screen.dart')
-            .readAsStringSync();
+        readAppSource('lib/screens/business_admin/business_form_screen.dart');
 
     test('BF-GUARD-01 FittedBox · Transform.scale 로 눌러 담지 않았다', () {
       for (final bad in const ['FittedBox', 'Transform.scale']) {

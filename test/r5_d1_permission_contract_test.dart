@@ -10,6 +10,7 @@
 
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 /// 주석을 걷어낸 코드만 본다. 마커가 주석에만 있으면 계약이 아니다.
 String _codeOf(String src) => src
@@ -144,7 +145,7 @@ void main() {
   late String code;
 
   setUpAll(() {
-    source = File('functions/src/index.ts').readAsStringSync();
+    source = readRepoSource('functions/src/index.ts');
     code = _codeOf(source);
   });
 
@@ -194,7 +195,7 @@ void main() {
     });
 
     test('D1-21 rules 가 payroll direct read 를 wage 로 잠근다', () {
-      final rules = _codeOf(File('firestore.rules').readAsStringSync());
+      final rules = _codeOf(readRepoSource('firestore.rules'));
       expect(rules.contains('function subAdminCanManageWage(businessId)'),
           isTrue);
       final block = rules.substring(
@@ -207,7 +208,7 @@ void main() {
     });
 
     test('D1-22 workers 서브컬렉션도 같은 자격이다', () {
-      final rules = _codeOf(File('firestore.rules').readAsStringSync());
+      final rules = _codeOf(readRepoSource('firestore.rules'));
       final helper = rules.substring(
           rules.indexOf('function isPayrollSummaryAdmin(summaryId)'));
       expect(helper.substring(0, 400).contains('subAdminCanManageWage'),
@@ -292,7 +293,8 @@ void main() {
 
     test('D1-51 취소 문이 TO 판정을 쓴다', () {
       final f = _fn(code, 'export const callableCancelTOInvitation');
-      expect(f.contains('srvAssertToAuthority('), isTrue);
+      // [R4-T2] TO 판정 = 공용 장치 authorizeBusiness(canManageTo)(옛 srvAssertToAuthority 와 같은 답 · r4t2_guard_equivalence).
+      expect(f.contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageTo"});'), isTrue);
       expect(RegExp(r'\bawait assertBizAdmin\(').hasMatch(f), isFalse);
     });
 
@@ -305,7 +307,7 @@ void main() {
 
     test('D1-53 권한 판정이 상태 전이·카운터보다 앞에 있다', () {
       final f = _fn(code, 'export const callableCancelTOInvitation');
-      final gate = f.indexOf('srvAssertToAuthority(');
+      final gate = f.indexOf('await authorizeBusiness(callerUid, businessId, {perm: "canManageTo"});'); // [R4-T2] 공용 장치
       final tx = f.indexOf('runTransaction');
       expect(gate, greaterThan(-1));
       expect(tx, greaterThan(gate),

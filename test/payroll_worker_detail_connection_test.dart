@@ -17,6 +17,7 @@ import 'package:ALfit/screens/business_admin/payroll/payroll_overview_screen.dar
 import 'package:ALfit/screens/business_admin/payroll/payroll_worker_detail_screen.dart';
 
 import 'support/visible_text.dart';
+import 'support/app_source.dart';
 
 /// [PAYROLL-DETAIL.32] 급여 월 목록 → 근무자 상세 연결 (RENDER)
 ///
@@ -233,12 +234,12 @@ void main() {
   });
 
   test('PD-8 날짜 계산은 KST 변환을 거친다(원천 계약) — GMT 기기에서 하루 앞 날짜가 됐다', () {
-    final src = File('lib/screens/business_admin/payroll/payroll_worker_detail_screen.dart').readAsStringSync();
+    final src = readAppSource('lib/screens/business_admin/payroll/payroll_worker_detail_screen.dart');
     expect(src.contains('final workDate = FormatHelper.toKstDate(record.workDate);'), isTrue);
     expect(src.contains("final dateStr = '\${workDate.month}/\${workDate.day}"), isTrue);
     // 기존 다음 행동(급여 명세 창)도 같은 날짜·사람을 말한다 — 기기(GMT)에서 9/10 근무가 2026.09.09 로,
     //   이름은 '이름 없음'으로 보였다.
-    final dlg = File('lib/widgets/dialogs/wage/wage_detail_dialog.dart').readAsStringSync();
+    final dlg = readAppSource('lib/widgets/dialogs/wage/wage_detail_dialog.dart');
     expect(dlg.contains('final d = FormatHelper.toKstDate(widget.attendance.workDate);'), isTrue);
     expect(src.contains('fallbackName: widget.workerName,'), isTrue);
   });

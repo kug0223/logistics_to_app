@@ -59,7 +59,7 @@ class _PayslipViewScreenState extends State<PayslipViewScreen> {
   /// 공유/인쇄 작업 진행 중 여부 (중복 탭 방지)
   bool _isActing = false;
 
-  /// [V3 FOREIGN-DOCUMENT-FIRST] officialName 우선 (외국인=legalName, 내국인=name)
+  /// officialName 우선 (외국인=legalName, 내국인=name)
   String get _workerName =>
       widget.worker?.officialName ?? widget.workerNameOverride ?? '근무자';
 
@@ -81,7 +81,7 @@ class _PayslipViewScreenState extends State<PayslipViewScreen> {
     if (widget.attendance.wageDetail == null) {
       throw Exception('급여 정보가 없습니다. 관리자에게 문의해주세요.');
     }
-    // [PERF-5 → impl_19] 폰트가 있는지 먼저 본다(없으면 아래 같은 문구). 해석은 별도 isolate 빌드가 한다 —
+    // 폰트가 있는지 먼저 본다(없으면 아래 같은 문구). 해석은 별도 isolate 빌드가 한다 —
     //   여기서 메인 isolate 가 두 폰트를 해석하지 않는다. 차례로 읽는다(SynchronousFuture 함정 · PF-5).
     try {
       await PdfFontCache.loadBytes(PdfFontCache.regularAsset);
@@ -324,11 +324,10 @@ class _PdfZoomViewerState extends State<_PdfZoomViewer> {
                                   const EdgeInsets.fromLTRB(12, 0, 12, 12),
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
-                                  color: Colors.white,
+                                  color: AppColors.surface,
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.black
-                                          .withValues(alpha: 0.08),
+                                      color: AppColors.shadow08,
                                       blurRadius: 8,
                                       offset: const Offset(0, 2),
                                     ),

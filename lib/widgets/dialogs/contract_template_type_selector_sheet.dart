@@ -83,7 +83,7 @@ class ContractTemplateTypeSelectorSheet extends StatelessWidget {
       ),
       child: Container(
         decoration: const BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: SafeArea(
@@ -148,7 +148,7 @@ class ContractTemplateTypeSelectorSheet extends StatelessWidget {
                   onTap: () =>
                       Navigator.pop(context, ContractTemplateType.period),
                 ),
-                // [V1 SCOPE] 업무위탁(도급)은 신규 생성 대상이 아니다 —
+                // 업무위탁(도급)은 신규 생성 대상이 아니다 —
                 //   renderer가 templateType을 받지 않아 약속을 지킬 수 없다.
 
                 SizedBox(height: ResponsiveHelper.spacing(context, 8)),

@@ -1,16 +1,17 @@
 // [PERF-FIRST-LOAD-1 · 판정289] L12 App Check 공유 future · L13 테마 1회 생성/알림 가드 · P2 추천 캐시 모듈.
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/app_source.dart';
 
 import 'package:ALfit/providers/theme_provider.dart';
 import 'package:ALfit/services/app_check_ready.dart';
 import 'package:ALfit/services/home_recommend_cache.dart';
 import 'package:ALfit/theme/role_theme.dart';
 
-String _code(String p) => File(p)
-    .readAsStringSync()
+// [R5-T1 분할] part 로 나뉜 파일(user_provider 등)도 한 덩어리로 읽는다.
+String _code(String p) => readAppSource(p)
     .replaceAll('\r\n', '\n')
     .split('\n')
     .where((l) => !l.trimLeft().startsWith('//'))
@@ -125,10 +126,10 @@ void main() {
       final wage = mainFn.indexOf('WageCalculator.loadMinimumWages();');
       expect(mainFn.lastIndexOf('AppCheckReady.wait()', wage), greaterThan(-1));
       final up = _code('lib/providers/user_provider.dart');
-      final load = _bodyOf(up, 'Future<void> _loadUserData(String uid)');
+      final load = _bodyOf(up, 'Future<void> _loadUserDataImpl(String uid)');
       expect(load.indexOf('await AppCheckReady.wait();'),
           lessThan(load.indexOf('await _authService.getUserData(uid)')));
-      for (final sig in ['Future<bool> signIn(String username', 'Future<bool> signInWithCustomToken(']) {
+      for (final sig in ['Future<bool> _signInImpl(String username', 'Future<bool> _signInWithCustomTokenImpl(']) {
         final b = _bodyOf(up, sig);
         expect(b.indexOf('await AppCheckReady.wait();'), allOf(isNot(-1), lessThan(b.indexOf('_authService.signIn'))),
             reason: sig);

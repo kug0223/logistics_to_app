@@ -145,7 +145,8 @@ void main() {
   // ══════════════════════════════════════════════════════
   group('ScheduleChangeRequestModel: statusLabel', () {
     test('PENDING → 대기중', () {
-      expect(_make(status: RequestStatus.PENDING).statusLabel, equals('대기중'));
+      // [R6-B J31 · A7 §5] 상태 이름 = 상태 표(의도된 기대 변경) — '대기중'→'대기 중'(A7 §5-3)
+      expect(_make(status: RequestStatus.PENDING).statusLabel, equals('대기 중'));
     });
 
     test('APPROVED → 승인됨', () {

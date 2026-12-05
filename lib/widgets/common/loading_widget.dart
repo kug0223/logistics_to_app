@@ -63,7 +63,7 @@ class LoadingOverlay extends StatelessWidget {
         child,
         if (isLoading)
           Container(
-            color: Colors.black.withValues(alpha: 0.3),
+            color: AppColors.scrim30,
             child: LoadingWidget(message: message),
           ),
       ],

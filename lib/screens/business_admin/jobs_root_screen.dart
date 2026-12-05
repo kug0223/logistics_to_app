@@ -12,17 +12,14 @@ import 'dart:async';
 //   - WorkforceController 전용 인스턴스 — WorkforceRootScreen과 state 격리
 //   - FCM listener + lifecycle refresh 독립 운영
 //
-// [Controller 공유 정책]
 //   JobsRootScreen.WorkforceController ≠ WorkforceRootScreen.WorkforceController
 //   이유: controller._selectedBusiness 등 UI 필터 state 포함 → 공유 시 state leakage
 //   data level(FirestoreService)은 공유 가능. UI state는 각 Root 독립.
 //
-// [Multi-business]
 //   WorkforceController.load()가 managedBusinessIds 전체 TO를 aggregate 로드.
 //   scope chip은 로드된 items에서 businessName을 파생.
 //   SubAdmin: effectiveBusinessId 고정, subAdminBusinessNames에서 이름 표시.
 //
-// [Cross-tab refresh]
 //   FCMService 리스너로 push 수신 시 자동 reload.
 //   lifecycle resume 시 2분 쿨다운 후 reload.
 //   인력 Root와 별도로 각자 refresh — shared controller 없음.
@@ -30,8 +27,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../api/alfit_api.dart';
 import '../../controllers/workforce_controller.dart';
 import '../../providers/user_provider.dart';
+import '../../permissions/admin_permissions.dart';
 import '../../services/fcm_service.dart';
 import '../../models/core/contract_template_model.dart';
 import '../../services/business_posting_readiness.dart';
@@ -44,9 +43,11 @@ import '../../widgets/common/common_widgets.dart';
 import '../../utils/admin_business_scope_label.dart';
 import '../../utils/admin_tab_switcher.dart';
 import '../../utils/navigation_helper.dart';
+import '../../utils/perf_log.dart';
 import 'admin_home_reads.dart';
 import 'to_management/create_to_screen.dart';
 import 'workforce_management/workforce_list_view.dart';
+import '../../time/time.dart';
 
 class JobsRootScreen extends StatefulWidget {
   /// [POSTING-V2-03A.1] 알림에서 지정한 공고 — standalone 진입(SUPER_ADMIN,
@@ -102,9 +103,13 @@ class _JobsRootScreenState extends State<JobsRootScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _targetToId = widget.initialTargetToId;
+    // 공고 탭 첫 진입 — 첫 내용 = 공고 목록 · 완료 = 목록 + 준비 상태 + 한도 요약.
+    _perfJobs = PerfScreen.begin('PERF_TAB', 'jobs');
+    if (_perfJobs != null) FirstPostingReadinessStore.current.addListener(_perfJobsCheck);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _controller.load(context);
+      _perfJobsCheck();
       // [POSTING-QUOTA-45] 이미 읽혀 있던 공유 controller 면 읽기 끝 신호가 오지 않는다.
       if (!_controller.isLoading) _ensureQuota();
       // [R7-P4.4E.3B.2] 준비 상태 조회는 **권한이 허용으로 확인된 뒤** build
@@ -120,7 +125,7 @@ class _JobsRootScreenState extends State<JobsRootScreen>
     };
     AdminTabSwitcher.instance.registerJobsTargetHandler(_onJobsTarget);
 
-    // [PHASE-2A] Home 인력 블록 → Jobs 탭 intent 핸들러 등록
+    // Home 인력 블록 → Jobs 탭 intent 핸들러 등록
     // businessId가 제공되면 business filter를 교체하고, 없으면 기존 filter를 유지.
     // dateRange는 항상 intent로 덮어쓴다.
     AdminTabSwitcher.instance.registerJobsNavHandler(
@@ -151,7 +156,26 @@ class _JobsRootScreenState extends State<JobsRootScreen>
   ///   서브관리자는 이번 읽기에서 범위가 바뀔 수 있어 끝날 때 한 번 더 맞춘다(같은 집합이면 묻지 않는다).
   ///   탭을 오가기만 하면 목록을 다시 읽지 않으므로 요약도 다시 묻지 않는다.
   bool _wasLoading = false;
+
+  // ── 공고 탭 계측(ALFIT_PERF 빌드에서만 · 꺼지면 null) ──
+  PerfScreen? _perfJobs;
+  bool _perfQuotaDone = false;
+  void _perfJobsCheck() {
+    final p = _perfJobs;
+    if (p == null) return;
+    final listReady = _controller.hasLoadedOnce && !_controller.isLoading;
+    final rs = FirstPostingReadinessStore.current.value.status;
+    final readyDone = rs == FirstPostingReadinessStatus.resolved || rs == FirstPostingReadinessStatus.failed;
+    if (listReady) p.first();
+    if (listReady && readyDone && _perfQuotaDone) {
+      p.done();
+      _perfJobs = null;
+      FirstPostingReadinessStore.current.removeListener(_perfJobsCheck);
+    }
+  }
+
   void _onControllerChanged() {
+    _perfJobsCheck();
     final loading = _controller.isLoading;
     if (!_wasLoading && loading) _ensureQuota(force: true);
     if (_wasLoading && !loading) _ensureQuota();
@@ -161,10 +185,10 @@ class _JobsRootScreenState extends State<JobsRootScreen>
   /// 한도 요약을 물을 사업장. 서브관리자는 공고 권한이 확인된 배정만(목록 범위와 같다),
   ///   아직 그 범위를 모르면 묻지 않는다. SUPER_ADMIN 은 전체 사업장을 보므로 묻지 않는다.
   List<String> _quotaBusinessIds(UserProvider up) {
-    final user = up.currentUser;
-    if (user == null || user.isSuperAdmin) return const [];
-    if (up.isSubAdmin) return _controller.requestedScope ?? const [];
-    return user.managedBusinessIds;
+    // [R6 J24] 역할·범위는 권한 장치 하나로 — 슈퍼관리자·불러오기 전 = 묻지 않음 · 사장 = 관리 목록(앱 힌트).
+    final perms = AdminPermissions.fromUserProvider(up);
+    if (perms.isSubAdmin) return _controller.requestedScope ?? const [];
+    return perms.isOwner ? perms.facts.ownedIds : const [];
   }
 
   void _ensureQuota({bool force = false}) {
@@ -175,7 +199,15 @@ class _JobsRootScreenState extends State<JobsRootScreen>
       PostingQuotaStore.reset();
       return;
     }
-    unawaited(PostingQuotaStore.ensure(uid: uid, businessIds: _quotaBusinessIds(up), force: force));
+    final q = PostingQuotaStore.ensure(uid: uid, businessIds: _quotaBusinessIds(up), force: force);
+    if (_perfJobs != null) {
+      unawaited(Future<void>.value(q).whenComplete(() {
+        _perfQuotaDone = true;
+        _perfJobsCheck();
+      }));
+    } else {
+      unawaited(q);
+    }
   }
 
   void _onDataRevisionChanged() {
@@ -196,13 +228,14 @@ class _JobsRootScreenState extends State<JobsRootScreen>
 
   @override
   void dispose() {
-    // [PHASE-2A] Jobs 탭 intent 핸들러 해제 — Shell 해제와 별도로 관리
+    // Jobs 탭 intent 핸들러 해제 — Shell 해제와 별도로 관리
     AdminTabSwitcher.instance.unregisterJobsNavHandler();
     // [POSTING-V2-03A.1] 자기가 등록한 핸들러일 때만 해제 —
     //   standalone 인스턴스가 Shell의 등록을 지우지 않게 한다.
     AdminTabSwitcher.instance.unregisterJobsTargetHandler(_onJobsTarget);
     WorkforceController.dataRevision.removeListener(_onDataRevisionChanged);
     _controller.removeListener(_onControllerChanged);
+    FirstPostingReadinessStore.current.removeListener(_perfJobsCheck);
     FCMService().removeAdminRefreshListener(_fcmRefreshCallback);
     WidgetsBinding.instance.removeObserver(this);
     if (_ownsController) _controller.dispose();
@@ -212,7 +245,7 @@ class _JobsRootScreenState extends State<JobsRootScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      final now = DateTime.now();
+      final now = AppClock.now();
       final last = _lastResumedAt;
       if (last != null && now.difference(last) < const Duration(minutes: 2)) {
         return;
@@ -253,9 +286,7 @@ class _JobsRootScreenState extends State<JobsRootScreen>
       return;
     }
 
-    final ids = up.currentUser?.isSubAdmin == true
-        ? [if (up.effectiveBusinessId != null) up.effectiveBusinessId!]
-        : (up.currentUser?.managedBusinessIds ?? const <String>[]);
+    final ids = AdminPermissions.fromUserProvider(up).focusScopeIds; // [R6 J24] 서브관리자 = 선택 사업장 · 사장 = 관리 목록
     final scopeKey = FirstPostingReadinessStore.scopeKeyOf(ids);
     final reads = AdminHomeReads.of(FirestoreService());
 
@@ -265,17 +296,29 @@ class _JobsRootScreenState extends State<JobsRootScreen>
       force: force,
       resolve: () async {
         final businesses = await reads.businessesByIds(ids);
-        final result = await FirstPostingReadinessResolver.resolve(
-          businesses: businesses,
-          postingReadiness: reads.postingReadiness,
-          contractTemplates: reads.contractTemplates,
-          selectableForNewContract: (list) =>
-              ContractTemplateModel.selectableForNewContract(
-                      list.cast<ContractTemplateModel>())
-                  .isNotEmpty,
-          callerHasSeal: up.currentUser?.sealBase64?.isNotEmpty ?? false,
-        );
-        return result.readiness;
+        // [J10 · R6-C2] 승인 사업장의 업무 유형을 읽기 묶음 1회로 미리 받는다 — 준비 판정의 getBusinessWorkTypes 가
+        //   같은 인자의 결과를 한 번 꺼내고, 없으면(구 서버 · 실패 · 상한 초과) 기존 직접 읽기. 판정이 끝나면 버린다.
+        final api = AlfitApi.instance;
+        final wtItems = [
+          for (final b in businesses)
+            if (b.isApproved) api.posting.workTypesViewItem(BusinessFirestore.workTypesViewParams(b.id)),
+        ];
+        final wtPrefetch = wtItems.isEmpty ? null : api.readBundle.prefetch(wtItems, perfCall: 'workTypesView/readBundle');
+        try {
+          final result = await FirstPostingReadinessResolver.resolve(
+            businesses: businesses,
+            postingReadiness: reads.postingReadiness,
+            contractTemplates: reads.contractTemplates,
+            selectableForNewContract: (list) =>
+                ContractTemplateModel.selectableForNewContract(
+                        list.cast<ContractTemplateModel>())
+                    .isNotEmpty,
+            callerHasSeal: up.currentUser?.sealBase64?.isNotEmpty ?? false,
+          );
+          return result.readiness;
+        } finally {
+          wtPrefetch?.release();
+        }
       },
     );
     // [SA-AUDIT.49] 준비가 덜 됐다고 나올 때만 사업장 상태를 따로 본다 — 저장소는 홈이 먼저 채웠을 수
@@ -289,7 +332,7 @@ class _JobsRootScreenState extends State<JobsRootScreen>
           ? null
           : (businesses.every((b) => b.isClosedByOwner) ? '운영을 종료한 사업장이에요' : '운영이 중지된 사업장이에요');
       if (mounted && title != _closedTitle) setState(() => _closedTitle = title);
-    } catch (e) {
+    } catch (e) { // err-ok: J14 운영 상태는 준비 안내 위 제목(선택 필드)만 — 실패 시 직전 제목 유지 · 준비 안내(따로 성공한 읽기) 그대로 · 등록은 서버가 운영 중지를 거절
       debugPrint('⚠️ 사업장 운영 상태 확인 실패 — 준비 안내를 그대로 둔다: $e');
     }
   }
@@ -313,8 +356,9 @@ class _JobsRootScreenState extends State<JobsRootScreen>
     //
     //   `select` 라 권한이 회수되면 여기까지 닿는다 — 이전 목록·준비 화면·
     //   `+` 가 남아 있지 않다.
+    // [R6 J22] 공고 탭 = 배정 중 하나라도(checkAny · 셸 탭과 같은 판정) · 불러오기 전 = 모름(자리 유지 · 거부 아님).
     final toPermission = context.select<UserProvider, PermissionCheck>(
-        (p) => p.checkCurrentBusiness((x) => x.canManageTo));
+        (p) => AdminPermissions.fromUserProvider(p).checkAny(Perm.manageTo));
 
     if (toPermission.hidesAffordance) {
       return _JobsPermissionSurface(
@@ -383,7 +427,7 @@ class _JobsRootScreenState extends State<JobsRootScreen>
                                 icon: Icons.storefront_outlined,
                                 title: _closedTitle!,
                                 subtitle: '새 공고를 등록할 수 없어요.',
-                                subtitleColor: AppColors.textSecondary, // [DU231 F7]
+                                subtitleColor: AppColors.textSecondary, //
                               )
                             : _JobsSetupRequiredView(
                             readiness: r,
@@ -420,7 +464,7 @@ class _JobsRootScreenState extends State<JobsRootScreen>
   ///   구독 자체는 그대로 유지한다 — 권한이 회수되면 버튼이 사라져야 한다.
   Widget _buildHeader(BuildContext context, double s, bool setupRequired, {bool infoInHeader = true}) {
     return Container(
-      color: Colors.white,
+      color: AppColors.surface,
       padding: EdgeInsets.fromLTRB(20 * s, 12 * s, 12 * s, 10 * s),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -450,26 +494,26 @@ class _JobsRootScreenState extends State<JobsRootScreen>
               ),
               SizedBox(width: 2 * s),
               // 공고 등록 CTA — SubAdmin은 canManageTo 권한 있을 때만 표시
-              // [P2-A-FIX] 서버 게이트(callableCreateTO canManageTo 검증)와 동기화
+              // 서버 게이트(callableCreateTO canManageTo 검증)와 동기화
               // [CROSS-DOMAIN-R5.1F.1] read가 아니라 구독이다.
               //   탭 루트는 Shell의 const child라 Shell이 다시 그려져도 여기까지
               //   오지 않는다. read로 읽으면 권한이 회수돼도 이 버튼이 남는다.
               // [CROSS-DOMAIN-R5.1F.5] bool이 아니라 4상태를 구독한다 —
               //   허용 값은 그대로인데 전송 상태만 나빠진 전이(verified→error)도
               //   선택값을 바꾸므로 여기까지 닿는다. allowed만 통과시킨다.
-              // [R7-P4.4E.2 §11] 준비가 끝나지 않았으면 이 버튼을 **없앤다.**
+              // 준비가 끝나지 않았으면 이 버튼을 **없앤다.**
               //   disabled 로 두면 왜 안 되는지 말하지 못하고, 같은 화면에 이미
               //   '준비 단계 보기' 가 있으므로 두 번째 recovery 를 겹치지 않는다.
               //   readiness 를 아직 모르면(null) 지금 동작을 바꾸지 않는다.
               if (context.select<UserProvider, PermissionCheck>(
-                          (p) => p.checkCurrentBusiness((x) => x.canManageTo)) ==
+                          (p) => AdminPermissions.fromUserProvider(p).checkAny(Perm.manageTo)) ==
                           PermissionCheck.allowed &&
                   !setupRequired)
                 _JobsCreateButton(
                   scale: s,
                   onTap: () {
                     if (!mounted) return;
-                    // [HOTFIX HOME.POSTING.ENTRY.1-R1] SUB_ADMIN: effectiveBusinessId 상속.
+                    // SUB_ADMIN: effectiveBusinessId 상속.
                     // OWNER: null → 기존 flow(ready-first) 유지.
                     final up = context.read<UserProvider>();
                     final initBizId = up.isSubAdmin ? up.effectiveBusinessId : null;
@@ -492,6 +536,36 @@ class _JobsRootScreenState extends State<JobsRootScreen>
                 ),
             ],
           ),
+          // [BUNDLE1 · 다중 사업장] 적용 중인 필터를 글자로 — 배지 '1' 만으로는 어떤 필터인지 몰랐다(홈 공고 현황에서
+          //   들어오면 게시 상태·사업장이 걸린다). 사업장 필터가 없으면 '전체 사업장' 범위임을 같이 말한다.
+          Consumer<WorkforceController>(builder: (ctx, controller, _) {
+            if (!controller.hasActiveFilters) return const SizedBox.shrink();
+            final labels = controller.activeFilterLabels();
+            final multi = controller.items.map((g) => g.businessId).toSet().length > 1 ||
+                (controller.requestedScope?.length ?? 0) > 1;
+            final text = [
+              '필터 ${labels.join(' · ')}',
+              if (controller.selectedBusinessId == null && multi) '전체 사업장',
+            ].join(' · ');
+            return Padding(
+              key: const ValueKey('jobs-active-filter-line'),
+              padding: EdgeInsets.only(top: 4 * s, right: 8 * s),
+              child: Wrap(
+                spacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(text,
+                      style: TextStyle(fontSize: 14, color: AppColors.textSecondary, height: 1.3)),
+                  TextButton(
+                    onPressed: controller.clearFilters,
+                    style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 40), padding: const EdgeInsets.symmetric(horizontal: 8)),
+                    child: const Text('필터 해제'),
+                  ),
+                ],
+              ),
+            );
+          }),
           if (infoInHeader) ..._headerInfo(context, s, setupRequired),
         ],
       ),
@@ -591,9 +665,9 @@ class _JobsRootScreenState extends State<JobsRootScreen>
     return resolveAdminBusinessScopeLabel(
       // SUPER_ADMIN은 load()가 businessIds = null로 전체를 조회한다 —
       // 이 화면은 알림에서 직접 push될 수 있다.
-      isSuperAdmin: user?.isSuperAdmin ?? false,
+      isSuperAdmin: AdminPermissions.fromUserProvider(up).role == AdminRole.superAdmin, // [R6 J24]
       isSubAdmin: up.isSubAdmin,
-      managedBusinessIds: user?.managedBusinessIds ?? const [],
+      managedBusinessIds: AdminPermissions.fromUserProvider(up).facts.ownedIds,
       // [SUBADMIN-SCOPE.40] 서브관리자의 공고 범위는 배정 전체가 아니라 공고 권한이
       //   확인된 배정이다. 목록이 A만 담는데 '담당 사업장 2곳'이라 말하지 않는다.
       //   아직 요청 전이면 배정으로 말한다(기존과 같다).
@@ -629,7 +703,7 @@ class _JobsFilterButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // [DU231 F1·F2] 누르는 자리(InkWell)는 배율로 줄지 않는 48×48 이상이다. 그림(옅은 바탕·아이콘)은 그대로
+    // 누르는 자리(InkWell)는 배율로 줄지 않는 48×48 이상이다. 그림(옅은 바탕·아이콘)은 그대로
     //   가운데에 두고 그 둘레까지 받는다. 개수 배지는 표시 전용이라 터치를 막지 않는다 — 배지 위를 눌러도 이 버튼이다.
     return Material(
       type: MaterialType.transparency,
@@ -666,14 +740,14 @@ class _JobsFilterButton extends StatelessWidget {
               decoration: BoxDecoration(
                 color: theme.primaryColor,
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 1.5),
+                border: Border.all(color: AppColors.textOnDark, width: 1.5),
               ),
               constraints: const BoxConstraints(minWidth: 15, minHeight: 15),
               child: Center(
                 child: Text(
                   '$filterCount',
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: AppColors.textOnDark,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                     height: 1,
@@ -704,7 +778,7 @@ class _JobsCreateButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // [DU231 F1] 누르는 자리는 48×48 이상(배율로 줄지 않는다). 대표색 사각형·흰 + 그림 크기는 그대로다.
+    // 누르는 자리는 48×48 이상(배율로 줄지 않는다). 대표색 사각형·흰 + 그림 크기는 그대로다.
     return Tooltip(
       message: '공고 등록',
       child: Material(
@@ -723,7 +797,7 @@ class _JobsCreateButton extends StatelessWidget {
                 padding: EdgeInsets.all(8 * scale),
                 child: Icon(
                   Icons.add_rounded,
-                  color: Colors.white,
+                  color: AppColors.textOnDark,
                   size: 20 * scale,
                 ),
               ),
@@ -735,7 +809,7 @@ class _JobsCreateButton extends StatelessWidget {
   }
 }
 
-/// [R7-P4.4E.2 §7] 공고 root 의 준비 미완료 surface.
+/// 공고 root 의 준비 미완료 surface.
 ///
 ///   Home 이 setup owner 다(P4.2C). 그래서 여기서는 **같은 목록을 다시
 ///   나열하지 않는다** — 무엇이 남았는지 짧게 말하고 Home 으로 보낸다.
@@ -824,11 +898,11 @@ class _JobsSetupRequiredView extends StatelessWidget {
               FilledButton(
                 onPressed: () =>
                     AdminTabSwitcher.instance.switchToTab(AdminTabSwitcher.homeTab),
-                // [DU231 F9] 작은 흰 글자가 info(#2196F3) 위에서 3.12:1 이었다 — 대표색(brand, 흰 글자 5.58:1)으로.
+                // 작은 흰 글자가 info(#2196F3) 위에서 3.12:1 이었다 — 대표색(brand, 흰 글자 5.58:1)으로.
                 //   준비 아이콘 색·목적지(홈)·하위관리자에게 버튼을 두지 않는 규칙은 그대로다.
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.brand,
-                  foregroundColor: Colors.white,
+                  foregroundColor: AppColors.textOnDark,
                   padding:
                       EdgeInsets.symmetric(horizontal: 22 * s, vertical: 12 * s),
                   shape: RoundedRectangleBorder(
@@ -845,7 +919,7 @@ class _JobsSetupRequiredView extends StatelessWidget {
   }
 }
 
-/// [R7-P4.4E.2A §6] 아직 모르거나, 세다가 실패했을 때.
+/// 아직 모르거나, 세다가 실패했을 때.
 ///
 ///   모름을 "정상 · 공고 0건" 으로 그리면 사용자는 있지도 않은 사실을 믿고
 ///   행동한다. 준비 미완료로 그려도 마찬가지다 — 준비가 끝난 관리자에게
@@ -959,7 +1033,7 @@ class _JobsPermissionSurface extends StatelessWidget {
             // 제목 줄은 남긴다 — 어디에 있는지는 알 수 있어야 한다.
             // 다만 필터·공고등록 같은 **행동**은 없다.
             Container(
-              color: Colors.white,
+              color: AppColors.surface,
               padding: EdgeInsets.fromLTRB(20 * s, 12 * s, 12 * s, 10 * s),
               child: Row(
                 children: [
@@ -980,7 +1054,7 @@ class _JobsPermissionSurface extends StatelessWidget {
                 icon: icon,
                 title: title,
                 subtitle: subtitle,
-                subtitleColor: AppColors.textSecondary, // [DU231 F7]
+                subtitleColor: AppColors.textSecondary, //
               ),
             ),
           ],

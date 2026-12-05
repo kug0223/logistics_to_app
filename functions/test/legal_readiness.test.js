@@ -8,6 +8,7 @@
 //     · 선택 항목은 막지도, 자동 true 도 아니다
 //     · 조회 실패를 미동의로 바꾸지 않는다(통과시킨다)
 'use strict';
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -26,8 +27,7 @@ function t(id, fn) {
   }
 }
 
-const indexSrc = () => fs
-  .readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8')
+const indexSrc = () => readServerSource()
   .split('\n').filter((l) => !l.trimStart().startsWith('//')).join('\n');
 
 const item = (id, version, isRequired, isActive = true) => ({
@@ -213,9 +213,10 @@ t('S9 판정 읽기 경로는 인증을 요구하고 실패를 삼키지 않는�
   const i = s.indexOf('export const callableGetLegalReadiness');
   assert.ok(i > 0, '판정 읽기 callable 이 없다');
   const body = s.slice(i, i + 1500);
-  assert.ok(body.includes('if (!request.auth)'));
+  // [R1-T2] 인증 확인은 장치 requireAuth(request)(없으면 unauthenticated) — 그 uid 만 넘긴다.
+  assert.ok(body.includes('const callerUid = requireAuth(request);'));
   // [L9 · 판정289] 응답 모양은 srvReadLegalReadiness 로 옮겼다(묶음 callable 과 공유) — 호출자 uid 만 넘기는지 둘 다 본다.
-  assert.ok(body.includes('srvReadLegalReadiness(request.auth.uid)'),
+  assert.ok(body.includes('srvReadLegalReadiness(callerUid)'),
     '호출자 본인 상태만 돌려줘야 한다');
   const hi = s.indexOf('async function srvReadLegalReadiness(');
   const h = s.slice(hi, s.indexOf('\n}\n', hi));

@@ -52,24 +52,6 @@ class AnalyticsService {
   // 공고(TO) 이벤트
   // ══════════════════════════════════════════════════════
 
-  /// 공고 상세 조회
-  static Future<void> logTOView({
-    required String toId,
-    required String businessName,
-    required String toType, // 'flex' | 'contract'
-  }) async {
-    if (kDebugMode) return;
-    await _fa.logViewItem(
-      items: [
-        AnalyticsEventItem(
-          itemId: toId,
-          itemName: businessName,
-          itemCategory: toType,
-        ),
-      ],
-    );
-  }
-
   /// 공고 등록
   static Future<void> logTOCreate({required String toType}) async {
     if (kDebugMode) return;
@@ -102,24 +84,6 @@ class AnalyticsService {
     );
   }
 
-  /// 지원 취소
-  static Future<void> logCancel({required String reason}) async {
-    if (kDebugMode) return;
-    await _fa.logEvent(
-      name: 'application_cancel',
-      parameters: {'reason': reason},
-    );
-  }
-
-  /// 확정 처리 (관리자)
-  static Future<void> logConfirm({required String appType}) async {
-    if (kDebugMode) return;
-    await _fa.logEvent(
-      name: 'application_confirm',
-      parameters: {'app_type': appType},
-    );
-  }
-
   // ══════════════════════════════════════════════════════
   // 출퇴근 이벤트
   // ══════════════════════════════════════════════════════
@@ -146,15 +110,6 @@ class AnalyticsService {
   // 급여 이벤트
   // ══════════════════════════════════════════════════════
 
-  /// 급여 확정
-  static Future<void> logWageConfirm({required int workerCount}) async {
-    if (kDebugMode) return;
-    await _fa.logEvent(
-      name: 'wage_confirm',
-      parameters: {'worker_count': workerCount},
-    );
-  }
-
   // ══════════════════════════════════════════════════════
   // 검색·필터 이벤트
   // ══════════════════════════════════════════════════════
@@ -174,18 +129,4 @@ class AnalyticsService {
   // 오류 이벤트
   // ══════════════════════════════════════════════════════
 
-  /// 기능 오류 (Crashlytics 외 분석용)
-  static Future<void> logError({
-    required String feature,
-    required String errorCode,
-  }) async {
-    if (kDebugMode) return;
-    await _fa.logEvent(
-      name: 'feature_error',
-      parameters: {
-        'feature': feature,
-        'error_code': errorCode,
-      },
-    );
-  }
 }

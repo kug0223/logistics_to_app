@@ -30,6 +30,7 @@ import 'package:ALfit/screens/business_admin/dialogs/work_applicants_dialog.dart
 import 'package:ALfit/screens/business_admin/dialogs/work_applicants_reads.dart';
 import 'package:ALfit/services/contract_service.dart';
 import 'package:ALfit/utils/expected_daily_wage.dart';
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake with MockPlatformInterfaceMixin implements FirebaseAppPlatform {
   @override
@@ -51,13 +52,6 @@ class _AdminP extends UserProvider {
   @override
   UserModel? get currentUser => UserModel(
       uid: 'owner1', username: 'owner1', name: '관리자', email: 'owner1@test.local', role: UserRole.BUSINESS_ADMIN);
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => true;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
 }
 
 /// 보이는 글자(붙임 공백 → 공백 · 낱말 묶음 표지 제거).
@@ -155,8 +149,7 @@ List<String> _overflows(WidgetTester t) {
   return out;
 }
 
-String _code(String p) => File(p)
-    .readAsStringSync()
+String _code(String p) => readAppSource(p)
     .replaceAll('\r\n', '\n')
     .split('\n')
     .where((l) => !l.trimLeft().startsWith('//'))

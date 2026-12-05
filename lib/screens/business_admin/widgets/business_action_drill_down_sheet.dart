@@ -1,5 +1,4 @@
 // lib/screens/business_admin/widgets/business_action_drill_down_sheet.dart
-// ADMIN REDESIGN — PHASE 2C
 // 공통 사업장 Action Drill-Down 바텀시트
 //
 // 사용 방법:

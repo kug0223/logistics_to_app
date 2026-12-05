@@ -47,7 +47,7 @@ class AppSearchBar extends StatelessWidget {
     final hintStyle = ResponsiveHelper.bodyStyle(context, color: AppColors.textTertiary);
     final multiLineHint = hintMaxLines != null;
     return Container(
-      color: backgroundColor ?? Colors.white,
+      color: backgroundColor ?? AppColors.surface,
       padding: padding ??
           EdgeInsets.fromLTRB(
             ResponsiveHelper.spacing(context, 12),

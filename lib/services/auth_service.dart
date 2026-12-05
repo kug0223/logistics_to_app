@@ -2,32 +2,20 @@ import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import '../api/alfit_api.dart';
 import '../models/core/user_model.dart';
-import '../models/core/user_region.dart';
+import '../time/time.dart';
 import '../utils/format_helper.dart';
 import '../utils/toast_helper.dart';
-import '../utils/encryption_helper.dart';
 import 'fcm_service.dart';
 import 'firestore_service.dart';
 import 'auth/login_gate.dart';
-
-/// [C안 F-01-3] 외국인 가입 중 약관 동의 CF 기록 실패 → 재로그인 시 복구 흐름
-/// Auth 세션을 유지한 채 throw — signOut 없이 복구 화면으로 라우팅한다.
-class IncompleteRegistrationException implements Exception {
-  final String message;
-  const IncompleteRegistrationException({
-    this.message = '가입이 완전히 완료되지 않았습니다.',
-  });
-  @override
-  String toString() => 'IncompleteRegistrationException: $message';
-}
 
 /// [R7-P4.4E.11C.0C §2·§15] 계정 삭제가 마지막 단계에서 멈춘 상태.
 ///
 ///   `Auth 존재 + users/{uid} 없음 + tombstone 존재` 에서 조건 없이
 ///   signOut 하면 로그인 → 로그아웃 루프가 되고 삭제를 끝낼 수 없다.
-///   그래서 Auth 세션을 **유지한 채** throw 해서 재개 화면으로 보낸다
-///   (`IncompleteRegistrationException` 과 같은 계약).
+///   그래서 Auth 세션을 **유지한 채** throw 해서 재개 화면으로 보낸다.
 class DeletionRecoveryRequiredException implements Exception {
   final String message;
   const DeletionRecoveryRequiredException({
@@ -69,11 +57,7 @@ class AuthService {
   ///   실패를 `none` 으로 바꾸지 않는다(§27).
   Future<DeletionRecoveryState> getDeletionRecoveryState() async {
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableGetAccountDeletionRecoveryState',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
-      final res = await callable.call<Map<String, dynamic>>({});
-      final data = Map<String, dynamic>.from(res.data as Map? ?? {});
+      final data = await AlfitApi.instance.profile.getAccountDeletionRecoveryState({});
       return data['deletionInProgress'] == true
           ? DeletionRecoveryState.required
           : DeletionRecoveryState.none;
@@ -127,20 +111,12 @@ class AuthService {
 
           // 가입 승인 상태 체크
           final status = data['accountStatus'] as String? ?? 'active';
-          if (status == 'registration_pending') {
-            // [V3] Document-First 가입 미완료 — Auth 세션 유지 + resume 흐름
-            // ForeignRegisterScreen.resume()으로 라우팅하여 남은 단계 재개
-            throw IncompleteRegistrationException(
-              message: '가입 절차를 이어서 완료해주세요.',
-            );
-          }
-          if (status == 'pending') {
-            // 레거시 외국인 pending — V3 resume 흐름으로 흡수
-            // termsConsentAt 유무와 무관하게 IncompleteRegistrationException 사용
-            // callableRecordTermsConsent → active 전환 로직이 조건 확인 후 처리
-            throw IncompleteRegistrationException(
-              message: '가입 절차를 이어서 완료해주세요.',
-            );
+          if (status == 'registration_pending' || status == 'pending') {
+            // [L1 · 12-04] 옛 가입 미완료 — 이어서 진행할 길(옛 외국인 가입·복구 화면)은 서버에서 닫혀
+            //   (callableFinalizeForeignIdentity = LEGACY_SIGNUP_CLOSED · recordTermsConsent 의 pending→active 닫힘)
+            //   앱에서 지웠다. 세션을 끊고 안내만 한다(LoginGate.incompleteLegacy 와 같은 문장).
+            await _auth.signOut();
+            throw Exception(LoginGate.legacySignupClosedMessage);
           }
           if (status == 'rejected') {
             await _auth.signOut();
@@ -154,8 +130,7 @@ class AuthService {
           // 제재 기간 체크
           final restrictedUntilTs = data['restrictedUntil'];
           if (restrictedUntilTs is Timestamp) {
-            final restrictedDate = restrictedUntilTs.toDate().toLocal();
-            if (restrictedDate.isAfter(DateTime.now())) {
+            if (restrictedUntilTs.toDate().isAfter(AppClock.now())) {
               await _auth.signOut();
               throw Exception(restrictionLoginMessage(
                 restrictedUntilTs.toDate(),
@@ -196,27 +171,19 @@ class AuthService {
       return null;
       
     } on FirebaseAuthException catch (e) {
+      // 이 API 의 코드 안에서: 없음 = user-not-found · 입력 거절 = wrong-password/invalid-credential · 권한 = user-disabled.
+      final err = ApiError.from(e);
       String message = '로그인에 실패했습니다.';
-      switch (e.code) {
-        case 'user-not-found':
-        case 'wrong-password':
-          message = '아이디 또는 비밀번호가 올바르지 않습니다.';
-          break;
-        case 'invalid-email':
-          message = '계정 정보에 문제가 있습니다.';
-          break;
-        case 'user-disabled':
-          message = '비활성화된 계정입니다.';
-          break;
-        case 'too-many-requests':
-          message = '너무 많은 로그인 시도가 있었습니다.\n잠시 후 다시 시도해주세요.';
-          break;
-        case 'invalid-credential':
-          message = '아이디 또는 비밀번호가 올바르지 않습니다.';
-          break;
-        case 'network-request-failed':
-          message = '네트워크 연결을 확인해주세요.';
-          break;
+      if (err.isNotFound || err.isInvalid) {
+        message = '아이디 또는 비밀번호가 올바르지 않습니다.';
+      } else if (err.isDenied) {
+        message = '비활성화된 계정입니다.';
+      } else if (e.code == 'invalid-email') {
+        message = '계정 정보에 문제가 있습니다.';
+      } else if (e.code == ApiCode.tooManyRequests) {
+        message = '너무 많은 로그인 시도가 있었습니다.\n잠시 후 다시 시도해주세요.';
+      } else if (e.code == ApiCode.networkRequestFailed) {
+        message = '네트워크 연결을 확인해주세요.';
       }
       throw Exception(message);
 
@@ -224,9 +191,9 @@ class AuthService {
       // Firestore 예외 (블랙리스트·상태 조회 중 발생 가능)
       debugPrint('❌ [signIn] FirebaseException: ${e.code} / ${e.message}');
       String message;
-      if (e.code == 'permission-denied' || e.code == 'unauthenticated') {
+      if (ApiError.from(e).isDenied) {
         message = '인증이 만료되었습니다. 다시 시도해주세요.';
-      } else if (e.code == 'unavailable' || e.code == 'network-request-failed') {
+      } else if (e.code == ApiCode.unavailable || e.code == ApiCode.networkRequestFailed) {
         message = '네트워크 연결을 확인해주세요.';
       } else {
         message = '로그인 중 오류가 발생했습니다.';
@@ -244,8 +211,8 @@ class AuthService {
   /// [ALFIT-AUTH-KAKAO-ONBOARDING.1 · §2.1/§2.5] 서버가 발급한 custom token 으로 로그인한다(카카오 등).
   ///
   ///   토큰은 claims 가 없다. 로그인 뒤 users 문서를 읽어 아이디 로그인과 **같은 판정**
-  ///   ([LoginGate] — AS:113-158 과 1:1)을 한다. 차단·거절·기간 제한이면 세션을 끊고 문장으로 throw,
-  ///   옛 가입 미완료는 [IncompleteRegistrationException], 탈퇴 진행 중은 세션 유지 + 그대로 반환
+  ///   ([LoginGate] — AS:113-158 과 1:1)을 한다. 차단·옛 가입 미완료·거절·기간 제한이면 세션을 끊고 문장으로 throw,
+  ///   탈퇴 진행 중은 세션 유지 + 그대로 반환
   ///   (`_loadUserData` 가 삭제 재개로 보낸다), 문서가 없으면 삭제 재개 여부를 서버에 묻는다(signIn 과 같다).
   Future<UserModel?> signInWithCustomToken(String customToken) async {
     try {
@@ -268,9 +235,6 @@ class AuthService {
         await _auth.signOut();
         throw Exception(verdict.message ?? '로그인할 수 없는 계정 상태예요.');
       }
-      if (verdict.kind == LoginGateKind.incompleteLegacy) {
-        throw const IncompleteRegistrationException(message: '가입 절차를 이어서 완료해주세요.');
-      }
       if (verdict.allowed) {
         await _firestore.collection('users').doc(uid).update({
           'lastLoginAt': FieldValue.serverTimestamp(),
@@ -279,12 +243,12 @@ class AuthService {
       return UserModel.fromMap(data, uid);
     } on FirebaseAuthException catch (e) {
       debugPrint('❌ [signInWithCustomToken] ${e.code}');
-      throw Exception(e.code == 'network-request-failed'
+      throw Exception(e.code == ApiCode.networkRequestFailed
           ? '네트워크 연결을 확인해주세요.'
           : '로그인하지 못했어요. 다시 시도해 주세요.');
     } on FirebaseException catch (e) {
       debugPrint('❌ [signInWithCustomToken] FirebaseException: ${e.code}');
-      throw Exception(e.code == 'unavailable'
+      throw Exception(e.code == ApiCode.unavailable
           ? '네트워크 연결을 확인해주세요.'
           : '로그인 중 오류가 발생했습니다.');
     }
@@ -296,165 +260,6 @@ class AuthService {
 
   /// [판정280 B280-02] 외부 로그인 수단 앱 연결 해제 훅(카카오 unlink). 서버 Final 이 'ALLOWED' 일 때만 부른다.
   static Future<void> Function()? providerUnlinkHook;
-
-  // ⭐ 개선된 회원가입 - 주민번호 기반 + 서류 업로드 + 통장정보
-  //   [ALFIT-AUTH-KAKAO-ONBOARDING.1 · B277-03] 새 신규 가입 진입에서는 쓰지 않는다 — 서버 rules 가
-  //   users create 를 막는다(R-2). 예외/QA 화면(RegisterScreen)이 부르면 서버 거절을 받는다.
-  Future<UserModel?> signUp({
-    required String username,
-    required String password,
-    required String name,
-    String? phone,
-    UserRole role = UserRole.USER,
-    String? businessId,
-    // ⭐ 주민번호 기반 필드
-    String? gender,
-    DateTime? birthDate,
-    String? residentNumber,
-    // PASS 인증 필드
-    String? ci,
-    String? foreignIdNumber,
-    String accountStatus = 'active',
-    // 전화번호 시스템
-    String? authPhone,
-    String? phoneVerificationLevel,
-    // 주소 기반 필드
-    String? address,
-    String? detailAddress,
-    // 추천 지역 (USER 가입 시 필수, BUSINESS_ADMIN은 null)
-    UserRegion? homeRegion,
-    // ⭐ 서류 업로드 필드
-    String? idCardImageUrl,           // 신분증 앞면 (지원자)
-    String? bankbookImageUrl,         // 통장 사본 (지원자)
-    String? businessLicenseImageUrl,  // 사업자등록증 (사업자)
-    // ✅ 사업자 정보 추가
-    String? businessNumber,
-    String? businessName,
-    String? ceoName,
-    // ✅ 통장 정보 추가
-    String? bankName,
-    String? accountNumber,
-  }) async {
-    try {
-      // ⭐ 시스템 이메일 생성 (Firebase Auth용)
-      final systemEmail = '$username@ALfit-system.com';
-      // Firebase Auth 계정 생성
-      UserCredential result = await _auth.createUserWithEmailAndPassword(
-        email: systemEmail,
-        password: password,
-      );
-
-      if (result.user != null) {
-        // Firestore에 사용자 정보 저장
-        UserModel newUser = UserModel(
-          uid: result.user!.uid,
-          username: username,
-          name: name,
-          email: systemEmail,         // 시스템 이메일
-          phone: phone,
-          role: role,
-          businessId: businessId,
-          createdAt: DateTime.now(),
-          lastLoginAt: DateTime.now(),
-          // ⭐ 주민번호 기반 정보
-          gender: gender,
-          birthDate: birthDate,
-          residentNumber: residentNumber,
-          // PASS 인증 정보
-          ci: ci,
-          foreignIdNumber: foreignIdNumber,
-          accountStatus: accountStatus,
-          // 전화번호 시스템
-          authPhone: authPhone,
-          phoneVerificationLevel: phoneVerificationLevel,
-          // ⭐ 주소 추가!
-          address: address,
-          detailAddress: detailAddress,
-          // 추천 지역
-          homeRegion: homeRegion,
-          // ⭐ 서류 이미지
-          idCardImageUrl: idCardImageUrl,
-          bankbookImageUrl: bankbookImageUrl,
-          businessLicenseImageUrl: businessLicenseImageUrl,
-          // ✅ 사업자 정보 추가
-          businessNumber: businessNumber,
-          businessName: businessName,
-          ceoName: ceoName,
-          // ✅ 통장 정보 추가
-          bankName: bankName,
-          accountNumber: accountNumber,
-          accountHolder: name,  // 예금주는 본인 이름으로 자동 설정
-        );
-
-        try {
-          await _firestore
-              .collection('users')
-              .doc(result.user!.uid)
-              .set(newUser.toMap()
-                ..['createdAt'] = FieldValue.serverTimestamp()
-                ..['lastLoginAt'] = FieldValue.serverTimestamp());
-        } catch (firestoreError) {
-          // Firestore 저장 실패 시 Auth 계정 롤백 (고아 계정 방지)
-          try {
-            await result.user!.delete();
-          } catch (deleteError) {
-            debugPrint('⚠️ Auth 롤백 실패: $deleteError');
-          }
-          throw Exception('Firestore 저장 실패: $firestoreError');
-        }
-
-        return newUser;
-      }
-      return null;
-    } on FirebaseAuthException catch (e) {
-      String message = '회원가입에 실패했습니다.';
-      switch (e.code) {
-        case 'email-already-in-use':
-          // 가입 도중 앱 강제종료 시 Auth 계정만 생성된 고아 상태일 수 있음
-          // Firestore에 해당 uid의 users 문서가 없으면 고아 계정으로 안내
-          message = '이미 사용 중인 아이디입니다.\n'
-              '가입 도중 오류가 발생한 경우 로그인 후 설정에서 탈퇴 후 재가입해주세요.';
-          break;
-        case 'invalid-email':
-          message = '유효하지 않은 이메일 형식입니다.';
-          break;
-        case 'weak-password':
-          message = '비밀번호가 너무 약합니다.\n6자 이상 입력해주세요.';
-          break;
-        case 'operation-not-allowed':
-          message = '이메일/비밀번호 로그인이 비활성화되어 있습니다.';
-          break;
-      }
-      throw Exception(message);
-    } catch (e) {
-      if (e is Exception) rethrow;
-      throw Exception('회원가입 중 오류가 발생했습니다.');
-    }
-  }
-
-  // 사업장 관리자 회원가입 (슈퍼관리자만 호출 가능)
-  Future<UserModel?> signUpBusinessAdmin({
-    required String username,
-    required String password,
-    required String name,
-    required String businessId,
-    String? phone,
-    String? gender,
-    DateTime? birthDate,
-    String? residentNumber,
-  }) async {
-    return signUp(
-      username: username,
-      password: password,
-      name: name,
-      phone: phone,
-      role: UserRole.BUSINESS_ADMIN,
-      businessId: businessId,
-      gender: gender,
-      birthDate: birthDate,
-      residentNumber: residentNumber,
-    );
-  }
 
   // 로그아웃
   //
@@ -509,13 +314,10 @@ class AuthService {
       ToastHelper.showSuccess('비밀번호 재설정 이메일이 발송되었습니다.');
     } on FirebaseAuthException catch (e) {
       String message = '이메일 발송에 실패했습니다.';
-      switch (e.code) {
-        case 'invalid-email':
-          message = '유효하지 않은 이메일 형식입니다.';
-          break;
-        case 'user-not-found':
-          message = '등록되지 않은 이메일입니다.';
-          break;
+      if (e.code == 'invalid-email') {
+        message = '유효하지 않은 이메일 형식입니다.';
+      } else if (ApiError.from(e).isNotFound) {
+        message = '등록되지 않은 이메일입니다.';
       }
       throw Exception(message);
     } catch (e) {
@@ -578,15 +380,9 @@ class AuthService {
       // 2~. 같은 삭제 파이프라인(PreData → Applications → Final) — KG 재확인 경로와 공유한다.
       return await _runDeletionPipeline();
     } on FirebaseAuthException catch (e) {
-      switch (e.code) {
-        case 'wrong-password':
-        case 'invalid-credential':
-          return '비밀번호가 일치하지 않습니다';
-        case 'too-many-requests':
-          return '시도 횟수를 초과했습니다. 잠시 후 다시 시도해주세요';
-        default:
-          return '계정 삭제에 실패했습니다 (${e.code})';
-      }
+      if (ApiError.from(e).isInvalid) return '비밀번호가 일치하지 않습니다';
+      if (e.code == ApiCode.tooManyRequests) return '시도 횟수를 초과했습니다. 잠시 후 다시 시도해주세요';
+      return '계정 삭제에 실패했습니다 (${e.code})';
     } catch (e) {
       debugPrint('❌ 계정 삭제 실패: $e');
       return '계정 삭제 중 오류가 발생했습니다';
@@ -664,11 +460,7 @@ class AuthService {
       //   · member_invitations 삭제 + invitedBy 익명화 (WARN-AUTH-02)
       // Admin SDK → 각 컬렉션 LIST isSuperAdmin only 규칙 우회
       try {
-        final preDataCallable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-            .httpsCallable('callableDeleteAccountPreData',
-                options: HttpsCallableOptions(timeout: const Duration(seconds: 120)));
-        final result = await preDataCallable.call<Map<String, dynamic>>({});
-        final data = Map<String, dynamic>.from(result.data as Map? ?? {});
+        final data = await AlfitApi.instance.profile.deleteAccountPreData({});
         final failed = List<String>.from(data['failedOps'] as List? ?? []);
         if (failed.isNotEmpty) debugPrint('⚠️ 계정 삭제: 사전정리 일부 실패 ($failed)');
       } on FirebaseFunctionsException catch (e) {
@@ -703,13 +495,7 @@ class AuthService {
       //   · CONFIRMED/CONTRACT_PENDING → CANCELED는 USER update 규칙 불허 → CF Admin SDK 필요
       //   · CF가 한 번의 배치로 모두 처리 후 pendingToIds/confirmedApps 반환
       try {
-        final deleteAppsCallable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-            .httpsCallable('callableDeleteAccountApplications',
-                options: HttpsCallableOptions(timeout: const Duration(seconds: 30)));
-        await deleteAppsCallable.call<Map<String, dynamic>>({});
-        // [CF-MERGED 2026-08-10] pendingToIds·confirmedApps 카운터 감소:
-        //   CF 내부(Admin SDK)로 통합 — 기존 N+1 CF 호출 제거
-        //   전체 deleteAccountWithPassword: CF 4→3건 최적화
+        await AlfitApi.instance.profile.deleteAccountApplications({});
       } on FirebaseFunctionsException catch (e) {
         // [R7-P4.4E.11C.0C.0a §13] 예전 주석은 "Applications 실패로 Auth
         //   삭제를 막으면 영구 탈퇴 불가 위험" 이라며 계속 진행했다. 그
@@ -733,13 +519,10 @@ class AuthService {
       //   → BUSINESS_ADMIN: adminIds array-contains 쿼리로 복수 사업장 전체 처리
       //   → Firebase Auth 삭제(Admin SDK) — 마지막에 실행해 재시도 가능
       // [M-01 fix] businessId 단수 → adminIds array-contains 쿼리 (복수 사업장 모두 처리)
-      final deleteFinalCallable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableDeleteAccountFinal',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 300)));
       // [판정280 B280-02 · server_api_1 §5A] 카카오 연결 해제 범위 — 서버가 Final 성공 응답으로 알려 준다.
       String? providerUnlink;
       try {
-        final finalResult = await deleteFinalCallable.call<Map<String, dynamic>>({});
+        final finalData = await AlfitApi.instance.profile.deleteAccountFinal({});
 
         // [R7-P4.4E.11C §29·§33·§69] 서버가 "미완료"로 답할 수 있다.
         //
@@ -751,8 +534,6 @@ class AuthService {
         //
         //   [§33·§71] 그래서 미완료일 때는 signOut·로컬 정리·화면 이동을
         //   모두 하지 않는다. 세션을 유지한 채 재시도할 수 있게 둔다.
-        final finalData =
-            Map<String, dynamic>.from(finalResult.data as Map? ?? {});
         if (finalData['success'] != true) {
           final reason = finalData['reason'] as String? ?? '';
           debugPrint('⚠️ 계정 삭제 미완료: $reason');
@@ -765,7 +546,7 @@ class AuthService {
         // [BUG-AUTH FIX] 응답 유실(deadline-exceeded/unavailable): 서버에서 Auth 계정 삭제가
         //   완료됐을 가능성 → 로컬 세션 강제 정리 (permission-denied 루프 / 유효 JWT 방치 방지)
         // 'internal'·'failed-precondition': CF 의도적 실패 → Auth 미삭제이므로 세션 유지
-        if (e.code != 'internal' && e.code != 'failed-precondition') {
+        if (e.code != ApiCode.internal && e.code != ApiCode.failedPrecondition) {
           await _auth.signOut().catchError((_) {});
         }
         rethrow;
@@ -806,13 +587,9 @@ class AuthService {
   ///   비밀번호를 묻지 않는다.
   Future<String?> getDeletionReauthMethod() async {
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableGetAccountDeletionRecoveryState',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
-      final res = await callable.call<Map<String, dynamic>>({});
-      final m = (res.data as Map?)?['reauthMethod'];
+      final m = (await AlfitApi.instance.profile.getAccountDeletionRecoveryState({}))['reauthMethod'];
       return (m == 'password' || m == 'kakao_kg') ? m as String : null;
-    } catch (e) {
+    } catch (e) { // err-ok: J14 실패 = null(모름) 보존 — 호출부(main 삭제 재개)는 null 이면 기존 추정(Auth 이메일 유무)을 그대로 쓴다 · 서버가 재확인 최종 판정
       debugPrint('⚠️ 삭제 재확인 방식 확인 실패: $e');
       return null;
     }
@@ -841,10 +618,7 @@ class AuthService {
 
       // 3. [AUTH-M1] 다른 기기 세션 무효화 — best-effort (실패해도 비밀번호 변경은 유효)
       try {
-        await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-            .httpsCallable('revokeUserSession',
-                options: HttpsCallableOptions(timeout: const Duration(seconds: 10)))
-            .call();
+        await AlfitApi.instance.auth.revokeUserSession();
       } catch (e) {
         debugPrint('⚠️ [changePassword] revokeUserSession 실패: $e');
       }
@@ -852,17 +626,12 @@ class AuthService {
       return true;
     } on FirebaseAuthException catch (e) {
       String message = '비밀번호 변경에 실패했습니다';
-      switch (e.code) {
-        case 'wrong-password':
-        case 'invalid-credential':
-          message = '현재 비밀번호가 일치하지 않습니다';
-          break;
-        case 'weak-password':
-          message = '새 비밀번호가 너무 약합니다';
-          break;
-        case 'requires-recent-login':
-          message = '보안을 위해 다시 로그인해주세요';
-          break;
+      if (ApiError.from(e).isInvalid) {
+        message = '현재 비밀번호가 일치하지 않습니다';
+      } else if (e.code == 'weak-password') {
+        message = '새 비밀번호가 너무 약합니다';
+      } else if (e.code == ApiCode.requiresRecentLogin) {
+        message = '보안을 위해 다시 로그인해주세요';
       }
       ToastHelper.showError(message);
       return false;
@@ -870,190 +639,6 @@ class AuthService {
       debugPrint('❌ 비밀번호 변경 실패: $e');
       ToastHelper.showError('비밀번호 변경 중 오류가 발생했습니다');
       return false;
-    }
-  }
-
-  // 동일 전화번호 + 역할 중복 가입 체크
-  // 같은 사람이 같은 역할로 이미 가입했는지 확인
-  /// null = 네트워크 에러 (호출부에서 경고 표시 후 진행 결정)
-  /// true = 중복 존재 / false = 중복 없음
-  Future<bool?> checkDuplicateRegistration({
-    required String phone,
-    required UserRole role,
-  }) async {
-    try {
-      // CF 경유: 비인증 직접 쿼리 대신 CF 사용 (M-3 정책)
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableCheckPhoneDuplicate',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 15)));
-      final result = await callable.call<Map<String, dynamic>>({
-        'phone': phone,
-        'role': _roleToString(role),
-      });
-      return result.data['isDuplicate'] as bool?;
-    } catch (e) {
-      debugPrint('❌ 중복 가입 체크 실패: $e');
-      return null;
-    }
-  }
-
-  /// 사업자등록번호 중복 가입 체크 — 동일 번호로 BUSINESS_ADMIN 이미 존재하면 true
-  Future<bool?> checkBusinessNumberDuplicate(String businessNumber) async {
-    try {
-      // CF 경유: 비인증 직접 쿼리 대신 CF 사용 (M-3 정책)
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableCheckBusinessNumberDuplicate',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 15)));
-      final result = await callable.call<Map<String, dynamic>>({
-        'businessNumber': businessNumber,
-      });
-      return result.data['isDuplicate'] as bool?;
-    } catch (e) {
-      debugPrint('❌ 사업자등록번호 중복 체크 실패: $e');
-      return null;
-    }
-  }
-
-  static String _roleToString(UserRole role) {
-    switch (role) {
-      case UserRole.SUPER_ADMIN:
-        return 'SUPER_ADMIN';
-      case UserRole.BUSINESS_ADMIN:
-        return 'BUSINESS_ADMIN';
-      case UserRole.USER:
-        return 'USER';
-    }
-  }
-
-  // [M-3] 아이디 중복 체크 — callableCheckUsername CF 경유 (PII 노출 차단)
-  Future<bool> checkUsernameExists(String username) async {
-    try {
-      final result = await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableCheckUsername')
-          .call({'username': username});
-      return (result.data as Map)['exists'] == true;
-    } catch (e) {
-      debugPrint('❌ 아이디 중복 체크 실패: $e');
-      return true; // 에러 시 중복으로 간주
-    }
-  }
-
-  // [DEPRECATED] callableCheckForeignIdExists — AES random IV로 equality 쿼리 broken.
-  //   신규 코드에서는 precheckForeignIdentity() + finalizeForeignIdentity() 사용.
-  //   레거시 호환용으로만 유지.
-  Future<bool> checkForeignIdExists(String foreignIdNumber, UserRole role) async {
-    try {
-      final encrypted = EncryptionHelper.encrypt(foreignIdNumber);
-      if (encrypted == null) return false;
-      final result = await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableCheckForeignIdExists')
-          .call({'foreignIdNumber': encrypted, 'role': _roleToString(role)});
-      return (result.data as Map)['exists'] == true;
-    } catch (e) {
-      debugPrint('❌ [DEPRECATED] 외국인등록번호 중복 체크 실패: $e');
-      return false; // 구버전 broken 쿼리 — false 반환 (finalize에서 atomic 재확인)
-    }
-  }
-
-  // [FOREIGN-IDENTITY-01] 외국인등록번호 사전 중복 체크 — HMAC 기반 서버 쿼리 (UX용)
-  // 평문 rawForeignId(13자리 숫자)를 CF로 전송 → 서버가 HMAC 계산 → foreignIdFingerprints 조회.
-  // 실제 atomic 중복 차단은 finalizeForeignIdentity에서 수행.
-  // Input: rawForeignId = 13자리 숫자 (하이픈 없음), role
-  Future<bool> precheckForeignIdentity(String rawForeignId, UserRole role) async {
-    try {
-      final result = await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callablePrecheckForeignIdentity',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 10)))
-          .call({'rawForeignId': rawForeignId, 'role': _roleToString(role)});
-      return (result.data as Map)['exists'] == true;
-    } catch (e) {
-      debugPrint('⚠️ 외국인 사전 체크 실패 (무시 — finalize에서 재확인): $e');
-      return false; // pre-check 실패 시 비중복으로 처리
-    }
-  }
-
-  // [FOREIGN-IDENTITY-03] 외국인 identity 확정 — HMAC fingerprint 생성 + atomic 중복 체크 + Firestore 기록
-  // signUp() 직후 호출 필수.
-  //
-  // [B.2] 오류 정책 (확정):
-  //
-  //   TERMINAL — 이 외국인등록번호로는 가입 불가, 서버 cleanup 후 재가입 처음부터:
-  //     already-exists: 다른 계정이 동일 ID를 선점 → callableAbortForeignRegistration 호출
-  //
-  //   RECOVERABLE — pending 유지, 사용자가 수정하거나 서버 정상화 후 재시도:
-  //     invalid-argument  : 등록번호 형식 오류 → 사용자가 번호를 수정하고 재시도 가능
-  //     failed-precondition: 나이 미달 → pending 유지 (재시도 의미 없지만 orphan 생성 방지)
-  //     permission-denied : 블랙리스트/30일 제한 → pending 유지 (에러 메시지만 표시)
-  //     unauthenticated   : 토큰 만료 → pending 유지 (앱 재시작 후 recovery 경로 사용)
-  //     not-found         : Firestore doc 누락 (signUp 실패 race) → Auth-only 삭제 (fallback)
-  //     internal, unavailable, deadline-exceeded, 네트워크: 서버/망 일시 장애 → pending 유지
-  //
-  // 반환: null = 성공, String = 오류 메시지
-  Future<String?> finalizeForeignIdentity(
-    String rawForeignId, {
-    String? legalName,
-    String? koreanName,
-    String? visaType,
-    // [FULL13-REEVAL.3] 업로드 없이 기존 사진을 쓰는 복구(CASE C)의 문서 대조 근거.
-    Map<String, dynamic>? documentEvidence,
-  }) async {
-    final payload = <String, dynamic>{'rawForeignId': rawForeignId};
-    if (documentEvidence != null) payload['documentEvidence'] = documentEvidence;
-    if (legalName != null && legalName.isNotEmpty) payload['legalName'] = legalName;
-    // [R8-P3B.3B] koreanName은 여기서만 저장된다.
-    //   이전에는 화면이 users 문서에 직접 update를 날렸는데,
-    //   [PII-B4-R1.4.3] denylist('name','legalName','koreanName')에 막혀
-    //   **항상 PERMISSION_DENIED**였고 catch가 조용히 삼켰다.
-    //   그래서 재개 가입에서 한국식 이름이 영영 저장되지 않았다.
-    if (koreanName != null && koreanName.isNotEmpty) payload['koreanName'] = koreanName;
-    if (visaType != null && visaType.isNotEmpty) payload['visaType'] = visaType;
-    // [DEBUG] CF 호출 직전 상태 확인
-    final currentUid = _auth.currentUser?.uid;
-    final idLen = rawForeignId.length;
-    // [PII-B4-R1.3A] maskedId(앞 8자리)·legalName·visaType 제거.
-    //   진단에 필요한 것은 "번호가 왔는가 / 길이가 맞는가"이지 번호가 아니다.
-    //   debugPrint는 릴리스에서 살아남으므로 값을 만들지 않는다. (§3·§4)
-    debugPrint('🔷 [finalize] CF 호출 시작 | uid=$currentUid | idLen=$idLen | hasLegalName=${legalName != null && legalName.isNotEmpty} | hasKoreanName=${koreanName != null && koreanName.isNotEmpty} | hasVisaType=${visaType != null && visaType.isNotEmpty}');
-    try {
-      await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableFinalizeForeignIdentity',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 15)))
-          .call(payload);
-      debugPrint('✅ [finalize] CF 성공 | uid=$currentUid');
-      return null; // 성공
-    } on FirebaseFunctionsException catch (e) {
-      // [DEBUG] CF 에러 전체 정보 출력 — code/message/details 모두
-      debugPrint('❌ [finalize] CF 오류 | code=${e.code} | message=${e.message} | details=${e.details} | plugin=${e.plugin}');
-      if (e.code == 'already-exists') {
-        // TERMINAL: 다른 계정이 동일 외국인등록번호를 선점 — 이 pending 가입은 완료 불가.
-        // → callableAbortForeignRegistration (서버 CF)으로 Firestore·Storage·Auth 전체 정리.
-        // ※ Auth-only 삭제(B.1) 대신 server-authoritative cleanup으로 교체(B.2).
-        await _abortForeignRegistrationViaServer('already-exists');
-        return '이미 동일 역할로 가입된 외국인등록번호입니다.';
-      }
-      if (e.code == 'not-found') {
-        // Firestore users/{uid} 문서 없음 — signUp()과 finalize() 사이의 race condition.
-        // callableAbortForeignRegistration도 문서가 없으면 Auth만 정리하므로 직접 삭제.
-        await _deleteAuthAccountOnlyFallback('not-found');
-        return '계정 정보를 확인할 수 없습니다. 다시 시도해주세요.';
-      }
-      // ── RECOVERABLE — pending 상태 유지, 에러 메시지만 반환 ─────────
-      // invalid-argument: 사용자가 등록번호를 다시 입력하고 재시도 가능
-      // failed-precondition(나이미달)·permission-denied(블랙리스트/30일)·unauthenticated:
-      //   Auth를 삭제하면 recovery 경로(RegistrationRecoveryScreen)도 막힘 → pending 보존.
-      // internal·unavailable·deadline-exceeded·기타: 서버/망 장애 → pending 보존.
-      debugPrint('⚠️ [finalize] RECOVERABLE — pending 유지 | code=${e.code}');
-      return switch (e.code) {
-        'invalid-argument'   => '입력 정보를 확인하고 다시 시도해주세요.',
-        'failed-precondition'=> finalizePreconditionMessage(e.message),
-        'permission-denied'  => signupRestrictionMessage(e.message),
-        'unauthenticated'    => '인증이 만료되었습니다. 앱을 재시작해주세요.',
-        _                    => '정보를 확인하는 중 문제가 발생했습니다. 잠시 후 다시 시도해주세요.',
-      };
-    } catch (e) {
-      // 네트워크 단절 등 — RECOVERABLE: Auth·Firestore 유지
-      debugPrint('❌ [finalize] non-CF 예외 | type=${e.runtimeType} | error=$e');
-      return '인터넷 연결을 확인하고 다시 시도해주세요.';
     }
   }
 
@@ -1082,9 +667,9 @@ class AuthService {
         '${isNoShow ? '\n(최근 90일 3회 이상 노쇼 시 24시간 제한)' : ''}';
   }
 
-  /// [DOC-DEV-ROLLOUT.9] 외국인 가입 확정의 재가입 제한 안내.
+  /// [DOC-DEV-ROLLOUT.9] 재가입 제한 안내(옛 외국인 가입 확정에서 시작 · 지금은 새 가입 signup_api 가 쓴다).
   ///
-  ///   서버(callableFinalizeForeignIdentity)는 구조화된 사유·종료 시각 없이 문장만 준다 —
+  ///   서버는 구조화된 사유·종료 시각 없이 문장만 준다 —
   ///   영구 제한("…영구 제한된 계정입니다.")과 탈퇴 후 기간 제한("탈퇴 후 1개월이 지난 후…").
   ///   그 두 문장만 알아보고, 날짜·기간은 앱에서 만들지 않는다(종료 시각을 받지 않았다).
   ///   서버가 영구라고 말하지 않으면 영구라고 하지 않는다. 그 밖은 사실만 말하는 일반 문구다.
@@ -1098,120 +683,6 @@ class AuthService {
     return '가입이 제한된 계정이에요.';
   }
 
-  /// [DOC-APP-CLOSEOUT.10] 외국인 가입 확정의 failed-precondition 안내.
-  ///
-  ///   같은 코드로 서로 다른 두 사유가 온다(배포 Finalize 00022 원문, details 없음):
-  ///   "만 19세 이상만 가입할 수 있습니다." / "탈퇴 처리 중인 계정입니다."(탈퇴 동결).
-  ///   예전에는 코드 하나를 모두 나이 제한으로 보여 줬다. 두 문장만 알아보고, 처리 완료 시각·
-  ///   재가입 시점은 추정하지 않는다. 그 밖은 나이·제한으로 단정하지 않는 중립 안내다.
-  static String finalizePreconditionMessage(String? serverMessage) {
-    final m = serverMessage ?? '';
-    if (m.contains('만 19세')) return '만 19세 이상만 가입할 수 있습니다.';
-    if (m.contains('탈퇴 처리 중')) return '탈퇴 처리 중에는 가입을 완료할 수 없어요.';
-    return '현재 계정 상태로 가입을 완료할 수 없어요.';
-  }
-
-  // [B.2/B.2.2] TERMINAL 케이스용 서버 cleanup — callableAbortForeignRegistration 호출.
-  //   완전 성공: Firestore + Storage + Auth 모두 서버에서 삭제.
-  //   부분 완료(partial:true): CF가 sensitive resource(Storage)를 HARD GATE로 처리.
-  //     STORAGE_RETRYABLE : Storage 삭제 실패 → user doc + Auth 보존 → 재시도 가능
-  //     FIRESTORE_RETRYABLE: Firestore 삭제 실패 → Auth 보존 → 재시도 가능
-  //     AUTH_RETRYABLE    : Firestore+Storage 정리됨, Auth user 살아있어 재시도 가능
-  //   CF exception: CF 자체 도달 실패(unauthenticated/app-check/network) → Auth-only fallback
-  Future<void> _abortForeignRegistrationViaServer(String reason) async {
-    debugPrint('⚠️ [finalizeForeignIdentity] 서버 cleanup 시작 (reason: $reason)');
-    try {
-      final result = await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableAbortForeignRegistration',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 15)))
-          .call({});
-      // [B.2.2] partial 응답 확인 — CF는 partial 실패 시 exception 대신 JSON 반환.
-      // partial=true = Auth 살아있거나 retry context 보존 → 클라이언트 Auth 삭제 금지.
-      final data = result.data as Map<dynamic, dynamic>?;
-      final partial = data?['partial'] == true;
-      final cfReason = data?['reason'] as String? ?? '';
-      if (partial) {
-        // silent success 금지: partial 상태를 반드시 로그
-        debugPrint('⚠️ [finalizeForeignIdentity] 서버 cleanup 부분 완료 ($cfReason) — Auth/user 보존, 재시도 가능');
-        // NOT IMPLEMENTED (B.2.2): 사용자 facing retry 안내 UI
-      } else {
-        debugPrint('✅ [finalizeForeignIdentity] 서버 cleanup 완료 (Firestore+Storage+Auth)');
-      }
-      // partial 여부와 무관하게 클라이언트에서 Auth 추가 삭제 금지.
-      // CF가 이미 Auth를 정리했거나(success), Auth를 보존해 retry context를 유지함(partial).
-    } on FirebaseFunctionsException catch (cfErr) {
-      // CF 자체 도달 실패 (unauthenticated/app-check) → CF 로직이 실행되지 않은 상태.
-      // 상태 불확실 → Auth-only 삭제 last-resort fallback.
-      debugPrint('❌ [finalizeForeignIdentity] 서버 cleanup CF 실패 — Auth-only fallback (${cfErr.code})');
-      await _deleteAuthAccountOnlyFallback('cf-abort-failed');
-    } catch (e) {
-      debugPrint('❌ [finalizeForeignIdentity] 서버 cleanup 네트워크 오류 — Auth-only fallback: $e');
-      await _deleteAuthAccountOnlyFallback('cf-abort-network');
-    }
-  }
-
-  // [B.2] Auth-only 삭제 — callableAbortForeignRegistration 실패 시 fallback 또는 not-found 케이스.
-  // ※ RECOVERABLE 오류에서는 절대 호출하지 않는다.
-  Future<void> _deleteAuthAccountOnlyFallback(String reason) async {
-    debugPrint('⚠️ [finalizeForeignIdentity] Auth-only fallback 삭제 (reason: $reason)');
-    try {
-      await _auth.currentUser?.delete();
-      debugPrint('✅ [finalizeForeignIdentity] Auth-only fallback 완료');
-    } catch (authErr) {
-      debugPrint('❌ [finalizeForeignIdentity] Auth 삭제 실패 (orphan 가능): $authErr');
-    }
-  }
-
-  // [NATIVE-IDENTITY-03] 내국인 identity 확정 — passToken 소비 + atomic sentinel + ciHash/passVerifiedAt 기록
-  // signUp() 직후 호출 필수. 실패 시 FAIL-CLOSE: 계정 롤백 후 오류 메시지 반환.
-  // 반환: null = 성공, String = 오류 메시지(모든 실패 케이스 포함)
-  Future<String?> finalizeNativeIdentity(String passToken) async {
-    try {
-      await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('finalizeRegistration',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 15)))
-          .call({'passToken': passToken});
-      return null;
-    } on FirebaseFunctionsException catch (e) {
-      if (e.code == 'already-exists') {
-        // 동일 ciHash+role 중복 → 계정 롤백 (Firestore 먼저, Auth 나중)
-        await _rollbackNativeAccount('already-exists');
-        return '이미 동일 역할로 가입된 계정이 있습니다.';
-      }
-      // FAIL-CLOSE: network 오류, transaction 실패 등 → 계정 롤백
-      await _rollbackNativeAccount(e.code);
-      return '가입 정보를 확인하는 중 문제가 발생했습니다. 잠시 후 다시 시도해주세요.';
-    } catch (e) {
-      // FAIL-CLOSE: 네트워크 단절 등 예외 → 계정 롤백
-      await _rollbackNativeAccount('unknown');
-      return '가입 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.';
-    }
-  }
-
-  // [NATIVE-IDENTITY-03] 내국인 가입 롤백 — Firestore 먼저 삭제 후 Auth 삭제 (CLAUDE.md Firestore 삭제 순서)
-  // partial cleanup 실패 시 orphan 계정이 남을 수 있으므로 debugPrint로 기록 (silent ignore 금지)
-  Future<void> _rollbackNativeAccount(String reason) async {
-    debugPrint('⚠️ [finalizeNativeIdentity] 롤백 시작 (reason: $reason)');
-    try {
-      final uid = _auth.currentUser?.uid;
-      if (uid != null) {
-        // Firestore 먼저 삭제 (CLAUDE.md: Firestore 삭제 순서)
-        await _firestore.collection('users').doc(uid).delete();
-        debugPrint('✅ [finalizeNativeIdentity] Firestore 문서 삭제 완료');
-      }
-    } catch (firestoreErr) {
-      // Firestore 삭제 실패 → orphan Firestore 문서 가능 (Auth 삭제는 계속 시도)
-      debugPrint('❌ [finalizeNativeIdentity] Firestore 롤백 실패 (orphan 문서 가능): $firestoreErr');
-    }
-    try {
-      await _auth.currentUser?.delete();
-      debugPrint('✅ [finalizeNativeIdentity] Auth 계정 삭제 완료');
-    } catch (authErr) {
-      // Auth 삭제 실패 → orphan Auth 계정 가능 (관리자 수동 정리 필요)
-      debugPrint('❌ [finalizeNativeIdentity] Auth 롤백 실패 (orphan 계정 가능): $authErr');
-    }
-  }
-
   // [M-3] 아이디 찾기 (이름 + 전화번호) — callableFindUsername CF 경유 (PII 노출 차단)
   // [AUTH-FIX §4] 복수 계정 지원 — 동일 이름+전화번호에 복수 계정 존재 시 전체 반환.
   // 반환: [{username, role}] — 빈 리스트 = 찾을 수 없음, 오류 시 빈 리스트
@@ -1220,10 +691,8 @@ class AuthService {
     required String phone,
   }) async {
     try {
-      final result = await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableFindUsername')
-          .call({'name': name, 'phone': phone});
-      return parseFindUsernameResponse(result.data);
+      return parseFindUsernameResponse(
+          await AlfitApi.instance.auth.findUsername({'name': name, 'phone': phone}));
     } catch (e) {
       debugPrint('❌ 아이디 찾기 실패: $e');
       ToastHelper.showError('아이디 찾기 중 오류가 발생했습니다.');
@@ -1258,13 +727,8 @@ class AuthService {
   // [AUTH-FIX §2] 외국인 USER 비밀번호 찾기 1단계: username → OTP 발송
   // 반환: 마스킹된 전화번호 (e.g. "010-****-1234"), null = 실패
   Future<String?> sendOtpForPasswordReset(String username) async {
-    final result = await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable(
-          'callableSendOtpForPasswordReset',
-          options: HttpsCallableOptions(timeout: const Duration(seconds: 15)),
-        )
-        .call({'username': username.trim()});
-    return (result.data as Map)['maskedPhone'] as String?;
+    final result = await AlfitApi.instance.auth.sendOtpForPasswordReset({'username': username.trim()});
+    return result['maskedPhone'] as String?;
   }
 
   // [AUTH-FIX §2] 외국인 USER 비밀번호 찾기 2단계: OTP 검증 → Custom Token 발급
@@ -1274,12 +738,8 @@ class AuthService {
     required String username,
     required String code,
   }) async {
-    final result = await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable(
-          'callableResetPasswordWithOtp',
-          options: HttpsCallableOptions(timeout: const Duration(seconds: 15)),
-        )
-        .call({'username': username.trim(), 'code': code.trim()});
-    return (result.data as Map)['customToken'] as String?;
+    final result = await AlfitApi.instance.auth
+        .resetPasswordWithOtp({'username': username.trim(), 'code': code.trim()});
+    return result['customToken'] as String?;
   }
 }

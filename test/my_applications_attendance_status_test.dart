@@ -43,6 +43,7 @@ import 'package:ALfit/screens/user/my_applications_reads.dart';
 import 'package:ALfit/screens/user/my_applications_screen.dart';
 import 'package:ALfit/services/tax_identity_service.dart';
 import 'package:ALfit/utils/format_helper.dart';
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake
     with MockPlatformInterfaceMixin
@@ -244,6 +245,9 @@ const _kMissed = '근무 시간이 지났어요 · 출근 기록이 없어요';
 const _kContractPreparing = '관리자가 계약서를 준비 중이에요';
 const _kUnknown = '근무 상태를 확인하지 못했어요';
 const _kTodayPlanned = '오늘 근무 예정이에요';
+const _kNoCheckOut = '퇴근 기록이 없어요';
+const _kCpPast = '근무일이 지났어요 · 계약이 완료되지 않았어요';
+const _kCpPastBadge = '계약 미완료';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -322,7 +326,9 @@ void main() {
       expect(_has(t, _kReview), isFalse);
     });
 
-    testWidgets('MA-5 퇴근 기록이 없으면 근무 중이다', (t) async {
+    // [B2 · 2026-12-02] 기대값 갱신 — 예전 MA-5 는 '어제 근무 · 출근만 · 퇴근 없음' 을 `근무 중이에요` 로 고정했다(결함 그 자체).
+    //   예정 종료가 지났으면 퇴근 기록 없음이다. 근무 시간 안의 `근무 중` 은 MA-10 이 본다.
+    testWidgets('MA-5 퇴근 기록이 없고 예정 종료가 지났으면 근무 중이 아니다', (t) async {
       final wd = _dayOffset(-1);
       await _pump(
         t,
@@ -336,7 +342,8 @@ void main() {
           ],
         ),
       );
-      expect(_has(t, _kWorking), isTrue);
+      expect(_has(t, _kNoCheckOut), isTrue);
+      expect(_has(t, _kWorking), isFalse);
       expect(_has(t, _kDone), isFalse);
     });
 
@@ -438,17 +445,26 @@ void main() {
       expect(_has(t, _kTodayPlanned), isFalse);
     });
 
-    testWidgets('MA-10 오늘 · 체크인 완료: 근무 중', (t) async {
+    // [B2 · 2026-12-02] 픽스처 갱신 — 예전 10:00~11:00 은 시계(21:30) 기준 이미 끝난 근무라 이제 퇴근 기록 없음이다.
+    //   '근무 시간 안 · 체크인 완료 = 근무 중' 을 보려고 시계를 품는 21:00~23:00 으로 둔다(시험 의도 그대로).
+    testWidgets('MA-10 오늘 · 근무 시간 안 · 체크인 완료: 근무 중', (t) async {
       final wd = _todayKst();
       await _pump(
         t,
         _reads(
-          [_app(id: 'a1', status: AppStatus.confirmed, workDate: wd)],
+          [
+            _app(
+                id: 'a1',
+                status: AppStatus.confirmed,
+                workDate: wd,
+                startTime: '21:00',
+                endTime: '23:00')
+          ],
           attendances: [
             _att(
                 applicationId: 'a1',
                 workDate: wd,
-                checkIn: wd.add(const Duration(hours: 10))),
+                checkIn: _clock.subtract(const Duration(minutes: 25))),
           ],
         ),
       );
@@ -588,7 +604,10 @@ void main() {
               status: AttendanceModel.statusNoShow),
         ]),
       );
-      expect(_has(t, _kNoShow), isTrue);
+      // [N7 · 판정302] 장기 계약 행은 하루의 노쇼를 날짜와 함께 말한다(계약 전체 노쇼로 바꾸지 않음 · 배지는 계약 상태).
+      final endKst = FormatHelper.toKstDate(end);
+      expect(_has(t, '${endKst.month}/${endKst.day} $_kNoShow'), isTrue);
+      expect(_has(t, _kNoShow), isFalse);
       expect(_has(t, _kReview), isFalse);
       expect(_has(t, _kDone), isFalse);
     });
@@ -656,8 +675,7 @@ void main() {
       );
       // 홈 Hero 도 미출근을 `출근 기록이 없어요` 로 말한다.
       expect(_has(t, _kNoCheckIn), isTrue);
-      final home = File('lib/screens/user/user_home_screen.dart')
-          .readAsStringSync();
+      final home = readAppSource('lib/screens/user/user_home_screen.dart');
       expect(home.contains('출근 기록이 없어요'), isTrue,
           reason: '홈과 내 지원이 같은 사실을 다른 말로 하지 않는다');
       expect(home.contains('노쇼'), isTrue);
@@ -810,6 +828,139 @@ void main() {
       );
       expect(_has(t, _kMissed), isFalse, reason: 'ERROR 를 미출근으로 말하지 않는다');
       expect(_has(t, _kNoShow), isFalse);
+    });
+  });
+
+  // ── [B2 · 2026-12-02] 끝난 근무를 `근무 중` 으로, 근무일이 지난 계약 미완료를 `계약 진행 중` 으로 말하지 않는다 ──
+  group('[MA-B2] 퇴근 기록 없음 · 계약 미완료', () {
+    testWidgets('MA-B2-1 오늘 · 출근 O · 퇴근 X · 예정 종료 지남(10~11시, 지금 21:30): 퇴근 기록 없음',
+        (t) async {
+      final wd = _todayKst();
+      await _pump(
+        t,
+        _reads(
+          [_app(id: 'a1', status: AppStatus.confirmed, workDate: wd)],
+          attendances: [
+            _att(applicationId: 'a1', workDate: wd, checkIn: wd.add(const Duration(hours: 10))),
+          ],
+        ),
+      );
+      expect(_has(t, _kNoCheckOut), isTrue);
+      expect(_has(t, _kWorking), isFalse);
+    });
+
+    testWidgets('MA-B2-2 [기기 재현] 지난 CONTRACT_PENDING · 출근 O · 퇴근 X: 퇴근 기록 없음 + 계약 미완료 배지',
+        (t) async {
+      final wd = _dayOffset(-3);
+      await _pump(
+        t,
+        _reads(
+          [_app(id: 'a1', status: AppStatus.contractPending, workDate: wd)],
+          attendances: [
+            _att(applicationId: 'a1', workDate: wd, checkIn: wd.add(const Duration(hours: 10))),
+          ],
+        ),
+      );
+      expect(_has(t, _kNoCheckOut), isTrue);
+      expect(_has(t, _kWorking), isFalse, reason: '사흘 전 근무를 근무 중이라고 하지 않는다');
+      expect(_has(t, _kCpPastBadge), isTrue);
+      expect(_has(t, '계약 진행 중'), isFalse);
+    });
+
+    testWidgets('MA-B2-3 [기기 재현] 지난 CONTRACT_PENDING · 근태 없음: 출근 기록 없음 + 계약 미완료 배지',
+        (t) async {
+      final wd = _dayOffset(-3);
+      await _pump(
+        t,
+        _reads([_app(id: 'a1', status: AppStatus.contractPending, workDate: wd)]),
+      );
+      expect(_has(t, _kMissed), isTrue);
+      expect(_has(t, _kCpPastBadge), isTrue);
+      expect(_has(t, '계약 진행 중'), isFalse);
+      expect(_has(t, _kContractPreparing), isFalse);
+    });
+
+    testWidgets('MA-B2-4 지난 CONTRACT_PENDING · 근태 조회 실패: 근무일 지남 · 계약 미완료 문장(결말은 지어내지 않음)',
+        (t) async {
+      final wd = _dayOffset(-3);
+      await _pump(
+        t,
+        _reads(
+          [_app(id: 'a1', status: AppStatus.contractPending, workDate: wd)],
+          attendanceError: Exception('boom'),
+        ),
+      );
+      expect(_has(t, _kCpPast), isTrue);
+      expect(_has(t, _kCpPastBadge), isTrue);
+      expect(_has(t, _kContractPreparing), isFalse,
+          reason: '근무일이 지난 계약을 앞으로 준비할 일처럼 말하지 않는다');
+      expect(_has(t, _kMissed), isFalse, reason: 'ERROR 를 미출근으로 말하지 않는다');
+      expect(_has(t, _kNoShow), isFalse);
+    });
+
+    testWidgets('MA-B2-5 오늘 · 근무 시간 안 CONTRACT_PENDING: 계약 진행 중 그대로', (t) async {
+      final wd = _todayKst();
+      await _pump(
+        t,
+        _reads([
+          _app(
+              id: 'a1',
+              status: AppStatus.contractPending,
+              workDate: wd,
+              startTime: '21:00',
+              endTime: '23:00')
+        ]),
+      );
+      expect(_has(t, '계약 진행 중'), isTrue);
+      expect(_has(t, _kCpPastBadge), isFalse);
+      expect(_has(t, _kContractPreparing), isTrue);
+    });
+
+    testWidgets('MA-B2-6 장기 확정 · 마지막 날 출근 O · 퇴근 X: 날짜를 붙인 퇴근 기록 없음', (t) async {
+      final start = _dayOffset(-20);
+      final end = _dayOffset(-2);
+      final app = ApplicationModel(
+        id: 'L1',
+        toId: 'to1',
+        uid: _kUid,
+        businessId: 'biz1',
+        businessName: 'QA 사업장',
+        toTitle: 'QA 장기',
+        status: AppStatus.confirmed,
+        selectedWorkType: 'QA 분류',
+        startTime: '10:00',
+        endTime: '11:00',
+        wage: 53000,
+        workDate: start,
+        workEndDate: end,
+        applicationType: AppType.longTerm,
+        workDays: const ['월', '화', '수', '목', '금', '토', '일'],
+        appliedAt: _dayOffset(-25),
+      );
+      await _pump(
+        t,
+        _reads([app], attendances: [
+          _att(applicationId: 'L1', workDate: end, checkIn: end.add(const Duration(hours: 10))),
+        ]),
+      );
+      final endKst = FormatHelper.toKstDate(end);
+      expect(_has(t, '${endKst.month}/${endKst.day} $_kNoCheckOut'), isTrue);
+      expect(_texts(t).any((s) => s.endsWith(_kWorking)), isFalse);
+    });
+
+    test('MA-B2-7 같은 꼴 전수 — 세 화면이 같은 모델 술어를 쓴다(소스 고정)', () {
+      final my = readAppSource('lib/screens/user/my_applications_screen.dart');
+      final home = readAppSource('lib/screens/user/user_home_screen.dart');
+      final card = readAppSource('lib/widgets/calendar/schedule_card.dart');
+      expect(my.contains('app.hasShiftEndedOn(att.workDate, now)'), isTrue);
+      expect(my.contains('isContractPendingPastWorkAt('), isTrue);
+      expect(home.contains("app.hasShiftEndedOn(_now(), _now()) ? '오늘 퇴근 기록이 없어요' : '오늘 근무 중이에요'"), isTrue);
+      // [R3-T2] 카드의 지금 = 공용 시계 AppClock.now()(운영 = DateTime.now()).
+      expect(card.contains('application.hasShiftEndedOn(attendance!.workDate, AppClock.now())'), isTrue);
+      expect(card.contains('application.isContractPendingPastWorkAt(AppClock.now())'), isTrue);
+      // 퇴근 없는 '근무 중' 문장이 종료 판정 없이 남은 곳이 없다.
+      expect(RegExp(r"KeepWordsText\('근무 중이에요'").hasMatch(my), isFalse);
+      expect(RegExp(r"'\$\{_dayFactPrefix\(app, att\)\}근무 중이에요'").hasMatch(my), isFalse);
     });
   });
 }

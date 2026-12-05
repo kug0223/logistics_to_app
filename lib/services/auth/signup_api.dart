@@ -11,6 +11,7 @@
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../api/alfit_api.dart';
 import '../auth_service.dart';
 import '../../utils/format_helper.dart';
 
@@ -242,19 +243,13 @@ abstract class SignupApi {
 }
 
 class FirebaseSignupApi implements SignupApi {
-  FirebaseSignupApi({FirebaseFunctions? functions})
-      : _fn = functions ?? FirebaseFunctions.instanceFor(region: 'asia-northeast3');
+  FirebaseSignupApi();
 
-  final FirebaseFunctions _fn;
-
-  Future<Map<String, dynamic>> _call(String name, Map<String, dynamic> body,
-      {int timeoutSec = 20}) async {
+  /// 응답이 Map 이 아니면 빈 맵(세션·결과 판독이 '응답 이상'으로 다룬다) — 그래서 callRaw 로 받는다.
+  Future<Map<String, dynamic>> _call(ApiFn f, Map<String, dynamic> body) async {
+    final name = f.name;
     try {
-      final res = await _fn
-          .httpsCallable(name,
-              options: HttpsCallableOptions(timeout: Duration(seconds: timeoutSec)))
-          .call<Object?>(body);
-      final data = res.data;
+      final data = await ApiTransport.instance.callRaw(f, body);
       return data is Map ? Map<String, dynamic>.from(data) : <String, dynamic>{};
     } on FirebaseFunctionsException catch (e) {
       final d = e.details;
@@ -280,7 +275,7 @@ class FirebaseSignupApi implements SignupApi {
 
   @override
   Future<AuthKakaoResult> authKakao({required String accessToken, String? role}) async {
-    final data = await _call('callableAuthKakao', {
+    final data = await _call(ApiFns.callableAuthKakao, {
       'accessToken': accessToken,
       if (role != null) 'role': role,
     });
@@ -289,27 +284,27 @@ class FirebaseSignupApi implements SignupApi {
 
   @override
   Future<SignupSession> getSession(SignupSession s) async =>
-      _sessionOf(await _call('callableSignupSessionGet', _cred(s)), s);
+      _sessionOf(await _call(ApiFns.callableSignupSessionGet, _cred(s)), s);
 
   @override
   Future<SignupSession> startAddRole({required String role}) async =>
-      _sessionOf(await _call('callableSignupSessionStartAddRole', {'role': role}), null);
+      _sessionOf(await _call(ApiFns.callableSignupSessionStartAddRole, {'role': role}), null);
 
   @override
   Future<SignupSession> setPurpose(SignupSession s, {required String role}) async =>
-      _sessionOf(await _call('callableSignupSessionSetPurpose', {..._cred(s), 'role': role}), s);
+      _sessionOf(await _call(ApiFns.callableSignupSessionSetPurpose, {..._cred(s), 'role': role}), s);
 
   @override
   Future<SignupSession> recordConsent(
           SignupSession s, Map<String, dynamic> consentRecord) async =>
       _sessionOf(
-          await _call('callableSignupSessionConsent',
+          await _call(ApiFns.callableSignupSessionConsent,
               {..._cred(s), 'consentRecord': consentRecord}),
           s);
 
   @override
   Future<String> prepareCertification(SignupSession s) async {
-    final data = await _call('callableSignupSessionPrepareCertification', _cred(s));
+    final data = await _call(ApiFns.callableSignupSessionPrepareCertification, _cred(s));
     final cert = data['cert'];
     final id = data['requestId'] ?? (cert is Map ? cert['requestId'] : null);
     if (id is! String || id.isEmpty) {
@@ -320,7 +315,7 @@ class FirebaseSignupApi implements SignupApi {
 
   @override
   Future<PassSignupVerification> verifyPass(SignupSession s, {required String impUid}) async {
-    final data = await _call('verifyPassAuth', {
+    final data = await _call(ApiFns.verifyPassAuth, {
       'imp_uid': impUid,
       'purpose': 'signup',
       ..._cred(s),
@@ -337,15 +332,15 @@ class FirebaseSignupApi implements SignupApi {
 
   @override
   Future<CompleteSignupResult> completeSignup(SignupSession s) async =>
-      parseCompleteResult(await _call('callableCompleteSignup', _cred(s), timeoutSec: 30));
+      parseCompleteResult(await _call(ApiFns.callableCompleteSignup, _cred(s)));
 
   @override
   Future<CompleteSignupResult> finalizeAuth(SignupSession s) async =>
-      parseCompleteResult(await _call('callableSignupFinalizeAuth', _cred(s)));
+      parseCompleteResult(await _call(ApiFns.callableSignupFinalizeAuth, _cred(s)));
 
   @override
   Future<void> cancel(SignupSession s) async {
-    await _call('callableSignupSessionCancel', _cred(s));
+    await _call(ApiFns.callableSignupSessionCancel, _cred(s));
   }
 }
 
@@ -564,15 +559,15 @@ class SignupCopy {
     }
     // [app_impl_9 · 인증 문구 2026-11-26] 사유가 없는 오류 — 원인 계층만 구분한다(과장 0).
     switch (code) {
-      case 'unavailable':
-      case 'deadline-exceeded':
+      case ApiCode.unavailable:
+      case ApiCode.deadlineExceeded:
         // 연결 끊김·서버 일시 장애·응답 지연 — 어느 쪽인지 앱이 가리지 못한다.
         return '연결이 원활하지 않아요. 네트워크를 확인하고 잠시 후 다시 시도해 주세요.';
-      case 'not-found':
-      case 'unimplemented':
+      case ApiCode.notFound:
+      case ApiCode.unimplemented:
         // 서버에 그 기능이 아직 없다(점검·배포 중이거나 앱 버전이 맞지 않음).
         return '지금은 이 기능을 쓸 수 없어요. 잠시 후 다시 시도해 주세요. 계속되면 앱을 최신 버전으로 업데이트해 주세요.';
-      case 'resource-exhausted':
+      case ApiCode.resourceExhausted:
         return '요청이 많아요. 잠시 후 다시 시도해 주세요.';
     }
     return '처리하지 못했어요. 잠시 후 다시 시도해 주세요.';

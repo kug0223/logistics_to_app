@@ -8,6 +8,7 @@
  *   L56B1_OUT 로 이전 원문 결과를 남기고 L56B1_COMPARE 로 새 원문과 비교한다(createdAt/readAt · 임의 id 는 비교에서 뺀다).
  *   음성: 알림 쓰기가 실패하면 이전 원문은 알림 0(유실) · 새 원문은 작업이 남아 다음 실행에서 만든다.
  */
+const {readServerSource} = require('./support/server_source');
 const {test} = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
@@ -26,7 +27,7 @@ class HttpsError extends Error {
 const QCON = {};
 for (const k of ['log', 'info', 'warn', 'error', 'debug']) QCON[k] = () => {};
 const F = createFakeFirestore({now: () => NOW});
-const SRC = fs.readFileSync(require.resolve('../src/index.ts'), 'utf8');
+const SRC = readServerSource();
 const NEW = SRC.includes('[L56 r5]');
 const FNS = ['callableCancelTOInvitation', 'callableDeclineTOInvitation', 'callableRequestResignation',
   'callableApproveScheduleChangeRequest', 'callableCreateScheduleChangeRequest', 'callableAcceptInvitation'];

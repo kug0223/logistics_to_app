@@ -255,7 +255,8 @@ void main() {
 
     test('03-b 진행 중이면 pending으로 접고 같은 사이클을 돌려준다 (§11, §12)', () {
       final body = _flat(_codeOf(
-          _bodyOf(_src(_ctrlPath), 'Future<void> _requestLoad(UserProvider userProvider)')));
+          // [U304b-D] 서명에 읽기 전용 요청 표시(cascadeClose)가 붙었다 — 접기·같은 사이클 반환 계약은 그대로.
+          _bodyOf(_src(_ctrlPath), 'Future<void> _requestLoad(UserProvider userProvider, {bool cascadeClose = true})')));
       expect(
           body.contains('if (cycle != null) { _pendingLoad = true; return cycle; }'),
           true,

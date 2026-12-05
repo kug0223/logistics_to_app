@@ -11,8 +11,10 @@
 //   · SlotStatusBadge의 Text에 Flexible이 없어 긴 라벨이 날짜를 0폭으로 밀었다.
 
 import 'dart:io';
+import 'support/app_source.dart';
 
 import 'package:flutter/material.dart';
+import 'package:ALfit/presentation/presentation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/controllers/workforce_controller.dart';
@@ -138,9 +140,8 @@ const _modelPath = 'lib/models/ui/admin_to_list_ui_models.dart';
 const _ctrlPath = 'lib/controllers/workforce_controller.dart';
 
 String _src(String p) {
-  final f = File(p);
-  if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  if (!File(p).existsSync()) throw StateError('$p 를 찾지 못함');
+  return readAppSource(p); // 본 파일 + part
 }
 
 String _codeOf(String b) =>
@@ -666,7 +667,10 @@ void main() {
       final body = _codeOf(_bodyOf(src, 'Future<void> _openApplicants('));
       expect(body.contains('_showSlotRoster(context, slot)'), true);
       final roster = _codeOf(_bodyOf(src, 'Future<void> _showSlotRoster('));
-      expect(roster.contains('DayApplicantsDialog('), true);
+      // [R2-T1] 대화상자는 A1 공용 여는 함수로 연다(대상 사업장 = 공고 사업장). 그 함수가 DayApplicantsDialog 를 만든다.
+      expect(roster.contains('AdminScopedDialogs.openDayApplicants('), true);
+      expect(roster.contains('targetBusinessId: masterTO.businessId'), true);
+      expect(File('lib/business_scope/admin_scoped_dialogs.dart').readAsStringSync().contains('DayApplicantsDialog('), true);
       expect(roster.contains('filterToId: masterTO.id'), true);
     });
 
@@ -725,15 +729,21 @@ void main() {
 
     test('09-a SlotStatusBadge 라벨 copy 무변경 (§13, §14)', () {
       final badge = _src(_badgePath);
-      for (final label in [
-        "label: '미공개'",
-        "closedLabel ?? '마감'",
-        "'모집중'",
-        "'예약 공개'",
-        "'공개 대기'",
+      // [R6 닫기 · J32/J36] R6-B·R6-T1b 가 미공개·마감·모집중 갈래의 이름을 공고 표(StatusPresentations.ofSlot)에 위임했다.
+      //   copy 는 그대로다 — 배지가 표의 label 을 쓰는지 + 표의 문구가 옛 copy 와 같은지 둘 다 확인한다.
+      for (final wiring in [
+        'label: d.label', // 미공개(draft)
+        'closedLabel ?? c.label', // 마감(closed · 호출부 원인 문구 우선)
+        'label: r.label', // 모집중(recruiting)
+        "'공개 대기'", // 예약 지연 맥락 문장은 배지에 남는다
       ]) {
-        expect(badge.contains(label), true, reason: label);
+        expect(badge.contains(wiring), true, reason: wiring);
       }
+      expect(StatusPresentations.ofSlot(SlotDisplayStatus.draft).label, '미공개');
+      expect(StatusPresentations.ofSlot(SlotDisplayStatus.closed).label, '마감');
+      expect(StatusPresentations.ofSlot(SlotDisplayStatus.recruiting).label, '모집중');
+      // ③ R0: 예약 갈래의 기본 문구는 공고 표에서 온다 — copy 는 그대로 '예약 공개'.
+      expect(StatusPresentations.ofSlot(SlotDisplayStatus.scheduled).label, '예약 공개');
       // [POSTING-V2-03S.1] '모집 완료' 문자열이 상수로 옮겨졌다. copy는 그대로다.
       expect(
           badge.contains(

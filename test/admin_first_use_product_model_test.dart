@@ -20,15 +20,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/screens/common/onboarding_screen.dart';
 import 'package:ALfit/screens/common/tour_screen.dart';
 
+import 'support/server_source.dart';
 import 'support/visible_text.dart';
 
-String _code(String p) => File(p)
-    .readAsStringSync()
+// [R1-T2] 화면 파일이 part 로 나뉘어도 한 화면 원문으로 읽는다(readRepoSource → lib 면 readAppSource).
+String _code(String p) => readRepoSource(p)
     .split('\n')
     .where((l) => !l.trimLeft().startsWith('//'))
     .join('\n');
 
-String _raw(String p) => File(p).readAsStringSync();
+String _raw(String p) => readRepoSource(p);
 
 const _onboarding = 'lib/screens/common/onboarding_screen.dart';
 const _adminHome = 'lib/screens/business_admin/business_admin_home_screen.dart';

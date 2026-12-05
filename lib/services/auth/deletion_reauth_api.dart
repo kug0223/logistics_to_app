@@ -10,6 +10,7 @@
 
 import 'package:cloud_functions/cloud_functions.dart';
 
+import '../../api/alfit_api.dart';
 import 'signup_api.dart';
 
 class DeletionReauthTicket {
@@ -27,17 +28,11 @@ abstract class DeletionReauthApi {
 }
 
 class FirebaseDeletionReauthApi implements DeletionReauthApi {
-  FirebaseDeletionReauthApi({FirebaseFunctions? functions})
-      : _fn = functions ?? FirebaseFunctions.instanceFor(region: 'asia-northeast3');
+  FirebaseDeletionReauthApi();
 
-  final FirebaseFunctions _fn;
-
-  Future<Map<String, dynamic>> _call(String name, Map<String, dynamic> body) async {
+  Future<Map<String, dynamic>> _call(ApiFn f, Map<String, dynamic> body) async {
     try {
-      final res = await _fn
-          .httpsCallable(name, options: HttpsCallableOptions(timeout: const Duration(seconds: 20)))
-          .call<Object?>(body);
-      final d = res.data;
+      final d = await ApiTransport.instance.callRaw(f, body);
       return d is Map ? Map<String, dynamic>.from(d) : <String, dynamic>{};
     } on FirebaseFunctionsException catch (e) {
       final d = e.details;
@@ -50,7 +45,7 @@ class FirebaseDeletionReauthApi implements DeletionReauthApi {
 
   @override
   Future<DeletionReauthTicket> start() async {
-    final data = await _call('callableDeletionReauthStart', const {});
+    final data = await _call(ApiFns.callableDeletionReauthStart, const {});
     final id = data['requestId'];
     if (id is! String || id.isEmpty) {
       throw const SignupApiException(code: 'internal', reason: 'CERT_RESPONSE_INVALID');
@@ -64,7 +59,7 @@ class FirebaseDeletionReauthApi implements DeletionReauthApi {
 
   @override
   Future<DateTime?> verify(String impUid) async {
-    final data = await _call('verifyPassAuth', {'purpose': 'account_deletion', 'imp_uid': impUid});
+    final data = await _call(ApiFns.verifyPassAuth, {'purpose': 'account_deletion', 'imp_uid': impUid});
     if (data['proven'] != true) {
       // 성공 응답이 아니면 증명으로 쓰지 않는다.
       throw const SignupApiException(code: 'internal', reason: 'KG_NOT_CERTIFIED');

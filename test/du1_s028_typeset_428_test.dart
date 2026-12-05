@@ -55,12 +55,6 @@ class _Provider extends UserProvider {
   bool get isBusinessAdmin => true;
   @override
   bool get isSubAdmin => false;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
 }
 
 DateTime _kst(int d) => DateTime.utc(2026, 10, d).subtract(const Duration(hours: 9));

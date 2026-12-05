@@ -12,6 +12,7 @@
 //   거절 사례는 "근태 문서 0건 + 어떤 쓰기도 0건" 을 직접 센다
 //   (출근 카운터는 근태 생성 트리거가 움직이므로, 문서가 없으면 트리거도 없다).
 'use strict';
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -313,7 +314,7 @@ const ZDN7 = {id: 'Zdn7', fields: {startTime: '10:00', endTime: '11:00'}};
     expectRejected(await call('NOEN', at(2026, 10, 20, 12, 50)), 'SHIFT_TIME_INVALID');
   });
   await t('CE-26', '소스: 퇴근은 종료 < 시작일 때만 +1일, 가드는 같음을 거절하고 < 일 때만 +1일', async () => {
-    const src = fs.readFileSync(SRC, 'utf8');
+    const src = readServerSource();
     const a = src.indexOf('export const callableCheckOut = onCall(');
     const co = src.slice(a, src.indexOf('\nexport const ', a + 10));
     assert.ok(/cEndMs < cStartMs/.test(co) && !/cEndMs <= cStartMs/.test(co), '퇴근 자정 규칙');
@@ -393,11 +394,57 @@ const ZDN7 = {id: 'Zdn7', fields: {startTime: '10:00', endTime: '11:00'}};
   });
 
   console.log('\n[CE-F] 기존 하한·장기 근무');
-  await t('CE-19', '시작 31분 전(12:29) — 기존 하한 거절 그대로(종료 판정이 끼어들지 않음)', async () => {
+  // [N8 · 조기 출근 차단 제거 · 대표 11-18] 예전 CE-19 는 '시작 − earlyWindow' 하한 거절을 고정했다(2026-09-20 정책 결정 없이 추가된 관문).
+  //   하한을 지웠으므로 기대를 정책대로 바꾼다: 출근은 기록되고, 찍은 시각에 사업장 근태 기준(조출 인정 단위)을 적용한다.
+  await t('CE-19', '[N8] 시작 31분 전(12:29) — 출근 기록 · 조출 인정 30분 단위 → 12:30 · 원본 punch 12:29 보존', async () => {
     seed({app: RUBE});
     const r = await call('RUBE', at(2026, 10, 20, 12, 29));
+    assert.ok(r.ok, r.message);
+    const d = STORE.get('attendance/RUBE_20261020');
+    assert.strictEqual(d.checkIn.toMillis(), at(2026, 10, 20, 12, 30));
+    assert.strictEqual(d.originalCheckIn.toMillis(), at(2026, 10, 20, 12, 29));
+  });
+  await t('CE-19b', '[N8] 시작 2시간 전(11:00) — 출근 기록 · 조출 인정 → 11:00 (예전: 거절)', async () => {
+    seed({app: RUBE});
+    const r = await call('RUBE', at(2026, 10, 20, 11, 0));
+    assert.ok(r.ok, r.message);
+    const d = STORE.get('attendance/RUBE_20261020');
+    assert.strictEqual(d.checkIn.toMillis(), at(2026, 10, 20, 11, 0));
+    assert.strictEqual(writesTo('attendance/').length, 1);
+  });
+  await t('CE-19f', '[N8] 같은 날 아주 이른 출근(06:00 → 13:00 근무) — 기록 · 조출 인정 → 06:00', async () => {
+    seed({app: RUBE});
+    const r = await call('RUBE', at(2026, 10, 20, 6, 0));
+    assert.ok(r.ok, r.message);
+    assert.strictEqual(STORE.get('attendance/RUBE_20261020').checkIn.toMillis(), at(2026, 10, 20, 6, 0));
+  });
+  const NGT_APP = {id: 'NGT', workDateMs: kstMid(2026, 10, 21), fields: {startTime: '00:20', endTime: '02:00'}};
+  await t('CE-19g', '[N8 유지] 자정 넘김 야간(10-21 00:20) — 전날 23:55(유예 30분 안) 기록 · 23:40(밖) 거절 · 쓰기 0', async () => {
+    seed({app: NGT_APP});
+    const ok = await call('NGT', at(2026, 10, 20, 23, 55), {workDateMs: kstMid(2026, 10, 21)});
+    assert.ok(ok.ok, ok.message);
+    seed({app: NGT_APP});
+    const r = await call('NGT', at(2026, 10, 20, 23, 40), {workDateMs: kstMid(2026, 10, 21)});
     assert.strictEqual(r.ok, false);
     assert.ok(r.message.includes('아직 출근할 수 있는 시간이 아닙니다'), r.message);
+    assert.strictEqual(WRITES.length, 0);
+  });
+  await t('CE-19c', '[N8 유지 음성 · 판정303r B 설명 정정] 내일 근무를 오늘 출근 — 날짜 관문(오늘+1 허용)이 아니라 남은 교차일 하한(시작 − earlyWindow)이 거절 · 쓰기 0', async () => {
+    seed({app: Object.assign({}, RUBE, {workDateMs: kstMid(2026, 10, 21)})});
+    const r = await call('RUBE', at(2026, 10, 20, 12, 0), {workDateMs: kstMid(2026, 10, 21)});
+    assert.strictEqual(r.ok, false, '내일 근무 출근은 거절');
+    assert.strictEqual(WRITES.length, 0);
+  });
+  await t('CE-19d', '[N8 유지 음성] 사업장에서 멀리(약 11km) 이른 출근 — 위치 관문 거절 그대로 · 쓰기 0', async () => {
+    seed({app: RUBE});
+    const r = await call('RUBE', at(2026, 10, 20, 11, 0), {extra: {latitude: LAT + 0.1}});
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(WRITES.length, 0);
+  });
+  await t('CE-19e', '[N8 유지 음성] 이른 출근이어도 동의 계약이 없으면 계약 관문 거절 · 쓰기 0', async () => {
+    seed({app: RUBE, consent: false});
+    const r = await call('RUBE', at(2026, 10, 20, 11, 0));
+    assert.strictEqual(r.ok, false);
     assert.strictEqual(WRITES.length, 0);
   });
   const LONG = {id: 'LONG', fields: {type: 'long_term', startTime: '09:00', endTime: '18:00',
@@ -413,7 +460,7 @@ const ZDN7 = {id: 'Zdn7', fields: {startTime: '10:00', endTime: '11:00'}};
 
   console.log('\n[CE-G] 퇴근 경로는 건드리지 않았다(소스)');
   await t('CE-21', 'callableCheckOut 본문에 종료 상한 판정이 없다', async () => {
-    const src = fs.readFileSync(SRC, 'utf8');
+    const src = readServerSource();
     const a = src.indexOf('export const callableCheckOut = onCall(');
     const b = src.indexOf('\nexport const ', a + 10);
     const body = src.slice(a, b);
@@ -422,7 +469,7 @@ const ZDN7 = {id: 'Zdn7', fields: {startTime: '10:00', endTime: '11:00'}};
     assert.ok(!body.includes('SHIFT_ENDED'));
   });
   await t('CE-22', '판정은 tx.set 보다 앞, 기존 근태 판정보다 뒤', async () => {
-    const src = fs.readFileSync(SRC, 'utf8');
+    const src = readServerSource();
     const a = src.indexOf('export const callableCheckIn = onCall(');
     const b = src.indexOf('export const callableCheckOut = onCall(');
     const body = src.slice(a, b);

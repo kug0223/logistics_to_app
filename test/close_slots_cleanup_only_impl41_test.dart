@@ -7,6 +7,8 @@ import 'package:ALfit/utils/dialog_helper.dart';
 import 'package:ALfit/utils/posting_partial_revoke.dart';
 
 import 'support/visible_text.dart';
+import 'support/app_source.dart';
+import 'support/server_source.dart';
 
 /// [F295-CLOSE-01 · impl_41] 종료한 날짜 '다시 정리'(cleanupOnly) 재진입 — 서버 계약 server_295_impl §8 + 조정자 확정(index 8f2e9b6b).
 ///   C1  resumable 두 갈래: true = '자동으로 이어서 정리' + 다시 정리 유지 · false/모름 = '같은 요청을 다시 보내 주세요'
@@ -65,11 +67,12 @@ void main() {
   });
 
   test('C4 진입점 · 전송 · 서버 계약 원문 핀', () {
-    final svc = File('lib/services/firestore/to_firestore.dart').readAsStringSync();
+    final svc = readRepoSource('lib/services/firestore/to_firestore.dart');
     final b = svc.substring(svc.indexOf('Future<Map<String, dynamic>> batchCloseSlots('));
     expect(b.contains('bool cleanupOnly = false,'), isTrue);
     expect(b.contains("if (cleanupOnly) 'cleanupOnly': true,"), isTrue, reason: '일반 닫기는 키를 보내지 않는다(구서버 호환)');
-    final card = File('lib/widgets/admin/cards/admin_to_group_card.dart').readAsStringSync();
+    // [R2] 카드는 본 파일 + part(메뉴·초대·줄)로 나뉘었다 — 한 덩어리로 읽는다(같은 글).
+    final card = readAppSource('lib/widgets/admin/cards/admin_to_group_card.dart');
     expect(card.contains("label: '종료한 날짜 다시 정리',"), isTrue);
     expect(card.contains("_handleSingleTOMenuAction(context, 'batchCleanup')"), isTrue);
     final cleanup = card.substring(card.indexOf("case 'batchCleanup':"), card.indexOf("case 'batchReopen':"));
@@ -80,9 +83,9 @@ void main() {
     final retry = card.substring(card.indexOf('Future<void> _offerCloseRetry('), card.indexOf('@override\n  void didUpdateWidget'));
     expect(retry.contains('cleanupOnly: true,'), isTrue, reason: '다시 보낼 때 최초 종료 기록을 덮지 않는다');
     expect(retry.contains('message: postingCloseIncompleteMessageFor(err),'), isTrue);
-    final dlg = File('lib/screens/business_admin/dialogs/slot_batch_select_dialog.dart').readAsStringSync();
+    final dlg = readRepoSource('lib/screens/business_admin/dialogs/slot_batch_select_dialog.dart');
     expect(dlg.contains('if (widget.closedOnly) return slots.where((s) => s.isClosed).toList();'), isTrue);
-    final idx = File('functions/src/index.ts').readAsStringSync();
+    final idx = readRepoSource('functions/src/index.ts');
     final cs = idx.substring(idx.indexOf('export const callableCloseSlots'), idx.indexOf('export const callableReopenSlots'));
     expect(cs.contains('cleanupOnly'), isTrue, reason: '서버가 cleanupOnly 를 안다');
     expect(cs.contains('notClosedSlotIds'), isTrue);

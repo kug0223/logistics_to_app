@@ -21,7 +21,6 @@
 //   같은 숫자로 만드는 것이 목적이 아니다. **같은 field 를 읽으면 같아야 하고,
 //   다른 기간이면 출처가 달라야 한다** — 여기는 같은 약속의 같은 기간이었다.
 
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
@@ -30,6 +29,7 @@ import 'package:ALfit/models/core/to_model.dart';
 import 'package:ALfit/models/ui/admin_to_list_ui_models.dart';
 import 'package:ALfit/utils/format_helper.dart';
 import 'package:ALfit/utils/posting_presentation_mode.dart';
+import 'support/app_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // fixture — DEV 실측 저장값 그대로 (P-005 / zqaJEjUVPA6O1FWajlTX)
@@ -106,7 +106,7 @@ TOModel _to({String type = 'contract', DateTime? rangeEnd}) => TOModel(
       statusUpdatedAt: _kst(2026, 8, 17, 17),
     );
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readAppSource(p);
 
 void main() {
   // ══════════════════════════════════════════════════════════════

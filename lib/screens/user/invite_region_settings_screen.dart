@@ -1,5 +1,4 @@
 // [SYSTEM-INTEGRATION-R2.3] 초대 받을 지역 설정.
-//
 //   거주지역 ≠ 초대 받을 지역.
 //   여기서 고른 지역의 사업장만 이 사람에게 먼저 근무를 제안할 수 있다.
 //   직접 검색해서 지원하는 것은 이 설정과 무관하다(§2).
@@ -78,7 +77,7 @@ class _InviteRegionSettingsScreenState
   }
 
   Future<void> _addRegion() async {
-    // [R2.3 FINAL §8] 상한은 **추가 시점에** 막는다. 21개를 고르게 해 놓고
+    // 상한은 **추가 시점에** 막는다. 21개를 고르게 해 놓고
     //   저장할 때 조용히 20개로 자르면, 사용자가 골랐다고 믿는 지역의 초대가
     //   영문 없이 오지 않는다.
     if (_regions.length >= InviteRegionPreference.maxRegions) {
@@ -134,8 +133,8 @@ class _InviteRegionSettingsScreenState
       backgroundColor: AppColors.background, // [DU259] 앱 화면 바탕(이전 grey100)
       appBar: AppBar(
         title: const Text('근무 초대 받기'),
-        backgroundColor: Colors.white,
-        // [E2-APPBAR-ON-LIGHT] 흰 배경 — 테마의 흰 제목·아이콘을 이 화면만 덮는다.
+        backgroundColor: AppColors.surface,
+        // 흰 배경 — 테마의 흰 제목·아이콘을 이 화면만 덮는다.
         titleTextStyle: LightAppBarStyle.title(context),
         iconTheme: LightAppBarStyle.iconTheme,
         elevation: 0,

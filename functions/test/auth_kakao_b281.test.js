@@ -18,6 +18,7 @@ for (const [m, ks] of [['http', ['request', 'get']], ['https', ['request', 'get'
 }
 globalThis.fetch = () => { NET.push('fetch'); throw new Error('[차단] fetch'); };
 
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -138,7 +139,7 @@ cell('F-7 인증 없는 호출은 판정하지 않는다(각 callable 의 자체
   } catch (e) { assert.strictEqual(e.code, 'unavailable', `${e.code} ${e.message}`); }
 });
 cell('F-8 원문 배선 — 모든 export 가 같은 래퍼를 지나고, 허용 목록은 삭제 흐름 16개뿐', async () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+  const src = readServerSource();
   assert.ok(src.includes('onCall as fbOnCall'), 'firebase onCall 을 직접 쓰는 이름이 남았다');
   assert.strictEqual((src.match(/\bfbOnCall\(/g) || []).length, 2, 'fbOnCall 은 래퍼 안 두 곳에서만');
   const exportsAll = [...src.matchAll(/^export const (\w+) = (on\w+)\(/gm)];

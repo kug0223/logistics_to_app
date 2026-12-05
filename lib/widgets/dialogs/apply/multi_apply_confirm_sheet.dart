@@ -132,7 +132,7 @@ class MultiApplyConfirmSheet extends StatefulWidget {
 }
 
 class _MultiApplyConfirmSheetState extends State<MultiApplyConfirmSheet> {
-  // [L19 · 판정289 탭 분석 §3-6] 시트 한 번 열림 = 내 약속 목록 조회 1회.
+  // 시트 한 번 열림 = 내 약속 목록 조회 1회.
   //   예전에는 근무 날짜마다 `checkConflictsForWorkDetails` 가 같은 목록(확정 200)을 따로 읽었다(D회).
   //   이제 첫 날짜의 조회 Future 를 나머지 날짜가 함께 받는다 — 시트가 열릴 때 1회라는 신선도는 그대로이고,
   //   날짜별 겹침 판정·실패 시 '확인하지 못함' 표시는 각 날짜에서 그대로 한다.
@@ -465,7 +465,7 @@ class _MultiApplyConfirmSheetState extends State<MultiApplyConfirmSheet> {
           //   (1건: 시트 701.9 < 800 — 고정 높이로 키우지 않는다),
           //   많아지면 이 안에서 스크롤된다. 중첩 스크롤도 없다.
           //
-          // [DU508 r3 · 후속120 §2-1] 머리(제목 · '나머지 N개는 …' 안내)도 이 스크롤 **안**에 둔다.
+          // 머리(제목 · '나머지 N개는 …' 안내)도 이 스크롤 **안**에 둔다.
           //   머리가 고정 칸에 남아 있으면 B(320 · 글자 2.0)에서 제목 2줄 · 안내 3줄이 세로를 먼저 가져가
           //   본문 스크롤 칸이 40px 남짓만 남았다 — 날짜 행이 '11월 23' 까지만 보였다(r2 TA B BLOCK 원PNG).
           //   고정은 아래 하단(지원 안내 · 지원하기 · 취소 / 결과)뿐이다. 처음 열면 스크롤 위치 0 이라
@@ -673,7 +673,7 @@ class _MultiApplyConfirmSheetState extends State<MultiApplyConfirmSheet> {
       }
     }
 
-    // [DU508 r3 · 후속120 §2-1 · F120-2] 날짜 · 업무명 줄 — 글자 모양 · 상태별 색은 그대로다.
+    // 날짜 · 업무명 줄 — 글자 모양 · 상태별 색은 그대로다.
     final rowStyle = ResponsiveHelper.bodyStyle(context).copyWith(
       fontWeight: FontWeight.bold,
       color: isDisabled ? AppColors.grey400 : AppColors.textPrimary,
@@ -688,7 +688,7 @@ class _MultiApplyConfirmSheetState extends State<MultiApplyConfirmSheet> {
             : workName;
 
     return Container(
-      // [DU508 r4 · 후속121 F121-1] 카드 바탕/테두리는 본문 폭을 다 쓴다 — r3 에서 Row(Expanded)를 걷은 뒤 W 카드가 내용 폭(≈206px)으로 줄었다.
+      // 카드 바탕/테두리는 본문 폭을 다 쓴다 — r3 에서 Row(Expanded)를 걷은 뒤 W 카드가 내용 폭(≈206px)으로 줄었다.
       width: double.infinity,
       margin:
           EdgeInsets.only(bottom: ResponsiveHelper.spacing(context, 8)),
@@ -701,7 +701,7 @@ class _MultiApplyConfirmSheetState extends State<MultiApplyConfirmSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // [DU508 r3 · 후속120 §2-1 · F120-2] 날짜 덩어리와 업무명을 **따로** 놓고 Wrap 이 줄을 나눈다.
+          // 날짜 덩어리와 업무명을 **따로** 놓고 Wrap 이 줄을 나눈다.
           //   업무명이 날짜 줄에 다 들어가지 않으면 업무명 전체가 다음 줄로 간다('11월 23일(일) ·' / '냉장분류') —
           //   r2 TA 에서 B 날짜가 '11월 2 / 3일' · '23일(일)' 안에서 끊긴 것을 막는다. 날짜 덩어리(≈214px)는
           //   B 카드 안쪽 폭(≈257px — 상태 표시를 아래 줄로 옮겨 생긴 온 폭)보다 짧아 한 줄에 든다.
@@ -728,7 +728,7 @@ class _MultiApplyConfirmSheetState extends State<MultiApplyConfirmSheet> {
                   : AppColors.grey600,
             ),
           ),
-          // [DU508 r3 · 후속120 §2-1] 상태 표시(확인 중 · 완료 표시 · 배지)는 날짜 · 시간 **아래 줄**이다.
+          // 상태 표시(확인 중 · 완료 표시 · 배지)는 날짜 · 시간 **아래 줄**이다.
           //   예전에는 날짜 칸 오른쪽에 붙어 B(320 · 2.0)에서 '이미 지원중' 배지가 날짜 칸 폭을 차지했고,
           //   날짜가 덩어리 안에서 끊겼다(r2 TA B BLOCK ok=false · 3줄). 세 표시 모두 같은 자리로 옮긴다 —
           //   판정 순서 · 문구 · 색 · 크기는 그대로다(배치만 바꾼다).
@@ -780,7 +780,7 @@ class _MultiApplyConfirmSheetState extends State<MultiApplyConfirmSheet> {
   //
   // [DOCUMENT-CONSENT] 서류 접근 사전동의 (V3: 신분증+급여계좌+통장사본)
   // documentAccessConsentVersion: "2026-09-12-v2"
-  // [LEGAL-REVIEW-ID-CONSENT] 동의 문구 및 방식의 법적 적절성은 별도 법무 검토 필요
+  // 동의 문구 및 방식의 법적 적절성은 별도 법무 검토 필요
 
   Widget _buildConsent(BuildContext context) {
     return DocumentAccessConsent.card(widget.to.businessName);

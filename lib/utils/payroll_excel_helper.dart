@@ -5,7 +5,7 @@
 // [미이체 탭]    exportTransferList  — 은행 이체 전용 단순 시트
 // [이체현황 탭]  exportPayrollDetail — 회계/세무용 건별 상세 시트
 //
-// [PII-DOC-R0.1 / INV-2] 이체 시트의 계좌 출처는 **Attendance 스냅샷**이다.
+// 이체 시트의 계좌 출처는 **Attendance 스냅샷**이다.
 //   `users/{uid}`의 현재 프로필이 아니다. 판정은 `transfer_export_plan.dart`에
 //   모여 있고, 여기서는 이미 정해진 계획을 그린다.
 
@@ -24,7 +24,7 @@ import 'transfer_export_plan.dart';
 import 'person_label.dart';
 import 'off_main.dart';
 
-/// [PERF-L54] 엑셀에 쓰는 근로자 이름·사람 번호(uid → 값).
+/// 엑셀에 쓰는 근로자 이름·사람 번호(uid → 값).
 typedef WorkerProfiles = ({Map<String, String> names, Map<String, String> personNos});
 
 class PayrollExcelHelper {
@@ -36,7 +36,7 @@ class PayrollExcelHelper {
   static Future<TransferExportPlan> prepareTransferPlan({
     required List<AttendanceModel> records,
     required String businessId,
-    /// [PERF-L54] 화면이 같은 사업장·같은 용도(purposeWorkerDirectory)로 이미 받은 이름·번호. 기록의 **모든**
+    /// 화면이 같은 사업장·같은 용도(purposeWorkerDirectory)로 이미 받은 이름·번호. 기록의 **모든**
     ///   근로자가 들어 있을 때만 주고, 그러면 다시 읽지 않는다. 하나라도 없으면 null 로 두어 예전처럼 읽는다.
     WorkerProfiles? profiles,
   }) async {
@@ -159,7 +159,7 @@ class PayrollExcelHelper {
     required String title,
     required String filename,
     required String businessId,
-    /// [PERF-L54] [prepareTransferPlan] 과 같은 규칙 — 화면이 이미 받은 이름·번호(모든 근로자 포함일 때만).
+    /// [prepareTransferPlan] 과 같은 규칙 — 화면이 이미 받은 이름·번호(모든 근로자 포함일 때만).
     WorkerProfiles? knownProfiles,
   }) async {
     if (records.isEmpty) {
@@ -283,7 +283,7 @@ class PayrollExcelHelper {
 
   /// uid → 표시 이름.
   ///
-  /// [PII-DOC-R0.1 / INV-1] Excel이 사용자 문서에서 필요로 하는 것은 **이름뿐**이다.
+  /// Excel이 사용자 문서에서 필요로 하는 것은 **이름뿐**이다.
   ///   계좌는 Attendance 스냅샷에서 온다. 그래서 목적을 좁혀 호출한다 —
   ///   계좌 3필드가 응답에 실리지 않는다.
   ///
@@ -323,7 +323,7 @@ class PayrollExcelHelper {
     Excel excel,
     String filename,
   ) async {
-    // [PERF-L54 → impl_19] 시트 직렬화(zip 압축)는 행 수에 비례해 무겁다 — 공용 `OffMain.encodeExcel` 로
+    // 시트 직렬화(zip 압축)는 행 수에 비례해 무겁다 — 공용 `OffMain.encodeExcel` 로
     //   메인 isolate 밖에서 한다(보낼 수 없음·실패·시간 초과면 이 자리에서 · 결과 바이트는 같다).
     final List<int>? bytes = await OffMain.encodeExcel(excel, tag: 'payrollXlsx');
     if (bytes == null) {

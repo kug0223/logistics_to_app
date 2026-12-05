@@ -6,7 +6,6 @@
 
 import 'dart:math' show max;
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import '../../utils/responsive_helper.dart';
 import '../../providers/user_provider.dart';
@@ -23,6 +22,9 @@ import '../../widgets/common/loading_widget.dart';
 import '../../utils/loading_state_mixin.dart';
 import '../../utils/keep_content_refresh.dart';
 import '../../widgets/common/keep_content_body.dart';
+import '../../permissions/admin_permissions.dart';
+import '../../time/time.dart';
+import 'badge_settings_reads.dart';
 
 /// 배지 관리 화면
 class BadgeSettingsScreen extends StatefulWidget {
@@ -37,7 +39,6 @@ class BadgeSettingsScreen extends StatefulWidget {
 
 class _BadgeSettingsScreenState extends State<BadgeSettingsScreen>
     with LoadingStateMixin, KeepContentRefreshMixin {
-  final _firestore = FirebaseFirestore.instance;
   List<BadgeModel> _badges = [];
   List<BadgeModel> _trustBadges = [];
   List<BadgeModel> _attendanceBadges = [];
@@ -64,7 +65,7 @@ class _BadgeSettingsScreenState extends State<BadgeSettingsScreen>
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (!context.read<UserProvider>().isSuperAdmin) {
+      if (AdminPermissions.fromUserProvider(context.read<UserProvider>()).role != AdminRole.superAdmin) {
         Navigator.pop(context);
         return;
       }
@@ -84,39 +85,7 @@ class _BadgeSettingsScreenState extends State<BadgeSettingsScreen>
       if (widget.load != null) {
         badges = await widget.load!();
       } else {
-        final snapshot = await _firestore
-            .collection('badges')
-            .orderBy('order')
-            .get();
-
-        if (snapshot.docs.isEmpty) {
-          // 기본 배지 생성
-          badges = BadgeModel.defaultBadges();
-          final batch = _firestore.batch();
-          for (final badge in badges) {
-            batch.set(_firestore.collection('badges').doc(badge.id), badge.toMap());
-          }
-          await batch.commit();
-        } else {
-          badges = snapshot.docs.map((doc) {
-            try { return BadgeModel.fromMap(doc.data(), doc.id); } catch (_) { return null; }
-          }).whereType<BadgeModel>().toList();
-
-          // 기본 배지 중 파싱 성공한 항목에 없는 ID만 추가 (손상 문서는 기존 ID 보유 상태로 방치하지 않음)
-          final existingIds = badges.map((b) => b.id).toSet();
-          final missing = BadgeModel.defaultBadges()
-              .where((b) => !existingIds.contains(b.id))
-              .toList();
-          if (missing.isNotEmpty) {
-            final batch = _firestore.batch();
-            for (final badge in missing) {
-              batch.set(_firestore.collection('badges').doc(badge.id), badge.toMap());
-            }
-            await batch.commit();
-            badges = [...badges, ...missing]..sort((a, b) => a.order.compareTo(b.order));
-            debugPrint('✅ 누락 기본 배지 ${missing.length}개 동기화: ${missing.map((b) => b.id).join(', ')}');
-          }
-        }
+        badges = await readOrSeedBadges();
       }
       if (!isCurrentContentLoad(t.gen)) return;
       _badges = badges;
@@ -141,9 +110,7 @@ class _BadgeSettingsScreenState extends State<BadgeSettingsScreen>
     if (_isToggling) return;
     setState(() => _isToggling = true);
     try {
-      await _firestore.collection('badges').doc(badge.id).update({
-        'isActive': !badge.isActive,
-      });
+      await writeBadgeActive(badge.id, !badge.isActive);
 
       if (!mounted) return;
       setState(() {
@@ -188,7 +155,7 @@ class _BadgeSettingsScreenState extends State<BadgeSettingsScreen>
     if (result != null) {
       if (!mounted) return;
       try {
-        await _firestore.collection('badges').doc(result.id).update(result.toMap());
+        await writeBadgeUpdate(result);
         if (!mounted) return;
         // _loadBadges() 전체 재로드 대신 로컬 리스트만 갱신 (네트워크 절감)
         setState(() {
@@ -216,7 +183,7 @@ class _BadgeSettingsScreenState extends State<BadgeSettingsScreen>
       if (result != null) {
         if (!mounted) return;
         try {
-          final newId = _firestore.collection('badges').doc().id;
+          final newId = newBadgeId();
           final newBadge = BadgeModel(
             id: newId,
             name: result.name,
@@ -229,10 +196,10 @@ class _BadgeSettingsScreenState extends State<BadgeSettingsScreen>
             // _badges.length+1은 삭제 후 재추가 시 중복 order 발생
             // 예: [1,3] 남은 상태에서 length+1=3 → 기존 배지와 order 충돌
             order: _badges.map((b) => b.order).fold(0, max) + 1,
-            createdAt: DateTime.now(),
+            createdAt: AppClock.now(),
           );
 
-          await _firestore.collection('badges').doc(newId).set(newBadge.toMap());
+          await writeBadgeCreate(newBadge);
           await _loadBadges();
           if (mounted) ToastHelper.showSuccess('배지가 추가되었습니다');
         } catch (e) {
@@ -261,7 +228,7 @@ class _BadgeSettingsScreenState extends State<BadgeSettingsScreen>
     if (!confirmed || !mounted) return;
 
     try {
-      await _firestore.collection('badges').doc(badge.id).delete();
+      await deleteBadgeDoc(badge.id);
       if (!mounted) return;
       await _loadBadges();
       if (mounted) ToastHelper.showSuccess('배지가 삭제되었습니다');
@@ -416,7 +383,7 @@ class _BadgeSettingsScreenState extends State<BadgeSettingsScreen>
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
+            color: AppColors.shadow05,
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -822,7 +789,7 @@ class _BadgeEditDialogState extends State<_BadgeEditDialog> {
                   : _workTypeController.text.trim(),
               isActive: widget.badge?.isActive ?? true,
               order: widget.badge?.order ?? 0,
-              createdAt: widget.badge?.createdAt ?? DateTime.now(),
+              createdAt: widget.badge?.createdAt ?? AppClock.now(),
               benefit: _benefitController.text.trim().isEmpty
                   ? null
                   : _benefitController.text.trim(),

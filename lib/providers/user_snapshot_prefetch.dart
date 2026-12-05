@@ -1,8 +1,9 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/core/user_model.dart';
+import '../time/time.dart';
 
-/// [PERF-L1 안전판 · 판정289 §3 C289-02] 버전 판정 **전에** 사용자 문서 읽기만 미리 출발시킨다.
+/// 버전 판정 **전에** 사용자 문서 읽기만 미리 출발시킨다.
 ///
 ///   허용 범위는 **부수효과 없는 users/{uid} 읽기 한 번**뿐이다. 구독·FCM 권한/등록·지역 쓰기·업무 callable·
 ///   홈/딥링크 진입은 여기서 하지 않는다 — 그것들은 여전히 버전 판정(supported) 뒤 AuthWrapper 가
@@ -32,7 +33,7 @@ class UserSnapshotPrefetch {
     }
     // 아무도 소비하지 않아도 처리되지 않은 오류로 남지 않게 한다(원 future 는 그대로 넘긴다).
     f.then<void>((_) {}, onError: (Object _) {});
-    _pending = (uid: uid, at: (clock ?? DateTime.now)(), future: f);
+    _pending = (uid: uid, at: (clock ?? AppClock.now)(), future: f);
   }
 
   /// 같은 uid 의 미리 읽기를 **한 번** 넘겨준다. 없거나 다른 uid 거나 오래됐으면 null.
@@ -40,7 +41,7 @@ class UserSnapshotPrefetch {
     final p = _pending;
     _pending = null;
     if (p == null || p.uid != uid) return null;
-    final age = (clock ?? DateTime.now)().difference(p.at);
+    final age = (clock ?? AppClock.now)().difference(p.at);
     if (age > maxAge || age.isNegative) return null;
     return p.future;
   }

@@ -12,11 +12,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -115,7 +116,8 @@ void main() {
   // ── PM. 권한·목적·버전 ──────────────────────────────────────────
   group('PM — 권한과 원본 접근 (§7·§8·§9)', () {
     test('09 MR3 — canManageWage 필수', () {
-      expect(authz, contains('perms.canManageWage !== true'));
+      // [R6-T2 J01] 관계 + canManageWage = 공용 인가 한 줄.
+      expect(authz, contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageWage"});'));
       expect(authz, isNot(contains('canManageWorkers')));
       expect(authz, isNot(contains('canManageTo')));
       expect(review, contains('srvAssertPayrollDocumentAccess('));
@@ -199,7 +201,8 @@ void main() {
           _sliceOf(dash, 'Future<void> _reviewBankDocument(', '\n  }'));
       expect(f, contains('expectedBankbookVersion: info.bankbookVersion'));
       expect(f, contains('expectedAccountVersion: info.accountVersion'));
-      expect(f, contains("e.code == 'aborted'"));
+      // [R5-T2] 코드 문자열은 같은 값의 공용 상수 ApiCode.aborted(= 'aborted') — T1 R5 이동.
+      expect(f, contains('e.code == ApiCode.aborted'));
     });
   });
 

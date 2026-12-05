@@ -25,6 +25,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 const _cfPath = 'functions/src/index.ts';
 const _indexPath = 'firestore.indexes.json';
@@ -33,7 +34,7 @@ const _homePath = 'lib/screens/business_admin/business_admin_home_screen.dart';
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>

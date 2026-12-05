@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../utils/responsive_helper.dart';
+import '../../../../theme/app_colors.dart';
 
 /// ✨ TO 저장/생성 버튼
 /// create_to_screen, edit_to_screen에서 공통으로 사용
@@ -71,7 +72,7 @@ class TOActionButton extends StatelessWidget {
                     height: 24,
                     width: 24,
                     child: CircularProgressIndicator(
-                      color: Colors.white,
+                      color: AppColors.textOnDark,
                       strokeWidth: 3,
                     ),
                   )
@@ -80,14 +81,14 @@ class TOActionButton extends StatelessWidget {
                     children: [
                       Icon(
                         icon,
-                        color: Colors.white,
+                        color: AppColors.textOnDark,
                         size: ResponsiveHelper.iconSize(context, 24),
                       ),
                       SizedBox(width: ResponsiveHelper.spacing(context, 12)),
                       Text(
                         text,
                         style: ResponsiveHelper.titleStyle(context).copyWith(
-                          color: Colors.white,
+                          color: AppColors.textOnDark,
                           fontWeight: FontWeight.bold,
                         ),
                       ),

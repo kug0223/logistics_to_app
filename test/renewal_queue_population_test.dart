@@ -24,6 +24,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/models/core/application_model.dart';
 import 'package:ALfit/utils/format_helper.dart';
 import 'package:ALfit/utils/renewal_decision_state.dart';
+import 'support/server_source.dart';
 
 const _cfPath = 'functions/src/index.ts';
 const _appSvcPath = 'lib/services/firestore/application_firestore.dart';
@@ -32,7 +33,7 @@ const _expiringPath = 'lib/screens/business_admin/expiring_contracts_screen.dart
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// 주석 줄을 지운 본문. 앵커는 주석이 아니라 **코드**여야 한다.
@@ -375,7 +376,10 @@ void main() {
   // ══════════════════════════════════════════════════════════════
   group('08. 실패를 0건으로 바꾸지 않는다', () {
     test('08-a 조회 실패는 rethrow 한다', () {
-      final seg = _after(appSvc, 'getExpiringLongTermApplications(', 2000);
+      // [A0 2026-12-03] 뒤 메서드 삭제로 2000자 창이 다음 메서드까지 닿는다 — 이 메서드 끝에서 자른다.
+      final win = _after(appSvc, 'getExpiringLongTermApplications(', 2000);
+      final next = win.indexOf(RegExp(r'\n  Future<'), 1);
+      final seg = next > 0 ? win.substring(0, next) : win;
       expect(seg, contains('rethrow;'));
       expect(seg.contains('return [];'), false);
     });

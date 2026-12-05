@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 /// [R7-P1-3] 당일명단의 숫자는 **무엇을 세는지** 말해야 한다.
 ///
@@ -25,7 +26,7 @@ import 'package:flutter_test/flutter_test.dart';
 ///   같은 계열의 이웃 화면은 이미 건/명을 구분해 쓴다
 ///   (`DayApplicantsDialog`: `지원 N건 · 확정 N건`).
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readAppSource(p);
 
 const _dialog = 'lib/screens/business_admin/dialogs/attendance_status_dialog.dart';
 

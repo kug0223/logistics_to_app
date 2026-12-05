@@ -17,6 +17,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../models/core/user_model.dart';
+import '../../time/time.dart';
 import '../auth_service.dart';
 
 enum LoginGateKind {
@@ -27,6 +28,7 @@ enum LoginGateKind {
   blacklisted,
 
   /// 옛 가입 미완료(pending / registration_pending) — 옛 아이디 계정에서만 생긴다.
+  ///   [L1 · 12-04] 이어서 진행할 화면(옛 복구·외국인 가입)은 서버에서 닫혀 앱에서 지웠다 — 세션을 끊고 안내만 한다.
   incompleteLegacy,
 
   /// 가입 거절.
@@ -44,7 +46,7 @@ class LoginGateVerdict {
 
   final LoginGateKind kind;
 
-  /// 사용자에게 보일 문장(ok·deleting·incompleteLegacy 는 null).
+  /// 사용자에게 보일 문장(ok·deleting 은 null).
   final String? message;
 
   bool get allowed => kind == LoginGateKind.ok;
@@ -52,6 +54,7 @@ class LoginGateVerdict {
   /// 세션을 끊어야 하는 판정인가(아이디 로그인과 같은 규칙).
   bool get signsOut =>
       kind == LoginGateKind.blacklisted ||
+      kind == LoginGateKind.incompleteLegacy ||
       kind == LoginGateKind.rejected ||
       kind == LoginGateKind.restricted;
 
@@ -61,6 +64,10 @@ class LoginGateVerdict {
 
 class LoginGate {
   LoginGate._();
+
+  /// [L1 · 12-04 · 판정 후보 J51] 옛 가입 미완료 계정 안내 — 아이디 로그인(signIn)과 같은 문장.
+  static const String legacySignupClosedMessage =
+      '예전 가입 방식으로 만든 계정이라 이어서 진행할 수 없어요. 카카오로 새로 가입해 주세요.';
 
   /// 판정 본체. [now] 는 시험용(기본 = 기기 현재 시각, signIn 과 같다).
   static LoginGateVerdict evaluate({
@@ -86,7 +93,7 @@ class LoginGate {
       );
     }
     if (accountStatus == 'registration_pending' || accountStatus == 'pending') {
-      return const LoginGateVerdict(LoginGateKind.incompleteLegacy);
+      return const LoginGateVerdict(LoginGateKind.incompleteLegacy, legacySignupClosedMessage);
     }
     if (accountStatus == 'rejected') {
       return LoginGateVerdict(
@@ -97,8 +104,7 @@ class LoginGate {
       );
     }
     if (restrictedUntil != null) {
-      final local = restrictedUntil.toLocal();
-      if (local.isAfter(now ?? DateTime.now())) {
+      if (restrictedUntil.isAfter(now ?? AppClock.now())) {
         return LoginGateVerdict(
           LoginGateKind.restricted,
           AuthService.restrictionLoginMessage(restrictedUntil, restrictionSource),

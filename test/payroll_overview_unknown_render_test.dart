@@ -70,18 +70,8 @@ class _WageAdmin extends UserProvider {
   @override
   String? get effectiveBusinessId => null;
 
-  @override
-  PermissionCheck checkCurrentBusiness(
-          bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
 
-  @override
-  PermissionCheck checkForBusiness(
-          String businessId, bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
 
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
 }
 
 BusinessModel _business(String id, String name) => BusinessModel(
@@ -413,6 +403,17 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     tester.takeException(); // 목적지의 자체 조회 실패는 이 테스트의 대상이 아니다
+    // [R3-T1] 지급 현황의 역할 판정이 AdminPermissions(=currentUser 기준)로 바뀌어, 이 시험의 가짜
+    //   사장(currentUser 만 재정의)은 이제 gate 에서 닫히지 않고 머문다 — 그때는 직접 뒤로 간다(복귀 갱신 확인은 같다).
+    final dash = find.byType(PayrollPaymentDashboardScreen);
+    if (dash.evaluate().isNotEmpty) {
+      Navigator.of(tester.element(dash)).pop();
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pump(const Duration(seconds: 61)); // 닫힌 화면의 읽기 대기 시간 한도를 흘려보낸다
+      tester.takeException();
+    }
 
     expect(calls['summaries']! > summariesBefore, isTrue,
         reason: '복귀 갱신이 집계 문서를 다시 읽었다');

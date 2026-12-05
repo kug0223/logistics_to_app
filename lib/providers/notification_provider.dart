@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../models/core/notification_model.dart';
 import '../services/firestore_service.dart';
 import '../utils/notification_retention.dart';
+import '../time/time.dart';
 
 /// 알림 상태 관리 Provider
 class NotificationProvider with ChangeNotifier {
@@ -37,7 +38,7 @@ class NotificationProvider with ChangeNotifier {
   /// 생긴다.
   List<NotificationModel> get notifications => _mergedCache ??= _buildMerged();
   List<NotificationModel> _buildMerged() {
-    final now = DateTime.now();
+    final now = AppClock.now();
     final streamIds = _streamNotifications.map((n) => n.id).toSet();
     final all = _additionalNotifications.isEmpty
         ? _streamNotifications
@@ -62,7 +63,6 @@ class NotificationProvider with ChangeNotifier {
   void _invalidateCache() => _mergedCache = null;
 
   List<NotificationModel> get unreadNotifications => notifications.where((n) => !n.isRead).toList();
-  List<NotificationModel> get adminNotifications  => notifications.where((n) => kAdminNotifTypes.contains(n.type)).toList();
   int get unreadCount => notifications.where((n) => !n.isRead).length;
   bool get isLoading => _isLoading;
   bool get hasError => _hasError;
@@ -192,7 +192,7 @@ class NotificationProvider with ChangeNotifier {
     // [R7-P1-9 §21] pagination은 visible window 안에서만 돈다.
     //   창 경계에 닿았는데도 `더 보기`가 남아 있으면, 눌러도 아무것도
     //   나타나지 않는 버튼이 된다(불러오긴 했는데 전부 걸러지므로).
-    final cutoff = NotificationRetention.cutoffFrom(DateTime.now());
+    final cutoff = NotificationRetention.cutoffFrom(AppClock.now());
     if (!oldest.isAfter(cutoff)) {
       _hasMore = false;
       notifyListeners();
@@ -218,7 +218,7 @@ class NotificationProvider with ChangeNotifier {
       //   서버가 `hasMore: true`라고 해도 그것은 문서가 더 있다는 뜻이지
       //   **보여 줄 것이 더 있다**는 뜻이 아니다.
       final anyVisible = page.records.any((n) => NotificationRetention.isVisible(
-          n.createdAtKnown ? n.createdAt : null, DateTime.now()));
+          n.createdAtKnown ? n.createdAt : null, AppClock.now()));
       _hasMore = page.hasMore && (page.records.isEmpty || anyVisible);
     } catch (e) {
       debugPrint('❌ 알림 더 보기 실패: $e');

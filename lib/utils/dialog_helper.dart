@@ -88,7 +88,7 @@ class DialogHelper {
         fontWeight: FontWeight.w600,
       );
   static TextStyle _confirmStyle(BuildContext context) => ResponsiveHelper.bodyStyle(context).copyWith(
-        color: Colors.white,
+        color: AppColors.textOnDark,
         fontWeight: FontWeight.bold,
       );
 
@@ -539,7 +539,7 @@ class DialogHelper {
       enableDrag: enableDrag,
       isDismissible: isDismissible,
       // 모든 Sheet의 기본 배경 흰색 — 앱 디자인 시스템 통일
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -973,7 +973,7 @@ class DialogHelper {
     required Color accentColor,
   }) {
     return Dialog(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       // [DU284 FL4] 큰 글자(배율>1.0)에서 좌우 바깥 여백 32 → 16(기준 §간격 '작은 320dp 16'). 키운 글자를 줄이지 않고
       //   폭을 준다 — 320·2.0 본문 폭 222 → 254 로 '계속하시겠습니까?'(237px) 같은 한 낱말이 한 줄에 든다. 기본 배율은 그대로.
@@ -1129,7 +1129,7 @@ class DialogHelper {
       primary: false,
       builder: (shown) => DecoratedBox(
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surface,
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: AppColors.border),
         ),

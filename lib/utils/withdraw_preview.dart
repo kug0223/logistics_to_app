@@ -1,6 +1,6 @@
-import 'package:cloud_functions/cloud_functions.dart';
+import '../api/alfit_api.dart';
 
-/// [impl_64 · 판정296 P2] 근로자 탈퇴 전 서버 미리보기(callableGetWithdrawBlockers) — 차단(hard)과 경고(warnings).
+/// 근로자 탈퇴 전 서버 미리보기(callableGetWithdrawBlockers) — 차단(hard)과 경고(warnings).
 ///
 ///   예전 근로자 경로(비밀번호 · 카카오 모두)는 hardBlocks 만 읽고 warnings 는 버렸다. 그래서 서명하지 않은 계약
 ///   (탈퇴 때 무효 처리 · 사업주 알림)과 진행 중 장기 근무(퇴사 신청 권장)를 근로자가 모른 채 탈퇴했다.
@@ -26,11 +26,8 @@ class WithdrawPreview {
 
 /// 서버 미리보기를 읽는다. 실패는 던진다(호출부가 '확인하지 못했어요' 로 멈춘다 — 미리보기 없이 진행하지 않는다).
 Future<WithdrawPreview> fetchWithdrawPreview() async {
-  final r = await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-      .httpsCallable('callableGetWithdrawBlockers',
-          options: HttpsCallableOptions(timeout: const Duration(seconds: 25)))
-      .call<Map<String, dynamic>>({});
-  return WithdrawPreview.fromData(r.data);
+  final r = await AlfitApi.instance.profile.getWithdrawBlockers({});
+  return WithdrawPreview.fromData(r);
 }
 
 int _count(Map<String, dynamic> m) => (m['count'] as num?)?.toInt() ?? 0;

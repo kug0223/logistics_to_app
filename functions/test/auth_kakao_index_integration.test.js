@@ -18,12 +18,13 @@ for (const [m, ks] of [['http', ['request', 'get']], ['https', ['request', 'get'
 }
 globalThis.fetch = () => { NET.push('fetch'); throw new Error('[차단] fetch'); };
 
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const {createFakeFirestore} = require('./consent_r4d_fakestore');
 const {loadIndexClosure} = require('./auth_kakao_index_harness');
-const CORE = require(path.join(__dirname, '..', 'lib', 'signup_core.js'));
+const CORE = require(path.join(__dirname, '..', 'lib', 'auth', 'signup_core.js'));
 
 // 합성 비밀(모듈 평가 시점에 읽히는 상수) — 실제 값 아님.
 process.env.FOREIGN_HMAC_SECRET = 'synthetic-foreign-hmac-secret-000';
@@ -60,7 +61,7 @@ const ROOTS = [
 const {exports: X, info} = loadIndexClosure(ROOTS, F, {HttpsError, console: QCON, Date: FakeDate});
 console.log('[폐포] ' + info);
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+const SRC = readServerSource();
 const RULES = fs.readFileSync(path.join(__dirname, '..', '..', 'firestore.rules'), 'utf8');
 const call = (fn, data, uid, token) => fn({data, auth: uid ? {uid, token: token || {}} : undefined});
 async function rejects(p, pred, label) {

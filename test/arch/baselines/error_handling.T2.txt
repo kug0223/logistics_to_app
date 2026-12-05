@@ -1,0 +1,4 @@
+# [A4 ERR] 오류 처리 구조 시험 기준선 — 규칙|파일|개수 (test/arch/error_handling_guard_test.dart)
+# 트랙 T2 몫(행의 파일 = TODO_by_file.csv track 열 · R0 에서 error_handling.txt 를 나눔). guard 는 error_handling.T1.txt + error_handling.T2.txt 를 합쳐 판정 · 각 트랙은 자기 파일만 줄인다.
+# err_to_empty = 오류 → 빈 값 catch · error_code_string = 오류 코드 문자열 직접 비교. 고쳐서 줄면 줄이거나 지운다 · 새 줄 추가 금지.
+# [R5-T2 · 2026-12-04] 오류 코드 문자열 → ApiCode/ApiReason(같은 값 · T1 장치) · 읽기 실패 → 빈 값 = J14 표식. 남은 beacon_helper 1 = 정리용 빈 catch(실패 경로 안 stopScan) — 검출기 오탐 후보(T1 넘김).

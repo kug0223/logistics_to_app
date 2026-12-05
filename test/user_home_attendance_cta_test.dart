@@ -29,7 +29,6 @@
 //   ③ CTA: 목적지(`attendance_check_screen`)의 4분기와 같은 순서·같은 술어.
 //      목적지 화면과 Attendance writer 는 건드리지 않았다.
 //   ④ 근태를 못 읽으면(ERROR) 완료도 미출근도 단정하지 않는다.
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -61,6 +60,7 @@ import 'package:ALfit/services/payroll_correction_service.dart';
 import 'support/checkin_contract_fixture.dart';
 import 'support/visible_text.dart';
 import 'package:ALfit/utils/format_helper.dart';
+import 'support/app_source.dart';
 
 // ── Firebase 가짜 코어 ──────────────────────────────────────────────────
 class _FakeApp extends Fake
@@ -289,7 +289,8 @@ void main() {
       final clock = _clockAt(9, 30);
       await _pumpHome(t,
           clock: clock, reads: _reads(apps: [_confirmedToday(clock)]));
-      expect(_hasText(t, '오늘의 근무'), isTrue, reason: 'Hero STATE B 가 떠야 한다');
+      // [F2 · CP03 Q3 로 Hero 섹션 제목이 '오늘의 근무' → '오늘의 약속'(user_home_header.dart section)]
+      expect(_hasText(t, '오늘의 약속'), isTrue, reason: 'Hero STATE B 가 떠야 한다');
       expect(_progressLabel(t), contains('출근까지'));
       expect(_hasText(t, _kCheckIn), isTrue);
       expect(_progressLabel(t), isNot(_kOldDone));
@@ -359,6 +360,102 @@ void main() {
           reason: '시간이 지났다고 퇴근을 기록해 주지 않는다');
       expect(_progressLabel(t), isNot(_kOldDone));
       expect(_hasText(t, _kCheckOut), isTrue);
+    });
+
+    // [B2 · 2026-12-02] 제목이 진행 라벨(`퇴근 기록이 필요해요`)과 다른 말(`오늘 근무 중이에요`)을 했다.
+    bool hasPart(WidgetTester t, String s) => _texts(t).any((x) => x.contains(s));
+
+    testWidgets('HC-B2-1 출근 O · 퇴근 X · 종료 후: 제목도 근무 중이 아니다', (t) async {
+      final clock = _clockAt(11, 30);
+      await _pumpHome(t,
+          clock: clock,
+          reads: _reads(
+            apps: [_confirmedToday(clock)],
+            attendances: [_att(clock, checkIn: _clockAt(10, 2))],
+          ));
+      expect(hasPart(t, '오늘 퇴근 기록이 없어요'), isTrue);
+      expect(hasPart(t, '오늘 근무 중이에요'), isFalse,
+          reason: '예정 종료가 지난 근무를 진행 중이라고 말하지 않는다');
+      expect(_progressLabel(t), '퇴근 기록이 필요해요');
+      expect(_hasText(t, _kCheckOut), isTrue, reason: '퇴근 입구는 그대로');
+    });
+
+    testWidgets('HC-B2-2 출근 O · 퇴근 X · 근무 시간 안: 제목은 근무 중 그대로', (t) async {
+      final clock = _clockAt(10, 30);
+      await _pumpHome(t,
+          clock: clock,
+          reads: _reads(
+            apps: [_confirmedToday(clock)],
+            attendances: [_att(clock, checkIn: _clockAt(10, 2))],
+          ));
+      expect(hasPart(t, '오늘 근무 중이에요'), isTrue);
+      expect(hasPart(t, '오늘 퇴근 기록이 없어요'), isFalse);
+    });
+
+    testWidgets('HC-B2-3 장기 · 오늘 출근 O · 퇴근 X · 오늘 종료 후: 퇴근 기록 없음(시작일 시각 아님)',
+        (t) async {
+      final clock = _clockAt(11, 30);
+      final today = _workDateFor(clock);
+      final lt = ApplicationModel(
+        id: _kAppId,
+        uid: _kUid,
+        businessId: 'biz1',
+        businessName: 'QA 사업장',
+        toId: 'to1',
+        toTitle: 'QA 장기',
+        selectedWorkType: 'QA 분류',
+        startTime: '10:00',
+        endTime: '11:00',
+        workDate: today.subtract(const Duration(days: 10)),
+        workEndDate: today.add(const Duration(days: 20)),
+        applicationType: AppType.longTerm,
+        workDays: const ['월', '화', '수', '목', '금', '토', '일'],
+        status: AppStatus.confirmed,
+        appliedAt: today.subtract(const Duration(days: 12)),
+        wage: 53000,
+        wageType: 'daily',
+      );
+      await _pumpHome(t,
+          clock: clock,
+          reads: _reads(
+            apps: [lt],
+            attendances: [_att(clock, checkIn: _clockAt(10, 2))],
+          ));
+      expect(hasPart(t, '오늘 퇴근 기록이 없어요'), isTrue);
+      expect(hasPart(t, '오늘 근무 중이에요'), isFalse);
+    });
+
+    testWidgets('HC-B2-4 장기 · 오늘 출근 O · 퇴근 X · 오늘 근무 시간 안: 근무 중(시작일 시각으로 끝났다고 하지 않음)',
+        (t) async {
+      final clock = _clockAt(10, 30);
+      final today = _workDateFor(clock);
+      final lt = ApplicationModel(
+        id: _kAppId,
+        uid: _kUid,
+        businessId: 'biz1',
+        businessName: 'QA 사업장',
+        toId: 'to1',
+        toTitle: 'QA 장기',
+        selectedWorkType: 'QA 분류',
+        startTime: '10:00',
+        endTime: '11:00',
+        workDate: today.subtract(const Duration(days: 10)),
+        workEndDate: today.add(const Duration(days: 20)),
+        applicationType: AppType.longTerm,
+        workDays: const ['월', '화', '수', '목', '금', '토', '일'],
+        status: AppStatus.confirmed,
+        appliedAt: today.subtract(const Duration(days: 12)),
+        wage: 53000,
+        wageType: 'daily',
+      );
+      await _pumpHome(t,
+          clock: clock,
+          reads: _reads(
+            apps: [lt],
+            attendances: [_att(clock, checkIn: _clockAt(10, 2))],
+          ));
+      expect(hasPart(t, '오늘 근무 중이에요'), isTrue);
+      expect(hasPart(t, '오늘 퇴근 기록이 없어요'), isFalse);
     });
 
     testWidgets('HC-6 출근 O · 퇴근 O: 출퇴근 완료 · 100% · 출근/퇴근 CTA 없음',
@@ -578,7 +675,8 @@ void main() {
         await _pumpHome(t,
             clock: clock,
             reads: _reads(apps: [_confirmedToday(clock)], attendances: atts));
-        expect(_hasText(t, '오늘의 근무'), isTrue,
+        // [F2 · CP03 Q3 로 Hero 섹션 제목이 '오늘의 근무' → '오늘의 약속'(네 분기 같은 사실 서술)]
+        expect(_hasText(t, '오늘의 약속'), isTrue,
             reason: '제목은 상태 주장이 아니라 사실 서술이다');
         // CTA 는 네 분기 모두에서 **눌릴 수 있다** — 버튼만 숨겨 모순을
         //   덮지 않는다. 목적지는 출퇴근 canonical 화면 하나다.
@@ -590,8 +688,7 @@ void main() {
     testWidgets('HC-15 Attendance writer·목적지 화면은 건드리지 않았다', (t) async {
       // 이 Phase 는 Home 의 **표현**만 고쳤다. 출퇴근 mutation 은 목적지
       //   화면에만 있고, Home 은 그 화면으로 보낼 뿐이다.
-      final home = File('lib/screens/user/user_home_screen.dart')
-          .readAsStringSync()
+      final home = readAppSource('lib/screens/user/user_home_screen.dart')
           .replaceAll('\r\n', '\n');
       for (final w in ['_checkIn(', '_checkOut(', 'checkInAt:', 'checkOutAt:']) {
         expect(home.contains(w), isFalse,

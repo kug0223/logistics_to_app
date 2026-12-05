@@ -29,7 +29,7 @@ class FullMapDialog extends StatelessWidget {
       child: Container(
         width: MediaQuery.sizeOf(context).width,
         height: MediaQuery.sizeOf(context).height,
-        color: Colors.white,
+        color: AppColors.surface,
         child: Stack(
           children: [
             // 전체 화면 지도
@@ -70,11 +70,11 @@ class FullMapDialog extends StatelessWidget {
   Widget _buildCloseButton(BuildContext context, ThemeData theme) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.15),
+            color: AppColors.shadow15,
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -96,14 +96,14 @@ class FullMapDialog extends StatelessWidget {
   Widget _buildBottomCard(BuildContext context, ThemeData theme) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: const BorderRadius.only(
           topLeft: Radius.circular(24),
           topRight: Radius.circular(24),
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
+            color: AppColors.shadow10,
             blurRadius: 20,
             offset: const Offset(0, -4),
           ),
@@ -295,13 +295,13 @@ class FullMapDialog extends StatelessWidget {
       label: Text(
         label,
         style: ResponsiveHelper.bodyStyle(context).copyWith(
-          color: Colors.white,
+          color: AppColors.textOnDark,
           fontWeight: FontWeight.bold,
         ),
       ),
       style: ElevatedButton.styleFrom(
         backgroundColor: color,
-        foregroundColor: Colors.white,
+        foregroundColor: AppColors.textOnDark,
         padding: EdgeInsets.symmetric(
           vertical: ResponsiveHelper.spacing(context, 14),
         ),

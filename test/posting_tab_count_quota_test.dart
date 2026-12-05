@@ -1,6 +1,7 @@
 ﻿import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // POSTING-V2-02A.1 TAB COUNT / QUOTA SEPARATION
@@ -26,7 +27,7 @@ const _cardPath = 'lib/widgets/admin/cards/admin_to_group_card.dart';
 const _inviteDialogPath =
     'lib/screens/business_admin/dialogs/invite_worker_dialog.dart';
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readRepoSource(p);
 
 /// `//` 주석 줄 제거 — 주석 안의 문자열이 코드로 오탐되는 것을 막는다.
 String _codeOf(String b) =>

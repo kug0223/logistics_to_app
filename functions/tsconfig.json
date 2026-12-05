@@ -5,6 +5,7 @@
     "moduleResolution": "nodenext",
     "noImplicitReturns": true,
     "noUnusedLocals": true,
+    "removeComments": true,
     "rootDir": "src",
     "outDir": "lib",
     "sourceMap": true,

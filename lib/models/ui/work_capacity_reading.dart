@@ -62,7 +62,7 @@ class WorkCapacityReading {
   /// 모를 때는 **null** 이다. 호출부가 `?? true` 로 접으면 fail-open 이고
   /// `?? false` 로 접으면 아는 것도 없이 막는 것이다 — 둘 다 하지 말라고
   /// null 을 돌려준다. 모르면 "지금은 판단할 수 없다"고 말해야 한다.
-  bool? canAdmit(int n) {
+  bool? canAdmit(int n) { // 판정 대기 J42: 시험 전용(앱 호출 0)
     if (!isKnown) return null;
     if (requiredCount <= 0) return true;
     return (confirmed ?? 0) + n <= requiredCount;
@@ -90,7 +90,7 @@ class WorkCapacityReading {
   }
 }
 
-/// [R7-4 C5·C6] 승인 전 정원 관문의 판정 본체.
+/// 승인 전 정원 관문의 판정 본체.
 ///
 /// 막을 이유가 있으면 그 문구를, 없으면 null 을 돌려준다.
 /// 단건 승인과 일괄 승인이 같은 함수를 쓴다 — 두 자리가 각자 계산하던 때에

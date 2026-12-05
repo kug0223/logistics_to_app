@@ -24,7 +24,7 @@ class AppDialogSize {
   static const double subSheetHeightRatio = 0.85;
 }
 
-/// [DU287 RF1] 다이얼로그 의미색 — 흰 글을 올리는 채움 면·밝은 면 위 아이콘에 쓸 때, 밝은 의미색(error·warning·success·info)을
+/// 다이얼로그 의미색 — 흰 글을 올리는 채움 면·밝은 면 위 아이콘에 쓸 때, 밝은 의미색(error·warning·success·info)을
 ///   같은 계열의 읽히는 짝(…Dark)으로 바꾼다. 호출부가 고른 의미(색 계열)는 그대로 두고 대비만 맞춘다(선례 DU265·DU271 호출부 교정).
 ///   흰 글 대비(시험 실측): error 3.68 → 6.57, warning 2.16 → warningDark, success 2.78 → 7.13, info 3.12 → 4.60. 그 밖의 색은 그대로.
 ///   StyledDialog·DialogHelper 두 셸이 같이 쓴다.
@@ -151,16 +151,16 @@ class StyledDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // [DU287 RF3] 머리 아이콘·10% 면 — 밝은 의미색은 읽히는 짝으로(아이콘 3:1)
+    // 머리 아이콘·10% 면 — 밝은 의미색은 읽히는 짝으로(아이콘 3:1)
     final color = AppDialogColors.readableFill(headerColor ?? theme.primaryColor);
 
     final screenH = MediaQuery.sizeOf(context).height;
 
-    // [FC-FIX] DialogFocusSafeArea — TextField가 있는 모든 StyledDialog를
+    // DialogFocusSafeArea — TextField가 있는 모든 StyledDialog를
     // deactivate() 시점에 자동으로 unfocus하여 _dependents.isEmpty 크래시 방지
     return DialogFocusSafeArea(
       child: Dialog(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface,
         insetPadding: insetPadding,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
@@ -193,7 +193,7 @@ class StyledDialog extends StatelessWidget {
   }
 
   /// 헤더 — [리디자인] 그라데이션 제거 → White 기반, color는 아이콘 컨테이너에만
-  ///   [DU286 SD1~SD3] 제목·부제목은 모든 배율에서 낱말 단위(들어가면 원문). 큰 글자에서 아이콘(+닫기) 옆 한 줄에 안 들어가는
+  ///   제목·부제목은 모든 배율에서 낱말 단위(들어가면 원문). 큰 글자에서 아이콘(+닫기) 옆 한 줄에 안 들어가는
   ///   제목은 아이콘 줄을 위에 두고 전체 폭으로 쓴다(DialogHelper F48-1 과 같다). 부제목 2줄 말줄임 제거·textSecondary,
   ///   닫기 #9CA3AF(2.54:1) → textSecondary·터치 48. 기본 배율·들어가는 제목은 기존 가로 배치 그대로.
   Widget _buildHeader(BuildContext context, Color color) {
@@ -224,14 +224,14 @@ class StyledDialog extends StatelessWidget {
             ? IconButton(
                 tooltip: '닫기',
                 onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close, color: AppColors.textSecondary, size: 20), // [DU286 r1] 크기는 원래 20 그대로
+                icon: const Icon(Icons.close, color: AppColors.textSecondary, size: 20), // 크기는 원래 20 그대로
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               )
             : null;
         final gap = ResponsiveHelper.spacing(c, 12);
         final titleStyle = ResponsiveHelper.subtitleStyle(c).copyWith(
-          // [DU629b · 판정207 §4 · H1] 제목 = textPrimary(하드코딩 #111827 → 앱 토큰 · DialogHelper 제목과 같은 값).
+          // 제목 = textPrimary(하드코딩 #111827 → 앱 토큰 · DialogHelper 제목과 같은 값).
           color: AppColors.textPrimary,
           fontWeight: FontWeight.bold,
         );
@@ -275,7 +275,7 @@ class StyledDialog extends StatelessWidget {
   }
 
   /// 버튼 영역 — [리디자인] 구분선 제거 → 여백만으로 콘텐츠와 분리
-  ///   [DU286 SD4] 칸에 안 들어가는 StyledDialogButton 글은 셸이 낱말 단위 표시본으로 바꾼다(모든 배율). 큰 글자에서 행동이
+  ///   칸에 안 들어가는 StyledDialogButton 글은 셸이 낱말 단위 표시본으로 바꾼다(모든 배율). 큰 글자에서 행동이
   ///   전부 StyledDialogButton(2개 이상)이고 한 칸(안쪽 16 여유)에 안 들어가는 글이 있으면 세로 전체 폭으로 쌓는다 — 채움(주)이
   ///   위, 테두리(보조)가 아래(DialogHelper F48-1 과 같다). 임의 위젯 행동·들어가는 글은 기존 가로 배치 그대로.
   ///   버튼 안에는 LayoutBuilder 를 두지 않는다(IntrinsicHeight·AlertDialog 의 IntrinsicWidth 안에서도 안전).
@@ -337,7 +337,7 @@ class StyledDialog extends StatelessWidget {
   }
 }
 
-/// [DU286 SD0] 글이 [maxWidth] 안에 한 줄(각 줄)로 들어가는가 — Text 가 그리는 것과 같은 기준(둘레 기본 글자 병합·locale).
+/// 글이 [maxWidth] 안에 한 줄(각 줄)로 들어가는가 — Text 가 그리는 것과 같은 기준(둘레 기본 글자 병합·locale).
 ///   DialogHelper._fitsLine(DU284)과 같은 규칙이다(공용 도구로 합칠 후보).
 bool _sdFitsLine(BuildContext context, String text, TextStyle style, double maxWidth) {
   final eff = style.inherit ? DefaultTextStyle.of(context).style.merge(style) : style;
@@ -352,7 +352,7 @@ bool _sdFitsLine(BuildContext context, String text, TextStyle style, double maxW
   return w <= maxWidth;
 }
 
-/// [DU286 SD0] 들어가면 원문 그대로, 안 들어가면 낱말 단위로 묶는다(음절 끊김 방지). 읽기 이름은 원문.
+/// 들어가면 원문 그대로, 안 들어가면 낱말 단위로 묶는다(음절 끊김 방지). 읽기 이름은 원문.
 Widget _sdWordSafe(BuildContext context, String text, TextStyle style, double maxWidth) {
   if (_sdFitsLine(context, text, style, maxWidth)) return Text(text, style: style);
   final plain = TextLayout.plain(text);
@@ -368,7 +368,7 @@ class StyledDialogButton extends StatelessWidget {
   final bool isOutlined;
   final bool isLoading;
 
-  /// [DU286 SD5] 셸(StyledDialog)이 칸에 안 들어간다고 잰 글의 낱말 단위 표시본 — 읽기 이름은 [text] 원문
+  /// 셸(StyledDialog)이 칸에 안 들어간다고 잰 글의 낱말 단위 표시본 — 읽기 이름은 [text] 원문
   final String? _shown;
 
   const StyledDialogButton({
@@ -443,7 +443,7 @@ class StyledDialogButton extends StatelessWidget {
     return StyledDialogButton(
       text: text,
       onPressed: onPressed,
-      // [DU286 SD7] 흰 글 on error #F44336 3.68:1(4.5 미달) → errorDark(약 6.6:1)
+      // 흰 글 on error #F44336 3.68:1(4.5 미달) → errorDark(약 6.6:1)
       backgroundColor: AppColors.errorDark,
       foregroundColor: AppColors.surface,
       isLoading: isLoading,
@@ -462,18 +462,18 @@ class StyledDialogButton extends StatelessWidget {
 
     if (isDisabled) {
       bgColor = AppColors.grey200;
-      // [DU286 SD6] grey400 on grey200 1.62:1 → textSecondary(DU 비활성 CTA 기준)
+      // grey400 on grey200 1.62:1 → textSecondary(DU 비활성 CTA 기준)
       fgColor = AppColors.textSecondary;
       border = null;
     } else if (isOutlined) {
       // 취소 버튼 — 흰 배경 + 얇은 테두리
-      bgColor = Colors.white;
-      // [DU629b · H1] 외곽(취소) 글 textSecondary · 선 border — 하드코딩 #4B5563 · #E5E7EB → 앱 중립 토큰(DialogHelper 취소와 같은 값).
+      bgColor = AppColors.surface;
+      // 외곽(취소) 글 textSecondary · 선 border — 하드코딩 #4B5563 · #E5E7EB → 앱 중립 토큰(DialogHelper 취소와 같은 값).
       fgColor = AppColors.textSecondary;
       border = Border.all(color: AppColors.border);
     } else {
-      fgColor = foregroundColor ?? Colors.white;
-      // [DU287 RF4] 흰 글 채움일 때만 밝은 의미색을 읽히는 짝으로(다른 글색을 고른 호출부는 그대로)
+      fgColor = foregroundColor ?? AppColors.textOnDark;
+      // 흰 글 채움일 때만 밝은 의미색을 읽히는 짝으로(다른 글색을 고른 호출부는 그대로)
       final base = backgroundColor ?? theme.primaryColor;
       bgColor = fgColor.toARGB32() == 0xFFFFFFFF ? AppDialogColors.readableFill(base) : base;
       border = null;
@@ -506,7 +506,7 @@ class StyledDialogButton extends StatelessWidget {
         child: InkWell(
           onTap: isLoading || isDisabled ? null : onPressed,
           borderRadius: BorderRadius.circular(10),
-          // [DU286 SD5] 실측 44.4(360·1.0) — 공통 기준 행동 최소 52(DialogHelper F48-1 과 같다, 고정 높이 아님)
+          // 실측 44.4(360·1.0) — 공통 기준 행동 최소 52(DialogHelper F48-1 과 같다, 고정 높이 아님)
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 52),
             child: Padding(
@@ -645,7 +645,7 @@ class StyledDialogInfoCard extends StatelessWidget {
   ///   null 이면 기존처럼 `message` 하나를 그린다(기존 호출부 동작 불변).
   final List<String>? segments;
 
-  /// [DU629c · D-INFO-NOTICE] 정상 반복 안내 = 중립 카드. 전용 팩토리 `.notice` 로만 켠다(색 값으로 추측하지 않는다).
+  /// 정상 반복 안내 = 중립 카드. 전용 팩토리 `.notice` 로만 켠다(색 값으로 추측하지 않는다).
   final bool _neutral;
 
   const StyledDialogInfoCard({
@@ -671,7 +671,7 @@ class StyledDialogInfoCard extends StatelessWidget {
     );
   }
 
-  /// [DU629c · D-INFO-NOTICE] 안내 카드(중립) — 정상 반복 안내 · 권유 · 실행 전 결과 안내.
+  /// 안내 카드(중립) — 정상 반복 안내 · 권유 · 실행 전 결과 안내.
   ///   동의 카드(document_access_consent `_NeutralPanel`)와 같은 짝: 면 background · 선 borderLight · 글 textPrimary ·
   ///   아이콘 info_outline textSecondary. 실제 상태(주의 · 실패 · 완료)는 의미색 팩토리를 쓴다(.info 는 그대로).
   factory StyledDialogInfoCard.notice(String message) {
@@ -717,10 +717,10 @@ class StyledDialogInfoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // [DU288 IC1] 글은 낱말 단위로 줄바꿈한다(음절 끊김 방지). 보이는 글자·읽기 이름은 원문 그대로다(동의 문구 버전 계약).
+    // 글은 낱말 단위로 줄바꿈한다(음절 끊김 방지). 보이는 글자·읽기 이름은 원문 그대로다(동의 문구 버전 계약).
     //   폭을 재지 않는다 — 이 카드는 AlertDialog(IntrinsicWidth) content 안에도 들어간다. 줄바꿈 문자는 keepWords 안에서도 강제 줄바꿈이다.
-    // [DU288 IC2] 기본 배율: 아이콘을 첫 줄 가운데에 맞춘다(긴 글 덩어리의 세로 가운데에 뜨지 않게).
-    // [DU288 IC3] 큰 글자(배율>1.0): 아이콘을 글 위 한 줄로 올려 글이 카드 안쪽 폭을 다 쓴다.
+    // 기본 배율: 아이콘을 첫 줄 가운데에 맞춘다(긴 글 덩어리의 세로 가운데에 뜨지 않게).
+    // 큰 글자(배율>1.0): 아이콘을 글 위 한 줄로 올려 글이 카드 안쪽 폭을 다 쓴다.
     //   색(면·테두리·글자·아이콘)·글 크기·여백은 그대로다.
     final style = ResponsiveHelper.smallStyle(context, color: _textColor(color));
     final scaler = MediaQuery.textScalerOf(context);
@@ -787,7 +787,7 @@ class StyledDialogInfoCard extends StatelessWidget {
     );
   }
 
-  /// [DU288 IC1] 낱말 단위 표시본 — 보이는 글자는 원문과 같고(묶음 문자만 더한다), 읽기 이름은 원문이다.
+  /// 낱말 단위 표시본 — 보이는 글자는 원문과 같고(묶음 문자만 더한다), 읽기 이름은 원문이다.
   static Widget _words(String s, TextStyle style) {
     final shown = TextLayout.keepWords(s);
     return Text(shown, semanticsLabel: shown == s ? null : s, style: style);
@@ -822,11 +822,11 @@ class StyledDialogInfoCard extends StatelessWidget {
     if (shade >= 700) {
       // 어둡게 (700, 800, 900)
       final factor = (shade - 500) / 500; // 0.4 ~ 0.8
-      return Color.lerp(color, Colors.black, factor * 0.3)!;
+      return Color.lerp(color, AppColors.shadeMixTarget, factor * 0.3)!;
     } else {
       // 밝게 (100, 200, 300)
       final factor = (500 - shade) / 500; // 0.4 ~ 0.8
-      return Color.lerp(color, Colors.white, factor * 0.5)!;
+      return Color.lerp(color, AppColors.tintMixTarget, factor * 0.5)!;
     }
   }
 }
@@ -942,7 +942,7 @@ class AppModalShell extends StatelessWidget {
   Widget build(BuildContext context) {
     return DialogFocusSafeArea(
       child: Dialog(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(AppDialogSize.borderRadius)),
         ),
@@ -1003,7 +1003,7 @@ class AppModalHeader extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: const BorderRadius.only(
           topLeft: Radius.circular(AppDialogSize.borderRadius),
           topRight: Radius.circular(AppDialogSize.borderRadius),
@@ -1029,7 +1029,7 @@ class AppModalHeader extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // [DU561 · 판정160 §3 요청1] 말줄임을 빼고 줄은 공백에서만 바꾼다(구분점은 앞 낱말에 붙는다 — TextLayout.phrases).
+                    // 말줄임을 빼고 줄은 공백에서만 바꾼다(구분점은 앞 낱말에 붙는다 — TextLayout.phrases).
                     //   역할(jobTitle 17/700/textPrimary)은 그대로 두고 이 머리에서만 말줄임을 끈다(jobTitle 전체 변경 0 · O003 머리 DU530 선례).
                     //   읽는 이름 = 원문(span semanticsLabel) · find.text(제목) 도 원문으로 찾는다.
                     Text.rich(
@@ -1085,7 +1085,7 @@ class AppModalFooter extends StatelessWidget {
     return Container(
       padding: padding,
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         border: Border(top: BorderSide(color: AppColors.grey200)),
       ),
       child: child,

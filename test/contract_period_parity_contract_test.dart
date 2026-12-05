@@ -34,6 +34,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/models/core/to_model.dart';
 import 'package:ALfit/utils/contract_period.dart';
 import 'package:ALfit/utils/format_helper.dart';
+import 'support/server_source.dart';
 
 // ── 공유 벡터 ─────────────────────────────────────────────────────
 const _vectorPath = 'test/fixtures/contract_period_vectors.json';
@@ -41,13 +42,13 @@ const _vectorPath = 'test/fixtures/contract_period_vectors.json';
 Map<String, dynamic> _loadVectors() {
   final f = File(_vectorPath);
   expect(f.existsSync(), isTrue, reason: '$_vectorPath 를 찾지 못함');
-  return jsonDecode(f.readAsStringSync()) as Map<String, dynamic>;
+  return jsonDecode(readRepoSource(_vectorPath)) as Map<String, dynamic>;
 }
 
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), isTrue, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync().replaceAll('\r\n', '\n');
+  return readRepoSource(p).replaceAll('\r\n', '\n');
 }
 
 /// KST 달력일 문자열. 저장된 instant 든 키든 같은 자로 읽는다.
@@ -227,7 +228,9 @@ void main() {
       expect(ts.contains('start.day + days - 1'), isTrue);
       // KST 달력일로 읽고 KST 자정으로 돌려준다
       expect(ts.contains('export function kstDayOfMs('), isTrue);
-      expect(ts.contains('Date.UTC(d.year, d.month - 1, d.day) - '
+      // [R5-T2] KST 자정 식은 순수 모듈 kst_core.kstYmdToMs 로 옮겨졌다(같은 식) — 위임과 그 본문을 함께 본다.
+      expect(ts.contains('return kstYmdToMs(d.year, d.month, d.day);'), isTrue);
+      expect(_src('functions/src/kst_core.ts').contains('Date.UTC(year, month - 1, day) - '
           'KST_OFFSET_MS'), isTrue);
     });
 
@@ -344,7 +347,7 @@ void main() {
       // 확정 경로 밖에서 workEndDate 를 다시 쓰는 migration 이 없다.
       expect(cf.contains('migrateWorkEndDate'), isFalse);
       expect(cf.contains('recomputeContractEnd'), isFalse);
-      for (final f in Directory('functions/src').listSync().whereType<File>()) {
+      for (final f in Directory('functions/src').listSync(recursive: true).whereType<File>()) { // [A3-분리] 도메인 폴더 포함
         final s = f.readAsStringSync();
         expect(s.contains('snapshot.contractEnd ='), isFalse,
             reason: '${f.path} 가 서명된 스냅샷을 다시 쓴다');

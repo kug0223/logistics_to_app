@@ -6,8 +6,9 @@
 //   쓰는 사람이 고칠 수 있는 입력 오류를 내부 오류로 만들지 않는다.
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _src() => File('functions/src/index.ts').readAsStringSync();
+String _src() => readRepoSource('functions/src/index.ts');
 
 /// 주석으로 시작하는 줄만 제거한다 (JSDoc 은 남는다).
 String _codeOf(String raw) => raw

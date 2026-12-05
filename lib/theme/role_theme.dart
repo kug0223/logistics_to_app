@@ -254,20 +254,6 @@ class RoleTheme {
   /// 밝은 배경 색상 (전 역할 통일)
   static Color getBackgroundColor(String? role) => _chipBg;
 
-  /// 역할별 아이콘
-  static IconData getRoleIcon(String? role) {
-    switch (role?.toUpperCase()) {
-      case 'SUPER_ADMIN':
-        return Icons.admin_panel_settings;
-      case 'BUSINESS_ADMIN':
-        return Icons.business_center;
-      case 'USER':
-        return Icons.person;
-      default:
-        return Icons.person;
-    }
-  }
-
   /// 역할별 라벨
   static String getRoleLabel(String? role) {
     switch (role?.toUpperCase()) {
@@ -301,5 +287,4 @@ class RoleTheme {
   static const Color statusPending   = Color(0xFFFF9800);
   static const Color statusConfirmed = Color(0xFF4CAF50);
   static const Color statusRejected  = Color(0xFFD32F2F);
-  static const Color statusClosed    = Color(0xFF757575);
 }

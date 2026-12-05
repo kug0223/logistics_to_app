@@ -9,6 +9,10 @@ import '../../widgets/dialogs/apply/document_access_consent.dart'
     show DocumentAccessConsent;
 import 'business_model.dart'
     show AttendanceRules, AttendancePolicyConfirmation, BusinessModel;
+import '../../time/time.dart';
+import '../../presentation/status_tables.dart' show StatusPresentations;
+
+part 'application_model_parse.dart';
 
 /// [ISG2] 초대 수락 마감 = `min(저장된 만료, 근무 시작)` — **식은 여기 하나다.**
 ///
@@ -30,7 +34,7 @@ DateTime? effectiveInviteDeadlineOf({
   return shiftStart.isBefore(storedExpiry) ? shiftStart : storedExpiry;
 }
 
-/// [R2.2.1 CORRECTION] 서버가 실어 준 capacity 상태를 읽는다.
+/// 서버가 실어 준 capacity 상태를 읽는다.
 ///
 /// **모르는 값은 전부 unknown이다.** 필드가 없거나(구버전 서버), 초대가 아닌
 /// 문서거나, 알 수 없는 문자열이면 `자리 있음`으로 기울지 않는다.
@@ -77,7 +81,7 @@ class ApplicationModel {
   // 업무 유형 및 금액
   final String selectedWorkType; // 현재 지원한 업무 유형 (예: "피킹")
   final String? workDetailId;  // ✅ 추가: WorkDetail 고유 ID (composite or legacy)
-  final String? wdId;          // [Phase 8.1E.2] immutable WorkDetail canonical ID (wdId from workDetails[].wdId)
+  final String? wdId;          // immutable WorkDetail canonical ID (wdId from workDetails[].wdId)
   final String? toId;          // ✅ TO 고유 ID
   final String? slotId;        // ✅ 슬롯 ID (flex 타입 공고의 특정 날짜 슬롯)
   final String? groupId;       // Deprecated — 하위 호환용, 신규 공고는 미사용
@@ -240,7 +244,7 @@ class ApplicationModel {
   final String? resignStatus;           // 'PENDING', 'APPROVED', 'REJECTED', 'AUTO_APPROVED'
   final DateTime? resignApprovedAt;     // 승인 시각
   final String? resignApprovedBy;       // 승인자 UID
-  // [BUG-수정] M-4: rejectResignation에서 승인 필드를 잘못 사용하던 문제 해결을 위해 거절 전용 필드 추가
+  // M-4: rejectResignation에서 승인 필드를 잘못 사용하던 문제 해결을 위해 거절 전용 필드 추가
   final DateTime? resignRejectedAt;     // 거절 시각
   final String? resignRejectedBy;       // 거절자 UID
   final String? resignRejectReason;     // 거절 사유
@@ -305,7 +309,7 @@ class ApplicationModel {
   /// 짝이며, 이 값이 있으면 A는 '지원 취소'가 아니라 **다른 업무로 확정됨**이다.
   final String? reassignedToApplicationId;
 
-  /// [SYSTEM-INTEGRATION-R2.2 / R2.2.1] 이 초대의 모집 단위에 지금 자리가 있는가.
+  /// 이 초대의 모집 단위에 지금 자리가 있는가.
   ///
   /// Firestore 문서의 필드가 아니라 `callableGetMyApplications`가 조회 시점에
   /// slot.workDetailCounts[wdId]로 계산해 실어 주는 값이다. 상태(enum)를 바꾸지
@@ -369,7 +373,7 @@ class ApplicationModel {
   final DateTime? documentAccessConsentAt;  // 동의 시각 (serverTimestamp)
   final String? documentAccessConsentVersion; // 동의 버전 (예: "2026-08-v1")
 
-  // [R5.1 NO_SHOW 대체충원] 좌석 반납 마커
+  // 좌석 반납 마커
   // 설정 시: 이 Application은 역사적으로 CONFIRMED이었지만 모집 정원을 소모하지 않음.
   // status=CONFIRMED 유지 (NO_SHOW 이력 보존) + staffingReleasedAt != null → 정원 미소모.
   final DateTime? staffingReleasedAt;    // 좌석 반납 시각 (CF 서버타임스탬프)
@@ -487,7 +491,7 @@ class ApplicationModel {
     this.documentAccessConsentGiven = false,
     this.documentAccessConsentAt,
     this.documentAccessConsentVersion,
-    // [R5.1 NO_SHOW 대체충원] 좌석 반납 마커
+    // 좌석 반납 마커
     this.staffingReleasedAt,
     this.staffingReleaseReason,
   });
@@ -502,168 +506,8 @@ class ApplicationModel {
   }
 
   /// Firestore 문서를 ApplicationModel로 변환
-  factory ApplicationModel.fromMap(Map<String, dynamic> data, String documentId) {
-    return ApplicationModel(
-      id: documentId,
-      businessId: data['businessId'] ?? '',
-      businessName: data['businessName'] ?? '',
-      toTitle: data['toTitle'] ?? '',
-      // workDate는 DB 스키마 필수 필드 — 누락 시 의도적으로 ArgumentError throw (fast-fail)
-      workDate: data['workDate'] != null
-          ? parseTimestamp(data['workDate'])
-          : (throw ArgumentError('ApplicationModel: workDate 필드 누락 (id: $documentId)')),
-      workEndDate: parseTimestampNullable(data['workEndDate']),
-      workEndDatePresentedAtApply:
-          parseTimestampNullable(data['workEndDatePresentedAtApply']),
-      workEndDateRevisedAt:
-          parseTimestampNullable(data['workEndDateRevisedAt']),
-      workDays: data['workDays'] != null
-          ? List<String>.from(data['workDays'])
-          : null,  // ⭐
-      startTime: data['startTime'] ?? '',
-      endTime: data['endTime'] ?? '',
-      uid: data['uid'] ?? '',
-      selectedWorkType: data['selectedWorkType'] ?? '',
-      workDetailId: data['workDetailId'],
-      wdId: data['wdId'] as String?,
-      toId: data['toId'],
-      slotId: data['slotId'],
-      groupId: data['groupId'],
-      wage: (data['wage'] as num?)?.toInt() ?? 0,
-      // 🔥 업무 상세 정보
-      wageType: data['wageType'],
-      // [POSTING-V2-03I.3] 없으면 null — 레거시 지원서와 구분된다
-      baseHourlyWage: (data['baseHourlyWage'] as num?)?.toInt(),
-      baseHourlyWageMode: data['baseHourlyWageMode'] as String?,
-      breakMinutes: (data['breakMinutes'] as num?)?.toInt(),
-      nightAllowanceApplied: data['nightAllowanceApplied'] as bool?,
-      nightIncluded: data['nightIncluded'] as bool?,
-      taxDeductionType: data['taxDeductionType'] as String?,
-      // [R7-PAYROLL-POLICY.4] 없으면 null — 사업장 현재 기준으로 계산되는
-      //   레거시 근무다. 기본값으로 채워 "약속된 기준" 처럼 만들지 않는다.
-      attendancePolicySnapshot: data['attendancePolicySnapshot'] is Map
-          ? AttendanceRules.fromMap(Map<String, dynamic>.from(
-              data['attendancePolicySnapshot'] as Map))
-          : null,
-      attendancePolicyAcknowledgement:
-          data['attendancePolicyAcknowledgement'] is Map
-              ? AttendancePolicyConfirmation.acknowledgementFromMap(
-                  Map<String, dynamic>.from(
-                      data['attendancePolicyAcknowledgement'] as Map))
-              : null,
-      workTypeIcon: data['workTypeIcon'],
-      workTypeColor: data['workTypeColor'],
-      workTypeBackgroundColor: data['workTypeBackgroundColor'],
-      originalWorkType: data['originalWorkType'],
-      originalWage: (data['originalWage'] as num?)?.toInt(),
-      changedAt: parseTimestampNullable(data['changedAt']),
-      changedBy: data['changedBy'],
-      status: data['status'] ?? 'PENDING',
-      appliedAt: data['appliedAt'] != null
-          ? parseTimestamp(data['appliedAt'])
-          : (throw ArgumentError('ApplicationModel: appliedAt 필드 누락 (id: $documentId)')),
-      confirmedAt: parseTimestampNullable(data['confirmedAt']),
-      confirmedBy: data['confirmedBy'],
-      // ⭐ Phase 2: 추가
-      canceledAt: parseTimestampNullable(data['canceledAt']),
-      cancelReason: data['cancelReason'],
-      conflictingAppId: data['conflictingAppId'],
-      conflictingBusiness: data['conflictingBusiness'],
-      conflictingTime: data['conflictingTime'],
-      applicationMessage: data['applicationMessage'],
-      confirmMessage: data['confirmMessage'],
-      rejectMessage: data['rejectMessage'],
-      cancelMessage: data['cancelMessage'],
-      // 🔥 Phase A: 퇴사 관리
-      resignRequestedAt: parseTimestampNullable(data['resignRequestedAt']),
-      resignRequestDate: parseTimestampNullable(data['resignRequestDate']),
-      resignStatus: data['resignStatus'],
-      resignApprovedAt: parseTimestampNullable(data['resignApprovedAt']),
-      resignApprovedBy: data['resignApprovedBy'],
-      // [BUG-수정] M-4: 퇴사 거절 전용 필드 파싱 추가
-      resignRejectedAt: parseTimestampNullable(data['resignRejectedAt']),
-      resignRejectedBy: data['resignRejectedBy'],
-      resignRejectReason: data['resignRejectReason'],
-      actualResignDate: parseTimestampNullable(data['actualResignDate']),
-      // 🔥 Phase C: 계약해지 관리
-      terminationStatus: data['terminationStatus'],
-      terminationRequestedAt: parseTimestampNullable(data['terminationRequestedAt']),
-      terminationReason: data['terminationReason'],
-      terminationEffectiveDate: parseTimestampNullable(data['terminationEffectiveDate']),
-      terminationRequestedByUid: data['terminationRequestedByUid'],
-      terminationRespondedAt: parseTimestampNullable(data['terminationRespondedAt']),
-      terminationRejectReason: data['terminationRejectReason'],
-      // 🔄 계약 연장/종료 관리
-      renewalDecision: data['renewalDecision'],
-      renewalNotifiedAt: parseTimestampNullable(data['renewalNotifiedAt']),
-      renewedFromApplicationId: data['renewedFromApplicationId'],
-      // ⭐ 장기공고 희망 시작일
-      desiredStartDate: parseTimestampNullable(data['desiredStartDate']),
-      leaveDates: data['leaveDates'] != null
-          ? (data['leaveDates'] as List)
-              .map((e) => parseTimestampNullable(e))
-              .whereType<DateTime>()
-              .toList()
-          : null,
-      extraWorkDates: data['extraWorkDates'] != null
-          ? (data['extraWorkDates'] as List)
-              .map((e) => parseTimestampNullable(e))
-              .whereType<DateTime>()
-              .toList()
-          : null,
-          // 🔥 상태 변경 이력
-      statusHistory: data['statusHistory'] != null
-          ? (data['statusHistory'] as List)
-              .map((e) => Map<String, dynamic>.from(e as Map))
-              .toList()
-          : null,
-      applicationType: data['type'] as String?,
-      isStarred: data['isStarred'] as bool? ?? false,
-      lastContractRequestedAt: parseTimestampNullable(data['lastContractRequestedAt']),
-      applicantName: data['applicantName'] as String?,
-      reconfirmStatus: data['reconfirmStatus'] as String?,
-      reconfirmSentAt: parseTimestampNullable(data['reconfirmSentAt']),
-      reconfirmRespondedAt: parseTimestampNullable(data['reconfirmRespondedAt']),
-      // 🎫 초대 시스템
-      invitedBy: data['invitedBy'] as String?,
-      invitedAt: parseTimestampNullable(data['invitedAt']),
-      inviteExpiresAt: parseTimestampNullable(data['inviteExpiresAt']),
-      // [R5.3B] 다른 업무 제안 (server-owned, 읽기 전용)
-      offerKind: data['offerKind'] as String?,
-      offerId: data['offerId'] as String?,
-      sourceApplicationId: data['sourceApplicationId'] as String?,
-      sourceWdId: data['sourceWdId'] as String?,
-      sourceWorkType: data['sourceWorkType'] as String?,
-      compensationOption: data['compensationOption'] as String?,
-      reassignedToApplicationId: data['reassignedToApplicationId'] as String?,
-      // [R2.2 / R2.2.1] Firestore 필드가 아니라 조회 시점에 서버가 계산해 준 값.
-      //   **없으면 unknown이다.** 없음을 `자리 있음`으로 읽지 않는다 —
-      //   그것이 UNKNOWN을 AVAILABLE로 흘려보낸 원래 결함이었다.
-      workInstanceCapacityState:
-          _parseCapacityState(data['workInstanceCapacityState']),
-      // [INVITE-PREACCEPT] 조회 시점에 서버가 계산한 값. 없으면 unknown.
-      inviteAcceptReadiness:
-          parseInviteAcceptReadiness(data['inviteAcceptReadiness']),
-      inviteAcceptDeadline: data['inviteAcceptDeadlineMs'] is num
-          ? DateTime.fromMillisecondsSinceEpoch(
-              (data['inviteAcceptDeadlineMs'] as num).toInt(), isUtc: true)
-          : null,
-      // [INVITE-CLOSURE-PROJECTION] 조회 시점에 서버가 계산한 값.
-      publicIntakeClosed: data['publicIntakeClosed'] == true,
-      inviteEndedReason: data['inviteEndedReason'] as String?,
-      // [ID-CONSENT] 신분증 열람 사전동의 (legacy)
-      idCardConsentGiven: data['idCardConsentGiven'] as bool? ?? false,
-      idCardConsentAt: parseTimestampNullable(data['idCardConsentAt']),
-      idCardConsentVersion: data['idCardConsentVersion'] as String?,
-      // [DOCUMENT-CONSENT] 소득신고·급여처리 목적 서류 통합 동의 (V3 신규)
-      documentAccessConsentGiven: data['documentAccessConsentGiven'] as bool? ?? false,
-      documentAccessConsentAt: parseTimestampNullable(data['documentAccessConsentAt']),
-      documentAccessConsentVersion: data['documentAccessConsentVersion'] as String?,
-      // [R5.1 NO_SHOW 대체충원] 좌석 반납 마커
-      staffingReleasedAt: parseTimestampNullable(data['staffingReleasedAt']),
-      staffingReleaseReason: data['staffingReleaseReason'] as String?,
-    );
-  }
+  factory ApplicationModel.fromMap(Map<String, dynamic> data, String documentId) =>
+      _applicationModelFromMap(data, documentId); // 본문 = application_model_parse.dart
 
   /// Firestore DocumentSnapshot에서 변환
   factory ApplicationModel.fromFirestore(DocumentSnapshot doc) {
@@ -674,7 +518,7 @@ class ApplicationModel {
     return ApplicationModel.fromMap(raw as Map<String, dynamic>, doc.id);
   }
 
-  // [SCHEMA-09] 역직렬화 실패 격리 — 손상 문서 1건이 목록 전체 크래시 방지
+  // 역직렬화 실패 격리 — 손상 문서 1건이 목록 전체 크래시 방지
   static ApplicationModel? tryFromFirestore(DocumentSnapshot doc) {
     try {
       return ApplicationModel.fromFirestore(doc);
@@ -743,7 +587,7 @@ class ApplicationModel {
       'resignStatus': resignStatus,
       'resignApprovedAt': resignApprovedAt != null ? Timestamp.fromDate(resignApprovedAt!) : null,
       'resignApprovedBy': resignApprovedBy,
-      // [BUG-수정] M-4: 거절 전용 필드 직렬화 추가
+      // M-4: 거절 전용 필드 직렬화 추가
       'resignRejectedAt': resignRejectedAt != null ? Timestamp.fromDate(resignRejectedAt!) : null,
       'resignRejectedBy': resignRejectedBy,
       'resignRejectReason': resignRejectReason,
@@ -810,38 +654,31 @@ class ApplicationModel {
       status == 'AUTO_CANCELED' &&
       cancelReason == 'CONFIRMED_REASSIGNMENT_ACCEPTED';
 
-  /// 재배치(대기·확정 어느 쪽이든)로 접힌 관계인가 — 배지·뱃지 분기용.
-  bool get isAnyReassignedAway => isReassignedAway || isConfirmedReassignedAway;
-
   /// 상태 한글 표시
   String get statusText {
-    // [R5.3B/R5.3E.2] 제안 수락으로 접힌 관계는 '자동 취소됨'이 아니다.
+    // 제안 수락으로 접힌 관계는 '자동 취소됨'이 아니다.
     //   근로자 이력에 남는 문장이므로 사건을 정확히 말한다.
     if (isConfirmedReassignedAway) return '다른 업무로 변경 확정';
     if (isReassignedAway) return '다른 업무로 확정됨';
-    // [R7-P4.4E.11C.0C.0b.1 §13·§14] 탈퇴로 끝난 초대·지원. 사건을 정확히
+    // 탈퇴로 끝난 초대·지원. 사건을 정확히
     //   말한다 — '자동 취소됨'은 왜 끝났는지 말하지 않는다. 그리고 삭제
     //   직전 세션이 이 상태를 읽어도 '알 수 없음'이 되지 않는다.
+    // presentation-ok: 끝난 이유 사건 문장(상태 이름 아님)
     if (status == 'AUTO_CANCELED' && cancelReason == 'ACCOUNT_DELETED') {
       return '탈퇴로 종료';
     }
     // [R7-APPLICATION-LIFECYCLE.1E] 일정이 겹쳐 접힌 지원도 사건을 말한다.
     //   `자동 취소됨` 만 보면 근로자는 자기가 무엇을 잘못했는지 짐작한다 —
     //   실제로는 **다른 근무가 확정돼서** 접힌 것이고 불이익도 없다.
+    // presentation-ok: 끝난 이유 사건 문장(상태 이름 아님)
     if (status == 'AUTO_CANCELED' && cancelReason == 'SCHEDULE_CONFLICT') {
       return '일정 겹침으로 자동 취소';
     }
-    switch (status) {
-      case 'PENDING':           return '대기 중';
-      case 'CONTRACT_PENDING':  return '계약 대기';
-      case 'CONFIRMED':         return '확정';
-      case 'REJECTED':          return '거절';
-      case 'CANCELED':          return '취소됨';
-      case 'AUTO_CANCELED':     return '자동 취소됨';
-      case 'INVITED':           return isAlternativeWorkOffer ? '업무 제안' : '초대받음';
-      case 'EXPIRED':           return '초대 만료';
-      default:                  return '알 수 없음';
-    }
+    // presentation-ok: 업무 제안 = 초대의 사건 문장(다른 업무로의 제안 · 상태 이름 아님)
+    if (status == 'INVITED' && isAlternativeWorkOffer) return '업무 제안';
+    // [R6-B J31 · A7 §5-6·7·8·10] 상태 이름 = 지원 표(관리자) 한 곳 — '취소됨' → '취소' · '자동 취소됨' → '자동 취소'
+    //   · '초대받음' → '초대 중' · 모르는 값 '알 수 없음' → '확인 필요'.
+    return StatusPresentations.ofApplication(status).label;
   }
 
   /// [R7-APPLICATION-LIFECYCLE.1E] 끝난 이유 한 문장 — **근로자용**.
@@ -1155,7 +992,7 @@ class ApplicationModel {
     if (applicationType == AppType.longTerm) return true;
     // workDays가 있으면 장기 (신규 데이터)
     if (workDays != null && workDays!.isNotEmpty) return true;
-    // [C-001 수정] workEndDate만으로 장기 판정 불충분
+    // workEndDate만으로 장기 판정 불충분
     // 단기 TO(1일 근무)도 workEndDate가 당일로 설정될 수 있어 오분류 위험
     // 구 데이터(contract-type 장기) 지원서는 workDate < workEndDate를 만족하므로 날짜 비교로 판별
     if (workEndDate != null) {
@@ -1202,6 +1039,38 @@ class ApplicationModel {
   bool hasShiftEndedAt(DateTime now) {
     final end = shiftEndInstant;
     return end != null && !now.isBefore(end);
+  }
+
+  /// [B2 · 2026-12-02] [day] 하루 근무의 예정 시간이 [now] 기준으로 끝났는가.
+  ///
+  /// 단기는 근무일이 하나라 [hasShiftEndedAt] 그대로다([day] 는 보지 않는다).
+  /// 장기는 근무일마다 같은 시각(startTime~endTime)이므로 [day](KST 날짜)의
+  /// 종료 시각을 만든다 — 자정을 넘기면 다음 날. 시각을 못 읽으면 그 날의
+  /// 다음 날까지 지난 뒤에만 끝났다고 본다(어떤 하루 근무도 다음 날을 넘지 않는다).
+  /// 화면 표시 판정용이다 — 서버 상태·근태를 바꾸지 않는다.
+  bool hasShiftEndedOn(DateTime day, DateTime now) {
+    if (!isLongTermApplication) return hasShiftEndedAt(now);
+    final d = FormatHelper.toKstDate(day);
+    final start = FormatHelper.kstWallClockInstant(d, startTime);
+    final end = FormatHelper.kstWallClockInstant(d, endTime);
+    if (start == null || end == null) {
+      return FormatHelper.toKstDate(now)
+          .isAfter(d.add(const Duration(days: 1)));
+    }
+    final endAt = end.isAfter(start) ? end : end.add(const Duration(days: 1));
+    return !now.isBefore(endAt);
+  }
+
+  /// [B2 · 2026-12-02] 계약 진행 중(CONTRACT_PENDING)인데 근무일이 이미 지났는가.
+  ///
+  /// 단기 = 그 근무의 예정 종료가 지났다. 장기 = 시작일([effectiveStartDate]) 하루 근무의 예정 종료가
+  /// 지났다(일을 시작해야 할 날이 지났는데 계약이 끝나지 않았다).
+  /// 화면이 `계약 진행 중` 대신 `계약 미완료` 를 말하는 데만 쓴다 —
+  /// 서버 상태(CONTRACT_PENDING)는 그대로다.
+  bool isContractPendingPastWorkAt(DateTime now) {
+    if (status != AppStatus.contractPending) return false;
+    if (!isLongTermApplication) return hasShiftEndedAt(now);
+    return hasShiftEndedOn(effectiveStartDate, now);
   }
 
   /// [ISG2] 이 초대를 실제로 수락할 수 있는 **마지막 시각**.
@@ -1506,7 +1375,7 @@ class ApplicationModel {
   }
 
   /// 오늘(KST) 기준 종료 발효 여부.
-  bool get isExitEffectiveNow => isExitEffectiveOn(DateTime.now());
+  bool get isExitEffectiveNow => isExitEffectiveOn(AppClock.now());
 
   static bool _isSameDay(DateTime a, DateTime b) {
     final ka = FormatHelper.toKstDate(a);
@@ -1514,7 +1383,7 @@ class ApplicationModel {
     return ka.year == kb.year && ka.month == kb.month && ka.day == kb.day;
   }
 
-  // [R5.1 NO_SHOW 대체충원] 좌석 반납 여부
+  // 좌석 반납 여부
   // true = 이 Application은 역사적으로 CONFIRMED이었지만 모집 정원을 소모하지 않음.
   // status는 여전히 CONFIRMED (NO_SHOW 이력 보존용) — UI에서 반납 여부를 별도 표시.
   bool get isStaffingReleased => staffingReleasedAt != null;
@@ -1585,8 +1454,6 @@ abstract class AppStatus {
   static const List<String> confirmedStatuses = [confirmed, contractPending];
   /// 비활성 상태 그룹
   static const List<String> inactiveStates = [rejected, canceled, autoCanceled];
-  /// 초대 관련 상태 그룹 (근로자 초대 탭 필터용)
-  static const List<String> inviteStates   = [invited, expired];
 }
 
 /// 지원서 타입 상수 (applications 컬렉션 type 필드)

@@ -7,6 +7,7 @@ import '../../../../widgets/pickers/date_picker_bottom_sheet.dart';
 import '../../../../widgets/pickers/time_picker_bottom_sheet.dart';
 import '../../../../widgets/app_select_field.dart';
 import 'to_section_container.dart';
+import '../../../../time/time.dart';
 
 /// ✨ TO 마감 설정 섹션
 /// create_to_screen, edit_to_screen에서 공통으로 사용
@@ -99,7 +100,7 @@ class TODeadlineSection extends StatelessWidget {
     );
   }
 
-  /// 단기 TO: N시간 전 마감 [UI-COMPACT] 안내 박스 제거 — 헤더 subtitle로 충분
+  /// 단기 TO: N시간 전 마감 안내 박스 제거 — 헤더 subtitle로 충분
   Widget _buildHoursBeforeDeadline(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -285,7 +286,7 @@ class TODeadlineSection extends StatelessWidget {
 
   /// 남은 시간 표시
   Widget _buildRemainingTime(BuildContext context) {
-    final now = DateTime.now();
+    final now = AppClock.now();
     final difference = fixedDeadline!.difference(now);
     
     String remainingText;
@@ -345,7 +346,8 @@ class TODeadlineSection extends StatelessWidget {
 
   /// 예시 시간 계산
   String _getExampleTime(int hoursBefore) {
-    final example = DateTime(2024, 1, 1, 9, 0).subtract(Duration(hours: hoursBefore));
+    // 시간대와 무관한 예시 계산 — UTC 로 만들어 기기 시간대(서머타임)의 영향을 받지 않는다(표시 HH:mm 동일).
+    final example = DateTime.utc(2024, 1, 1, 9, 0).subtract(Duration(hours: hoursBefore));
     return DateFormat('HH:mm').format(example);
   }
 
@@ -357,18 +359,18 @@ class TODeadlineSection extends StatelessWidget {
     }
 
     // 마감일은 오늘 이후 ~ 시작일 이전까지 선택 가능
-    final maxDate = rangeStartDate ?? DateTime.now().add(const Duration(days: 365));
+    final maxDate = rangeStartDate ?? AppClock.now().add(const Duration(days: 365));
 
     // 1단계: 날짜 선택 (커스텀 바텀시트)
     final pickedDate = await DatePickerBottomSheet.show(
       context: context,
       // 과거 마감일이 저장된 경우 오늘로 초기값 설정 (과거 선택 방지)
-      initialDate: (fixedDeadline != null && fixedDeadline!.isAfter(DateTime.now()))
+      initialDate: (fixedDeadline != null && fixedDeadline!.isAfter(AppClock.now()))
           ? fixedDeadline!
-          : DateTime.now(),
+          : AppClock.now(),
       title: '마감 날짜 선택',
       subtitle: '지원 마감일을 선택하세요 (시작일 이전)',
-      minDate: DateTime.now(),
+      minDate: AppClock.now(),
       maxDate: maxDate,
     );
 
@@ -376,8 +378,9 @@ class TODeadlineSection extends StatelessWidget {
       // 2단계: 시간 선택 (커스텀 휠 피커)
       final pickedTime = await TimePickerBottomSheet.show(
         context: context,
-        initialTime: fixedDeadline != null 
-            ? TimeOfDay.fromDateTime(fixedDeadline!)
+        // [R6 J27 D6] 저장된 마감 시각은 KST 벽시계로 보여 준다(입력과 같은 기준).
+        initialTime: fixedDeadline != null
+            ? TimeOfDay.fromDateTime(Kst.wall(fixedDeadline!))
             : const TimeOfDay(hour: 18, minute: 0),
         title: '마감 시간 선택',
         subtitle: '지원 마감 시간을 선택하세요',
@@ -385,14 +388,9 @@ class TODeadlineSection extends StatelessWidget {
       );
 
       if (pickedTime != null && context.mounted && onFixedDeadlineChanged != null) {
-        final dateTime = DateTime(
-          pickedDate.year,
-          pickedDate.month,
-          pickedDate.day,
-          pickedTime.hour,
-          pickedTime.minute,
-        );
-        if (dateTime.isBefore(DateTime.now())) {
+        // [R6 J27 D6] 고른 날짜(달력 성분) + 고른 시각(KST 벽시계) → 저장 epoch(기기 시간대 무관).
+        final dateTime = Kst.atMinutes(Kst.dayOfCivil(pickedDate), pickedTime.hour * 60 + pickedTime.minute);
+        if (dateTime.isBefore(AppClock.now())) {
           ToastHelper.showError('마감 시간은 현재 시각 이후여야 합니다');
           return;
         }

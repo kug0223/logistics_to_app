@@ -2,11 +2,10 @@
 
 import 'dart:convert';
 import 'dart:typed_data';
-
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../api/alfit_api.dart';
 import '../../models/core/user_model.dart';
 import '../../providers/user_provider.dart';
 import '../../theme/app_colors.dart';
@@ -58,7 +57,7 @@ class _SignatureScreenState extends State<SignatureScreen> {
             letterSpacing: -0.3,
           ),
         ),
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         iconTheme: const IconThemeData(color: AppColors.textPrimary),
@@ -199,7 +198,7 @@ class _SignatureScreenState extends State<SignatureScreen> {
           // ── 미등록 상태 빈 영역 안내 ────────────────────────────
           if (!hasSignature) ...[
             const SizedBox(height: 16),
-            // [DU261 r1] 고정 높이 80 → 최소 80(큰 글자에서 잘리지 않게), 낱말 단위 줄바꿈·가운데 정렬
+            // 고정 높이 80 → 최소 80(큰 글자에서 잘리지 않게), 낱말 단위 줄바꿈·가운데 정렬
             //   (B320 에서 '없습니/다' 로 끊겼다).
             Container(
               width: double.infinity,
@@ -250,7 +249,7 @@ class _SignatureScreenState extends State<SignatureScreen> {
             const SizedBox(height: 12),
             const Divider(height: 1, color: AppColors.borderLight),
             const SizedBox(height: 4),
-            // [DU261 r1] Wrap 이 내용 폭으로 줄어 양 끝 정렬이 안 됐다(삭제·변경이 모두 왼쪽) — 카드 폭으로 편다.
+            // Wrap 이 내용 폭으로 줄어 양 끝 정렬이 안 됐다(삭제·변경이 모두 왼쪽) — 카드 폭으로 편다.
             SizedBox(
               width: double.infinity,
               child: Wrap(
@@ -340,7 +339,7 @@ class _SignatureScreenState extends State<SignatureScreen> {
     );
     if (bytes == null || !mounted) return;
 
-    // [SEC-SS01] 서명 이미지 크기 제한 — Firestore 문서 1MB 한계 방어
+    // 서명 이미지 크기 제한 — Firestore 문서 1MB 한계 방어
     if (bytes.length > 500000) {
       if (mounted) ToastHelper.showError('서명 이미지가 너무 큽니다. 더 작게 그려주세요.');
       return;
@@ -349,11 +348,9 @@ class _SignatureScreenState extends State<SignatureScreen> {
     setState(() => _isSaving = true);
     try {
       final b64 = base64Encode(bytes);
-      await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableSaveUserSignature')
-          .call({'signatureBase64': b64});
-      // [F-07-3] CF 성공 확정 — 반영 실패가 서명 등록 실패로 오인되지 않도록 별도 처리
-      // [PERF-L43] users 전체 재적재(refreshUserData) 대신 서버가 확정한 값을 현재 모델에만 반영한다(읽기 0).
+      await ApiTransport.instance.callRaw(ApiFns.callableSaveUserSignature, {'signatureBase64': b64});
+      // CF 성공 확정 — 반영 실패가 서명 등록 실패로 오인되지 않도록 별도 처리
+      // users 전체 재적재(refreshUserData) 대신 서버가 확정한 값을 현재 모델에만 반영한다(읽기 0).
       try {
         userProvider.applyConfirmedSignature(uid: uid, signatureBase64: b64);
       } catch (e) {
@@ -387,11 +384,9 @@ class _SignatureScreenState extends State<SignatureScreen> {
 
     setState(() => _isSaving = true);
     try {
-      await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableSaveUserSignature')
-          .call({'signatureBase64': null});
-      // [F-07-3] CF 성공 확정 — 반영 실패가 서명 삭제 실패로 오인되지 않도록 별도 처리
-      // [PERF-L43] users 전체 재적재 대신 서버가 지운 필드를 현재 모델에서만 지운다(읽기 0).
+      await ApiTransport.instance.callRaw(ApiFns.callableSaveUserSignature, {'signatureBase64': null});
+      // CF 성공 확정 — 반영 실패가 서명 삭제 실패로 오인되지 않도록 별도 처리
+      // users 전체 재적재 대신 서버가 지운 필드를 현재 모델에서만 지운다(읽기 0).
       try {
         userProvider.applyConfirmedSignature(uid: uid, signatureBase64: null);
       } catch (e) {

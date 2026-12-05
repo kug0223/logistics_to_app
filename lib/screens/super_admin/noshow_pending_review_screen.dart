@@ -16,9 +16,9 @@ import 'dart:math';
 
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
-import '../../providers/user_provider.dart';
+import '../../api/alfit_api.dart' show ApiCode, ApiError, ApiReason;
+import '../../permissions/admin_permissions.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/format_helper.dart';
 import '../../utils/responsive_helper.dart';
@@ -86,11 +86,11 @@ class NoShowPendingSummary {
 
 /// 원인 코드 → 사람이 읽는 설명(서버 srvNsLedgerForWrite 의 판정 이유).
 String noShowPendingReasonText(String? code) => switch (code) {
-      'LEGACY_COUNT_DATES_MISMATCH' => '기존 노쇼 횟수와 날짜 수가 맞지 않습니다',
-      'LEGACY_RESET_DATES_REMAIN' => '리셋된 횟수인데 이전 날짜가 남아 있습니다',
-      'LEGACY_RECENT_WITHOUT_DATES' => '최근 90일 횟수는 있는데 날짜가 없습니다',
-      'LEGACY_SLOTS_EXIST' => '이관 전 기록 형식이 남아 있습니다',
-      'MIGRATION_EQUALITY_FAILED' => '원장으로 옮긴 결과가 기존 값과 같지 않습니다',
+      ApiReason.legacyCountDatesMismatch => '기존 노쇼 횟수와 날짜 수가 맞지 않습니다',
+      ApiReason.legacyResetDatesRemain => '리셋된 횟수인데 이전 날짜가 남아 있습니다',
+      ApiReason.legacyRecentWithoutDates => '최근 90일 횟수는 있는데 날짜가 없습니다',
+      ApiReason.legacySlotsExist => '이관 전 기록 형식이 남아 있습니다',
+      ApiReason.migrationEqualityFailed => '원장으로 옮긴 결과가 기존 값과 같지 않습니다',
       null || '' || 'UNKNOWN' => '원인을 특정하지 못했습니다',
       _ => '서버 판정: $code',
     };
@@ -180,13 +180,15 @@ class _NoShowPendingReviewScreenState extends State<NoShowPendingReviewScreen> {
   /// [.56] 대상 근로자(이름·아이디). null 이면 아직 모르거나 읽지 못함.
   String? _targetLabel;
   bool _targetTried = false;
+  /// [J14] 이름 읽기가 실패했다(성공 null = 이름 없음과 구분). 다시 불러오기 때 한 번 더 읽는다.
+  bool _targetFailed = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (context.read<UserProvider>().currentUser?.isSuperAdmin != true) {
+      if (AdminPermissions.of(context, listen: false).role != AdminRole.superAdmin) {
         setState(() => _view = _View.forbidden);
         return;
       }
@@ -224,8 +226,15 @@ class _NoShowPendingReviewScreenState extends State<NoShowPendingReviewScreen> {
     } on FirebaseFunctionsException catch (e) {
       if (!mounted) return;
       setState(() {
-        _view = e.code == 'permission-denied' ? _View.forbidden : _View.failed;
-        _failMessage = e.message;
+        // [J18] permission-denied 만 '슈퍼관리자 전용'. unauthenticated 는 로그인 문제 — 영구 권한 없음으로 단정하지 않고
+        //   다시 시도(재인증 뒤 같은 화면에서 다시 읽기)할 수 있게 실패 화면에 안내한다.
+        if (e.code == ApiCode.permissionDenied) {
+          _view = _View.forbidden;
+          _failMessage = e.message;
+        } else {
+          _view = _View.failed;
+          _failMessage = e.code == ApiCode.unauthenticated ? '로그인 정보를 확인하지 못했어요. 다시 로그인한 뒤 시도해 주세요.' : e.message;
+        }
       });
     } catch (_) {
       if (!mounted) return;
@@ -241,11 +250,22 @@ class _NoShowPendingReviewScreenState extends State<NoShowPendingReviewScreen> {
     if (f == null || uid == null) return;
     try {
       final label = await f(uid);
-      if (mounted) setState(() => _targetLabel = label);
-    } catch (_) {
-      // 표시만 '확인하지 못함'으로 남긴다.
+      if (mounted) {
+        setState(() {
+          _targetLabel = label;
+          _targetFailed = false;
+        });
+      }
+    } catch (e) {
+      // [J14] 이 칸만 '확인하지 못함'(다시 불러오기 때 재시도) — 결정 본문은 지우지 않는다.
+      debugPrint('⚠️ 보류 대상 이름 읽기 실패: $e');
+      _targetTried = false;
+      if (mounted) setState(() => _targetFailed = true);
     }
   }
+
+  String get _targetText => _targetLabel ??
+      (_targetFailed ? '확인하지 못함' : (_targetTried ? '이름 없음' : '불러오는 중'));
 
   /// 서버 응답 → 화면 상태. 조회·해소 응답 모두 같은 모양(report + pending)이다.
   void _apply(Map<String, dynamic> r) {
@@ -348,8 +368,10 @@ class _NoShowPendingReviewScreenState extends State<NoShowPendingReviewScreen> {
   /// 서버 거절을 해석한다. 집합이 바뀌었으면 결정을 적용하지 않고 다시 읽는다.
   Future<void> _onRejected(FirebaseFunctionsException e) async {
     final details = e.details;
-    final changed = details is Map && details['code'] == 'PENDING_CHANGED';
-    final definitive = changed || const {'failed-precondition', 'invalid-argument', 'permission-denied', 'already-exists'}.contains(e.code);
+    final changed = details is Map && details['code'] == ApiReason.pendingChanged;
+    // [J16] 결과 모름 = 표준 기준(serverOutcomeUnknownCodes: 시간 초과·연결·내부·취소·경합) 하나로 본다.
+    //   그 밖의 코드는 서버가 받아 보고 거절한 것(결과 앎) — 같은 requestId 를 버리고 다시 읽는다.
+    final definitive = changed || !ApiError.from(e).outcomeUnknown;
     setState(() {
       if (definitive) {
         _requestId = null;
@@ -420,7 +442,8 @@ class _NoShowPendingReviewScreenState extends State<NoShowPendingReviewScreen> {
       if (!mounted) return;
       _outcomeUnknown = false; // 미리보기는 쓰지 않는다 — 불명확해도 다시 미리보면 된다
       final details = e.details;
-      if (details is Map && details['code'] == 'PENDING_CHANGED' || e.code == 'failed-precondition') {
+      // [J16] 미리보기는 쓰지 않는다 — 상태 거절(failed-precondition)만 다시 읽기, 그 밖은 다시 미리보기 안내.
+      if (details is Map && details['code'] == ApiReason.pendingChanged || e.code == ApiCode.failedPrecondition) {
         await _onRejected(e);
       } else {
         setState(() {
@@ -607,7 +630,7 @@ class _NoShowPendingReviewScreenState extends State<NoShowPendingReviewScreen> {
         Text('보류 근거', style: ResponsiveHelper.subtitleStyle(context).copyWith(fontWeight: FontWeight.w700)),
         SizedBox(height: ResponsiveHelper.spacing(context, 10)),
         // [.56] 누구에 대한 결정인지 — 이름이 같은 사람을 가르도록 아이디도 함께 보인다.
-        if (_reads.targetLabel != null) _row('대상 근로자', _targetLabel ?? (_targetTried ? '확인하지 못함' : '불러오는 중')),
+        if (_reads.targetLabel != null) _row('대상 근로자', _targetText),
         _row('원인', noShowPendingReasonText(p.reason)),
         _row('발생 경로', noShowPendingCauseText(p.cause)),
         if (p.day != null) _row('근무일', '${p.day!.substring(0, 4)}.${p.day!.substring(4, 6)}.${p.day!.substring(6, 8)}'),
@@ -677,7 +700,7 @@ class _NoShowPendingReviewScreenState extends State<NoShowPendingReviewScreen> {
           ),
         // [.56] 처리 효과 — 서버 미리보기의 해소 전·후 값을 그대로. 제한 예측이 없는 서버(원본)에서는 '제한 없음'으로 단정하지 않는다.
         if (ok && _previewAfter != null) ...[
-          if (_reads.targetLabel != null) _row('대상 근로자', _targetLabel ?? '확인하지 못함'),
+          if (_reads.targetLabel != null) _row('대상 근로자', _targetText),
           _row('노쇼 횟수', '${_previewBefore?['count'] ?? '-'} → ${_previewAfter!['count'] ?? '-'}'),
           _row('최근 90일', '${_previewBefore?['recent'] ?? '-'} → ${_previewAfter!['recent'] ?? '-'}'),
           _row('이용 제한', _restrictionText(_previewBefore?['restriction'], _previewAfter!['restriction'])),

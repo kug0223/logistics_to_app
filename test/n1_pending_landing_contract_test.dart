@@ -23,11 +23,13 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/perm_source.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -98,10 +100,12 @@ void main() {
 
   group('N1 — 목적지는 canManageTo를 요구한다', () {
     test('알림 라우트가 canManageTo로 막는다', () {
+      // [R2-T2] 손 람다 (p) => p.canManageX → 같은 플래그를 그대로 읽는 공용 장치 Perm.X.flagOf.
+      expect(permFlagOfField('manageTo'), 'canManageTo');
       final i = notif.indexOf('case NotificationType.newApplication:');
       expect(i, greaterThan(-1));
       final seg = notif.substring(i, i + 700);
-      expect(seg.contains('requiredPermission: (p) => p.canManageTo,'), true);
+      expect(seg.contains('requiredPermission: Perm.manageTo.flagOf,'), true);
     });
 
     test('목적지 데이터 조회도 서버에서 같은 권한을 요구한다', () {

@@ -11,6 +11,7 @@
  *   네트워크·실제 Firestore·Auth 0. 원문 수정 0.
  */
 'use strict';
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -27,7 +28,7 @@ const IDX = path.join(SRC_DIR, 'index.ts');
  * @return {{exports: object, info: string}} 폐포 실행 결과
  */
 function loadIndexClosure(roots, F, o) {
-  const SRC = fs.readFileSync(IDX, 'utf8');
+  const SRC = readServerSource();
   const SF = ts.createSourceFile(IDX, SRC, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS);
   const SK = ts.SyntaxKind;
   const TOP = new Map();
@@ -190,8 +191,8 @@ function loadIndexClosure(roots, F, o) {
     'crypto': {__ns: crypto, default: crypto},
   };
   const LOCAL = new Map();
-  const loadLocal = (spec) => {
-    const file = path.join(SRC_DIR, spec.replace(/^\.\//, '') + '.ts');
+  const loadLocal = (spec, base = SRC_DIR) => {
+    const file = path.resolve(base, spec + '.ts'); // [R1-T2 · J46] 요청한 파일 기준(폴더 안 순수 모듈의 ../ import)
     if (LOCAL.has(file)) return LOCAL.get(file).exports;
     assert.ok(fs.existsSync(file), `[폐포] 로컬 모듈 파일이 없다: ${file}`);
     const js = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
@@ -199,8 +200,10 @@ function loadIndexClosure(roots, F, o) {
     }).outputText;
     const m = {exports: {}};
     LOCAL.set(file, m);
-    const req = (s) => (s.startsWith('.') ? loadLocal(s) : (s === 'crypto' ? crypto :
-      (() => { throw new Error('[차단] 로컬 모듈의 바깥 require: ' + s); })()));
+    // [BUNDLE1] 로컬 모듈이 firebase-admin/firestore 를 쓰면(wage_day_projection 등) index 와 **같은 스텁**을 준다 — 그 밖은 그대로 차단.
+    const req = (s) => (s.startsWith('.') ? loadLocal(s, path.dirname(file)) : (s === 'crypto' ? crypto :
+      (s === 'firebase-admin/firestore' ? EXT[s] :
+        (() => { throw new Error('[차단] 로컬 모듈의 바깥 require: ' + s); })())));
     // eslint-disable-next-line no-new-func
     new Function('exports', 'require', 'module', '__filename', '__dirname', 'Date', js)(
       m.exports, req, m, file, path.dirname(file), o.Date || Date);

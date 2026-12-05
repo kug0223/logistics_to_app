@@ -78,16 +78,3 @@ String? regionKeyOf({String? province, String? city}) {
 /// UserRegion → canonical key.
 String? regionKeyOfRegion(UserRegion? r) =>
     r == null ? null : regionKeyOf(province: r.province, city: r.city);
-
-/// key → 사람이 읽는 표기. 파싱 실패 시 key 그대로.
-String regionLabelOf(String key) {
-  final i = key.indexOf(kRegionKeySeparator);
-  if (i <= 0 || i == key.length - 1) return key;
-  return key.substring(i + 1); // 목록에서는 시/군/구만 보여준다
-}
-
-/// key → 시/도 (없으면 null)
-String? regionProvinceOf(String key) {
-  final i = key.indexOf(kRegionKeySeparator);
-  return i <= 0 ? null : key.substring(0, i);
-}

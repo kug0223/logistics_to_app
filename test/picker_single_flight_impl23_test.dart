@@ -18,6 +18,7 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 'package:ALfit/utils/action_guard.dart';
 import 'package:ALfit/utils/image_helper.dart';
+import 'support/app_source.dart';
 
 class _Paths extends PathProviderPlatform with MockPlatformInterfaceMixin {
   _Paths(this.temp);
@@ -56,8 +57,7 @@ class _CountingPicker extends ImagePickerPlatform with MockPlatformInterfaceMixi
   }
 }
 
-String _code(String p) => File(p)
-    .readAsStringSync()
+String _code(String p) => readAppSource(p)
     .replaceAll('\r\n', '\n')
     .split('\n')
     .map((l) {
@@ -190,8 +190,8 @@ void main() {
         reason: '인감 등록(출처 시트 + 직접 피커)도 같은 단일 실행');
 
     // helper 밖에서 피커 플러그인을 직접 부르는 곳 — 넘김 목록과 같아야 한다(새로 생기면 실패).
-    const handedOff = {
-      'lib/screens/auth/foreign_register_screen.dart', // auth 제외 · 옛 외국인 가입 마법사(신규 가입 닫힘)
+    const handedOff = <String>{
+      // [L1 · 12-04] 옛 외국인 가입 마법사(넘김 1)는 지웠다 — 이제 넘김 0.
     };
     final direct = <String>{};
     for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
@@ -199,6 +199,8 @@ void main() {
       final p = f.path.replaceAll('\\', '/');
       if (p == 'lib/utils/image_helper.dart') continue;
       final c = _code(p);
+      // [R2-T2] part 파일은 본 파일(readAppSource 로 part 포함)에서 함께 본다 — 같은 파일 묶음을 한 번만 판정.
+      if (c.trimLeft().startsWith('part of ')) continue;
       final usesPicker = RegExp(r'ImagePicker\(\)\s*\.\s*pick|\bpicker\.pick(Image|MultiImage|Media|Video)\(|FilePicker\.platform').hasMatch(c);
       if (!usesPicker) continue;
       if ((p == 'lib/screens/common/profile_edit_screen.dart' || p == 'lib/screens/common/settings_screen.dart') &&

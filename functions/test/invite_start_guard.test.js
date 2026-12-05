@@ -7,11 +7,12 @@
  *   실행: cd functions && node test/invite_start_guard.test.js
  */
 'use strict';
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+const SRC = readServerSource();
 const CODE = SRC.split(/\r?\n/)
     .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l))
     .join('\n');
@@ -197,9 +198,17 @@ t('ISG-17 시트가 성공 시에만 콜백을 부른다', () => {
   assert.ok(call < catchAt, '콜백이 catch 블록 앞(=성공 경로)에 있어야 한다');
 });
 
+// [R4-T2] R4-T1 이 화면을 part 파일로 나눴다 — 본 파일 + 같은 폴더 part 파일을 이어 읽는다(뜻 같음).
+function readWithParts(file) {
+  const main = fs.readFileSync(file, 'utf8');
+  const parts = [...main.matchAll(/^part '([^']+)';/gm)].map((m) =>
+    fs.readFileSync(path.join(path.dirname(file), m[1]), 'utf8'));
+  return [main, ...parts].join(String.fromCharCode(10));
+}
+
 t('ISG-18 호출자가 초대를 _hasChanges 로 기록한다', () => {
-  const f = fs.readFileSync(path.join(__dirname, '..', '..', 'lib', 'screens',
-      'business_admin', 'dialogs', 'day_applicants_dialog.dart'), 'utf8');
+  const f = readWithParts(path.join(__dirname, '..', '..', 'lib', 'screens',
+      'business_admin', 'dialogs', 'day_applicants_dialog.dart'));
   // [ISG2] 판단은 공용 식(inviteSheetOutcome / inviteDialogOutcome)이 한다.
   assert.ok(
       /onInviteSucceeded:\s*\(\)\s*\{[\s\S]{0,300}outcome\.propagate\) _hasChanges = true;/
@@ -218,9 +227,11 @@ t('ISG-18 호출자가 초대를 _hasChanges 로 기록한다', () => {
 });
 
 t('ISG-19 카드→Home 전파 체인은 그대로 쓴다(새 경로 없음)', () => {
-  const f = fs.readFileSync(path.join(__dirname, '..', '..', 'lib', 'widgets',
-      'admin', 'cards', 'admin_to_group_card.dart'), 'utf8');
-  assert.ok(/final hasChanges = await showDialog<bool>\(/.test(f));
+  // [R2] 카드는 본 파일 + 같은 이름 접두 part 로 나뉘었고, 날짜 지원자 대화상자는 A1 여는 함수(AdminScopedDialogs)로 연다.
+  const dir = path.join(__dirname, '..', '..', 'lib', 'widgets', 'admin', 'cards');
+  const f = fs.readdirSync(dir).filter((n) => /^admin_to_group_card(?:_\w+)?\.dart$/.test(n)).sort()
+      .map((n) => fs.readFileSync(path.join(dir, n), 'utf8')).join(String.fromCharCode(10));
+  assert.ok(/final hasChanges = await (?:showDialog<bool>|AdminScopedDialogs\.openDayApplicants)\(/.test(f));
   assert.ok(/if \(hasChanges == true && mounted\)\s*\{[\s\S]{0,200}widget\.onChanged\(\)/
       .test(f), '카드가 변경을 받아 재조회하는 기존 체인이 사라졌다');
   assert.ok(f.includes('WorkforceController.notifyDataChanged'),
@@ -237,8 +248,10 @@ t('ISG-20 지원(Apply) 직후 갱신 동작은 건드리지 않았다', () => {
 console.log('\n[ISG-E] 지원자 문구');
 
 t('ISG-21 홈 배너가 24시간 고정이라고 말하지 않는다', () => {
-  const f = fs.readFileSync(path.join(__dirname, '..', '..', 'lib', 'screens',
-      'user', 'user_home_screen.dart'), 'utf8');
+  // [R1-T2] user_home_screen 은 본문 + part 5(header·hero·cards·recommend·layout)로 나뉘었다 — 한 화면 원문으로 이어 읽는다.
+  const dir = path.join(__dirname, '..', '..', 'lib', 'screens', 'user');
+  const f = ['user_home_screen', 'user_home_header', 'user_home_hero', 'user_home_cards', 'user_home_recommend',
+    'user_home_layout'].map((n) => fs.readFileSync(path.join(dir, n + '.dart'), 'utf8')).join(String.fromCharCode(10));
   assert.ok(!f.includes('24시간 내 수락하지 않으면 자동 만료됩니다'),
       '옛 문구가 남아 있다');
   // [ISG2] 한쪽 경계만 말하는 것도 숨기는 것이다 — 둘을 함께 말한다.
@@ -248,8 +261,8 @@ t('ISG-21 홈 배너가 24시간 고정이라고 말하지 않는다', () => {
 });
 
 t('ISG-22 만료 시각 표시는 실효 마감을 쓴다(저장값이 근무 뒤여도 맞는다)', () => {
-  const f = fs.readFileSync(path.join(__dirname, '..', '..', 'lib', 'screens',
-      'user', 'my_applications_screen.dart'), 'utf8');
+  const f = readWithParts(path.join(__dirname, '..', '..', 'lib', 'screens',
+      'user', 'my_applications_screen.dart'));
   // [ISG2] 저장값만 읽으면 이 계약 이전 기록에서 근무 **다음 날**이 보인다.
   //   실효 마감(min(저장값, 근무 시작))을 읽고, 표기는 KST 로 고정한다.
   assert.ok(f.includes('app.effectiveInviteDeadline'),

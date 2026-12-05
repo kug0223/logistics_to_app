@@ -6,6 +6,7 @@ import '../../../models/core/work_detail_data.dart';
 import '../../../models/ui/day_staffing_row.dart';
 import '../../../services/contract_service.dart';
 import '../../../services/firestore_service.dart';
+import '../../../utils/perf_log.dart';
 
 /// [R8 O03] 일자별 인력 현황 화면이 **읽는** 것들.
 ///
@@ -45,6 +46,9 @@ class DayApplicantsReads {
     ContractService? contracts,
   }) {
     final cs = contracts ?? ContractService();
+    // 실제로 나가는 호출마다 소요·성공·건수 한 줄(ALFIT_PERF 빌드에서만).
+    //   공유되는 진행 중 요청은 출발하는 곳에서 한 번만 잰다.
+    const ev = 'PERF_DLG.day.call';
     // [ADMIN-APPLICANTS-POSTCONFIRM] 근무 이력(hasWorked)과 노쇼(noShow)는 같은 날의 같은
     //   GetAdminAttendances 를 따로 두 번 불렀다. 한 로드에서 동시에 출발하므로 **진행 중인**
     //   요청 하나를 함께 쓴다 — 끝나면 바로 놓아 다음 로드는 새로 읽는다(결과 보관 없음).
@@ -57,8 +61,9 @@ class DayApplicantsReads {
       final key = '$businessId|${date.millisecondsSinceEpoch}';
       final inFlight = dayAttendance[key];
       if (inFlight != null) return inFlight;
-      final request =
-          svc.getAttendanceByDateWithLimit(businessId: businessId, date: date);
+      final request = PerfLog.timed(ev, 'dayAttendance',
+          () => svc.getAttendanceByDateWithLimit(businessId: businessId, date: date),
+          count: (r) => r.rows.length);
       dayAttendance[key] = request;
       void release() {
         if (identical(dayAttendance[key], request)) dayAttendance.remove(key);
@@ -86,7 +91,9 @@ class DayApplicantsReads {
     //   위와 같은 규칙 — 진행 중인 요청만 함께 쓰고 끝나면 놓는다(CF 2→1).
     Future<List<Map<String, dynamic>>> reviewDay(String businessId, DateTime date) =>
         shared('review|$businessId|${date.millisecondsSinceEpoch}',
-            () => svc.fetchDayApplicantReviewRaw(date: date, businessId: businessId));
+            () => PerfLog.timed(ev, 'applicantReview',
+                () => svc.fetchDayApplicantReviewRaw(date: date, businessId: businessId),
+                count: (r) => r.length));
     return DayApplicantsReads(
       pendingApplications: ({required date, required businessId, purpose}) =>
           svc.getPendingApplicationsByDateAndBusiness(
@@ -96,11 +103,15 @@ class DayApplicantsReads {
                   : null),
       confirmedWorkers: ({required date, required businessId}) => shared(
           'confirmed|$businessId|${date.millisecondsSinceEpoch}',
-          () => svc.getConfirmedWorkersByDateAndBusinessOrThrow(
-              date: date, businessId: businessId)),
+          () => PerfLog.timed(ev, 'confirmedWorkers',
+              () => svc.getConfirmedWorkersByDateAndBusinessOrThrow(
+                  date: date, businessId: businessId),
+              count: (r) => r.length)),
       dayStaffing: ({required businessId, required dayStartMs}) =>
-          svc.getDayStaffingDetail(
-              businessId: businessId, dayStartMs: dayStartMs),
+          PerfLog.timed(ev, 'dayStaffing',
+              () => svc.getDayStaffingDetail(
+                  businessId: businessId, dayStartMs: dayStartMs),
+              count: (r) => r.length),
       dayInvitations: ({required date, required businessId}) =>
           svc.getDayInvitationsByDateAndBusiness(
               date: date, businessId: businessId,
@@ -111,18 +122,23 @@ class DayApplicantsReads {
       noShowApplicationIds: ({required businessId, required date}) =>
           svc.getNoShowApplicationIdsByDate(businessId: businessId, date: date,
               attendances: sharedDay(businessId, date)),
-      usersBatch: (uids, {required businessId, purpose}) =>
-          svc.getUsersBatch(uids, businessId: businessId, purpose: purpose),
+      usersBatch: (uids, {required businessId, purpose}) => PerfLog.timed(
+          ev, 'usersBatch',
+          () => svc.getUsersBatch(uids, businessId: businessId, purpose: purpose),
+          count: (r) => r.length),
       weeklyAttendance: ({required businessId, required weekStart,
               required weekEnd}) =>
-          svc.getWeeklyAttendanceByBusiness(
-              businessId: businessId, weekStart: weekStart, weekEnd: weekEnd),
-      slotWorkDetailCapacities: (toId, slotId) =>
-          svc.getSlotWorkDetailCapacities(toId, slotId),
+          PerfLog.timed(ev, 'weeklyAttendance',
+              () => svc.getWeeklyAttendanceByBusiness(
+                  businessId: businessId, weekStart: weekStart, weekEnd: weekEnd),
+              count: (r) => r.length),
+      slotWorkDetailCapacities: (toId, slotId) => PerfLog.timed(
+          ev, 'slotCapacities', () => svc.getSlotWorkDetailCapacities(toId, slotId)),
       slotWorkDetails: (toId, slotId) => svc.getSlotWorkDetails(toId, slotId),
-      to: (toId) => svc.getTO(toId),
-      contractStatusBatch: (ids, {required businessId}) =>
-          cs.getContractStatusBatch(ids, businessId: businessId),
+      to: (toId) => PerfLog.timed(ev, 'to', () => svc.getTO(toId)),
+      contractStatusBatch: (ids, {required businessId}) => PerfLog.timed(
+          ev, 'contractStatus',
+          () => cs.getContractStatusBatch(ids, businessId: businessId)),
       // [NOSHOW-CONTRACT-GUARD] 실패·조회 상한 도달을 **던지는** 읽기.
       //   [STATUS-DIALOG-READS.27] 같은 날 공유 응답에서 상한 도달을 여기서 던진다 —
       //   예전 `getAttendanceForKstDays(first: date, last: date)` 와 같은 창·같은 판정이다.

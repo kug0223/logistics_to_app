@@ -9,6 +9,7 @@
  *   RA1_L10_NEGCTL=1 이면 srvHomeUnclosed 결과만 출력한다(이전 원문 사본과 같은 fixture 대사용).
  */
 process.env.TZ = 'UTC';
+const {readServerSource} = require('./support/server_source');
 const {test} = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
@@ -242,20 +243,37 @@ if (NEG) {
   });
 
   test('WHB-07 원문 배선 — 기존 endpoint 7개는 helper 위임만 · 묶음은 공통 onCall · 허용 목록에 보완 요청 없음', () => {
-    const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+    const SRC = readServerSource();
     const thin = {
-      callableGetMyApplications: 'return srvReadMyApplications(request.auth.uid, request.data);',
-      getMyMonthlyAttendances: 'return srvReadMyMonthlyAttendances(request.auth.uid, request.data);',
+      // [R4-T2] 인증 장치 requireAuth 가 돌려준 uid 를 위임(아래에서 그 한 줄도 본다)
+      callableGetMyApplications: 'return srvReadMyApplications(callerUid, request.data);',
+      // [R3-T2] 인증 장치 requireAuth 가 돌려준 uid 를 위임(아래에서 그 한 줄도 본다)
+      getMyMonthlyAttendances: 'return srvReadMyMonthlyAttendances(callerUid, request.data);',
       callableGetPublishedTOs: 'return srvReadPublishedTOs(request.data);',
-      callableGetMyIdCardRequests: 'return srvReadMyIdCardRequests(request.auth.uid, request.data);',
-      callableGetMyRenewalProposals: 'return srvReadMyRenewalProposals(request.auth.uid);',
-      getMyContracts: 'return srvReadMyContracts(request.auth.uid, request.data);',
-      callableGetLegalReadiness: 'return srvReadLegalReadiness(request.auth.uid);',
+      // [R2-T2] 인증 장치 requireAuth 가 돌려준 uid 를 위임(아래에서 그 한 줄도 본다)
+      callableGetMyIdCardRequests: 'return srvReadMyIdCardRequests(callerUid, request.data);',
+      // [R4-T2] 위와 같다
+      callableGetMyRenewalProposals: 'return srvReadMyRenewalProposals(callerUid);',
+      getMyContracts: 'return srvReadMyContracts(callerUid, request.data);',
+      // [R1-T2] 인증 장치 requireAuth 가 돌려준 uid 를 위임(아래에서 그 한 줄도 본다)
+      callableGetLegalReadiness: 'return srvReadLegalReadiness(callerUid);',
     };
     for (const [n, line] of Object.entries(thin)) {
       const i = SRC.indexOf(`export const ${n} = onCall(`);
-      const body = SRC.slice(i, SRC.indexOf('\n);\n', i));
+      let body = SRC.slice(i, SRC.indexOf('\n);\n', i));
+      // [bundle3] handler 본문을 이름 있는 함수(srvHandle*)로 옮긴 endpoint — 그 함수 본문에서 같은 위임 한 줄을 본다
+      //   (callableGetReadBundle 과 같은 함수를 쓰려고 옮겼을 뿐 · 본문 불변).
+      const m = /^\s*(srvHandle\w+)\s*$/m.exec(body);
+      if (m) {
+        const j = SRC.indexOf(`async function ${m[1]}(`);
+        assert.ok(j > 0, `${n}: ${m[1]} 본문`);
+        body = SRC.slice(j, SRC.indexOf('\n}\n', j));
+      }
       assert.ok(body.includes(line), n);
+      if (n !== 'callableGetPublishedTOs') {
+        assert.ok(body.includes('const callerUid = requireAuth(request);'), n);
+      }
+      if (n === 'callableGetPublishedTOs') assert.ok(body.includes('requireAuth(request);'), n);
     }
     const i = SRC.indexOf('export const callableGetWorkerHomeBundle = onCall(');
     assert.ok(i > 0);

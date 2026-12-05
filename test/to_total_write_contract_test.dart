@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 /// [R9 O01] 공고 합계(`to.totalPending` / `to.totalConfirmed`) 쓰기 계약.
 ///
@@ -22,7 +23,7 @@ import 'package:flutter_test/flutter_test.dart';
 ///
 ///   슬롯·업무 축은 7차부터 transaction 이 지킨다(TTW-C, 변경 없음).
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readRepoSource(p);
 String _codeOf(String b) => b
     .split('\n')
     .where((l) => !l.trimLeft().startsWith('//') && !l.trimLeft().startsWith('*'))

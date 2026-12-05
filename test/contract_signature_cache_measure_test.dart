@@ -15,8 +15,9 @@ import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readAppSource(p);
 
 void main() {
   // ══════════════════════════════════════════════════════════════════

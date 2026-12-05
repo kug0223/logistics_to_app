@@ -232,16 +232,17 @@ void main() {
       expect(_make(wageStatus: AttendanceModel.wagePending).wageStatusLabel, equals('미계산'));
     });
 
-    test('calculated → 검토중', () {
-      expect(_make(wageStatus: AttendanceModel.wageCalculated).wageStatusLabel, equals('검토중'));
+    // [R6-B J31 · A7 §5] 상태 이름 = 상태 표(의도된 기대 변경) — 급여 '검토중'→'정산 중' · '송금완료'→'이체 완료'(A7 §5-12·13)
+    test('calculated → 정산 중', () {
+      expect(_make(wageStatus: AttendanceModel.wageCalculated).wageStatusLabel, equals('정산 중'));
     });
 
     test('confirmed → 확정', () {
       expect(_make(wageStatus: AttendanceModel.wageConfirmed).wageStatusLabel, equals('확정'));
     });
 
-    test('transferred → 송금완료', () {
-      expect(_make(wageStatus: AttendanceModel.wageTransferred).wageStatusLabel, equals('송금완료'));
+    test('transferred → 이체 완료', () {
+      expect(_make(wageStatus: AttendanceModel.wageTransferred).wageStatusLabel, equals('이체 완료'));
     });
 
     test('알 수 없는 wageStatus → 미계산 (기본값)', () {

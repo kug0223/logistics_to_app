@@ -8,6 +8,7 @@ import 'package:ALfit/utils/navigation_key.dart';
 import 'package:ALfit/utils/toast_helper.dart';
 
 import 'support/visible_text.dart';
+import 'support/server_source.dart';
 
 /// [AUD-3 M4] 승인된 중간정산 처리가 '계좌 스냅샷' 으로 거절될 때 — 다음 할 일('승인 취소' → 계좌 갱신 → 다시 승인)을 말한다.
 ///   거절 모양은 서버 원문 callableProcessInterimSettlement 의
@@ -54,7 +55,7 @@ void main() {
         interimProcessStaleSnapshotMessage);
     expect(interimProcessErrorMessage(withCode('급여 계좌 스냅샷 확인이 필요합니다: a (stalePaymentSnapshot)', {'code': 3})),
         interimProcessStaleSnapshotMessage);
-    final idx = File('functions/src/index.ts').readAsStringSync();
+    final idx = readRepoSource('functions/src/index.ts');
     final p = idx.substring(idx.indexOf('export const callableProcessInterimSettlement'),
         idx.indexOf('export const callableRejectInterimSettlement'));
     expect(p.contains('{code: piAcctBlock, attendanceId: snap.id}'), isTrue, reason: '서버가 구조화 code 를 싣는다(판정296)');
@@ -73,16 +74,16 @@ void main() {
       expect(s.contains('다시 승인'), isTrue);
     }
     expect(interimProcessStaleSnapshotMessage.contains('급여 금액은 그대로 유지됩니다'), isTrue);
-    final dash = File('lib/screens/business_admin/payroll/payroll_payment_dashboard_screen.dart').readAsStringSync();
+    final dash = readRepoSource('lib/screens/business_admin/payroll/payroll_payment_dashboard_screen.dart');
     expect(dash.contains("child: const Text('승인 취소')"), isTrue, reason: '안내가 가리키는 버튼이 실제로 있다');
   });
 
   test('P6 호출부 · 서버 거절 모양(계약) 핀', () {
-    final dash = File('lib/screens/business_admin/payroll/payroll_payment_dashboard_screen.dart').readAsStringSync();
+    final dash = readRepoSource('lib/screens/business_admin/payroll/payroll_payment_dashboard_screen.dart');
     final body = dash.substring(dash.indexOf('Future<void> _processSettlement('), dash.indexOf('Future<void> _rejectSettlement('));
     expect(body.contains('ToastHelper.showError(interimProcessErrorMessage(e));'), isTrue);
     expect(body.contains(r'$e'), isFalse);
-    final idx = File('functions/src/index.ts').readAsStringSync();
+    final idx = readRepoSource('functions/src/index.ts');
     final p = idx.substring(idx.indexOf('export const callableProcessInterimSettlement'),
         idx.indexOf('export const callableRejectInterimSettlement'));
     expect(p.contains(r'`급여 계좌 스냅샷 확인이 필요합니다: ${snap.id} (${piAcctBlock})`'), isTrue,

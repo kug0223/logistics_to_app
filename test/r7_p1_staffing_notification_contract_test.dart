@@ -16,11 +16,12 @@ import 'package:ALfit/models/core/attendance_model.dart';
 import 'package:ALfit/models/core/notification_model.dart';
 import 'package:ALfit/models/ui/invite_capacity_state.dart';
 import 'package:ALfit/utils/notification_retention.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String s) =>
@@ -247,10 +248,14 @@ void main() {
         expect(s.contains('미요청 \$requestableCount명'), false, reason: p);
       }
       // 개별 상태는 그대로 각자 남는다 — 합치지 않았다.
+      //   [R5-T2] 상태 → 배지는 표시 표 IdCardBadgePresentations(lib/presentation/id_card_badge_table.dart) 한 곳 —
+      //   getStatusInfo 는 그 표를 읽는다(같은 답 · test/presentation/id_card_badge_table_test.dart).
       final helper = _codeOf(_src('lib/utils/id_card_helper.dart'));
-      expect(helper.contains("case 'expired'"), true);
-      expect(helper.contains("case 'rejected'"), true);
-      expect(helper.contains("case 'none'"), true);
+      expect(helper.contains('IdCardBadgePresentations.of(status)'), true);
+      final table = _codeOf(_src('lib/presentation/id_card_badge_table.dart'));
+      expect(table.contains('IdCardBadgeStatus.expired: IdCardBadgeLook('), true);
+      expect(table.contains('IdCardBadgeStatus.rejected: IdCardBadgeLook('), true);
+      expect(table.contains('IdCardBadgeStatus.none: IdCardBadgeLook('), true);
     });
 
     test('P1-5-a bulk UI는 2명 이상일 때만 선다', () {
@@ -271,15 +276,24 @@ void main() {
       expect(s.contains('최근 90일 노쇼'), true);
     });
 
-    test('P1-6-b 완료된 것은 gray — green은 확정에 쓴다', () {
-      final helper = _codeOf(_src('lib/utils/id_card_helper.dart'));
-      final i = helper.indexOf("case 'approved':");
-      expect(helper.substring(i, i + 200).contains('AppColors.grey500'), true);
+    test('P1-6-b 신분증 완료는 gray · 계약 완료는 계약 표 success(R6 J32 A7-24)', () {
+      // [R5-T2] 배지 값은 표시 표(id_card_badge_table.dart) 한 곳.
+      final table = _codeOf(_src('lib/presentation/id_card_badge_table.dart'));
+      final i = table.indexOf('IdCardBadgeStatus.approved: IdCardBadgeLook(');
+      expect(i, greaterThan(-1));
+      expect(table.substring(i, table.indexOf('),', i)).contains('AppColors.grey500'), true);
+      // [R6-A J32 · 판정 ④a A7 §5-24 '계약 완료 grey → success'] 예전 '완료는 gray' 고정은 판정으로 바뀌었다(의도된 기대 변경).
+      //   두 화면의 계약 완료 칩은 손 색 없이 계약 표(관리자)에 위임 — 표 값은 '완료' · success 짝.
+      final ct = _codeOf(_src('lib/presentation/status_tables.dart'));
+      expect(ct.contains("ContractStatus.completed: _P('계약 완료', _T.success, short: '완료'"), true);
       for (final p in [_day, _work]) {
         final s = _codeOf(_src(p));
-        final j = s.indexOf("'계약완료'");
-        expect(s.substring(j - 200, j + 200).contains('successDark'), false,
-            reason: p);
+        expect(s.contains("'계약완료'"), false, reason: p);
+        final j = s.indexOf("case 'completed'");
+        expect(j, greaterThan(-1), reason: p);
+        final seg = s.substring(j, s.indexOf('case ', j + 5)); // 이 갈래 본문(다음 case 앞까지)
+        expect(seg.contains('StatusPresentations.ofContract'), true, reason: p);
+        expect(seg.contains('AppColors.grey'), false, reason: p);
       }
     });
 
@@ -287,7 +301,8 @@ void main() {
       for (final p in [_day, _work]) {
         expect(_codeOf(_src(p)).contains('계약서 작성 필요'), true, reason: p);
       }
-      expect(_codeOf(_src('lib/utils/id_card_helper.dart'))
+      // [R5-T2] 배지 문구는 표시 표(id_card_badge_table.dart) 한 곳.
+      expect(_codeOf(_src('lib/presentation/id_card_badge_table.dart'))
           .contains('신분증 재요청 필요'), true);
     });
 

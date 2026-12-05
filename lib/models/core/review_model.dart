@@ -38,11 +38,11 @@ class ReviewModel {
 
   /// Firestore에서 변환
   factory ReviewModel.fromMap(Map<String, dynamic> map, String id) {
-    final workDate = (map['workDate'] as Timestamp?)?.toDate().toLocal();
+    final workDate = (map['workDate'] as Timestamp?)?.toDate();
     if (workDate == null) {
       throw ArgumentError('ReviewModel: workDate is missing (id=$id)');
     }
-    final createdAt = (map['createdAt'] as Timestamp?)?.toDate().toLocal();
+    final createdAt = (map['createdAt'] as Timestamp?)?.toDate();
     if (createdAt == null) {
       throw ArgumentError('ReviewModel: createdAt is missing (id=$id)');
     }
@@ -60,7 +60,7 @@ class ReviewModel {
       comment: map['comment'],
       wouldRehire: map['wouldRehire'] ?? true,
       createdAt: createdAt,
-      updatedAt: (map['updatedAt'] as Timestamp?)?.toDate().toLocal(),
+      updatedAt: (map['updatedAt'] as Timestamp?)?.toDate(),
     );
   }
 

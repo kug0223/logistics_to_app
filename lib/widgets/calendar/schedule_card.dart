@@ -14,6 +14,8 @@ import '../../utils/expected_daily_wage.dart';
 import '../dialogs/schedule_detail_dialog.dart';
 import '../dialogs/wage/wage_detail_dialog.dart';
 import '../../theme/app_colors.dart';
+import '../../presentation/presentation.dart';
+import '../../time/app_clock.dart';
 import '../../models/core/insurance_rate_model.dart';
 import '../common/tax_deduction_badge.dart';
 import '../work_type_icon.dart';
@@ -119,7 +121,7 @@ class ScheduleCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
+            color: AppColors.shadow04,
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -399,14 +401,14 @@ class ScheduleCard extends StatelessWidget {
       user: null,
       // 실패는 바로 잡아 둔다 — 다이얼로그가 붙기 전에 실패해도 처리되지 않은 오류가 되지 않게.
       //   실패면 예전 기본 표기(이름 없음 · 사업장 생략)로 그린다.
-      userLoader: firestoreService.getUser(application.uid).catchError((Object e) {
+      userLoader: firestoreService.getUser(application.uid).catchError((Object e) {  // err-ok: J14 선택 필드(근로자 이름)만 생략 표기 — 급여 명세 금액·항목은 그대로(판정 A 선택 이름 필드)
         debugPrint('⚠️ 급여 명세 근로자 조회 실패: $e');
         return null;
       }),
       businessNameLoader: firestoreService
-          .getBusinessById(application.businessId)
+          .getBusinessByIdOrThrow(application.businessId)
           .then<String?>((b) => b?.name)
-          .catchError((Object e) {
+          .catchError((Object e) {  // err-ok: J14 선택 필드(사업장 이름)만 생략 — 급여 명세 금액·항목은 그대로(판정 A 선택 이름 필드)
         debugPrint('⚠️ 급여 명세 사업장 조회 실패: $e');
         return null;
       }),
@@ -431,54 +433,38 @@ class ScheduleCard extends StatelessWidget {
     );
   }
 
-  /// 상태 정보 가져오기
+  /// 이 카드가 상태 표(근로자 쪽 짧은 이름)로 그리는 지원 상태 — 표에 있어도 여기 없던 값(초대·만료)은 예전처럼 '알 수 없음'.
+  static const _tableStatuses = {
+    AppStatus.confirmed,
+    AppStatus.pending,
+    AppStatus.contractPending,
+    AppStatus.rejected,
+    AppStatus.canceled,
+    AppStatus.autoCanceled,
+  };
+
+  /// [J32] 근태 결말 배지의 아이콘(카드 전용) — 근태 상태 표는 아이콘을 두지 않는다(표에 넣으면 다른 화면 표시가 바뀐다).
+  static IconData? _attendanceOutcomeIcon(String status) => switch (status) {
+        // presentation-ok: J32 승인 예외 — 카드 전용 아이콘만 · 문구·색은 StatusPresentations.ofAttendance
+        AttendanceModel.statusNoShow => Icons.cancel,
+        // presentation-ok: J32 승인 예외 — 카드 전용 아이콘만 · 문구·색은 StatusPresentations.ofAttendance
+        AttendanceModel.statusAbsent => Icons.event_busy,
+        _ => null,
+      };
+
+  /// 상태 정보 가져오기 — 문구·색·아이콘은 [StatusPresentations](근로자 · 짧은 이름).
   _StatusInfo _getStatusInfo(String status) {
-    switch (status) {
-      case AppStatus.confirmed:
-        return _StatusInfo(
-          color: AppColors.successDark, bg: AppColors.successBg,
-          text: '확정',
-          icon: Icons.check_circle,
-        );
-      case AppStatus.pending:
-        return _StatusInfo(
-          color: AppColors.warningDark, bg: AppColors.warningBg,
-          text: '대기',
-          icon: Icons.schedule,
-        );
-      case AppStatus.contractPending:
-        return _StatusInfo(
-          // [DU576] 일반정보 상태 계약 진행 중 = brandSurface/brand(판정139 §3 PP-STATUS-PAIR · info 짝 4.03 미달 → 약 4.99).
-          color: AppColors.brand, bg: AppColors.brandSurface,
-          text: '계약 진행 중',
-          icon: Icons.assignment_outlined,
-        );
-      case AppStatus.rejected:
-        return _StatusInfo(
-          // [DU576] 지원 거절 결과 = 중립 grey100/textSecondary(판정139 §3 · 노쇼 error 짝은 그대로).
-          color: AppColors.textSecondary, bg: AppColors.grey100,
-          text: '거절',
-          icon: Icons.cancel,
-        );
-      case AppStatus.canceled:
-        return _StatusInfo(
-          color: AppColors.textSecondary, bg: AppColors.grey100,
-          text: '취소',
-          icon: Icons.remove_circle_outline,
-        );
-      case AppStatus.autoCanceled:
-        return _StatusInfo(
-          color: AppColors.textSecondary, bg: AppColors.grey100,
-          text: '자동 취소',
-          icon: Icons.block,
-        );
-      default:
-        return _StatusInfo(
-          color: AppColors.textSecondary, bg: AppColors.grey100,
-          text: '알 수 없음',
-          icon: Icons.help_outline,
-        );
+    if (!_tableStatuses.contains(status)) {
+      // 표의 모르는 값은 '확인 필요'(J31) — 이 카드는 판정 전까지 예전 '알 수 없음'을 유지한다.
+      return _StatusInfo(
+        color: AppColors.textSecondary, bg: AppColors.grey100,
+        text: '알 수 없음',
+        icon: Icons.help_outline,
+      );
     }
+    final p = StatusPresentations.ofApplication(status, audience: StatusAudience.worker);
+    final c = p.tone.colors;
+    return _StatusInfo(color: c.fg, bg: c.bg, text: p.short, icon: p.icon!);
   }
 
   /// ✅ 출근 기록 기반 표시 상태 결정
@@ -487,21 +473,22 @@ class ScheduleCard extends StatelessWidget {
     //   CONTRACT_PENDING 으로 남은 노쇼 근무가 `계약 진행 중`으로 보였다(DEV 실측).
     if (AppStatus.confirmedStatuses.contains(application.status) &&
         attendance != null) {
-      if (attendance!.status == AttendanceModel.statusNoShow) {
-        return _StatusInfo(
-          text: '노쇼',
-          color: AppColors.errorDark, bg: AppColors.errorBg,
-          icon: Icons.cancel,
-        );
+      // [J32] 문구·색은 근태 상태 표(노쇼·결근 = error 짝 · DU576/판정139 §3 와 같은 값) · 아이콘만 이 카드 것.
+      final outcomeIcon = _attendanceOutcomeIcon(attendance!.status);
+      if (outcomeIcon != null) {
+        final p = StatusPresentations.ofAttendance(attendance!.status);
+        final c = p.tone.colors;
+        return _StatusInfo(text: p.label, color: c.fg, bg: c.bg, icon: outcomeIcon);
       }
-      if (attendance!.status == AttendanceModel.statusAbsent) {
-        return _StatusInfo(
-          text: '결근',
-          // [DU576] 명시 결근 결과 = errorBg/errorDark(판정139 §3 · 출근 기록 없음 · 정산 대기 warning 짝은 그대로).
-          color: AppColors.errorDark, bg: AppColors.errorBg,
-          icon: Icons.event_busy,
-        );
-      }
+    }
+
+    // [B2 · 2026-12-02] 근무일이 지났는데 계약이 끝나지 않았으면 `계약 진행 중` 이 아니다(내 지원 배지와 같은 이름 · 서버 상태 그대로).
+    if (application.isContractPendingPastWorkAt(AppClock.now())) {
+      return _StatusInfo(
+        text: '계약 미완료',
+        color: AppColors.warningDark, bg: AppColors.warningBg,
+        icon: Icons.assignment_late_outlined,
+      );
     }
 
     // 1. CONFIRMED가 아니면 기존 로직
@@ -512,7 +499,7 @@ class ScheduleCard extends StatelessWidget {
     // 2. attendance 없으면 "확정" — 단, 출근 기록 없이 예정 시간이 끝났으면
     //    더 이상 앞으로의 약속이 아니다(DEV 실측 Zdn7).
     if (attendance == null || attendance!.checkIn == null) {
-      if (application.hasShiftEndedAt(DateTime.now())) {
+      if (application.hasShiftEndedAt(AppClock.now())) {
         return _StatusInfo(
           text: '출근 기록 없음',
           color: AppColors.warningDark, bg: AppColors.warningBg,
@@ -539,6 +526,7 @@ class ScheduleCard extends StatelessWidget {
     }
 
     // 5. 급여 계산 완료 — 관리자 마감 대기
+    // presentation-ok: PP-STATUS-PAIR 정산대기 고유 분기 유지(A7_design §5-12)
     if (attendance!.wageStatus == 'calculated') {
       return _StatusInfo(
         text: '정산 대기',
@@ -560,6 +548,14 @@ class ScheduleCard extends StatelessWidget {
 
     // 7. 출근만 완료
     if (attendance!.checkIn != null) {
+      // [B2 · 2026-12-02] 그 날 예정 종료가 지났는데 퇴근이 없으면 `근무 중` 이 아니다(내 지원·홈과 같은 사실).
+      if (application.hasShiftEndedOn(attendance!.workDate, AppClock.now())) {
+        return _StatusInfo(
+          text: '퇴근 기록 없음',
+          color: AppColors.warningDark, bg: AppColors.warningBg,
+          icon: Icons.logout,
+        );
+      }
       return _StatusInfo(
         text: '근무 중',
         // [DU576] 근무 중 = successBg/successDark(판정139 §3 · 확정과는 이름 · 아이콘으로 구별).

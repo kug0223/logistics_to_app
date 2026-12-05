@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../time/time.dart';
+
 /// [PERF-P2 · 판정289 §6 C289-05] 홈 추천 카드 "마지막 성공" 표시 캐시 — **모듈만**(홈 통합은 P1 뒤 별도 셀).
 ///
 /// ## 무엇을 담는가 (allowlist)
@@ -33,7 +35,7 @@ class HomeRecommendCache {
     HomeRecommendStore? store,
     DateTime Function()? clock,
   })  : _store = store ?? RamHomeRecommendStore(),
-        _clock = clock ?? DateTime.now;
+        _clock = clock ?? AppClock.now;
 
   /// [impl_12] 앱 프로세스 하나의 공용 인스턴스(RAM) — 홈이 읽고 쓰고, UserProvider 가 로그아웃·전환·탈퇴에서 무효화한다.
   static final HomeRecommendCache shared = HomeRecommendCache();

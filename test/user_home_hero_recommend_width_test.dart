@@ -62,6 +62,7 @@ import 'package:ALfit/theme/app_text_styles.dart';
 import 'support/checkin_contract_fixture.dart';
 import 'support/visible_text.dart';
 import 'package:ALfit/utils/format_helper.dart';
+import 'support/app_source.dart';
 
 // ══ 공용 ════════════════════════════════════════════════════════════════
 
@@ -69,13 +70,23 @@ const _headline = '언제 일하고 싶으세요?';
 const _subtitle = '일할 날짜를 선택해보세요.';
 const _more = '날짜 더보기';
 const _legend = '확정 근무';
+// [F2 · 판정286/UH086 — 날짜 Hero 머리(제목 `언제 일하고 싶으세요?`·부제목·`날짜 더보기`)는 섹션
+//   「날짜별 일정 · 일자리」(user_home_hero.dart _sectionHeader) + 띠 아래 행동 `날짜 선택` 으로 대체됐다.
+//   R 셀의 같은 뜻(머리·입구 글자 소실 0)은 현 머리·입구로 본다. W 셀은 옛 측정 근거라 그대로 둔다.]
+const _areaTitle = '날짜별 일정 · 일자리';
+const _entry = '날짜 선택';
+// [F2 · D] 대상 구조 삭제 — 사유 있는 skip(몰래 삭제 0).
+const _kHeroGone = '[F2] 판정286/UH086 — 날짜 Hero 머리(제목·부제목·날짜 더보기) 블록과 [DATE-HERO-ONE-LINE] 마커 삭제. '
+    '현 날짜 영역(머리·범례·날짜 선택 Wrap)의 넘침·말줄임·축소 0 은 worker_home_285 WH-5(320 · 배율별 렌더)·WH-2(범례)가 본다';
+const _kStripCountGone = '[F2] 판정286 — 날짜 띠의 공고 수 라벨([DATE-STRIP-COUNT-CLIP])이 삭제됐다(띠/시트 공고 표현 0). '
+    '대응: worker_home_285 WH-8(띠/시트 공고 표현 0) · 띠 칸 렌더 넘침 0 은 WH-5';
 
 /// `ResponsiveHelper.getScale` 과 같은 계단.
 double _scaleOf(double w) => w < 360 ? 0.85 : (w < 400 ? 0.9 : 1.0);
 
 const _widths = <double>[320, 360, 390, 411];
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readAppSource(p);
 
 double _tw(String text, TextStyle style, {double scale = 1.0}) {
   final tp = TextPainter(
@@ -526,10 +537,10 @@ void main() {
           );
           expect(tester.takeException(), isNull,
               reason: '${w.toInt()}dp x$sc 에서 overflow/예외');
-          // 제목·부제목·입구가 모두 살아 있다(글자 소실 0).
-          expect(findVisibleText(_headline), findsOneWidget); // [DU1 후속15] keepWords 결합 문자 — 보이는 글자로
-          expect(find.text(_subtitle), findsOneWidget);
-          expect(find.text(_more), findsOneWidget);
+          // 제목·입구가 모두 살아 있다(글자 소실 0).
+          // [F2 · 머리 제목 → 「날짜별 일정 · 일자리」 · 입구 `날짜 더보기` → `날짜 선택` · 부제목은 판정286 으로 삭제(대응 없음)]
+          expect(findVisibleText(_areaTitle), findsOneWidget);
+          expect(findVisibleText(_entry), findsOneWidget);
         });
       }
     }
@@ -561,7 +572,8 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       // 근태 1건이 `상하차` 경험을 만들어 가장 긴 사유가 선택된다.
-      expect(find.text('내 업무 경험과 일치'), findsOneWidget);
+      // [F2 · 경험 사유 문구 '내 업무 경험과 일치' → '경험 있는 업무'(user_home_recommend.dart 추천 사유 2순위)]
+      expect(find.text('경험 있는 업무'), findsOneWidget);
     });
 
     testWidgets('R-L 범례가 있어도 넘치지 않는다 (부제목 줄이 늘어난다)',
@@ -577,7 +589,7 @@ void main() {
         );
         expect(tester.takeException(), isNull, reason: '${w.toInt()}dp');
         expect(find.text(_legend), findsOneWidget);
-        expect(find.text(_more), findsOneWidget);
+        expect(findVisibleText(_entry), findsOneWidget); // [F2 · `날짜 더보기` → `날짜 선택`(띠 아래 행동)]
       }
     });
   });
@@ -603,7 +615,7 @@ void main() {
       return src.substring(i, j);
     }
 
-    test('S1 제목은 전폭을 쓴다 — 같은 줄에 고정 폭 형제가 없다', () {
+    test('S1 제목은 전폭을 쓴다 — 같은 줄에 고정 폭 형제가 없다', skip: _kHeroGone, () {
       final b = heroBlock();
       // [DU-VQ-01] 날짜 탐색 제목은 섹션 크기(sectionTitle) — 확정 카드와 경쟁하지 않게(토큰 heroTitle 은 그대로)
       expect(b.contains("Text(TextLayout.keepWords('언제 일하고 싶으세요?'), style: AppTextStyles.sectionTitle())"),
@@ -618,7 +630,7 @@ void main() {
       expect(between.contains('Expanded('), isFalse);
     });
 
-    test('S2 더보기·범례는 부제목 줄의 Wrap 안에 있다', () {
+    test('S2 더보기·범례는 부제목 줄의 Wrap 안에 있다', skip: _kHeroGone, () {
       final b = heroBlock();
       expect(b.contains('alignment: WrapAlignment.spaceBetween'), isTrue);
       expect(b.contains("Text('날짜 더보기'"), isTrue);
@@ -655,7 +667,8 @@ void main() {
     });
 
     test('S4 금지 수단을 쓰지 않았다', () {
-      for (final b in [heroBlock(), cardBlock()]) {
+      // [F2 · Hero 머리 블록은 판정286 으로 삭제 — 현 날짜 영역은 worker_home_285 WH-5 가 렌더로 본다. 카드 블록 계약은 그대로]
+      for (final b in [cardBlock()]) {
         for (final banned in [
           'FittedBox',
           'Transform.scale',
@@ -672,7 +685,7 @@ void main() {
       }
     });
 
-    test('S7 공고수 라벨에 고정 높이 봉투가 없다', () {
+    test('S7 공고수 라벨에 고정 높이 봉투가 없다', skip: _kStripCountGone, () {
       // [DATE-STRIP-COUNT-CLIP] `height: 14 * s` 가 12sp 한글(17.0px)을 담아
       //   아래가 잘렸다. 글자가 자리를 정하고, 없는 날은 같은 크기로 감춘다.
       final i = src.indexOf('[DATE-STRIP-COUNT-CLIP]');
@@ -737,7 +750,8 @@ void main() {
     test('S6 폭별 magic number 분기가 없다', () {
       // 주석에는 측정값(320dp 180.9 …)이 들어 있다 — 그것은 근거다.
       //   금지하는 것은 **코드의 폭 분기**다. 실행문만 본다.
-      for (final b in [heroBlock(), cardBlock()]) {
+      // [F2 · 위 S4 와 같음 — 카드 블록만]
+      for (final b in [cardBlock()]) {
         final code = b
             .split(RegExp(r'\r?\n'))
             .where((l) => !l.trimLeft().startsWith('//'))

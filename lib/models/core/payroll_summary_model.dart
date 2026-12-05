@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+import '../../time/time.dart';
+import '../../presentation/money_format.dart';
 
 class PayrollWorkerSummary {
   final String workerId;
@@ -40,7 +42,6 @@ class PayrollWorkerSummary {
 }
 
 class PayrollSummaryModel {
-  static final _commaRe = RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))');
 
   final String id; // {businessId}_{YYYY-MM}
   final String businessId;
@@ -74,13 +75,13 @@ class PayrollSummaryModel {
     // updatedAt: Firestore native Timestamp 또는 CF 응답의 {_seconds, _nanoseconds} 맵 둘 다 처리
     final rawTs = data['updatedAt'];
     final updatedAt = rawTs is Timestamp
-        ? rawTs.toDate().toLocal()
+        ? rawTs.toDate()
         : rawTs is Map
             ? DateTime.fromMillisecondsSinceEpoch(
                 ((rawTs['_seconds'] as num?)?.toInt() ?? 0) * 1000 +
                     ((rawTs['_nanoseconds'] as num?)?.toInt() ?? 0) ~/ 1000000,
-              ).toLocal()
-            : DateTime.now();
+              )
+            : AppClock.now();
     final workersRaw = Map<String, dynamic>.from((data['workers'] as Map?) ?? {});
     // [SAFETY] Firestore 내부 타입(_JsonMap)은 직접 as Map<String, dynamic> 캐스팅 실패 가능 — from()으로 안전 변환
     final workers = Map.fromEntries(
@@ -115,7 +116,7 @@ class PayrollSummaryModel {
     return PayrollSummaryModel.fromMap(raw as Map<String, dynamic>, doc.id);
   }
 
-  // [SCHEMA-09] 역직렬화 실패 격리 — workers 맵 손상 시 급여 조회 화면 전체 크래시 방지
+  // 역직렬화 실패 격리 — workers 맵 손상 시 급여 조회 화면 전체 크래시 방지
   static PayrollSummaryModel? tryFromFirestore(DocumentSnapshot doc) {
     try {
       return PayrollSummaryModel.fromFirestore(doc);
@@ -152,7 +153,7 @@ class PayrollSummaryModel {
       confirmedCount: 0,
       workerCount: 0,
       workers: {},
-      updatedAt: DateTime.now(),
+      updatedAt: AppClock.now(),
     );
   }
 
@@ -160,10 +161,7 @@ class PayrollSummaryModel {
 
   String get formattedTotalPayout {
     if (totalPayout == 0) return '-';
-    return '${totalPayout.toString().replaceAllMapped(
-      _commaRe,
-      (m) => '${m[1]},',
-    )}원';
+    return Money.won(totalPayout);
   }
 
   List<PayrollWorkerSummary> get sortedWorkers =>

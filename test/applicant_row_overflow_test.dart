@@ -78,10 +78,6 @@ class _Owner extends UserProvider {
   bool get isAdminMode => true;
   @override
   bool get permissionsLoaded => true;
-  @override
-  bool can(bool Function(MemberPermissions p) c) => true;
-  @override
-  bool canForBusiness(String b, bool Function(MemberPermissions p) c) => true;
 }
 
 BusinessModel _business() => BusinessModel(

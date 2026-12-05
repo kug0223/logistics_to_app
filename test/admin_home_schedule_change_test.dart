@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:ALfit/models/core/schedule_change_request_model.dart';
 import 'package:ALfit/models/ui/admin_home_summary_model.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
+import 'support/perm_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // AH-V2-02C SCHEDULE-CHANGE-REQUEST-HOME-ENTRY
@@ -27,7 +29,8 @@ const _readsPath = 'lib/screens/business_admin/admin_home_reads.dart';
 const _indexPath = 'functions/src/index.ts';
 const _indexesJson = 'firestore.indexes.json';
 
-String _src(String path) => File(path).readAsStringSync();
+// [R6-T2] 관리자 홈 게이트는 Perm 꼴 → 옛 원문 꼴로 보이게(perm_source.homeGateView · 플래그 대응 확인 포함).
+String _src(String path) => homeGateView(path, readRepoSource(path));
 
 String _codeOf(String body) => body
     .split('\n')
@@ -185,7 +188,8 @@ void main() {
       // [impl_57 · 홈 A안] '스케줄 변경 요청' → '일정 변경 요청' · 토스트 '…권한이 없습니다' → '…권한이 없어요'
       final block = _rowBlock(rows, '일정 변경 요청');
       expect(block.contains("_verified(up, (p) => p.canManageWorkers)"), isTrue);
-      expect(block.contains("ToastHelper.showWarning('근로자 관리 권한이 없어요')"), isTrue);
+      // [R6-T2 J25] 직접 토스트 → _permBlockedToast(확인된 거부만 같은 문구 · perm_source 가 helper 본문 확인)
+      expect(homeBlockedToastPinned(block, 'manageWorkers', '근로자 관리 권한이 없어요'), isTrue);
     });
 
     test('승인 callable과 같은 권한 축이다', () {
@@ -426,7 +430,7 @@ void main() {
           .toSet();
       // [impl_57 · 홈 A안] {'오늘', '다가오는 7일', '처리할 일'} → {'오늘의 근무', '다가오는 근무', '처리할 일'}
       expect(titles, {'오늘의 근무', '다가오는 근무', '처리할 일'});
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     // [AH-V2-03 갱신] 향후 7일 empty copy는 두 상태로 분리됐다.
     test('staffing·empty copy는 AH-V2-03 계약을 따른다', () {
@@ -435,10 +439,10 @@ void main() {
       // [impl_57 · 홈 A안] '향후 인력 현황을 불러오지 못했습니다' → '…못했어요'(해요체)
       expect(home.contains("message: '향후 인력 현황을 불러오지 못했어요'"), isTrue);
       expect(home.contains('처리할 업무가 없어요'), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('AH-V2-01의 ERROR≠ZERO 배선이 유지된다', () {
-      expect(home.contains('businessesByIds: svc.getBusinessesByIdsOrThrow'), isTrue);
+      expect(home.contains('direct: () => svc.getBusinessesByIdsOrThrow(ids)'), isTrue);
     });
   });
 }

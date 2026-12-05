@@ -188,7 +188,8 @@ List<ApplicationModel> _apps(_Case c) => c.id == 'OFFER'
 
 /// [DU575 r1] LONG 에서 재는 글 — 중간정산 요청 단추 글 · D-day 배지 글(시계 고정 · 끝 = +30일).
 const _interimLabel = '중간정산 요청';
-const _ddayLabel = 'D-30';
+// [F318 D-2 · 감사318 §4] 배지 글 '종료 D-N'(숫자 · 분기 · 색 그대로) — 찾는 글만 맞춘다.
+const _ddayLabel = '종료 D-30';
 
 const _cfChannel = 'dev.flutter.pigeon.cloud_functions_platform_interface.CloudFunctionsHostApi.call';
 const _fsBase = 'dev.flutter.pigeon.cloud_firestore_platform_interface.FirebaseFirestoreHostApi';

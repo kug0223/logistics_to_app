@@ -10,6 +10,7 @@ import 'package:ALfit/utils/posting_partial_revoke.dart';
 import 'package:ALfit/utils/toast_helper.dart';
 
 import 'support/visible_text.dart';
+import 'support/server_source.dart';
 
 /// [impl_35 · 판정294 서버 수리의 클라 영향]
 ///
@@ -150,7 +151,7 @@ void main() {
     });
 
     test('S5b deleteTO — 미완료·확인 뒤 관계는 일반 실패보다 먼저, 목록 갱신(true)', () {
-      final svc = File('lib/services/firestore/to_firestore.dart').readAsStringSync();
+      final svc = readRepoSource('lib/services/firestore/to_firestore.dart');
       final body = svc.substring(svc.indexOf('Future<bool> deleteTO('));
       final generic = body.indexOf("'공고 삭제에 실패했습니다.';");
       final inc = body.indexOf('if (isPostingIncomplete(e)) {');
@@ -163,7 +164,7 @@ void main() {
     });
 
     test('S5c 카드 — 날짜 종료 미완료는 갱신 + 다시 시도 제안 · 날짜 삭제는 미완료/확인 뒤 관계 모두 갱신', () {
-      final card = File('lib/widgets/admin/cards/admin_to_group_card.dart').readAsStringSync();
+      final card = readRepoSource('lib/widgets/admin/cards/admin_to_group_card.dart');
       expect(RegExp(r'else if \(mounted && isPostingIncomplete\(e\)\) \{[^}]*_refreshAfterClose\(masterTO\.id\);\s*await _offerCloseRetry\(')
           .hasMatch(card), isTrue);
       expect(RegExp(r'else if \(mounted && isPostingIncomplete\(e\)\) \{[^}]*widget\.onChanged\(\);\s*ToastHelper\.showWarning\(postingDeleteIncompleteMessage\);')
@@ -275,7 +276,7 @@ void main() {
     });
 
     test('M5 화면 — 결과 안내는 서버 응답으로 · 제외 있으면 경고 · 실패에 예외 문자열을 붙이지 않는다', () {
-      final src = File('lib/screens/business_admin/payroll/payroll_worker_detail_screen.dart').readAsStringSync();
+      final src = readRepoSource('lib/screens/business_admin/payroll/payroll_worker_detail_screen.dart');
       final body = src.substring(src.indexOf('Future<void> _showInterimSettlementDialog('),
           src.indexOf('Future<void> _showPayslipSheet('));
       expect(body.contains('final result = await svc.adminDirectSettlement('), isTrue);

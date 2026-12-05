@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/controllers/workforce_controller.dart';
+import 'support/server_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // POSTING-V2-02B.2 PRECISE CROSS-ENTRY INVALIDATION
@@ -38,7 +39,7 @@ const _inviteDialogPath =
     'lib/screens/business_admin/dialogs/invite_worker_dialog.dart';
 const _fnPath = 'functions/src/index.ts';
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readRepoSource(p);
 
 /// `//` 주석 줄 제거 — 주석 안의 문자열이 코드로 오탐되는 것을 막는다.
 String _codeOf(String b) =>
@@ -381,7 +382,8 @@ void main() {
   group('producer 설치 지점', () {
     test('Home DayApplicantsDialog 성공에서 알린다', () {
       final body = _codeOf(
-          _bodyOf(home, 'Future<void> _navigateToDayApplicantsForDate('));
+          // [U304b-B] 날짜 → 업무별 현황 opener 가 `_openDayApplicants` 하나로 합쳐졌다(오늘·처리할 일·다가오는 근무 공통).
+          _bodyOf(home, 'Future<void> _openDayApplicants('));
       final flat = _flat(body);
       expect(flat.contains('unawaited(_loadStaffingReadiness());'), isTrue,
           reason: 'Home 자신의 local refresh가 사라졌다');
@@ -440,11 +442,12 @@ void main() {
       );
     });
 
-    test('Home producer 총 4곳 — 무분별 배선 아님', () {
+    test('Home producer 총 5곳 — 무분별 배선 아님', () {
       // DayApplicantsDialog · SupportReviewQueue
       // [HOME-V2-07.1] + 당일명단(좌석 반납) — 셋 다 실제 staffing을 바꾼다
       // [HOME-V2-08D.2] + Hero의 공고 등록 성공 — 새 공고는 staffing을 바꾼다
-      expect('notifyDataChanged'.allMatches(_codeOf(home)).length, 4);
+      // [U304b-D] + 예약 공개 확인 → 공고 수정 성공 — 공고 상태(공개/예약)가 바뀐다
+      expect('notifyDataChanged'.allMatches(_codeOf(home)).length, 5);
     });
 
     test('Workforce 지원명단 성공에서 알린다', () {
@@ -707,9 +710,10 @@ void main() {
       expect(appFs.contains('_incrementTOConfirmed('), isFalse);
       expect(appFs.contains('_incrementTOPending('), isFalse);
       // 대신 권위 command 를 쓴다.
-      expect(appFs.contains("httpsCallable('callableRecalculateTOStats')"), isTrue,
+      // [R4-T1 호출 창구 이전 · R4-T2 시험] 같은 callable 을 ApiTransport(ApiFns.*) 로 부른다.
+      expect(appFs.contains('ApiTransport.instance.callRaw(ApiFns.callableRecalculateTOStats,'), isTrue,
           reason: '좌석 상태를 바꾸는 경로는 서버 재집계로 맞춘다');
-      expect(appFs.contains("httpsCallable('callableIncrementSlotPending')"), isTrue,
+      expect(appFs.contains('ApiTransport.instance.callRaw(ApiFns.callableIncrementSlotPending,'), isTrue,
           reason: '지원취소는 대기 카운터 권위 command 를 부른다');
     });
 

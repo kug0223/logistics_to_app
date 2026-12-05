@@ -105,15 +105,6 @@ class EncryptionHelper {
     }
   }
 
-  /// 주민번호 마스킹 (화면 표시용)
-  /// "9901011234567" → "990101-1******"
-  static String maskResidentNumber(String? plain) {
-    if (plain == null || plain.length < 7) return '***';
-    final cleaned = plain.replaceAll('-', '');
-    if (cleaned.length < 7) return '***';
-    return '${cleaned.substring(0, 6)}-${cleaned[6]}******';
-  }
-
   /// 계좌번호 마스킹 (화면 표시용)
   /// "12345678901234" → "1234-****-5678"
   static String maskAccountNumber(String? plain) {

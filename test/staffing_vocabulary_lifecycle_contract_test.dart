@@ -15,12 +15,12 @@
 //     TERMINATE + D 미래   → 계약 종료 예정  (D 까지 좌석 유지)
 //     TERMINATE + D 지남   → 계약 종료      (좌석 0, 할 일 없음)
 
-import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/models/core/application_model.dart';
 import 'package:ALfit/utils/text_layout.dart';
+import 'support/app_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readAppSource(p);
 
 String _codeOf(String dart) => dart
     .split('\n')
@@ -137,7 +137,7 @@ void main() {
     test('VOC-H TERMINATE + D 미래 → 종료 예정', () {
       // 라벨 분기가 결정이 아니라 **효력**을 본다.
       final chip = _slice(fixed, "label = '다음 계약 연장됨';", 'return Container(');
-      expect(chip, contains("app.occupiesSeatOn(DateTime.now()) ? '계약 종료 예정' : '계약 종료'"));
+      expect(chip, contains("app.occupiesSeatOn(AppClock.now()) ? '계약 종료 예정' : '계약 종료'"));
     });
 
     test('VOC-I TERMINATE + D 지남 → 계약 종료', () {
@@ -163,7 +163,7 @@ void main() {
           '_buildStatusBanner(app, hasResignRequest, hasTerminationRequest),',
           '_buildContractPendingBanner(context),');
       expect(gate, contains('app.status == AppStatus.contractPending'));
-      expect(gate, contains('app.occupiesSeatOn(DateTime.now())'));
+      expect(gate, contains('app.occupiesSeatOn(AppClock.now())'));
     });
   });
 
@@ -204,7 +204,6 @@ void main() {
     test('VOC-Z1 UNKNOWN != ZERO 유지', () {
       for (final p in [
         'lib/widgets/admin/cards/admin_to_group_card.dart',
-        'lib/widgets/admin/cards/admin_to_item_card.dart',
       ]) {
         expect(_codeOf(_read(p)), contains('stats == null'));
       }

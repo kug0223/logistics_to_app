@@ -3,6 +3,8 @@ import 'dart:math' show Random;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+
+import 'read_bundle_hub.dart';
 import 'package:crypto/crypto.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -17,6 +19,9 @@ import '../models/core/user_model.dart';
 import '../utils/work_detail_helper.dart';
 import '../models/core/work_detail_data.dart';
 import '../utils/format_helper.dart';
+import '../time/time.dart';
+import '../api/alfit_api.dart';
+import '../utils/server_reject_codes.dart' show serverOutcomeUnknownCodes;
 
 /// [R8P6-SIG-CUTOVER] 서명 이미지 1건의 **그때의** 열람 링크.
 ///
@@ -68,7 +73,7 @@ class ContractStatusBatch {
       );
 }
 
-/// [BULK-DISPATCH-RECONCILE] 지원서 하나에 **발송된 계약이 있는가**의 세 가지 답.
+/// 지원서 하나에 **발송된 계약이 있는가**의 세 가지 답.
 ///
 ///   `none` 과 `unknown` 을 같은 값으로 돌려주는 API 로는 롤백을 판단할 수 없다.
 ///   조회가 실패한 것을 "계약 0건"으로 읽으면, 계약이 살아 있는데 지원서를
@@ -92,18 +97,10 @@ typedef EmployerSignatureCall = Future<Object?> Function(Map<String, dynamic> da
 ///   production 은 [ContractService.getById] 와 같은 `employment_contracts/{id}` get 이다.
 typedef ContractDocReader = Future<Map<String, dynamic>?> Function(String contractId);
 
-/// 서버가 끝까지 처리했는지 **알 수 없는** callable 오류 코드.
-///   work_applicants_dialog `_indeterminateCfCodes` 와 같은 집합 + 'unknown'.
-const Set<String> kEmployerSignatureIndeterminateCodes = {
-  'deadline-exceeded',
-  'unavailable',
-  'internal',
-  'cancelled',
-  'aborted',
-  'unknown',
-};
+/// 서버가 끝까지 처리했는지 **알 수 없는** callable 오류 코드 — 앱 공통 '결과 모름' 집합과 같다.
+const Set<String> kEmployerSignatureIndeterminateCodes = serverOutcomeUnknownCodes;
 
-/// [E2-EMPLOYER-SIG-LOST-RESPONSE · E2-WORKER-SIG-LOST-RESPONSE] 서명 callable 응답을 못 받았고,
+/// 서명 callable 응답을 못 받았고,
 ///   원장으로도 커밋을 **증명하지 못했다.** (사업주·근로자 서명 공통)
 ///
 ///   실패가 아니다 — 서버가 아직 처리 중이거나, 처리했는데 읽지 못했을 수 있다.
@@ -151,7 +148,6 @@ class ContractService {
   /// 슬롯 추가, 없으면 새 계약서 생성.
   /// 장기 근무는 기존처럼 단일 계약서 생성.
   ///
-  /// [C01 동시성 설계]
   /// 두 관리자가 동시에 같은 근무자에게 계약서를 생성하는 경우:
   /// - 단기: _findBundle이 둘 다 null을 반환 → _createNew가 둘 다 isNewUnsaved:true 객체 반환.
   ///   이후 saveEmployerSignature에서 각자 다른 doc ref로 트랜잭션 set을 실행하므로
@@ -259,7 +255,7 @@ class ContractService {
   ///   `callableUpdateSlotWorkDetails` 가 **날짜 하나만** 바꿀 수 있다 —
   ///   날짜마다 시간이 갈라지면 계약서에 그 날의 실제 시간이 아닌 값이 적힌다.
   ///
-  ///   지원서는 그 날짜의 약속을 보존한다(`[DESIGN-SLOT-S4]`: 슬롯 시간을
+  ///   지원서는 그 날짜의 약속을 보존한다(``: 슬롯 시간을
   ///   바꿔도 기존 지원서는 소급 변경하지 않는다). 서버도 composite
   ///   `workDetailId`(`workType_startTime_endTime`)를 **슬롯의 workDetails 와
   ///   exact match** 시킨 뒤에야 지원을 받는다.
@@ -323,7 +319,7 @@ class ContractService {
   // ── 서명 저장 ────────────────────────────────────────────────
 
   /// 사업주 서명 → 근무자 서명 대기로 전환
-  /// [SEC-EMPLOYER-SIG] callableFinalizeEmployerSignature CF 경유:
+  /// callableFinalizeEmployerSignature CF 경유:
   ///   Storage Admin SDK 업로드 + 소속 검증 서버 강제.
   ///   storage.rules signature_employer.png → if false (클라이언트 직접 업로드 차단).
   ///
@@ -371,11 +367,7 @@ class ContractService {
     try {
       responseData = injectedCall != null
           ? await injectedCall(cfData)
-          : (await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-                  .httpsCallable('callableFinalizeEmployerSignature',
-                      options: HttpsCallableOptions(timeout: const Duration(seconds: 30)))
-                  .call(cfData))
-              .data;
+          : await ApiTransport.instance.callRaw(ApiFns.callableFinalizeEmployerSignature, cfData);
     } on FirebaseFunctionsException catch (e) {
       // [E2-EMPLOYER-SIG-LOST-RESPONSE] 명확한 거절(권한·검증·중복 등)은 그대로 실패다.
       if (!kEmployerSignatureIndeterminateCodes.contains(e.code)) rethrow;
@@ -394,10 +386,10 @@ class ContractService {
       responseData = null;
     }
 
-    // [BULK-DISPATCH-RECONCILE] 응답 모양을 캐스트로 단정하지 않는다.
+    // 응답 모양을 캐스트로 단정하지 않는다.
     //   `as Map` 은 응답이 Map 이 아니면 **커밋 뒤에** TypeError 를 던진다.
     final cfMap = responseData is Map ? responseData : null;
-    // [R8P6-STAGE-B] 서명이 **저장됐다**는 증거는 경로다 — URL 이 아니다.
+    // 서명이 **저장됐다**는 증거는 경로다 — URL 이 아니다.
     //
     //   예전에는 `employerSignatureUrl` 이 비면 예외를 던졌다. 단계 C 에서
     //   CF 가 URL 발급을 멈추는 순간 그 줄이 **사업주 서명을 막는다**.
@@ -406,7 +398,7 @@ class ContractService {
     final sigPath = cfMap?['employerSignatureStoragePath'] as String? ?? '';
     final url = cfMap?['employerSignatureUrl'] as String? ?? '';
     if (sigPath.isEmpty && url.isEmpty) {
-      // [BULK-DISPATCH-RECONCILE] 여기서 던지면 **커밋된 뒤의 실패**가 된다.
+      // 여기서 던지면 **커밋된 뒤의 실패**가 된다.
       //
       //   CF 가 정상 반환했다는 것은 트랜잭션이 커밋됐다는 뜻이다 — 커밋
       //   이후로 그 CF 는 던지지 않는다(알림 실패는 CF 안에서 삼킨다).
@@ -417,7 +409,7 @@ class ContractService {
       debugPrint('⚠️ [contract] 사업주 서명 응답에 경로·URL 이 둘 다 없다 '
           '— 서버 커밋은 된 것으로 본다 (${contract.id})');
     }
-    final now = DateTime.now();
+    final now = AppClock.now();
     final updated = contract.copyWith(
       status: ContractStatus.pendingWorker,
       // 단계 A 에서는 둘 다 온다. 단계 C 에서는 경로만 온다.
@@ -427,7 +419,7 @@ class ContractService {
       updatedAt: now,
     );
 
-    // [FCM-FIX 2026-08-10] 클라이언트 알림 발송 제거 — callableFinalizeEmployerSignature CF 내부로 이전
+    // 클라이언트 알림 발송 제거 — callableFinalizeEmployerSignature CF 내부로 이전
     // CF가 계약서 저장 직후 notifications 문서를 직접 write하므로 원자성 보장됨
     // (이전 클라이언트 createNotification 호출은 CF 반환 후 크래시 시 영구 누락 위험이 있었음)
 
@@ -511,7 +503,7 @@ class ContractService {
       throw Exception('이미 근무자 서명이 완료된 계약서입니다');
     }
 
-    // [SEC-WORKER-SIG] CF Admin SDK로 Storage 업로드 전환 (storage.rules: if false)
+    // CF Admin SDK로 Storage 업로드 전환 (storage.rules: if false)
     // 클라이언트가 직접 업로드하지 않고 base64로 CF에 전달 → CF가 Admin SDK로 업로드
     final sigBase64 = base64Encode(signatureBytes);
     final pdfBase64 = base64Encode(pdfBytes);
@@ -525,11 +517,7 @@ class ContractService {
     try {
       final data = injectedCall != null
           ? await injectedCall(cfPayload)
-          : (await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-                  .httpsCallable('callableFinalizeWorkerSignature',
-                      options: HttpsCallableOptions(timeout: const Duration(seconds: 60)))
-                  .call(cfPayload))
-              .data;
+          : await ApiTransport.instance.callRaw(ApiFns.callableFinalizeWorkerSignature, cfPayload);
       cfData = data as Map<Object?, Object?>?;
     } on FirebaseFunctionsException catch (e) {
       // CF 실패 → CF 내부에서 Storage 정리 완료. 명확한 거절은 그대로 실패다.
@@ -559,7 +547,7 @@ class ContractService {
     //   그래서 여기서 검사하는 것도 URL 이 아니라 **경로**다.
     final cfPdfPath = cfData?['pdfStoragePath'] as String? ?? '';
     final cfSigUrl = cfData?['sigUrl'] as String? ?? '';
-    // [R8P6-STAGE-B] 서명이 저장됐다는 증거는 **경로**다 — 단계 C 에서
+    // 서명이 저장됐다는 증거는 **경로**다 — 단계 C 에서
     //   `sigUrl` 이 사라져도 근로자가 서명을 끝낼 수 있어야 한다.
     final cfSigPath = cfData?['workerSignatureStoragePath'] as String? ?? '';
     if (cfSigPath.isEmpty && cfSigUrl.isEmpty) {
@@ -567,7 +555,7 @@ class ContractService {
     }
     if (cfPdfPath.isEmpty) throw Exception('CF 응답에 pdfStoragePath 없음');
 
-    final workerNow = DateTime.now(); // 로컬 변수 분리 — nullable ! 방지
+    final workerNow = AppClock.now(); // 로컬 변수 분리 — nullable ! 방지
     final updated = contract.copyWith(
       status: ContractStatus.completed,
       workerSignatureUrl: cfSigUrl.isNotEmpty ? cfSigUrl : null,
@@ -592,6 +580,8 @@ class ContractService {
     //   수신자 범위는 그대로다. 오히려 관리자 수만큼 반복되던 서브어드민
     //   팬아웃이 한 번으로 정리돼 중복 알림이 사라진다.
 
+    // [F317-INVALIDATION] 서명 전에 출발한 내 계약·지원 미리 받기는 쓰지 않는다(서명이 상태를 바꿨다).
+    ReadBundleHub.instance.invalidate(const ['getMyContracts', 'callableGetMyApplications']);
     return updated;
   }
 
@@ -662,9 +652,7 @@ class ContractService {
     if (currentUid == null || currentUid != uid) {
       throw StateError('saveUserSignature: 본인 서명만 저장 가능합니다.');
     }
-    await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable('callableSaveUserSignature')
-        .call({'signatureBase64': base64});
+    await ApiTransport.instance.callRaw(ApiFns.callableSaveUserSignature, {'signatureBase64': base64});
   }
 
   /// 저장된 서명 삭제 (CF callableSaveUserSignature 경유)
@@ -673,14 +661,12 @@ class ContractService {
     if (currentUid == null || currentUid != uid) {
       throw StateError('clearUserSignature: 본인 서명만 삭제 가능합니다.');
     }
-    await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable('callableSaveUserSignature')
-        .call({'signatureBase64': null});
+    await ApiTransport.instance.callRaw(ApiFns.callableSaveUserSignature, {'signatureBase64': null});
   }
 
   /// 기존 계약서에 템플릿 조항 적용 (articles가 비어있던 구 계약서용)
   ///
-  /// [BUG-수정] completed/voided 상태의 계약서는 수정 불가 — StateError 발생.
+  /// completed/voided 상태의 계약서는 수정 불가 — StateError 발생.
   Future<void> updateArticles({
     required String contractId,
     required List<ContractArticle> articles,
@@ -714,17 +700,15 @@ class ContractService {
   ///
   /// 알림 등 contractId를 직접 갖고 있는 경우 사용.
   /// allow get 규칙: workerId/businessId 확인은 문서 fetch 후 판단하므로 복합 쿼리 문제 없음.
+  /// [R6-C2 · J14] null = 문서 없음(또는 파싱 불가)만. 읽기 실패는 던진다 — 호출부가 '없음'과 '확인 불가'를 가른다.
   Future<EmploymentContractModel?> getById(String contractId) async {
     try {
       final snap = await _db.collection('employment_contracts').doc(contractId).get();
       if (!snap.exists) return null;
       return EmploymentContractModel.tryFromFirestore(snap);
-    } on FirebaseException catch (e) {
-      debugPrint('❌ [contract] getById 실패 (Firebase): ${e.code} $e');
-      return null;
     } catch (e) {
       debugPrint('❌ [contract] getById 실패: $e');
-      return null;
+      rethrow;
     }
   }
 
@@ -752,10 +736,8 @@ class ContractService {
       if (businessId != null) {
         // CF 호출: 복합 equality 쿼리 보안 규칙 버그 우회
         // (businessId + applicationId 복합 필터에서 request.query.filters.businessId → null 문제)
-        final res = await _fn
-            .httpsCallable('callableGetContractsByBiz')
-            .call({'businessId': businessId, 'applicationId': applicationId, 'limit': 10});
-        final raw = (res.data['contracts'] as List? ?? []).whereType<Map>().toList();
+        final res = await ApiTransport.instance.callRaw(ApiFns.callableGetContractsByBiz, {'businessId': businessId, 'applicationId': applicationId, 'limit': 10}, timeout: const Duration(seconds: 60));
+        final raw = ((res as dynamic)['contracts'] as List? ?? []).whereType<Map>().toList();
         if (raw.isNotEmpty) {
           final m = Map<String, dynamic>.from(raw.first);
           final id = m['id'] as String? ?? '';
@@ -763,26 +745,26 @@ class ContractService {
         }
         return null;
       }
-      // [CF-MIGRATED 2026-07-15] employment_contracts USER list 차단
+      // employment_contracts USER list 차단
       //   workerId 단독 경로는 PERMISSION_DENIED 발생 — 호출자 없음 (데드코드)
       //   contractId를 알고 있으면 getById(), 없으면 businessId 경로 필수
       debugPrint('⚠️ [contract] getByApplication(workerId:) — USER list 차단됨, null 반환');
       return null;
     } on FirebaseException catch (e) {
       // FAILED_PRECONDITION: 복합 인덱스 미생성 → 개발자가 인지해야 하므로 rethrow
-      if (e.code == 'failed-precondition') {
+      if (e.code == ApiCode.failedPrecondition) {
         debugPrint('🚨 [contract] 복합 인덱스 누락: ${e.message}');
         rethrow;
       }
       debugPrint('❌ 계약서 조회 실패 (Firebase): $e');
-      return null;
+      rethrow; // [R6-C2 · J14] 실패 ≠ 계약서 없음
     } catch (e) {
       debugPrint('❌ 계약서 조회 실패: $e');
-      return null;
+      rethrow; // [R6-C2 · J14] 실패 ≠ 계약서 없음
     }
   }
 
-  /// [BULK-DISPATCH-RECONCILE] 이 지원서에 **발송된 계약이 있는지** 원장에 묻는다.
+  /// 이 지원서에 **발송된 계약이 있는지** 원장에 묻는다.
   ///
   ///   일괄 발송이 실패했을 때 지원 상태를 되돌리기 전에 쓴다. 판정식은 서버와
   ///   **같은 한 벌**이다 — `srvContractNotIssuedYet`:
@@ -804,15 +786,12 @@ class ContractService {
       return ContractLedgerProbe.unknown;
     }
     try {
-      final res = await _fn
-          .httpsCallable('callableGetContractsByBiz',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 20)))
-          .call({
+      final res = await ApiTransport.instance.callRaw(ApiFns.callableGetContractsByBiz, {
         'businessId': businessId,
         'applicationId': applicationId,
         'limit': 10,
       });
-      final data = res.data;
+      final data = res;
       if (data is! Map) return ContractLedgerProbe.unknown;
       final listRaw = data['contracts'];
       // 응답 모양이 다르면 "없다"가 아니라 "모른다"다.
@@ -864,10 +843,8 @@ class ContractService {
           i, (i + chunkSize).clamp(0, applicationIds.length));
       futures.add(() async {
         try {
-          final res = await _fn
-              .httpsCallable('callableGetContractsByBiz')
-              .call({'businessId': businessId, 'applicationIds': chunk, 'limit': 200});
-          final data = res.data;
+          final res = await ApiTransport.instance.callRaw(ApiFns.callableGetContractsByBiz, {'businessId': businessId, 'applicationIds': chunk, 'limit': 200}, timeout: const Duration(seconds: 60));
+          final data = res;
           final raw = data is Map ? data['contracts'] : null;
           if (raw is! List) {
             // 응답 모양이 다르면 "계약 0건"이 아니라 **모르는 것**이다.
@@ -899,7 +876,6 @@ class ContractService {
     return ContractStatusBatch(statuses: result, unresolved: unresolved);
   }
 
-  static final _fn = FirebaseFunctions.instanceFor(region: 'asia-northeast3');
 
   /// 근무자 uid로 계약서 목록 조회 (페이지네이션 + 상태 필터) — CF 프록시
   /// employment_contracts list 규칙에서 isUser() 제거 → CF로 auth.uid 기반 서버 검증
@@ -911,14 +887,12 @@ class ContractService {
     int pageSize = 20,
   }) async {
     try {
-      final callable = _fn.httpsCallable('getMyContracts',
-          options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
-      final result = await callable.call({
+      final result = await ApiTransport.instance.callRaw(ApiFns.getMyContracts, {
         if (statusFilter != null) 'statusFilter': statusFilter.value,
         if (startAfter != null) 'lastDocId': startAfter,
         'pageSize': pageSize,
       });
-      final data = (result.data as Map<dynamic, dynamic>?);
+      final data = (result as Map<dynamic, dynamic>?);
       if (data == null) throw Exception('CF 응답이 null입니다 (getPagedContracts)');
       final rawItems = (data['items'] as List<dynamic>? ?? []);
       final items = rawItems
@@ -944,11 +918,11 @@ class ContractService {
   /// 근무자 uid로 계약서 목록 조회 (하위 호환 - 내부 캐시용) — CF 프록시
   Future<List<EmploymentContractModel>> getByWorker(String workerId) async {
     try {
-      final callable = _fn.httpsCallable('getMyContracts',
-          options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
-      final result = await callable.call({'pageSize': 200});
-      final data = (result.data as Map<dynamic, dynamic>?);
-      if (data == null) return [];
+      // [bundle3] 내 지원 첫 진입 읽기 묶음이 미리 받았으면 그 응답을 쓴다(같은 인자일 때만).
+      final data = await ReadBundleHub.instance.takeOr('getMyContracts', const {'pageSize': 200}, () async {
+        final r = await ApiTransport.instance.callRaw(ApiFns.getMyContracts, {'pageSize': 200});
+        return r is Map ? Map<String, dynamic>.from(r) : <String, dynamic>{};
+      });
       final rawItems = (data['items'] as List<dynamic>? ?? []);
       return rawItems
           .whereType<Map>()
@@ -969,6 +943,20 @@ class ContractService {
     }
   }
 
+  /// [J10 · R6-C2] 계약서 목록 한 페이지의 서버 인자 — 첫 진입 미리 받기와 [getByBusinessPaged] 가 같은 맵을 쓴다.
+  static Map<String, dynamic> contractsPageParams(
+    String businessId, {
+    ContractStatus? statusFilter,
+    String? startAfterId,
+    int pageSize = 20,
+  }) =>
+      {
+        'businessId': businessId,
+        if (statusFilter != null) 'status': statusFilter.value,
+        'limit': pageSize + 1,
+        if (startAfterId != null) 'startAfterId': startAfterId,
+      };
+
   /// 사업장 계약서 목록 조회 (페이지네이션 + 상태 필터)
   ///
   /// [CF 전환] 복합 equality 쿼리 보안 규칙 버그 우회.
@@ -982,15 +970,14 @@ class ContractService {
   }) async {
     try {
       // pageSize+1로 호출해 hasMore 정확도 보장 — 마지막 페이지에서 빈 호출 없앰 (E-047)
-      final res = await _fn
-          .httpsCallable('callableGetContractsByBiz')
-          .call({
-            'businessId': businessId,
-            if (statusFilter != null) 'status': statusFilter.value,
-            'limit': pageSize + 1,
-            if (startAfterId != null) 'startAfterId': startAfterId,
-          });
-      final raw = (res.data['contracts'] as List? ?? []).whereType<Map>().toList();
+      // [J10 · R6-C2] 계약 관리 첫 진입이 같은 인자로 읽기 묶음에 미리 받았으면 그것을 한 번 꺼낸다(없으면 기존 직접 호출).
+      final req = contractsPageParams(businessId,
+          statusFilter: statusFilter, startAfterId: startAfterId, pageSize: pageSize);
+      final res = await ReadBundleHub.instance.takeOr(ApiFns.callableGetContractsByBiz.name, req,
+          () async => ApiTransport.asMap(ApiFns.callableGetContractsByBiz,
+              await ApiTransport.instance.callRaw(ApiFns.callableGetContractsByBiz, req,
+                  timeout: const Duration(seconds: 60))));
+      final raw = ((res as dynamic)['contracts'] as List? ?? []).whereType<Map>().toList();
       final hasMore = raw.length > pageSize;
       final page = hasMore ? raw.sublist(0, pageSize) : raw;
       final items = page
@@ -1021,11 +1008,8 @@ class ContractService {
   ///   돌려받은 URL 은 **저장하지 않는다.** 만료되면 다시 부른다.
   ///   레거시 계약(`pdfStoragePath` 없음)도 서버가 경로를 역산해 처리한다.
   Future<String> fetchContractPdfUrl(String contractId) async {
-    final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable('callableGetContractPdfSignedUrl',
-            options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
-    final result = await callable.call({'contractId': contractId});
-    final data = result.data as Map<dynamic, dynamic>?;
+    final result = await ApiTransport.instance.callRaw(ApiFns.callableGetContractPdfSignedUrl, {'contractId': contractId});
+    final data = result as Map<dynamic, dynamic>?;
     final url = data?['signedUrl'] as String? ?? '';
     if (url.isEmpty) throw Exception('CF 응답에 signedUrl 없음');
     return url;
@@ -1045,14 +1029,11 @@ class ContractService {
     String contractId,
     String role,
   ) async {
-    final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable('callableGetContractSignatureUrl',
-            options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
-    final result = await callable.call({
+    final result = await ApiTransport.instance.callRaw(ApiFns.callableGetContractSignatureUrl, {
       'contractId': contractId,
       'role': role,
     });
-    final data = result.data as Map<dynamic, dynamic>?;
+    final data = result as Map<dynamic, dynamic>?;
     final url = data?['signedUrl'] as String? ?? '';
     if (url.isEmpty) throw Exception('CF 응답에 signedUrl 없음');
     return ContractSignatureLink(
@@ -1097,16 +1078,13 @@ class ContractService {
   }
 
   ///
-  /// [CONTRACT-VOID-ATOMIC 2026-09-07] callableVoidContractWithApplications CF로 교체.
+  /// callableVoidContractWithApplications CF로 교체.
   ///   Contract void + Application cancel + ID-CONSENT grant revoke를 단일 Firestore
   ///   Transaction으로 처리. 기존 2단계 패턴(P1: split state 위험)을 제거.
   Future<void> voidContract(String contractId) async {
-    final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable('callableVoidContractWithApplications',
-            options: HttpsCallableOptions(timeout: const Duration(seconds: 30)));
-    final result = await callable.call({'contractId': contractId});
+    final result = await ApiTransport.instance.callRaw(ApiFns.callableVoidContractWithApplications, {'contractId': contractId});
     // Firebase SDK 런타임 반환형은 Map<dynamic,dynamic> — 방어 캐스팅
-    final data = result.data as Map<dynamic, dynamic>?;
+    final data = result as Map<dynamic, dynamic>?;
 
     final alreadyVoided = data?['alreadyVoided'] as bool? ?? false;
     if (alreadyVoided) return; // 멱등 처리 — 이미 voided 상태
@@ -1117,7 +1095,7 @@ class ContractService {
     //   근로자가 반드시 알아야 할 사실의 통지가 **호출자 앱의 생존**에
     //   달려 있었다 — 응답 직후 앱이 죽으면 계약이 무효가 된 줄 모른다.
     //   수신자(근로자 본인)·문구·목적지(userContracts)는 그대로다.
-    //   [H-34] 알림 실패가 TX 상태(voided+CANCELED)를 되돌리지 않는 것도 그대로다.
+    //   알림 실패가 TX 상태(voided+CANCELED)를 되돌리지 않는 것도 그대로다.
   }
 
   /// voidFailedAppIds 에 남은 지원서를 서버에서 다시 정리한다(서버296 보안 묶음 · impl_42).
@@ -1128,11 +1106,8 @@ class ContractService {
   ///   남은 목록을 정리한다(재실행 멱등). 클라 쓰기 0.
   ///   오류는 그대로 던진다(성공·빈 결과로 접지 않는다) — 화면이 [retryVoidFailedErrorMessage] 로 안내한다.
   Future<RetryVoidFailedResult> retryVoidFailedApps(EmploymentContractModel contract) async {
-    final res = await _fn
-        .httpsCallable('callableRetryVoidFailedApplications',
-            options: HttpsCallableOptions(timeout: const Duration(seconds: 60)))
-        .call({'contractId': contract.id});
-    return RetryVoidFailedResult.fromResponse(res.data);
+    final res = await ApiTransport.instance.callRaw(ApiFns.callableRetryVoidFailedApplications, {'contractId': contract.id});
+    return RetryVoidFailedResult.fromResponse(res);
   }
 
   // ── 내부: 번들 탐색 ──────────────────────────────────────────
@@ -1148,9 +1123,7 @@ class ContractService {
     required String businessId,
   }) async {
     try {
-      final res = await _fn
-          .httpsCallable('callableGetContractsByBiz')
-          .call({
+      final res = await ApiTransport.instance.callRaw(ApiFns.callableGetContractsByBiz, {
             'businessId': businessId,
             'toId': toId,
             'workDetailId': workDetailId,
@@ -1169,8 +1142,8 @@ class ContractService {
             //   (`buildBase()` → `q.limit(cap)`), 여기서 넘기면 후보가 정확해진다.
             'status': 'pending_employer',
             'limit': 1,
-          });
-      final raw = (res.data['contracts'] as List? ?? []).whereType<Map>().toList();
+          }, timeout: const Duration(seconds: 60));
+      final raw = ((res as dynamic)['contracts'] as List? ?? []).whereType<Map>().toList();
       if (raw.isEmpty) return null;
       final m = Map<String, dynamic>.from(raw.first);
       final id = m['id'] as String? ?? '';
@@ -1214,7 +1187,7 @@ class ContractService {
         return current;
       }
 
-      // [SEC-FIX] 트랜잭션 내 status 재검증 — K-001 외부 검증(L57)과 트랜잭션 진입 사이
+      // 트랜잭션 내 status 재검증 — K-001 외부 검증(L57)과 트랜잭션 진입 사이
       // 사업주 서명이 완료된 경우 slotの추가를 차단해 서명 무결성 보호
       if (current.status != ContractStatus.pendingEmployer) {
         throw StateError('계약서가 이미 서명 단계에 있어 슬롯을 추가할 수 없습니다: ${current.status.value}');
@@ -1222,7 +1195,7 @@ class ContractService {
 
       final updatedSlots = [...current.slots, newSlot];
       final updatedIds = [...current.applicationIds, application.id];
-      final now = DateTime.now(); // copyWith 용 로컬 변수 (Firestore는 serverTimestamp 사용)
+      final now = AppClock.now(); // copyWith 용 로컬 변수 (Firestore는 serverTimestamp 사용)
       tx.update(contractRef, {
         'slots': updatedSlots.map((s) => s.toMap()).toList(),
         'applicationIds': updatedIds,
@@ -1318,7 +1291,7 @@ class ContractService {
       snapshot: snapshot,
       articles: articles,
       templateId: templateId,
-      createdAt: DateTime.now(),
+      createdAt: AppClock.now(),
       isNewUnsaved: true,  // 서명 완료 시 최초 저장
     );
 
@@ -1344,7 +1317,7 @@ class ContractService {
           .join(' '),
       businessPhone: business.phone,
       ownerName: business.ownerName ?? '',
-      // [V3 FOREIGN-DOCUMENT-FIRST] officialName = 외국인은 legalName 우선, 내국인은 name
+      // officialName = 외국인은 legalName 우선, 내국인은 name
       workerName: worker.officialName,
       workerBirthDate:
           worker.birthDate != null ? _fmtDate(worker.birthDate) : null,
@@ -1467,9 +1440,9 @@ String retryVoidFailedErrorMessage(Object error) {
   if (error is FirebaseFunctionsException) {
     final d = error.details;
     final code = (d is Map && d['code'] is String) ? d['code'] as String : null;
-    if (code == 'CONTRACT_NOT_VOIDED') return '무효 처리된 계약서만 재처리할 수 있어요.';
-    if (error.code == 'permission-denied') return '계약서 관리 권한이 없어 재처리할 수 없어요.';
-    if (error.code == 'not-found') return '계약서를 찾을 수 없어요. 목록을 새로 불러와 주세요.';
+    if (code == ApiReason.contractNotVoided) return '무효 처리된 계약서만 재처리할 수 있어요.';
+    if (error.code == ApiCode.permissionDenied) return '계약서 관리 권한이 없어 재처리할 수 없어요.';
+    if (error.code == ApiCode.notFound) return '계약서를 찾을 수 없어요. 목록을 새로 불러와 주세요.';
     final msg = error.message ?? '';
     if (msg.isNotEmpty) return msg; // 예: 대상 50건 초과 안내(서버 문구)
   }

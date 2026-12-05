@@ -200,7 +200,7 @@ class TOWorkDetailCard extends StatelessWidget {
         breakMinutes: breakMinutes,
       );
 
-  // [F293-WAGE-01 · 판정293 §8] 실근무 표시는 하루 예상 계산과 같은 분 계산이다 — 종료 = 시작을 24시간으로 말하지 않고
+  // 실근무 표시는 하루 예상 계산과 같은 분 계산이다 — 종료 = 시작을 24시간으로 말하지 않고
   //   (예전 calcNetWorkTime 은 +1,440), 휴게가 체류 이상이면 비운다. 숫자 서식(8h · 7.5h)은 그대로.
   String get _netWorkTimeStr {
     final net = ExpectedDailyWage.netMinutesOf(startTime, endTime, breakMinutes);
@@ -319,7 +319,7 @@ class TOWorkDetailCard extends StatelessWidget {
 
                 // 수정 버튼
                 if (onEdit != null) ...[
-                  // [DU331 ①] 편집 진입은 일반 진행 — brand 톤(이전 주의색 warningDark/warningExtraLight)
+                  // 편집 진입은 일반 진행 — brand 톤(이전 주의색 warningDark/warningExtraLight)
                   _ActionButton(
                     icon: Icons.edit_outlined,
                     color: AppColors.brand,
@@ -357,7 +357,7 @@ class TOWorkDetailCard extends StatelessWidget {
                 Expanded(
                   child: Builder(builder: (context) {
                     final e = _expected;
-                    // [F294-WAGE-01 · C294-WAGE-A] 유형을 모르면 '급여 확인 필요' 를 예상 금액처럼 보이지 않는다 —
+                    // 유형을 모르면 '급여 확인 필요' 를 예상 금액처럼 보이지 않는다 —
                     //   라벨 '급여'(모델 기본 '시급' 아님) · '예상·세전' 짧은 말 0 · 시급 보조 0.
                     if (e.typeUnknown) {
                       return _StatBadge(
@@ -372,7 +372,7 @@ class TOWorkDetailCard extends StatelessWidget {
                     }
                     final daily = ExpectedWageText.daily(e);
                     if (daily == null) {
-                      // [F294-WAGE-01 · C294-WAGE-C] 알려진 비시급 단가 누락(0 이하)은 '0원' 대신 '급여 확인 필요'.
+                      // 알려진 비시급 단가 누락(0 이하)은 '0원' 대신 '급여 확인 필요'.
                       return _StatBadge(
                         icon: Icons.payments_outlined,
                         label: _wageTypeLabel,
@@ -605,7 +605,7 @@ class _ActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // [DU331 ②] 보이는 타일은 그대로, 누르는 영역은 투명 48×48(실측 30.6 / 28.9 → 48). 겹침 없이 바깥 receiver 만 넓힌다.
+    // 보이는 타일은 그대로, 누르는 영역은 투명 48×48(실측 30.6 / 28.9 → 48). 겹침 없이 바깥 receiver 만 넓힌다.
     return Material(
       color: Colors.transparent,
       child: InkWell(

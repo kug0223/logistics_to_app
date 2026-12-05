@@ -62,13 +62,6 @@ class _Owner extends UserProvider {
   bool get isAdminMode => true;
   @override
   bool get permissionsLoaded => true;
-  @override
-  bool can(bool Function(MemberPermissions p) c) => true;
-  @override
-  bool canForBusiness(String b, bool Function(MemberPermissions p) c) => true;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
 }
 
 final _day = DateTime.now().add(const Duration(days: 3));

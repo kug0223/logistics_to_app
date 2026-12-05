@@ -12,8 +12,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readRepoSource(p);
 
 /// 주석을 지운다 — 왜 바꿨는지 적은 문장에 옛 표현이 그대로 남아 있다.
 String _codeOf(String dart) => dart
@@ -67,6 +68,7 @@ void main() {
     test('SB-02 계약 PDF·서명 열람은 Signed URL callable 로만 간다', () {
       final callers = <String>[];
       for (final f in _allDart()) {
+        if (f.path.replaceAll(Platform.pathSeparator, '/').startsWith('lib/api/')) continue; // [A2] 서버 호출 창구(명세·생성)는 호출부가 아니다
         if (f.code.contains('callableGetContractPdfSignedUrl') ||
             f.code.contains('callableGetContractSignatureUrl')) {
           callers.add(f.path);
@@ -215,7 +217,8 @@ void main() {
       final cf = _slice(fn, 'export const callableGetHistoricalContractById',
           '\n);');
       expect(cf, contains('srvHistoricalContractPdfSignedUrl'));
-      expect(cf, contains('if (!request.auth)'));
+      expect(cf, contains('requireAuth(request)')); // [R4-T2] 공용 장치 — 비로그인 unauthenticated(common/guard.ts)
+      expect(File('functions/src/common/guard.ts').readAsStringSync(), contains('if (!request.auth) throw new HttpsError("unauthenticated", "로그인이 필요합니다.");'));
       expect(cf, contains('enforceAppCheck: true'));
     });
   });

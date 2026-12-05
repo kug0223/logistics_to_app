@@ -92,16 +92,6 @@ class _SubAdmin extends UserProvider {
   @override
   MemberPermissions? permissionsForBusiness(String businessId) => _perms;
   @override
-  PermissionCheck checkCurrentBusiness(
-          bool Function(MemberPermissions p) check) =>
-      check(_perms) ? PermissionCheck.allowed : PermissionCheck.denied;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => check(_perms);
-  @override
-  bool canForBusiness(
-          String businessId, bool Function(MemberPermissions p) check) =>
-      check(_perms);
-  @override
   VoidCallback watchBusinessPermissions(String businessId) => () {};
 }
 

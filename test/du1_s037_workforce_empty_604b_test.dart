@@ -23,6 +23,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -230,14 +231,6 @@ class _Owner extends UserProvider {
   bool get isAdminMode => true;
   @override
   bool get permissionsLoaded => true;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => true;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
 }
 
 /// 공고 탭 첫 로드를 거친 상태 — 이 화면은 그 전까지 스피너만 그린다(workforce_attendance_identity_test 와 같은 대역).
@@ -637,7 +630,7 @@ Future<void> _wfCase(WidgetTester t, _V v, _Case c, String tok) async {
     await shot('4ns', 'empty-no-show');
     _out('D604 $tok att tap n=$tapped');
     // 제품 소스 대조 — 지금 모드의 노쇼 문구 1곳 · 다른 모드 문구 0 · 형제 셋 1곳씩 · keepWords/semanticsLabel 조각(before 0 · strict 1).
-    final src = File('lib/screens/business_admin/workforce_management/workforce_operational_view.dart').readAsStringSync();
+    final src = readAppSource('lib/screens/business_admin/workforce_management/workforce_operational_view.dart');
     final kw = 'TextLayout.keepWords(message),'.allMatches(src).length;
     final sl = 'semanticsLabel: message,'.allMatches(src).length;
     final ok = _srcCount(src, _w(_nsB, _nsA)) == 1 && [_allMsg, _inMsg, _notMsg].every((m) => _srcCount(src, m) == 1);

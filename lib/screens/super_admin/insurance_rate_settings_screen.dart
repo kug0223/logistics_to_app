@@ -18,6 +18,8 @@ import '../../widgets/common/loading_widget.dart';
 import '../../widgets/dialogs/styled_dialog.dart';
 import '../../utils/keep_content_refresh.dart';
 import '../../widgets/common/keep_content_body.dart';
+import '../../permissions/admin_permissions.dart';
+import '../../time/time.dart';
 
 /// 연도별 4대보험·소득세 요율 관리 화면 (슈퍼관리자)
 ///
@@ -45,7 +47,7 @@ class _InsuranceRateSettingsScreenState
 
   /// 연도별 데이터 (화면 편집용)
   Map<int, InsuranceRateModel> _rates = {};
-  int _selectedYear = DateTime.now().year;
+  int _selectedYear = Kst.today().year; // [R6 J27 D12] 기본 연도 = KST 연도(1월 1일 KST 새벽 UTC−8 기기도 올해)
 
   // 현재 선택 연도 편집 컨트롤러
   late _RateControllers _ctrl;
@@ -56,7 +58,7 @@ class _InsuranceRateSettingsScreenState
     _ctrl = _RateControllers();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (!context.read<UserProvider>().isSuperAdmin) {
+      if (AdminPermissions.fromUserProvider(context.read<UserProvider>()).role != AdminRole.superAdmin) {
         Navigator.pop(context);
         return;
       }
@@ -168,7 +170,7 @@ class _InsuranceRateSettingsScreenState
       context: context,
       barrierDismissible: false,
       builder: (ctx) => _YearPickerDialog(
-        initialYear: DateTime.now().year + 1,
+        initialYear: Kst.today().year + 1, // [R6 J27 D12] KST 연도 + 1
       ),
     );
   }
@@ -180,7 +182,7 @@ class _InsuranceRateSettingsScreenState
       title: '보험료율 관리',
       actions: [
         IconButton(
-          icon: const Icon(Icons.add, color: Colors.white),
+          icon: const Icon(Icons.add, color: AppColors.textOnDark),
           tooltip: '연도 추가',
           // 저장 중 탭 시 _selectedYear 변경 → 저장 데이터 덮어쓰기 방지
           onPressed: _isSaving || _isLoading || refreshingKeep || _loadError != null ? null : _addYear,
@@ -345,7 +347,7 @@ class _InsuranceRateSettingsScreenState
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
+                          strokeWidth: 2, color: AppColors.textOnDark),
                     )
                   : const Icon(Icons.save),
               label: Text(_isSaving ? '저장 중...' : '$_selectedYear년 저장'),

@@ -12,16 +12,15 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/providers/user_provider.dart';
+import 'support/server_source.dart';
 
 String _jobs() =>
-    File('lib/screens/business_admin/jobs_root_screen.dart').readAsStringSync();
+    readRepoSource('lib/screens/business_admin/jobs_root_screen.dart');
 String _shell() =>
-    File('lib/screens/business_admin/business_admin_shell.dart')
-        .readAsStringSync();
-String _cf() => File('functions/src/index.ts').readAsStringSync();
+    readRepoSource('lib/screens/business_admin/business_admin_shell.dart');
+String _cf() => readRepoSource('functions/src/index.ts');
 String _contract() =>
-    File('lib/screens/business_admin/admin_contract_management_screen.dart')
-        .readAsStringSync();
+    readRepoSource('lib/screens/business_admin/admin_contract_management_screen.dart');
 
 /// 주석을 뺀 실행 코드 — 계약은 그려지는 것에 대한 것이다.
 String _code(String src) => src
@@ -169,12 +168,10 @@ void main() {
     });
 
     test('JOBS-VIEWER-12 계정·사업장 경계는 기존 store 가 지킨다', () {
-      final r = File('lib/services/business_posting_readiness.dart')
-          .readAsStringSync();
+      final r = readRepoSource('lib/services/business_posting_readiness.dart');
       expect(r.contains('bool matches(String? currentUid'), isTrue);
       expect(
-          File('lib/providers/user_provider.dart')
-              .readAsStringSync()
+          readRepoSource('lib/providers/user_provider.dart')
               .contains('FirstPostingReadinessStore.reset()'),
           isTrue);
     });

@@ -28,15 +28,20 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readAppSource(p);
 }
 
-String _codeOf(String b) =>
-    b.split('\n').where((l) => !l.trimLeft().startsWith('//')).join('\n');
+String _codeOf(String b) => b
+    .split('\n')
+    .where((l) => !l.trimLeft().startsWith('//'))
+    // [R3-T1] 줄 끝 판정 대기 표식(`// judgment-pending: Jxx …`)은 코드가 아니다 — 원문 고정 비교에서 뺀다.
+    .map((l) => l.replaceFirst(RegExp(r'\s*// judgment-pending:.*$'), ''))
+    .join('\n');
 
 String _flat(String b) => b.replaceAll(RegExp(r'\s+'), ' ');
 
@@ -105,15 +110,15 @@ void main() {
     });
 
     test('에러 상태에서 예전 허용을 쓰지 않는다 (ERROR ≠ VERIFIED_ALLOW)', () {
-      expect(
-          up.contains('if (watch == PermissionWatchState.error) return PermissionCheck.error;'),
-          true);
-      final body = _flat(_codeOf(
-          _bodyOf(rawUp, 'PermissionCheck checkForBusiness(')));
-      expect(body.indexOf('PermissionWatchState.error') <
-              body.indexOf('_subAdminPermissionsByBusinessView[businessId]'),
+      // [R6-C2 · 사실 교정 5] 옛 provider checkForBusiness 삭제 — 판정 장치(AdminPermissions._check)에서 같은 순서를 본다.
+      final body = _flat(_codeOf(_bodyOf(_src('lib/permissions/admin_permissions.dart'),
+          'PermissionCheck _check(String? businessId, bool Function(MemberPermissions) test)')));
+      expect(body.contains('if (w == PermissionWatchState.error) return PermissionCheck.error;'), true);
+      expect(body.indexOf('if (w == PermissionWatchState.error)') <
+              body.indexOf('final p = facts.byBusiness[businessId]'),
           true,
           reason: 'error 판정이 기존 map 값보다 먼저여야 한다');
+      expect(up.contains('PermissionCheck checkForBusiness('), false);
     });
   });
 
@@ -260,7 +265,8 @@ void main() {
 
     test('membership 삭제는 확인된 거부다', () {
       expect(attach.contains('data == null ? null : MemberPermissions.fromMap('), true);
-      expect(up.contains('if (watch == PermissionWatchState.verified) return PermissionCheck.denied;'),
+      // [R6-C2] 옛 provider 판정 삭제 — 장치(AdminPermissions._check) 원문.
+      expect(_src('lib/permissions/admin_permissions.dart').contains('if (w == PermissionWatchState.verified) return PermissionCheck.denied;'),
           true);
     });
 
@@ -275,7 +281,7 @@ void main() {
 
   group('선택 사업장 listener도 같은 원칙이다', () {
     final sel = _flat(_codeOf(
-        _bodyOf(rawUp, 'void _startMemberPermsListener(String businessId, String uid) {')));
+        _bodyOf(rawUp, 'void _startMemberPermsListenerImpl(String businessId, String uid) {')));
 
     test('onError가 자리를 비운다', () {
       final onError = sel.substring(sel.indexOf('}, onError: (e) {'));

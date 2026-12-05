@@ -1,13 +1,9 @@
 // [SYSTEM-INTEGRATION-R2.3] 초대 받을 지역 설정.
-//
 // 제품 원칙:
-//
 //     거주지역 ≠ 초대 받을 지역
-//
 //   관리자가 보는 후보는 "그 지역에 사는 사람"이 아니라 "그 근무지역의 초대를
 //   받아도 된다고 지원자가 직접 설정한 사람"이다. 실제 근로자는 본업 근처,
 //   이동 중, 생활권 인접지역에서 일한다.
-//
 // 이 설정은 **먼저 오는 초대(proactive invitation)에만** 적용된다.
 // 지원자가 직접 검색해서 지원하는 것은 이 설정과 무관하다.
 
@@ -16,7 +12,6 @@ import '../../utils/region_key.dart';
 import 'user_region.dart';
 
 /// [§8] 네 상태를 각각 구분한다.
-///
 ///   UNSET != OFF   — 아직 안 정한 것과 끄기로 정한 것은 다르다.
 ///                    UNSET에만 설정 안내를 띄우고, OFF는 조르지 않는다(§28).
 ///   ERROR != OFF   — 못 읽은 것을 "초대 안 받음"으로 저장하면 안 된다.
@@ -83,12 +78,14 @@ class InviteRegionPreference {
 
   /// 지금 이 근무지역의 초대를 받을 수 있는가.
   /// 판단할 수 없으면 false — 모르는 것을 허용으로 읽지 않는다.
+  // 판정 대기 J42: 시험 전용(앱 호출 0)
   bool allows(String? workRegionKey) {
     if (workRegionKey == null) return false;
     if (state != InvitePreferenceState.on) return false;
     return regions.any((r) => regionKeyOfRegion(r) == workRegionKey);
   }
 
+  // 판정 대기 J42: 시험 전용(앱 호출 0)
   List<String> get regionKeys =>
       regions.map(regionKeyOfRegion).whereType<String>().toList();
 
@@ -101,8 +98,7 @@ class InviteRegionPreference {
         regions: regions ?? this.regions,
       );
 
-  /// [R2.3 FINAL §7/§8] 선택 상한 — **technical hard ceiling**이다.
-  ///
+  /// 선택 상한 — **technical hard ceiling**이다.
   ///   20곳을 고르라는 권장이 아니다. 인덱스 비용(20 × 60일 = 1,200 entries)에서
   ///   나온 안전 한계이고, 서버가 같은 값으로 최종 방어한다.
   ///   전국/전체 선택 같은 일괄 기능은 만들지 않는다.

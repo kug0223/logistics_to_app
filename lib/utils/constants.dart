@@ -3,8 +3,6 @@ class Constants {
   // 색상
   static const int primaryColor = 0xFF2563EB; // Blue
   static const int secondaryColor = 0xFF10B981; // Green
-  static const int errorColor = 0xFFEF4444; // Red
-  static const int warningColor = 0xFFF59E0B; // Orange
 
   // ❌ 물류센터 목록 (deprecated) - 삭제!
   // static const List<Map<String, String>> centers = [ ... ];
@@ -52,23 +50,14 @@ class Constants {
   static const List<String> categoryList = ['회사', '알바 매장', '기타'];
 
   // Firebase Collections
-  static const String collectionUsers = 'users';
-  static const String collectionTOs = 'tos';
-  static const String collectionApplications = 'applications';
   // ❌ collectionCenters 삭제
-  static const String collectionBusinesses = 'businesses';
 
   // GPS 설정
-  static const double gpsAccuracyThreshold = 100.0;
-  static const Duration locationTimeout = Duration(seconds: 30);
 
   // 페이지네이션
   static const int pageSize = 20;
 
   // 에러 메시지
-  static const String errorNetwork = '네트워크 연결을 확인해주세요.';
-  static const String errorUnknown = '알 수 없는 오류가 발생했습니다.';
-  static const String errorPermission = '권한이 없습니다.';
 }
 
 /// 앱 상수 (간편 접근용)

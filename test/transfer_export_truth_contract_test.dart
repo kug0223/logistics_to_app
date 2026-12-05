@@ -18,11 +18,13 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/perm_source.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// `//` 주석 줄 제거 — 주석에 적힌 옛 코드가 통과 근거가 되지 않도록.
@@ -57,7 +59,6 @@ const _directoryCallers = <String>[
   'lib/screens/business_admin/dialogs/attendance_status_dialog.dart',
   // [R7-P1-3 P13-R] 같은 화면의 읽기 경계.
   'lib/screens/business_admin/dialogs/attendance_reads.dart',
-  'lib/screens/business_admin/dialogs/expiring_contracts_dialog.dart',
   'lib/screens/business_admin/expiring_contracts_screen.dart',
   'lib/screens/business_admin/workforce_management/workforce_operational_view.dart',
   'lib/services/admin_stats_service.dart',
@@ -131,7 +132,8 @@ void main() {
 
       // 축약본과 전체본이 한 칸에 섞이면, 급여 화면이 계좌 없는 사용자를
       // 받거나 목록 화면이 계좌가 실린 사용자를 받는다.
-      expect(fs, contains("purpose == null ? uid : '\$purpose|\$uid'"),
+      // [F317-USERS-SCOPE · 감사317 ①] 키 = 세션 세대|호출자|사업장|목적|대상 — 목적 칸은 그대로 키에 있다.
+      expect(fs, contains("'\$sessionEpoch|\$caller|\$businessId|\${purpose ?? ''}|\$targetUid'"),
           reason: '캐시 키에 목적이 들어가야 한다');
     });
 
@@ -239,12 +241,11 @@ void main() {
       expect(excel, isNot(contains('buildTransferRows(')));
     });
 
-    test('13 현재 프로필 계좌를 쓰던 옛 함수는 deprecated로 막혀 있다', () {
-      final svc = _src('lib/services/payroll_payment_service.dart');
-      final idx = svc.indexOf('List<TransferRow> buildTransferRows(');
-      expect(idx, greaterThan(0));
-      expect(svc.substring(0, idx), contains('@Deprecated('),
+    test('13 현재 프로필 계좌를 쓰던 옛 함수는 삭제됐다(A0) — 다시 생기지 않는다', () {
+      final svc = _codeOf(_src('lib/services/payroll_payment_service.dart'));
+      expect(svc, isNot(contains('buildTransferRows(')),
           reason: '같은 버그로 되돌아가는 문을 열어두지 않는다');
+      expect(svc, isNot(contains('class TransferRow')));
     });
 
     test('14 급여 화면 카드도 같은 출처를 읽는다', () {
@@ -361,7 +362,9 @@ void main() {
     test('24 급여 화면은 여전히 canManageWage로 fail-closed', () {
       final dash = _flat(_codeOf(_src(_dashPath)));
 
-      expect(dash, contains('!perms.canManageWage'));
+      // [R3-T2] 손 `!perms.canManageWage` → 장치 `!Perm.manageWage.allowedBy(perms)`(같은 플래그 하나 — perm_source 로 단언).
+      expect(dash.contains('!perms.canManageWage') || dash.contains('!Perm.manageWage.allowedBy(perms)'), isTrue);
+      expect(permAllowedByField('manageWage'), 'canManageWage');
       expect(dash, isNot(contains('canExportTax')),
           reason: '이번 Phase에서 새 권한을 만들지 않는다');
     });
@@ -373,7 +376,8 @@ void main() {
 
       // applicantReview만 canManageTo를 요구한다. 목록 목적까지 요구하면
       // 근태·계약 담당자가 이름조차 못 읽는 regression이 된다.
-      expect(batch, contains('isApplicantReview && !isSuperAdmin && !isAdmin'));
+      // [R6-T2 J01] applicantReview 만 canManageTo(공용 인가 인자) — workerDirectory 는 관계(멤버)만.
+      expect(batch, contains('await authorizeBusiness(callerUid, businessId, isApplicantReview ? {perm: "canManageTo"} : {});'));
       expect(batch, isNot(contains('isWorkerDirectory && !isSuperAdmin')));
     });
   });

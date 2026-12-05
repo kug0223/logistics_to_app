@@ -23,6 +23,7 @@
 //   net.Socket.prototype.connect). 그 외 코드는 전부 실제다.
 //   이 테스트는 **모듈 로드 시점**만 본다 — 함수 본문 실행은 보지 않는다.
 'use strict';
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const https = require('https');
 const http = require('http');
@@ -157,8 +158,7 @@ t('BOOT-6 App Check 강제·운영 옵션 선언이 의도값이다', () => {
   // 기존 BOOT 대상 18개와 MAX20 12개의 합집합은 20개다(겹침10·추가2).
   // 기존18 중 나머지8은 원래 region/AppCheck 옵션 줄을 유지한다.
   const OPTION_TARGETS = [...new Set([...DEPLOY_TARGETS, ...MAX20])];
-  const src = require('fs').readFileSync(
-      path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+  const src = readServerSource();
   for (const name of OPTION_TARGETS) {
     const opt = MAX20.has(name) ?
         '  {region: "asia-northeast3", enforceAppCheck: true, maxInstances: 20},' :

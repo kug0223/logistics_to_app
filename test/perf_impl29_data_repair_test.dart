@@ -8,7 +8,6 @@
 //       다른 관리자가 그 사이 고쳤으면 다시 저장은 여전히 충돌로 멈춘다. **실제 화면**(AdminEditTOScreen)에서
 //       Firestore·Functions 플랫폼 채널만 가짜로 바꿔(서버 = editRevision 비교 흉내) 확인한다.
 //   J3  업무 정체 = 업무·시작·끝(서버 compositeId). 같은 정체만 현재 상태를 잇고, 새 정체는 마감·긴급을 비운다.
-import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_firestore_platform_interface/cloud_firestore_platform_interface.dart';
@@ -32,9 +31,9 @@ import 'package:ALfit/theme/role_theme.dart';
 import 'package:ALfit/utils/navigation_key.dart';
 
 import 'support/visible_text.dart';
+import 'support/app_source.dart';
 
-String _code(String p) => File(p)
-    .readAsStringSync()
+String _code(String p) => readAppSource(p)
     .replaceAll('\r\n', '\n')
     .split('\n')
     .where((l) => !l.trimLeft().startsWith('//'))
@@ -306,7 +305,7 @@ void main() {
     });
 
     test('I29-J1-5 rules — 공고 업무 상태 직접 쓰기는 상태 전용 문(토큰 +1 · 업무 수 같음 · 업무별 상태 키만 · 상한 12)', () {
-      final rules = File('firestore.rules').readAsStringSync().replaceAll('\r\n', '\n');
+      final rules = readAppSource('firestore.rules').replaceAll('\r\n', '\n');
       expect(rules.contains("affectedKeys().hasOnly(['workDetails'])"), isFalse, reason: 'workDetails 단독 허용(토큰 없이 덮는 길)이 남았다');
       expect(rules.contains("affectedKeys().hasOnly(['workDetails', 'editRevision'])"), isTrue);
       expect(rules.contains("affectedKeys().hasAll(['workDetails', 'editRevision'])"), isTrue);

@@ -21,11 +21,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -363,16 +364,16 @@ void main() {
   group('개별 급여 제안은 canManageWage가 따로 필요하다', () {
     test('서버가 강제한다', () {
       expect(
-          offer.contains('if (offerIsMatch && offerPerms.canManageWage !== true) { '
+          offer.contains('if (offerIsMatch && !srvBizHasPerm(offerAuthz, "canManageWage")) { '
               'throw new HttpsError( "permission-denied", '
               '"개별 급여 제안 권한이 필요합니다.");'),
           true);
     });
 
     test('TARGET_BASE는 canManageTo만 본다', () {
-      expect(offer.contains('if (offerPerms.canManageTo !== true) {'), true);
-      // canManageWage 검사가 canManageTo 검사와 별개 조건이어야 한다.
-      expect(offer.contains('offerIsMatch && offerPerms.canManageWage'), true);
+      // [R6-T2 J01] canManageTo 는 관계 판정의 perm · canManageWage 는 MATCH 일 때만 따로(별개 조건 그대로).
+      expect(offer.contains('authorizeBusiness(callerUid, offerBizId, {perm: "canManageTo"})'), true);
+      expect(offer.contains('offerIsMatch && !srvBizHasPerm(offerAuthz, "canManageWage")'), true);
     });
 
     test('UI도 같은 권한을 본다', () {
@@ -509,7 +510,8 @@ void main() {
       expect(m.contains("'\${_expectedLine(app) ?? ExpectedWageText.rawWage(app.wage)} · 회원님께 제안된 급여입니다',"), true);
       // _expectedLine 은 그 지원서 자체의 약속 조건만 쓴다(rate = a.wage).
       expect(m.contains('rate: a.wage,'), true);
-      expect(m.contains('static String? _expectedLine(ApplicationModel a) =>'), true);
+      // [R4 분할] 화면 분할로 part 최상위 함수가 됐다 — 같은 본문.
+      expect(m.contains('String? _expectedLine(ApplicationModel a) =>'), true);
     });
 
     test('공고 기본급을 경쟁 truth로 띄우지 않는다', () {

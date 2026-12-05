@@ -1,11 +1,8 @@
 // admin_home_summary_model.dart
-// PHASE 1 — Admin Home Summary Data Layer
 // callableGetAdminHomeSummary 응답 모델
 //
 // 각 섹션: available (쿼리 성공 여부), count, byBusiness 배열
 // available:false → "데이터 로드 실패" 표시 (0과 명시적으로 구분)
-
-import 'package:cloud_functions/cloud_functions.dart';
 
 // ─── 기본 섹션 모델 ──────────────────────────────────────────────────────────
 
@@ -194,7 +191,6 @@ class AdminHomeUnpaidWageSection {
 
   bool get hasData => available && (count > 0 || missingDueDateCount > 0);
   bool get hasOverdue => overdueCount > 0;
-  bool get hasMissingDueDate => missingDueDateCount > 0;
 }
 
 class AdminHomeUnpaidWageBizCount {
@@ -343,28 +339,6 @@ class AdminHomeActionsData {
       ),
     );
   }
-
-  /// 처리할 액션이 하나라도 있는지
-  bool get hasAnyAction =>
-      approval.hasData ||
-      unsentContract.hasData ||
-      unpaidWage.hasData ||
-      unclosed.hasData ||
-      wageChangeRequest.hasData ||
-      settlementRequest.hasData ||
-      resignRequest.hasData ||
-      scheduleChangeRequest.hasData;
-
-  /// 전체 액션 건수 합산 (배지용)
-  int get totalActionCount =>
-      approval.count +
-      unsentContract.count +
-      unpaidWage.count +
-      unclosed.count +
-      wageChangeRequest.count +
-      settlementRequest.count +
-      resignRequest.count +
-      scheduleChangeRequest.count;
 }
 
 class AdminHomeUpcomingData {
@@ -433,10 +407,8 @@ class AdminHomeSummaryModel {
     );
   }
 
-  /// Cloud Functions 응답(HttpsCallableResult)에서 직접 파싱
-  /// cloud_functions v5에서 result.data는 런타임에 Map(String → dynamic) 호환
-  factory AdminHomeSummaryModel.fromCallable(HttpsCallableResult result) {
-    final raw = result.data;
+  /// 서버 응답 본문(창구 callRaw 그대로) → 모델. Map 이 아니면 형식 오류.
+  factory AdminHomeSummaryModel.fromCallable(Object? raw) {
     if (raw is! Map) {
       throw Exception('[adminHomeSummary] CF 응답 형식 오류: Map이 아님 (${raw.runtimeType})');
     }

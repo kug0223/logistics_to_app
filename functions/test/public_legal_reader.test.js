@@ -9,6 +9,7 @@
 //     · 시행일·버전을 코드에 박지 않는다
 //     · 앱과 공개 페이지가 같은 item id 를 본다
 'use strict';
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -255,7 +256,7 @@ t('PS15 비로그인 쓰기는 막혀 있다', () => {
 });
 
 t('PS16 공개되는 것은 발행본뿐이다 — draft 개념이 없다', () => {
-  const s = read('functions/src/index.ts');
+  const s = readServerSource();
   const i = s.indexOf('export const callablePublishLegalRevision');
   const body = s.slice(i, i + 5000);
   // 발행 외의 상태를 legal_revisions 에 쓰지 않는다.

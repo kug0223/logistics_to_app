@@ -2,13 +2,12 @@ import 'package:cloud_functions/cloud_functions.dart';
 
 import '../models/core/historical_contract_detail.dart';
 import '../models/core/historical_contract_summary.dart';
+import '../api/alfit_api.dart';
 
 /// 보관된 계약서 조회 서비스.
 /// - CF 오류는 그대로 rethrow (Toast/context 없음 — 호출자가 처리).
 /// - getHistoricalContractById: not-found 시 null 반환.
 class HistoricalContractService {
-  static final _fn = FirebaseFunctions.instanceFor(region: 'asia-northeast3');
-
   /// 보관된 계약서 목록 조회 (커서 기반 페이지네이션).
   ///
   /// [pageSize]: 1~100, 기본값 20.
@@ -27,13 +26,12 @@ class HistoricalContractService {
     int pageSize = 20,
     String? lastDocId,
   }) async {
-    final callable = _fn.httpsCallable('callableGetHistoricalContracts');
-    final result = await callable.call<Map<Object?, Object?>>({
+    final result = await ApiTransport.instance.callRaw(ApiFns.callableGetHistoricalContracts, {
       'pageSize': pageSize,
       if (lastDocId != null) 'lastDocId': lastDocId,
     });
 
-    final data = Map<String, dynamic>.from(result.data);
+    final data = Map<String, dynamic>.from(result as Map);
     final rawList = data['contracts'];
     final List<HistoricalContractSummary> contracts = rawList is List
         ? rawList
@@ -67,14 +65,13 @@ class HistoricalContractService {
       );
     }
     try {
-      final callable = _fn.httpsCallable('callableGetHistoricalContractById');
-      final result = await callable.call<Map<Object?, Object?>>({
+      final result = await ApiTransport.instance.callRaw(ApiFns.callableGetHistoricalContractById, {
         'contractId': contractId,
       });
-      final data = Map<String, dynamic>.from(result.data);
+      final data = Map<String, dynamic>.from(result as Map);
       return HistoricalContractDetail.fromMap(data);
     } on FirebaseFunctionsException catch (e) {
-      if (e.code == 'not-found') return null;
+      if (e.code == ApiCode.notFound) return null;
       rethrow;
     }
   }

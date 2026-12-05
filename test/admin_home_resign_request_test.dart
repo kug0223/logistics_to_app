@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:ALfit/models/ui/admin_home_summary_model.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/perm_source.dart';
+import 'support/server_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // AH-V2-02B RESIGN-REQUEST-HOME-ENTRY
@@ -25,7 +27,8 @@ const _readsPath = 'lib/screens/business_admin/admin_home_reads.dart';
 const _indexPath = 'functions/src/index.ts';
 const _indexesJson = 'firestore.indexes.json';
 
-String _src(String path) => File(path).readAsStringSync();
+// [R6-T2] 관리자 홈 게이트는 Perm 꼴 → 옛 원문 꼴로 보이게(perm_source.homeGateView · 플래그 대응 확인 포함).
+String _src(String path) => homeGateView(path, readRepoSource(path));
 
 String _codeOf(String body) => body
     .split('\n')
@@ -136,7 +139,8 @@ void main() {
     });
 
     test('권한 없는 SubAdmin은 헬퍼 자체를 호출하지 않는다', () {
-      expect(cf.contains('perms["canManageWorkers"] === true'), isTrue);
+      // [R6-T2 J01] 사업장별 gate = 공통 판정표(srvBizHasPerm) — 같은 플래그.
+      expect(cf.contains('srvBizHasPerm(az, "canManageWorkers")'), isTrue);
     });
 
     test('클라이언트 row도 canManageWorkers 아래 있다', () {
@@ -149,7 +153,8 @@ void main() {
       final block = _rowBlock(rows, '퇴사 요청');
       expect(block.contains("_verified(up, (p) => p.canManageWorkers)"), isTrue);
       // [impl_57 · 홈 A안] 토스트 '근로자 관리 권한이 없습니다' → '근로자 관리 권한이 없어요'
-      expect(block.contains("ToastHelper.showWarning('근로자 관리 권한이 없어요')"), isTrue);
+      // [R6-T2 J25] 직접 토스트 → _permBlockedToast(확인된 거부만 같은 문구 · perm_source 가 helper 본문 확인)
+      expect(homeBlockedToastPinned(block, 'manageWorkers', '근로자 관리 권한이 없어요'), isTrue);
     });
 
     test('승인 callable과 같은 권한 축이다', () {
@@ -230,10 +235,12 @@ void main() {
       // [BL284-01 · 판정288] 요청 거래가 접수시각 r 로 저장한 resignAutoApproveAt = ceilKSTMidnight(r+72h) 를
       //   오늘 KST 자정(T)과 비교한다(ceil(r+3d) <= T ⇔ r <= T−3d — 예전 식과 같은 집합).
       final d3 = _fnBody(cf, 'async function srvProcessResignAutoApproveD3(');
-      expect(d3.contains('const cutoff = Timestamp.fromMillis(todayKST.getTime() - kstOffsetMs);'), isTrue);
+      // [R2-T2] 오늘 KST 자정 = 호출부 todayStartMs(kstDayStartMs(now) · common/kst.ts — 옛 todayKST − KST_OFFSET_MS 와 같은 값).
+      expect(d3.contains('const cutoff = Timestamp.fromMillis(todayStartMs);'), isTrue);
       expect(d3.contains('.where("resignRetroRequest", "==", false)'), isTrue);
       expect(d3.contains('.where("resignAutoApproveAt", "<=", cutoff)'), isTrue);
-      expect(cf.contains('await srvProcessResignAutoApproveD3(now, todayKST, KST_OFFSET_MS);'), isTrue);
+      expect(cf.contains('const todayStartMs = kstDayStartMs(now);'), isTrue);
+      expect(cf.contains('await srvProcessResignAutoApproveD3(now, todayStartMs);'), isTrue);
       final agg = _src('functions/src/resign_agg.ts');
       expect(agg.contains('RESIGN_AUTO_APPROVE_DELAY_S = 3 * DAY_S'), isTrue);
     });
@@ -313,9 +320,11 @@ void main() {
     });
 
     test('알림 화면의 진입 계약을 바꾸지 않았다', () {
+      // [R2-T2] 손 람다 (p) => p.canManageX → 같은 플래그를 그대로 읽는 공용 장치 Perm.X.flagOf.
+      expect(permFlagOfField('manageWorkers'), 'canManageWorkers');
       final notif = _src('lib/screens/common/notification_screen.dart');
       expect(notif.contains('ResignRequestManagementDialog('), isTrue);
-      expect(notif.contains('requiredPermission: (p) => p.canManageWorkers'), isTrue);
+      expect(notif.contains('requiredPermission: Perm.manageWorkers.flagOf'), isTrue);
     });
   });
 
@@ -447,10 +456,10 @@ void main() {
           .toSet();
       // [impl_57 · 홈 A안] {'오늘', '다가오는 7일', '처리할 일'} → {'오늘의 근무', '다가오는 근무', '처리할 일'}
       expect(titles, {'오늘의 근무', '다가오는 근무', '처리할 일'});
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('AH-V2-01의 ERROR≠ZERO 배선이 유지된다', () {
-      expect(home.contains('businessesByIds: svc.getBusinessesByIdsOrThrow'), isTrue);
+      expect(home.contains('direct: () => svc.getBusinessesByIdsOrThrow(ids)'), isTrue);
     });
   });
 }

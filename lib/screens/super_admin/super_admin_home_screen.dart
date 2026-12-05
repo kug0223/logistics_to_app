@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../providers/user_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../services/fcm_service.dart';
 import '../../utils/perf_log.dart';
 import 'all_businesses_screen.dart';
 import 'all_users_screen.dart';
+import 'super_admin_home_reads.dart';
 import '../../utils/dialog_helper.dart';
 import '../../utils/responsive_helper.dart';
 import '../common/settings_screen.dart';
@@ -77,22 +77,19 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
   Future<void> _loadStats() async {
     setState(() => _isLoading = true);
     try {
-      final results = await Future.wait([
-        FirebaseFirestore.instance.collection('users').count().get(),
-        FirebaseFirestore.instance.collection('businesses').count().get(),
-      ]);
+      final counts = await readSuperAdminCounts();
       if (!mounted) return;
       setState(() {
         _stats = _SuperAdminStats(
-          totalUsers: results[0].count ?? 0,
-          totalBusinesses: results[1].count ?? 0,
+          totalUsers: counts.users,
+          totalBusinesses: counts.businesses,
         );
         _isLoading = false;
       });
     } catch (e) {
       debugPrint('❌ 슈퍼관리자 통계 로드 실패: $e');
       if (!mounted) return;
-      // [SA-AUDIT.49] 읽지 못한 것을 0명·0개로 말하지 않는다.
+      // 읽지 못한 것을 0명·0개로 말하지 않는다.
       setState(() {
         _stats = null;
         _isLoading = false;

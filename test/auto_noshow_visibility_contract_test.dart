@@ -22,6 +22,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 const _fnsPath = 'functions/src/index.ts';
 const _attModelPath = 'lib/models/core/attendance_model.dart';
@@ -30,7 +31,7 @@ const _attFsPath = 'lib/services/firestore/attendance_firestore.dart';
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -67,13 +68,30 @@ void main() {
 
     test('읽기 경로는 tryFromMap으로 감싸 있으므로 깨진 문서는 조용히 버려진다', () {
       // 즉, 쓰는 쪽이 온전하지 않으면 사용자에게는 오류가 아니라 "없음"이 된다.
+      // [F2 · BUNDLE1 — 근태 서비스가 해석을 홈 묶음과 같은 함수(parseAdminAttendanceItems · _parseMyAttendanceItems)로
+      //   옮겼다. 같은 뜻: 근태 서비스의 두 읽기가 그 함수를 쓰고, 그 함수들이 tryFromMap + whereType 이다]
       final attFs = _flat(_codeOf(_src(_attFsPath)));
       expect(
-        attFs.contains('AttendanceModel.tryFromMap(m, id);') &&
-            attFs.contains('.whereType<AttendanceModel>()'),
+        attFs.contains('_parseMyAttendanceItems(data[') &&
+            attFs.contains('parseAdminAttendanceItems(items)'),
         true,
         reason: '근태 파싱 경로가 바뀌었다면 이 계약을 다시 판단해야 한다',
       );
+      for (final (path, fn) in const [
+        ('lib/services/firestore/admin_home_bundle_firestore.dart', 'List<AttendanceModel> parseAdminAttendanceItems('),
+        ('lib/services/firestore/worker_home_bundle_firestore.dart', 'List<AttendanceModel> _parseMyAttendanceItems('),
+      ]) {
+        final src = _flat(_codeOf(_src(path)));
+        final i = src.indexOf(fn);
+        expect(i, greaterThan(-1), reason: '$fn 이 없다');
+        final body = src.substring(i, (i + 400).clamp(0, src.length));
+        expect(
+          body.contains('AttendanceModel.tryFromMap(m, id);') &&
+              body.contains('.whereType<AttendanceModel>()'),
+          true,
+          reason: '근태 파싱 경로가 바뀌었다면 이 계약을 다시 판단해야 한다 ($fn)',
+        );
+      }
     });
 
     // [NOSHOW-ATOMICITY 2026-10-27] 단기·장기가 한 writer(srvAutoNoShowJudge)를 함께 쓴다 —

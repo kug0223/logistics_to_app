@@ -2,6 +2,7 @@ import '../models/core/application_model.dart';
 import '../models/core/attendance_model.dart';
 import 'expected_daily_wage.dart';
 import 'format_helper.dart';
+import '../time/time.dart';
 
 // ══════════════════════════════════════════════════════════════════════════
 // [검증 이력 — 재검증 시 참고]
@@ -37,7 +38,7 @@ class CalendarHelper {
     int rangeMonths = 3,
   }) {
     final index = <String, List<ApplicationModel>>{};
-    final now = DateTime.now();
+    final now = AppClock.now();
 
     for (final app in applications) {
       if (!_passesFilter(app, selectedFilter)) continue;
@@ -49,20 +50,22 @@ class CalendarHelper {
         (index[key] ??= []).add(app);
       } else {
         // 장기: 계약 기간의 요일별로 날짜 전개
-        final start = app.desiredStartDate ?? app.workDate;
-        final end = app.actualResignDate ??
+        // [④b 12-05 TZ] 시작·끝·키를 KST 근무일 키로 잰다. 예전에는 KST 자정 시각의 기기 시간대 성분으로
+        //   키를 만들어 UTC+9 서쪽 기기(PST 에뮬레이터 재현)에서 장기 근무 표식이 하루 앞 칸(12/3 → 12/2)에 찍혔다.
+        final startDay = Kst.dayOf(app.desiredStartDate ?? app.workDate);
+        final endDay = Kst.dayOf(app.actualResignDate ??
             app.workEndDate ??
-            now.add(Duration(days: rangeMonths * 30));
+            now.add(Duration(days: rangeMonths * 30)));
         if (app.workDays == null || app.workDays!.isEmpty) {
-          (index[_dateKey(start)] ??= []).add(app);
+          (index[Kst.dayKey(startDay)] ??= []).add(app);
           continue;
         }
-        var current = start;
-        while (!current.isAfter(end)) {
+        var current = startDay;
+        while (!current.isAfter(endDay)) {
           if (app.isScheduledOnDate(current)) {
-            (index[_dateKey(current)] ??= []).add(app);
+            (index[Kst.dayKey(current)] ??= []).add(app);
           }
-          current = current.add(const Duration(days: 1));
+          current = Kst.addDays(current, 1);
         }
       }
     }
@@ -127,8 +130,8 @@ class CalendarHelper {
     List<ApplicationModel> applications,
     DateTime focusedDay,
   ) {
-    final firstOfMonth = DateTime(focusedDay.year, focusedDay.month, 1);
-    final lastOfMonth = DateTime(focusedDay.year, focusedDay.month + 1, 0);
+    // [R6-B J27] 달 = 달력의 연·월 성분 → KST 달 [1일 00:00, 다음 달 1일 00:00) 시각 쌍(기기 시간대 무관).
+    final month = Kst.monthRangeOf(focusedDay.year, focusedDay.month);
 
     return applications.where((app) {
       if (!app.isLongTermApplication) {
@@ -147,7 +150,7 @@ class CalendarHelper {
       final endDate = app.actualResignDate ?? app.workEndDate;
       if (endDate == null) return false; // workEndDate=null → 제외 (isWorkingOnDate도 동일)
       final startDate = app.desiredStartDate ?? app.workDate;
-      return !startDate.isAfter(lastOfMonth) && !endDate.isBefore(firstOfMonth);
+      return startDate.isBefore(month.end) && !endDate.isBefore(month.start);
     }).toList();
   }
 
@@ -162,9 +165,23 @@ class CalendarHelper {
     ).length;
   }
 
-  /// 대기 중 수 계산 (단기·장기 모두 포함)
-  static int getPendingCount(List<ApplicationModel> applications) {
-    return applications.where((app) => app.status == AppStatus.pending).length;
+  /// [DEFECT1-SCHED] '내 일정 > N월 요약 > 확정 근무 N건' — 이번 달 확정 **근무 회차** 수.
+  ///
+  ///   단기 = 확정 지원서 1건 = 1회. 장기 확정 = 이번 달 근무 예정일 수([_workDaysInMonth] ·
+  ///   예상수입과 같은 날짜 판정 · 휴무 제외 · 추가 근무 포함 · 종료 발효 반영).
+  ///   [getConfirmedCount] 는 장기를 빼는 기존 정의를 그대로 둔다(설계 수용 사항) — 그 정의로
+  ///   요약을 그리면 장기 확정만 있는 달이 '확정 근무 0건' 인데 같은 화면 달력·목록·예상수입에는
+  ///   그 근무가 보였다(N 스모크 12/3 장기 1건). 요약 칸은 이 함수를 쓴다.
+  static int getConfirmedShiftCount(
+    List<ApplicationModel> applications,
+    DateTime focusedDay,
+  ) {
+    var n = 0;
+    for (final app in applications) {
+      if (!AppStatus.confirmedStatuses.contains(app.status)) continue;
+      n += app.isLongTermApplication ? _workDaysInMonth(app, focusedDay) : 1;
+    }
+    return n;
   }
 
   /// 총 예상 수입 계산 (세전)
@@ -286,30 +303,6 @@ class CalendarHelper {
     return (total: total, unknownShifts: unknown);
   }
 
-  /// 출근기록에서 실근무일수·확정수입을 단일 순회로 계산 (O(n) 1회)
-  ///
-  /// [actualWorkDays] 실근무일수: checkIn != null인 날짜 수 (같은 날 2잡도 1일)
-  /// [confirmedIncome] 확정수입: wageStatus=='confirmed'|'transferred'인 finalWage 합산
-  static ({int actualWorkDays, int confirmedIncome}) getAttendanceStats(
-    List<AttendanceModel> attendances,
-    DateTime focusedDay,
-  ) {
-    final uniqueDates = <String>{};
-    var income = 0;
-    for (final att in attendances) {
-      if (att.workDate.year != focusedDay.year ||
-          att.workDate.month != focusedDay.month) { continue; }
-      if (att.checkIn != null) {
-        uniqueDates.add('${att.workDate.year}-${att.workDate.month}-${att.workDate.day}');
-      }
-      if ((att.wageStatus == 'confirmed' || att.wageStatus == 'transferred') &&
-          att.finalWage != null) {
-        income += att.finalWage!;
-      }
-    }
-    return (actualWorkDays: uniqueDates.length, confirmedIncome: income);
-  }
-
   /// 실근무일수 계산 (출근 기록 있는 날짜 수, 같은 날 2잡도 1일로 카운트)
   ///
   /// · checkIn != null 조건: 출근 미완료(생성만 된 attendance) 제외
@@ -384,8 +377,10 @@ class CalendarHelper {
   static int _workDaysInMonth(ApplicationModel app, DateTime focusedDay) {
     if (app.workDays == null || app.workDays!.isEmpty) return 0;
 
-    final firstOfMonth = DateTime(focusedDay.year, focusedDay.month, 1);
-    final lastOfMonth = DateTime(focusedDay.year, focusedDay.month + 1, 0);
+    // [R6-B J27] KST 달 1일 00:00 · 말일 00:00 시각(저장 DATE_ONLY 와 같은 꼴) — 기기 local 월 경계 대신.
+    final month = Kst.monthRangeOf(focusedDay.year, focusedDay.month);
+    final firstOfMonth = month.start;
+    final lastOfMonth = month.end.subtract(const Duration(days: 1));
 
     // effectiveStart: isWorkingOnDate·isScheduledOnDate와 동일한 결정 로직 사용 [B3 수정]
     // workDate가 지원일이고 관리자 확정(confirmedAt)이 workDate 이후면
@@ -393,7 +388,7 @@ class CalendarHelper {
     // desiredStartDate가 있으면 confirmedAt 보정 비활성 — 사용자가 직접 지정한 시작일 우선.
     DateTime startDate = app.desiredStartDate ?? app.workDate;
     if (app.confirmedAt != null && app.desiredStartDate == null) {
-      final confirmedDay = DateTime(app.confirmedAt!.year, app.confirmedAt!.month, app.confirmedAt!.day);
+      final confirmedDay = Kst.startOf(app.confirmedAt!); // [R6-B J27] 확정 시각의 KST 날 00:00(시각)
       if (confirmedDay.isAfter(startDate)) startDate = confirmedDay;
     }
     final endDate = app.actualResignDate ?? app.workEndDate;

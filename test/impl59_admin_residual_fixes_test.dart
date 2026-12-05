@@ -20,11 +20,12 @@ import 'package:ALfit/services/payroll_payment_service.dart';
 import 'package:ALfit/utils/id_card_helper.dart';
 import 'package:ALfit/utils/network_checker.dart';
 import 'package:ALfit/utils/server_reject_codes.dart';
+import 'support/app_source.dart';
 
 FirebaseFunctionsException _fx(String httpCode, {String? message, String? code}) =>
     FirebaseFunctionsException(message: message ?? '', code: httpCode, details: code == null ? null : <String, Object?>{'code': code});
 
-String _src(String p) => File(p).readAsStringSync().replaceAll('\r\n', '\n');
+String _src(String p) => readAppSource(p).replaceAll('\r\n', '\n');
 
 /// [anchor] 가 처음 나오는 곳부터 [end] 앵커 앞까지(없으면 [len] 글자).
 String _slice(String s, String anchor, {String? end, int len = 4000}) {

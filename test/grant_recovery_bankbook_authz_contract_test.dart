@@ -27,11 +27,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -50,6 +51,7 @@ String _callableBody(String raw, String name) {
 }
 
 const _cf = 'functions/src/index.ts';
+final _guard = File('functions/src/common/guard.ts').readAsStringSync();
 const _workerDlg = 'lib/widgets/dialogs/worker_detail_dialog.dart';
 
 void main() {
@@ -161,30 +163,29 @@ void main() {
       expect(
           bankbook.contains('callerManagedBizIds.includes(callerBizId)'),
           false);
-      expect(
-          bankbook.contains('const claimedByCallerFields = '
-              'allSubBizIds.includes(callerBizId) ||'),
-          true,
-          reason: '남는 배정 source는 subAdmin 배정과 users.businessId 뿐이다');
+      // [R6-T2 J05] 대상 사업장 인가가 공용 authorizeBusiness 로 — 남는 배정 source 는 하위 관리자 배정 두 필드
+      //   (subAdminBusinessIds · 옛 subAdminOf) + 그 사업장의 현재 members 행. users.businessId 는 legacy hint 라 인가 근거에서 빠졌다
+      //   (CLAUDE.md 정책4 — authorization truth 아님). managedBusinessIds 는 여전히 쓰지 않는다.
+      expect(bankbook.contains('await authorizeBusiness(callerUid, callerBizId, {perm: "canManageWage"});'), true);
+      expect(bankbook.contains('managedBusinessIds'), false);
+      expect(_guard.contains('if (!srvAssignedSubAdminBusinessIds(callerData).includes(businessId) || !docs.memberExists) {'), true,
+          reason: '남는 배정 source는 subAdmin 배정(+현재 멤버 행)뿐이다');
     });
 
     test('businesses 문서의 owner/adminIds가 판정에 들어간다', () {
-      expect(
-          bankbook.contains('const stillMember = bizOwnerId === callerUid || '
-              'bizAdminIds.includes(callerUid) ||'),
-          true);
-      expect(bankbook.contains('claimedByCallerFields;'), true);
+      expect(_guard.contains('if (bizData?.ownerId === callerUid) return "owner";'), true);
+      expect(_guard.contains('if (adminIds.includes(callerUid)) return "admin";'), true);
+      expect(_guard.contains('bizExists: bizSnap.exists, bizData: bizSnap.data(),'), true);
     });
 
     test('canManageWage를 여전히 요구한다', () {
-      expect(
-          bankbook.contains('if (!canManageWage) { throw new HttpsError('
-              '"permission-denied", "급여 관리 권한이 없습니다."); }'),
-          true);
+      expect(bankbook.contains('{perm: "canManageWage"}'), true);
+      expect(_guard.contains('if (flags[p] !== true) throw new HttpsError("permission-denied", opts.deniedMessage ?? SRV_BIZ_PERM_DENIED[p]);'), true);
+      expect(_guard.contains('canManageWage: "급여 관리 권한이 없습니다.",'), true);
     });
 
     test('인가가 지원서 읽기보다 먼저다 (existence oracle 차단)', () {
-      final wage = bankbook.indexOf('"급여 관리 권한이 없습니다."');
+      final wage = bankbook.indexOf('await authorizeBusiness(callerUid, callerBizId, {perm: "canManageWage"});');
       final fetch = bankbook.indexOf(
           'const appDoc = await db.collection("applications").doc(applicationId).get();');
       expect(wage, greaterThan(-1));
@@ -214,7 +215,10 @@ void main() {
     test('클라이언트가 대상 사업장을 보낸다', () {
       final w = _load(_workerDlg);
       expect(
-          w.contains(".call({'applicationId': appId, 'businessId': bizId});"), true);
+          w.contains(".call({'applicationId': appId, 'businessId': bizId});") ||
+              // [R3-T2] 창구(AlfitApi.wage.getBankbookSignedUrl = callableGetBankbookSignedUrl)로 같은 두 값을 보낸다.
+              w.contains("AlfitApi.instance.wage .getBankbookSignedUrl({'applicationId': appId, 'businessId': bizId});"),
+          true);
       expect(w.contains("final bizId = widget.application?.businessId;"), true);
     });
   });
@@ -268,11 +272,9 @@ void main() {
 
   group('겹침 guard는 그대로다', () {
     test('수락 트랜잭션의 KST 달력일 비교가 유지된다', () {
-      expect(
-          accept.contains('if (txKst.getUTCFullYear() !== cKst.getUTCFullYear() || '
-              'txKst.getUTCMonth() !== cKst.getUTCMonth() || '
-              'txKst.getUTCDate() !== cKst.getUTCDate()) continue;'),
-          true);
+      // [R4-T2] 같은 KST 달력일 비교 = KST 장치 kstDayNum(YYYYMMDD 정수) 대조(옛 +9h 연·월·일 셋 비교와 같은 판정).
+      expect(accept.contains('const txDayNum = kstDayNum(txWorkDateMs);'), true);
+      expect(accept.contains('if (kstDayNum(cWorkDateTs) !== txDayNum) continue;'), true);
       expect(accept.contains('이미 확정된 근무가 있어 수락할 수 없습니다'), true);
     });
 

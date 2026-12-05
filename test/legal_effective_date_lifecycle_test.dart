@@ -63,7 +63,7 @@ void main() {
       // **시행일용 KST 자정을 법적 문서 쪽에서 또 만드는 것**이다. 두 곳에서
       // 각자 만들면 한쪽만 고쳐졌을 때 시행일이 하루 어긋난다.
       const owner = 'lib/models/core/legal_terms_model.dart';
-      expect(_code(owner).contains('DateTime.utc(year, month, day)'), isTrue,
+      expect(_code(owner).contains('Kst.midnightOf(year, month, day)'), isTrue,
           reason: 'canonical 변환이 사라졌다');
 
       for (final p in [
@@ -113,7 +113,8 @@ void main() {
           reason: '시행 전 약관으로 지원·확정을 막으면 안 된다');
       expect(r.needsAttention, isFalse,
           reason: '시행 전 약관은 할 일이 아니다');
-      expect(r.attentionItems, isEmpty);
+      // [R6-B J42] attentionItems 삭제(앱 호출 0) — 같은 뜻: 두 목록이 비었다.
+      expect([...r.reconsentRequired, ...r.legacyUnknown], isEmpty);
     });
 
     test('05 시행 후 재동의는 그대로 막는다', () {

@@ -1,4 +1,4 @@
-// [.67 NS-PENDING-LIST] 노쇼 원장 보류 — 열린 보류 목록(슈퍼관리자).
+// 노쇼 원장 보류 — 열린 보류 목록(슈퍼관리자).
 //
 //   보류 처리 화면의 입구가 SA 개인 알림뿐이었다. 알림을 지우면 같은 발생은 다시 보내지 않으므로
 //   열린 보류에 닿을 길이 사라졌다(Notification != Task). 이 목록은 알림과 무관하게 업무 원장
@@ -6,7 +6,7 @@
 //     · 읽기 전용이다. 해소·검증은 기존 처리 화면(NoShowPendingReviewScreen)과 서버 callable 이 한다.
 //     · 규칙 후보(RHOLD: 슈퍼관리자 읽기)가 배포되기 전에는 읽기가 거절된다 — 0건으로 보이지 않고 실패로 말한다.
 //     · 이름 조회 실패는 그 행의 표시만 바꾼다(보류를 숨기지 않는다).
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
@@ -45,6 +45,14 @@ class NoShowOpenPending {
   }
 }
 
+/// 시각 오름차순 · 시각 모름은 맨 뒤.
+int _oldestFirst(NoShowOpenPending a, NoShowOpenPending b) {
+  final x = a.since, y = b.since;
+  if (x == null) return y == null ? 0 : 1;
+  if (y == null) return -1;
+  return x.compareTo(y);
+}
+
 /// 한 번에 보이는 최대 건수. 넘으면 '일부만 보임'을 말한다(전체 수를 지어내지 않는다).
 const int kNoShowPendingListLimit = 100;
 
@@ -73,12 +81,8 @@ class _NoShowPendingListScreenState extends State<NoShowPendingListScreen> {
   }
 
   Future<List<NoShowOpenPending>> _defaultLoad() async {
-    final snap = await FirebaseFirestore.instance
-        .collection('noshow_ledger_pending')
-        .where('status', isEqualTo: 'OPEN')
-        .limit(kNoShowPendingListLimit + 1)
-        .get();
-    return snap.docs.map((d) => NoShowOpenPending.tryFrom(d.id, d.data())).whereType<NoShowOpenPending>().toList();
+    final docs = await readOpenNoShowPendingDocs(kNoShowPendingListLimit + 1);
+    return docs.map((d) => NoShowOpenPending.tryFrom(d.id, d.data)).whereType<NoShowOpenPending>().toList();
   }
 
   Future<void> _load() async {
@@ -89,7 +93,7 @@ class _NoShowPendingListScreenState extends State<NoShowPendingListScreen> {
     try {
       final items = [...await (widget.loadOpen ?? _defaultLoad)()];
       // 오래된 보류가 먼저(같은 날 건별 심사 — 오래 열린 것부터)
-      items.sort((a, b) => (a.since ?? DateTime(9999)).compareTo(b.since ?? DateTime(9999)));
+      items.sort(_oldestFirst);
       if (!mounted) return;
       setState(() => _items = items);
       _loadLabels(items.map((e) => e.uid).toSet());

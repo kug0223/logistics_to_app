@@ -77,6 +77,8 @@ const MUST_NOT = [
   ['서버 테스트', 'test/commitment_dates.test.js'],
   ['TS 원본', 'src/index.ts'],
   ['소스맵', 'lib/index.js.map'],
+  ['tsc 산출(번들로 대체 · A3a)', 'lib/index.js'],
+  ['번들 빌드 스크립트', 'bundle.build.js'],
   ['빌드 설정', 'tsconfig.json'],
   ['린트 설정', '.eslintrc.js'],
 ];
@@ -87,21 +89,42 @@ for (const [label, rel] of MUST_NOT) {
 }
 
 // ② 빠지면 안 되는 것 — 런타임 진입점과 의존성 메타
-const MUST = ['package.json', 'package-lock.json', 'lib/index.js'];
+// [A3a] 진입점 = package.json main(배포 번들 dist/index.js). 하드코딩하지 않고 main 을 읽는다.
+const PKG_MAIN = JSON.parse(fs.readFileSync(path.join(FUNCTIONS_DIR, 'package.json'), 'utf8')).main;
+const MUST = ['package.json', 'package-lock.json', PKG_MAIN];
 for (const rel of MUST) {
   t(`DPE-02 런타임 필수 파일이 남아 있다 (${rel})`, () => {
     assert.ok(packaged.has(rel), `${rel} 이 배포 소스에서 빠졌다`);
   });
 }
 
-t('DPE-03 컴파일된 모듈이 전부 남아 있다', () => {
-  // src 를 제외하므로 lib 쪽이 유일한 실행 코드다. 하나라도 빠지면 require 가 깨진다.
-  const libFiles = fs.readdirSync(path.join(FUNCTIONS_DIR, 'lib'))
-      .filter((f) => f.endsWith('.js'));
+/** @return {string[]} lib 아래 .js (하위 폴더 포함 · lib 기준 상대 경로 '/') */
+function libJsFiles() {
+  const out = [];
+  const w = (d, rel) => {
+    for (const e of fs.readdirSync(d, {withFileTypes: true})) {
+      const r = rel ? rel + '/' + e.name : e.name;
+      if (e.isDirectory()) w(path.join(d, e.name), r);
+      else if (e.name.endsWith('.js')) out.push(r);
+    }
+  };
+  w(path.join(FUNCTIONS_DIR, 'lib'), '');
+  return out;
+}
+
+t('DPE-03 배포 진입점이 한 파일 번들이고 tsc 산출은 패키지에 없다', () => {
+  // [A3a] 배포 진입점(main)은 bundle.build.js 가 lib/index.js 를 묶은 한 파일이다 — 우리 모듈을 상대 경로로
+  //   require 하지 않아야 lib 를 빼도 깨지지 않는다. lib(tsc 산출)는 시험·에뮬레이터용으로만 남고 패키지에서 빠진다.
+  assert.strictEqual(PKG_MAIN, 'dist/index.js', 'package.json main 이 dist/index.js 가 아니다: ' + PKG_MAIN);
+  const main = path.join(FUNCTIONS_DIR, PKG_MAIN);
+  assert.ok(fs.existsSync(main), PKG_MAIN + ' 가 없다 — 먼저 npm run build(tsc + 번들)');
+  const body = fs.readFileSync(main, 'utf8');
+  const rel = body.match(/\brequire\(\s*["']\.{1,2}\/[^"']*["']\s*\)/g) || [];
+  assert.deepStrictEqual(rel, [], '번들이 상대 경로 모듈을 require 한다(묶이지 않은 우리 파일)');
+  const libFiles = libJsFiles();
   assert.ok(libFiles.length > 0, 'lib 에 컴파일 산출물이 없다 — 먼저 빌드해야 한다');
-  for (const f of libFiles) {
-    assert.ok(packaged.has(`lib/${f}`), `lib/${f} 이 빠졌다`);
-  }
+  const leaked = [...packaged].filter((p) => p.startsWith('lib/'));
+  assert.deepStrictEqual(leaked, [], 'tsc 산출 lib/ 가 배포 소스에 들어간다(번들과 중복)');
 });
 
 // ③ `ignore` 를 지정하면 CLI 기본값이 **대체된다** — 직접 적어 둔 것이 유지되는지
@@ -125,6 +148,7 @@ t('DPE-05 비밀 파일은 애초에 패키지에 없다', () => {
 t('DPE-06 패키지에 들어가는 파일 수가 과하지 않다', () => {
   // 지금은 12개다. 갑자기 늘면 새 디렉터리가 제외 없이 추가된 것이다.
   // 상한만 둔다 — 정확한 수를 못박으면 파일 하나 늘 때마다 깨진다.
+  // [A3a] 배포 산출이 번들 한 파일(dist/index.js)이고 lib/ 는 패키지에서 빠지므로 A3-분리 때의 lib 예외 없이 원래 상한으로 센다.
   assert.ok(packaged.size <= 40,
       `패키지 파일이 ${packaged.size}개다 — 제외 규칙을 다시 봐야 한다`);
 });

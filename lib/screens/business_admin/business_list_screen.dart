@@ -2,15 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:cloud_functions/cloud_functions.dart' show FirebaseFunctionsException;
+
+import '../../api/alfit_api.dart';
 
 // Models
 import '../../models/core/business_model.dart';
 
 // Providers
 import '../../providers/user_provider.dart';
-
-// Services
+import '../../permissions/admin_permissions.dart';
 
 // Utils
 import '../../utils/responsive_helper.dart';
@@ -41,14 +42,14 @@ import '../common/notification_screen.dart';
 
 /// 📋 내 사업장 관리 화면 (관리자 전용)
 class BusinessListScreen extends StatefulWidget {
-  /// [BUSINESS-ARCHIVE] 서버 운영 종료 호출 — 테스트가 바꿔 끼울 수 있다.
+  /// 서버 운영 종료 호출 — 테스트가 바꿔 끼울 수 있다.
   ///   두 번째 인자는 사용자가 확인한 사전 조회다. 서버는 실행 직전 원장을 다시 세어
   ///   이것과 다르면 종료하지 않는다.
   @visibleForTesting
   static Future<void> Function(String businessId, Map<String, dynamic> expected)?
       debugArchive;
 
-  /// [BUSINESS-ARCHIVE] 서버 사전 조회(preview) — 테스트가 바꿔 끼울 수 있다.
+  /// 서버 사전 조회(preview) — 테스트가 바꿔 끼울 수 있다.
   @visibleForTesting
   static Future<Map<String, dynamic>> Function(String businessId)? debugPreview;
 
@@ -71,7 +72,7 @@ class BusinessListScreen extends StatefulWidget {
     return out;
   }
 
-  /// [BUSINESS-ARCHIVE] 사전 해결이 필요하면 그 안내, 아니면 null(순수 함수).
+  /// 사전 해결이 필요하면 그 안내, 아니면 null(순수 함수).
   ///
   ///   진행 중 출근(퇴근 전)과 진행 중 장기 근무는 종료가 일괄 취소하지 않는다 —
   ///   장기 근무를 어떻게 끝낼지 정해진 규칙이 없다. 기존 경로로 먼저 정리해야 한다.
@@ -107,7 +108,7 @@ class BusinessListScreen extends StatefulWidget {
     return '운영을 종료하기 전에 먼저 정리해야 할 근무가 있어요.\n\n${lines.join('\n')}';
   }
 
-  /// [BUSINESS-ARCHIVE] 사전 조회 결과로 확인 문구를 만든다(순수 함수).
+  /// 사전 조회 결과로 확인 문구를 만든다(순수 함수).
   ///
   ///   건수 중 하나라도 없거나 0 이상의 정수가 아니면 null — 모르는 것을 0건으로
   ///   말하지 않는다. 사전 해결 항목이 남아 있어도 null(확인창을 띄우지 않는다).
@@ -135,7 +136,7 @@ class BusinessListScreen extends StatefulWidget {
 
   const BusinessListScreen({super.key, this.reads, this.openDocuments = false});
 
-  /// [X0 실기기 2026-11-25] 설정 '사업장 서류 관리' 진입 — 카드를 누르면 사업장 정보 화면이 아니라
+  /// 설정 '사업장 서류 관리' 진입 — 카드를 누르면 사업장 정보 화면이 아니라
   ///   수정 폼의 '정보·서류' 단계(사업자등록증)를 바로 연다. 기본(false)은 기존 '내 사업장 관리' 그대로.
   final bool openDocuments;
 
@@ -162,14 +163,14 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
   bool _isDeleting = false;
   bool _fetchInProgress = false; // 중복 호출 방지 (_isLoading과 분리)
 
-  /// [impl_27b · L48 같은 꼴] 읽는 중에 들어온 다시 읽기(처리 뒤) — 버리지 않고 끝난 뒤 한 번 더 읽는다.
+  /// 읽는 중에 들어온 다시 읽기(처리 뒤) — 버리지 않고 끝난 뒤 한 번 더 읽는다.
   ///   예전에는 진행 중이면 return 해, 처리 **전에** 출발한 조회가 앉아 방금 등록·수정한 사업장이 옛 모습으로 남았다.
   bool _reloadAgain = false;
 
-  /// [impl_27b] 정상 목록을 한 번이라도 앉혔는가 — 그 뒤 다시 읽기는 목록을 지우지 않고 얇은 진행 표시 + 누르기 잠금.
+  /// 정상 목록을 한 번이라도 앉혔는가 — 그 뒤 다시 읽기는 목록을 지우지 않고 얇은 진행 표시 + 누르기 잠금.
   bool _hasLoadedOnce = false;
 
-  // [H-3 E N2] 운영 종료 결과 — overlay 토스트 대신 본문 위 결과 띠 하나(둘째 카드 · 버튼 가림 0).
+  // 운영 종료 결과 — overlay 토스트 대신 본문 위 결과 띠 하나(둘째 카드 · 버튼 가림 0).
   //   성공 2s(successBg 면 · successDark 글 · check) / 오류 4s(errorBg 면 · errorDark 글 · error_outline) · 다음 결과가 바로 교체 · 만료 · dispose 로만 정리.
   //   성공 뒤 재조회(로딩 · 목록 교체)는 이 결과를 지우지 않는다 — 결과는 행동의 것이지 조회의 것이 아니다.
   ({String text, bool error})? _archiveResult;
@@ -183,7 +184,7 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
     });
   }
 
-  // [판정51] 옅은 의미 바탕 + 진한 글 · 아이콘(원문 label 1) — Standards §12.2 넓은 면은 진한 의미색으로 채우지 않는다. 본문 안이라 다른 내용을 덮지 않는다.
+  // 옅은 의미 바탕 + 진한 글 · 아이콘(원문 label 1) — Standards §12.2 넓은 면은 진한 의미색으로 채우지 않는다. 본문 안이라 다른 내용을 덮지 않는다.
   //   successDark / successBg 6.47:1 · errorDark / errorBg 5.80:1. 반경 · 패딩 · 아이콘 · 간격 · 글 · 줄바꿈 그대로(테두리 추가 0).
   Widget _archiveResultBand(({String text, bool error}) r) {
     final ink = r.error ? AppColors.errorDark : AppColors.successDark;
@@ -252,12 +253,13 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
         final biz = await _reads.businessById(effectiveBizId);
         businesses = biz != null ? [biz] : [];
       } else {
-        final managedIds = userProvider.currentUser?.managedBusinessIds ?? [];
+        // [R6 J24] 사장 관리 목록 = 권한 장치의 사실(앱 힌트). 이 화면은 슈퍼관리자 경로가 아니다(전체 목록은 all_businesses).
+        final managedIds = AdminPermissions.fromUserProvider(userProvider).facts.ownedIds;
         businesses = await _reads.businessesByIds(managedIds);
       }
 
       if (!mounted) return;
-      if (_reloadAgain) return; // [impl_27b] 이 결과는 다시 읽기 요청보다 먼저 출발했다 — 앉히지 않고 아래에서 한 번 더
+      if (_reloadAgain) return; // 이 결과는 다시 읽기 요청보다 먼저 출발했다 — 앉히지 않고 아래에서 한 번 더
       setState(() {
         _businesses = businesses;
         _loadFailed = false;
@@ -265,7 +267,7 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
       });
     } catch (e) {
       debugPrint('❌ 사업장 로드 실패: $e');
-      if (mounted && !_reloadAgain) { // [impl_27b] 다시 읽기가 걸려 있으면 옛 실패를 앉히지 않는다
+      if (mounted && !_reloadAgain) { // 다시 읽기가 걸려 있으면 옛 실패를 앉히지 않는다
         setState(() => _loadFailed = true);
         // [DU410] 토스트를 띄우지 않는다 — `_loadFailed` 면 오류 본문(제목 · 부제 · 다시 시도)이 늘 그려져
         //   같은 말을 두 번 하게 된다. 로그인 정보를 읽지 못한 경로(위 ownerId == null)도 토스트가 없다.
@@ -282,11 +284,11 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
   }
 
 
-  /// [BUSINESS-ARCHIVE] 사업장 운영 종료(비활성화·보관).
+  /// 사업장 운영 종료(비활성화·보관).
   ///
   /// 이전에는 사업장 문서를 앱이 직접 지웠고, 서버 cascade 가 공고를 하드 삭제해
   /// 모든 지원서(확정·실근무 포함)와 중간정산·급여 변경 이력까지 사라졌다. 이제
-  /// 서버(callableArchiveOwnBusiness)가 비활성화하고, 진행 중인 공고·지원·초대·
+  /// 서버('callableArchiveOwnBusiness')가 비활성화하고, 진행 중인 공고·지원·초대·
   /// 미서명 계약은 감사 가능한 상태 전이로 정리된다. 기록은 지우지 않는다.
   Future<void> _archiveBusiness(BusinessModel business) async {
     if (_isDeleting) return;
@@ -297,10 +299,8 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
       try {
         final fetch = BusinessListScreen.debugPreview ??
             (String id) async {
-              final r = await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-                  .httpsCallable('callableArchiveOwnBusiness')
-                  .call<Map<String, dynamic>>({'businessId': id, 'preview': true});
-              final p = r.data['preview'];
+              final r = await AlfitApi.instance.business.archiveOwnBusiness({'businessId': id, 'preview': true});
+              final p = r['preview'];
               return p is Map ? Map<String, dynamic>.from(p) : <String, dynamic>{};
             };
         preview = await fetch(business.id);
@@ -318,7 +318,7 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
         }
         final message = BusinessListScreen.archiveConfirmMessage(business.name, preview);
         if (message == null) {
-          _showArchiveResult('정리될 공고·지원·근무를 확인하지 못했어요. 잠시 후 다시 시도해 주세요', error: true); // [H-3 E N2]
+          _showArchiveResult('정리될 공고·지원·근무를 확인하지 못했어요. 잠시 후 다시 시도해 주세요', error: true);
           return;
         }
         final confirmed = await DialogHelper.showDangerConfirm(
@@ -330,18 +330,17 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
         if (confirmed != true || !mounted) return;
         final archive = BusinessListScreen.debugArchive ??
             (String id, Map<String, dynamic> expected) =>
-                FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-                    .httpsCallable('callableArchiveOwnBusiness')
-                    .call<Map<String, dynamic>>({'businessId': id, 'expected': expected});
+                AlfitApi.instance.business.archiveOwnBusiness({'businessId': id, 'expected': expected});
         try {
           await archive(business.id, preview!);
         } on FirebaseFunctionsException catch (e) {
           final d = e.details;
-          final code = d is Map ? d['code'] : null;
+          final err = ApiError.from(e);
           final fresh = d is Map && d['preview'] is Map
               ? Map<String, dynamic>.from(d['preview'] as Map)
               : null;
-          if ((code == 'ARCHIVE_PREVIEW_CHANGED' || code == 'ARCHIVE_BLOCKED') && fresh != null) {
+          if ((err.hasReason(ApiReason.archivePreviewChanged) || err.hasReason(ApiReason.archiveBlocked)) &&
+              fresh != null) {
             if (!mounted) return;
             preview = fresh; // 새 결과로 다시 보여 준다
             continue;
@@ -349,14 +348,14 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
           rethrow;
         }
         if (!mounted) return;
-        _showArchiveResult('사업장 운영을 종료했어요', error: false); // [H-3 E N2]
+        _showArchiveResult('사업장 운영을 종료했어요', error: false);
         _loadBusinesses(forceServer: true);
         return;
       }
-      if (mounted) _showArchiveResult('정리 대상이 계속 바뀌고 있어요. 잠시 후 다시 시도해 주세요', error: true); // [H-3 E N2]
+      if (mounted) _showArchiveResult('정리 대상이 계속 바뀌고 있어요. 잠시 후 다시 시도해 주세요', error: true);
     } catch (e) {
       debugPrint('❌ 사업장 운영 종료 실패: $e');
-      if (mounted) _showArchiveResult('사업장 운영을 종료하지 못했어요', error: true); // [H-3 E N2]
+      if (mounted) _showArchiveResult('사업장 운영을 종료하지 못했어요', error: true);
     } finally {
       if (mounted) setState(() => _isDeleting = false);
     }
@@ -396,7 +395,7 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
       ],
       // [R7-PREDEVICE-STABILIZATION.1A] ERROR → SUCCESS_ZERO → 목록 순서.
       //   실패를 먼저 가려내야 "없음" 이 **정말 없음** 을 뜻한다.
-      // [H-3 E N2] 본문 트리는 늘 Column[결과 띠?, Expanded(기존 본문)] — 성공 뒤 재조회 로딩 중에도 띠가 남는다.
+      // 본문 트리는 늘 Column[결과 띠?, Expanded(기존 본문)] — 성공 뒤 재조회 로딩 중에도 띠가 남는다.
       body: Column(
         children: [
           if (_archiveResult != null)
@@ -404,7 +403,7 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
               padding: EdgeInsets.fromLTRB(ResponsiveHelper.spacing(context, 16), ResponsiveHelper.spacing(context, 8), ResponsiveHelper.spacing(context, 16), 0),
               child: _archiveResultBand(_archiveResult!),
             ),
-          // [impl_27b] 처리 뒤 다시 읽는 중 — 목록은 그대로, 얇은 진행 표시 + 누르기 잠금.
+          // 처리 뒤 다시 읽는 중 — 목록은 그대로, 얇은 진행 표시 + 누르기 잠금.
           if (_isLoading && _hasLoadedOnce && !_loadFailed)
             const LinearProgressIndicator(key: ValueKey('business-list-refresh-after-mutation'), minHeight: 2),
           Expanded(
@@ -484,7 +483,7 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
     // SubAdmin은 사업장 추가 버튼 불필요
     final itemCount = isSubAdmin ? _businesses.length : _businesses.length + 1;
     return ListView.builder(
-      key: const PageStorageKey<String>('business_list'), // [H-3 E] 재조회로 다시 붙어도 이전 offset(위쪽 기준 · 새 길이에 clamp)
+      key: const PageStorageKey<String>('business_list'), // 재조회로 다시 붙어도 이전 offset(위쪽 기준 · 새 길이에 clamp)
       padding: ResponsiveHelper.listPadding(context),
       itemCount: itemCount,
       itemBuilder: (context, index) {
@@ -508,7 +507,7 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
       margin: EdgeInsets.only(
         bottom: ResponsiveHelper.spacing(context, 16),
       ),
-      // [DU392] 카드 표면 = 시안 raised(흰 · 반경 16 · 옅은 테두리 1 · 낮은 그림자 1). 승인 대기는 배지가 말한다(빨강 외곽선 제거).
+      // 카드 표면 = 시안 raised(흰 · 반경 16 · 옅은 테두리 1 · 낮은 그림자 1). 승인 대기는 배지가 말한다(빨강 외곽선 제거).
       decoration: ConceptSurface.raised(),
       child: InkWell(
         onTap: () {
@@ -595,7 +594,7 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
                 horizontal: ResponsiveHelper.spacing(context, 8),
                 vertical: ResponsiveHelper.spacing(context, 4),
               ),
-              // [DU392] 상태 필 — 반경 8 · 13/700, 의미 짝(승인 = 낮은 강조 brand · 승인 대기 = 주의 · 운영 종료/중지 = 중립)
+              // 상태 필 — 반경 8 · 13/700, 의미 짝(승인 = 낮은 강조 brand · 승인 대기 = 주의 · 운영 종료/중지 = 중립)
               decoration: BoxDecoration(
                 color: business.isDeactivated
                     ? AppColors.grey100
@@ -605,7 +604,7 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
-                // [BUSINESS-ARCHIVE] 운영 종료를 '승인대기'로 말하지 않는다.
+                // 운영 종료를 '승인대기'로 말하지 않는다.
                 business.operationStatusLabel,
                 style: ConceptText.pill(business.isDeactivated
                     ? AppColors.textSecondary
@@ -775,7 +774,7 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
       icon: Icon(
         Icons.more_vert,
         size: ResponsiveHelper.iconSize(context, 24),
-        color: AppColors.grey600, // [DU396] 보조 행동(메뉴 열기) 중립 — 흰 위 4.61
+        color: AppColors.grey600, // 보조 행동(메뉴 열기) 중립 — 흰 위 4.61
       ),
       tooltip: '메뉴',
       onPressed: () => _showMoreMenuSheet(context, theme, business),
@@ -785,8 +784,9 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
   void _showMoreMenuSheet(BuildContext context, ThemeData theme, BusinessModel business) {
     final userProvider = context.read<UserProvider>();
     final isSubAdmin = userProvider.isSubAdmin;
-    final canManageTo = userProvider.checkCurrentBusiness((p) => p.canManageTo) ==
-        PermissionCheck.allowed;
+    // [R6 J21·J25] 이 행의 사업장(실제 대상)으로 묻는다 — 사장 목록 밖 = 모름(열지 않음).
+    final canManageTo =
+        AdminPermissions.fromUserProvider(userProvider).check(Perm.manageTo, business.id) == PermissionCheck.allowed;
 
     AppMenuSheet.show(
       context: context,
@@ -804,7 +804,7 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
           AppMenuSheetItem(
             icon: Icons.info_outline,
             label: '상세보기',
-            color: AppColors.brand, // [DU396] 탐색 = brand 계열(정보 파랑 상태색 아님)
+            color: AppColors.brand, // 탐색 = brand 계열(정보 파랑 상태색 아님)
             onTap: () => NavigationHelper.push<bool>(
               context,
               destination: BusinessDetailScreen(business: business),
@@ -817,7 +817,7 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
             AppMenuSheetItem(
               icon: Icons.edit,
               label: '수정',
-              color: AppColors.brand, // [DU396] 일반 진행 = brand 계열(주의 주황 상태색 아님)
+              color: AppColors.brand, // 일반 진행 = brand 계열(주의 주황 상태색 아님)
               onTap: () => NavigationHelper.push<bool>(
                 context,
                 destination: BusinessFormScreen(business: business),
@@ -827,7 +827,7 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
               ),
             ),
         ],
-        // [BUSINESS-ARCHIVE] 소유자만(서버도 같은 주체), 이미 종료된 사업장에는 없다.
+        // 소유자만(서버도 같은 주체), 이미 종료된 사업장에는 없다.
         if (!isSubAdmin &&
             business.ownerId == context.read<UserProvider>().currentUser?.uid &&
             !business.isDeactivated)
@@ -835,7 +835,7 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
             AppMenuSheetItem(
               icon: Icons.storefront_outlined,
               label: '운영 종료',
-              // [DU396] 진입은 중립 — 사전 조회 → 위험 확인창(최종 '운영 종료' errorDark)으로 이어진다. 확인 · 실행 경로 그대로
+              // 진입은 중립 — 사전 조회 → 위험 확인창(최종 '운영 종료' errorDark)으로 이어진다. 확인 · 실행 경로 그대로
               color: AppColors.grey600,
               isDanger: false,
               onTap: () => _archiveBusiness(business),
@@ -894,7 +894,7 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
                 Text(
                   '새 사업장 추가',
                   style: ResponsiveHelper.bodyStyle(context).copyWith(
-                    color: AppColors.brandDark, // [DU396] 읽는 라벨 = brandDark(아이콘 · outline 은 brand 그대로)
+                    color: AppColors.brandDark, // 읽는 라벨 = brandDark(아이콘 · outline 은 brand 그대로)
                     fontWeight: FontWeight.bold,
                   ),
                 ),

@@ -27,11 +27,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/users_create_rule.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// 주석을 뺀 실행 코드만 — 계약은 주석에 대한 것이 아니다.
@@ -206,11 +207,11 @@ void main() {
       expect(writer(), contains('"permission-denied", "본인 신분증 이미지만 등록 가능합니다."'));
     });
 
-    test('클라이언트 writer 4곳이 이 술어를 만족하는 경로를 만든다', () {
+    test('클라이언트 writer 가 이 술어를 만족하는 경로를 만든다', () {
       // 좁힌 술어가 실제 호출부를 깨지 않는지 — 소스로 확인한다.
+      // [L1 · 12-04] 옛 외국인 가입 화면(3곳)은 서버에서 닫힌 가입만 불러 지웠다 — 남은 writer 는 서류 관리 1곳.
       final screens = [
         'lib/screens/common/document_management_screen.dart',
-        'lib/screens/auth/foreign_register_screen.dart',
       ];
       var sites = 0;
       for (final s in screens) {
@@ -220,7 +221,7 @@ void main() {
           sites++;
         }
       }
-      expect(sites, 4, reason: 'document_management 1 + foreign_register 3');
+      expect(sites, 1, reason: 'document_management 1');
     });
   });
 

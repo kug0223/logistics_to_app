@@ -2,7 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../utils/format_helper.dart';
-import 'application_model.dart';
+import '../../time/time.dart';
 
 /// 알림 카테고리 — 수신 맥락 기반 (account role이 아닌 이벤트별 결정)
 /// 같은 type도 수신자(관리자/근로자)에 따라 다른 category로 저장 가능.
@@ -261,7 +261,6 @@ const Set<NotificationType> kAdminNotifTypes = {
 
 /// 앱 내 알림 모델
 class NotificationModel {
-  static final _commaRe = RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))');
 
   final String id;
   final String userId;              // 알림 받는 사용자 UID
@@ -274,7 +273,7 @@ class NotificationModel {
 
   /// [R7-P1-9 §21] createdAt이 이 문서에 **실제로 있었는가**.
   ///
-  /// createdAt은 non-null이라, 필드가 없으면 DateTime.now()로 채운다.
+  /// createdAt은 non-null이라, 필드가 없으면 AppClock.now()로 채운다.
   /// 그대로 두면 시각을 모르는 legacy 알림이 `오늘` 그룹 맨 위에 서서,
   /// 몇 년 전 알림이 방금 온 것처럼 보인다. UNKNOWN != TODAY.
   ///
@@ -322,10 +321,10 @@ class NotificationModel {
       data: map['data'],
       isRead: map['isRead'] ?? false,
       createdAt:
-          createdAtKnown ? rawCreatedAt.toDate().toLocal() : DateTime.now(),
+          createdAtKnown ? rawCreatedAt.toDate() : AppClock.now(), // toDate() 는 이미 기기 local 표현(옛 .toLocal() 은 같은 값)
       createdAtKnown: createdAtKnown,
       readAt: map['readAt'] is Timestamp
-          ? (map['readAt'] as Timestamp).toDate().toLocal()
+          ? (map['readAt'] as Timestamp).toDate()
           : null,
       category: _categoryFromString(map['category']?.toString()),
       importance: _importanceFromString(map['importance']?.toString()),
@@ -619,7 +618,7 @@ class NotificationModel {
 
   /// 상대 시간 텍스트
   String get timeAgo {
-    final now = DateTime.now();
+    final now = AppClock.now();
     final diff = now.difference(createdAt);
 
     if (diff.inMinutes < 1) {
@@ -893,58 +892,7 @@ class NotificationModel {
         'action': 'idCardAccessRequest',
       },
       category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
-    );
-  }
-
-  /// 신분증 열람 승인 알림 생성
-  static NotificationModel createIdCardAccessApproved({
-    required String userId,
-    required String targetUserName,
-    required String businessId,
-    required String requestId,
-    required String workerId,
-  }) {
-    return NotificationModel(
-      id: '',
-      userId: userId,
-      type: NotificationType.idCardAccessApproved,
-      title: '신분증 열람 승인됨',
-      body: '$targetUserName님이 신분증 열람을 승인했습니다.\n7일간 열람 가능합니다.',
-      data: {
-        'requestId': requestId,
-        'businessId': businessId,
-        'workerId': workerId,
-        'action': 'idCardAccessApproved',
-      },
-      category: NotificationCategory.admin,
-      createdAt: DateTime.now(),
-    );
-  }
-
-  /// 신분증 열람 거절 알림 생성
-  static NotificationModel createIdCardAccessRejected({
-    required String userId,
-    required String targetUserName,
-    required String businessId,
-    required String requestId,
-    required String workerId,
-    String? rejectionReason,
-  }) {
-    return NotificationModel(
-      id: '',
-      userId: userId,
-      type: NotificationType.idCardAccessRejected,
-      title: '신분증 열람 거절됨',
-      body: '$targetUserName님이 신분증 열람을 거절했습니다.${rejectionReason != null ? '\n사유: $rejectionReason' : ''}',
-      data: {
-        'requestId': requestId,
-        'businessId': businessId,
-        'workerId': workerId,
-        'action': 'idCardAccessRejected',
-      },
-      category: NotificationCategory.admin,
-      createdAt: DateTime.now(),
+      createdAt: AppClock.now(),
     );
   }
 
@@ -969,31 +917,7 @@ class NotificationModel {
         'action': 'applicationDetail',
       },
       category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
-    );
-  }
-
-  /// 리뷰 받음 알림 생성
-  static NotificationModel createReviewReceived({
-    required String userId,
-    required String businessName,
-    required String businessId,
-    required int rating,
-    required String reviewId,
-  }) {
-    return NotificationModel(
-      id: '',
-      userId: userId,
-      type: NotificationType.reviewReceived,
-      title: '새 리뷰가 등록되었습니다',
-      body: '$businessName에서 ${'⭐' * rating} 평가를 받았습니다.',
-      data: {
-        'reviewId': reviewId,
-        'businessId': businessId,
-        'action': 'reviewDetail',
-      },
-      category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
+      createdAt: AppClock.now(),
     );
   }
 
@@ -1019,38 +943,7 @@ class NotificationModel {
         'action': 'applicationDetail',
       },
       category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
-    );
-  }
-
-  /// 신규 지원 알림 생성 (관리자에게)
-  static NotificationModel createNewApplication({
-    required String userId,
-    required String applicantName,
-    required String workType,
-    required DateTime workDate,
-    required String applicationId,
-    required String toId,
-    required String businessId,
-    required String workDetailId,
-  }) {
-    return NotificationModel(
-      id: '',
-      userId: userId,
-      type: NotificationType.newApplication,
-      title: '새 지원서 접수',
-      body: '$applicantName님이 $workType에 지원했습니다.\n근무일: ${FormatHelper.formatDateShort(workDate)}',
-      data: {
-        'applicationId': applicationId,
-        'toId': toId,
-        'businessId': businessId,
-        'workDetailId': workDetailId,
-        'workType': workType,
-        'workDate': workDate.toIso8601String(),
-        'action': 'applicantDetail',
-      },
-      category: NotificationCategory.admin,
-      createdAt: DateTime.now(),
+      createdAt: AppClock.now(),
     );
   }
 
@@ -1081,11 +974,12 @@ class NotificationModel {
         'action': 'applicantDetail',
       },
       category: NotificationCategory.admin,
-      createdAt: DateTime.now(),
+      createdAt: AppClock.now(),
     );
   }
 
   /// 근무자 자기 확정 취소 알림 생성 (관리자에게)
+  // 판정 대기 J42: 시험 전용(앱 호출 0)
   static NotificationModel createConfirmationCanceledByWorker({
     required String userId,       // 관리자 uid
     required String workerName,
@@ -1112,7 +1006,7 @@ class NotificationModel {
         'action': 'applicantDetail',
       },
       category: NotificationCategory.admin,
-      createdAt: DateTime.now(),
+      createdAt: AppClock.now(),
     );
   }
 
@@ -1138,7 +1032,7 @@ class NotificationModel {
         'action': 'applicationDetail',
       },
       category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
+      createdAt: AppClock.now(),
     );
   }
 
@@ -1185,130 +1079,13 @@ class NotificationModel {
         'action': 'scheduleChangeRequest',
       },
       category: NotificationCategory.admin,
-      createdAt: DateTime.now(),
-    );
-  }
-
-  /// 스케줄 변경 승인 알림 생성 (요청자에게)
-  static NotificationModel createScheduleChangeApproved({
-    required String userId,
-    required String requestType,
-    required DateTime targetDate,
-    required String requestId,
-    required String businessName,
-    required String businessId,
-  }) {
-    String typeText;
-    switch (requestType) {
-      case 'LEAVE':
-        typeText = '휴무';
-        break;
-      case 'NO_WORK':
-        typeText = '미출근';
-        break;
-      case 'EXTRA_WORK':
-        typeText = '추가근무';
-        break;
-      case 'CANCEL_LEAVE':
-        typeText = '휴무취소';
-        break;
-      case 'CANCEL_EXTRA':
-        typeText = '추가근무취소';
-        break;
-      default:
-        typeText = '스케줄변경';
-    }
-    
-    return NotificationModel(
-      id: '',
-      userId: userId,
-      type: NotificationType.scheduleChangeApproved,
-      title: '$typeText 승인',
-      body: '$businessName에서 ${targetDate.month}/${targetDate.day} $typeText 요청을 승인했습니다.',
-      data: {
-        'requestId': requestId,
-        'businessId': businessId,
-        'action': 'scheduleDetail',
-      },
-      category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
-    );
-  }
-
-  /// 스케줄 변경 거절 알림 생성 (요청자에게)
-  static NotificationModel createScheduleChangeRejected({
-    required String userId,
-    required String requestType,
-    required DateTime targetDate,
-    required String requestId,
-    required String businessName,
-    required String businessId,
-    String? rejectReason,
-  }) {
-    String typeText;
-    switch (requestType) {
-      case 'LEAVE':
-        typeText = '휴무';
-        break;
-      case 'NO_WORK':
-        typeText = '미출근';
-        break;
-      case 'EXTRA_WORK':
-        typeText = '추가근무';
-        break;
-      case 'CANCEL_LEAVE':
-        typeText = '휴무취소';
-        break;
-      case 'CANCEL_EXTRA':
-        typeText = '추가근무취소';
-        break;
-      default:
-        typeText = '스케줄변경';
-    }
-    
-    return NotificationModel(
-      id: '',
-      userId: userId,
-      type: NotificationType.scheduleChangeRejected,
-      title: '$typeText 거절',
-      body: '$businessName에서 ${targetDate.month}/${targetDate.day} $typeText 요청을 거절했습니다.${rejectReason != null ? '\n사유: $rejectReason' : ''}',
-      data: {
-        'requestId': requestId,
-        'businessId': businessId,
-        'action': 'scheduleDetail',
-      },
-      category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
-    );
-  }
-
-  /// 계약서 서명 요청 알림 생성 (근무자에게)
-  static NotificationModel createContractSignRequested({
-    required String userId,
-    required String businessName,
-    required String businessId,
-    required String contractId,
-    required String applicationId,
-  }) {
-    return NotificationModel(
-      id: '',
-      userId: userId,
-      type: NotificationType.contractSignRequested,
-      title: '근로계약서 서명 요청',
-      body: '계약서가 도착했습니다. 서명 후 최종 확정됩니다.',
-      data: {
-        'contractId': contractId,
-        'applicationId': applicationId,
-        'businessId': businessId,
-        'screen': 'contractSign',
-      },
-      category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
+      createdAt: AppClock.now(),
     );
   }
 
   /// 계약서 서명 완료 알림 생성 (관리자에게)
   /// 근무자가 서명을 완료하면 사업장 오너에게 발송.
+  // 판정 대기 J42: 시험 전용(앱 호출 0)
   static NotificationModel createContractSigned({
     required String userId,
     required String workerName,
@@ -1329,12 +1106,13 @@ class NotificationModel {
         'screen': 'contractSigned',
       },
       category: NotificationCategory.admin,
-      createdAt: DateTime.now(),
+      createdAt: AppClock.now(),
     );
   }
 
   /// 계약서 무효화 알림 생성 (근무자에게) — H-34
   /// voidContract() 호출 시 근무자에게 발송해 계약서가 무효화됐음을 알린다.
+  // 판정 대기 J42: 시험 전용(앱 호출 0)
   static NotificationModel createContractVoided({
     required String userId,
     required String businessName,
@@ -1353,107 +1131,12 @@ class NotificationModel {
         'screen': 'userContracts',
       },
       category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
-    );
-  }
-
-  /// 계약해지 요청 알림 생성 (지원자에게)
-  static NotificationModel createTerminationRequested({
-    required String userId,
-    required String businessName,
-    required String businessId,
-    required DateTime terminationDate,
-    required String applicationId,
-    String? reason,
-  }) {
-    return NotificationModel(
-      id: '',
-      userId: userId,
-      type: NotificationType.terminationRequested,
-      title: '계약해지 요청',
-      body: '$businessName에서 계약해지를 요청했습니다.${reason != null ? '\n사유: $reason' : ''}\n해지 예정일: ${terminationDate.month}/${terminationDate.day}',
-      data: {
-        'applicationId': applicationId,
-        'businessId': businessId,
-        'action': 'terminationRequest',
-      },
-      category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
-    );
-  }
-
-  /// 계약해지 승인 알림 생성 (지원자에게)
-  static NotificationModel createTerminationApproved({
-    required String userId,
-    required String businessName,
-    required String businessId,
-    required String applicationId,
-    required DateTime actualResignDate,
-  }) {
-    return NotificationModel(
-      id: '',
-      userId: userId,
-      type: NotificationType.terminationApproved,
-      title: '계약해지 완료',
-      body: '$businessName과의 계약이 해지되었습니다.\n해지일: ${actualResignDate.month}/${actualResignDate.day}',
-      data: {
-        'applicationId': applicationId,
-        'businessId': businessId,
-        'action': 'applicationDetail',
-      },
-      category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
-    );
-  }
-  /// 퇴사 승인 알림 생성 (근무자에게)
-  static NotificationModel createResignApproved({
-    required String userId,
-    required String businessName,
-    required String businessId,
-    required DateTime actualResignDate,
-    required String applicationId,
-  }) {
-    return NotificationModel(
-      id: '',
-      userId: userId,
-      type: NotificationType.resignApproved,
-      title: '퇴사 승인',
-      body: '$businessName에서 퇴사 요청을 승인했습니다.\n퇴사일: ${actualResignDate.month}/${actualResignDate.day}',
-      data: {
-        'applicationId': applicationId,
-        'businessId': businessId,
-        'action': 'applicationDetail',
-      },
-      category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
-    );
-  }
-
-  /// 퇴사 거절 알림 생성 (근무자에게)
-  static NotificationModel createResignRejected({
-    required String userId,
-    required String businessName,
-    required String businessId,
-    required String applicationId,
-    String? rejectReason,
-  }) {
-    return NotificationModel(
-      id: '',
-      userId: userId,
-      type: NotificationType.resignRejected,
-      title: '퇴사 거절',
-      body: '$businessName에서 퇴사 요청을 거절했습니다.${rejectReason != null ? '\n사유: $rejectReason' : ''}',
-      data: {
-        'applicationId': applicationId,
-        'businessId': businessId,
-        'action': 'applicationDetail',
-      },
-      category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
+      createdAt: AppClock.now(),
     );
   }
 
   /// 지원 자동 취소 알림 생성 (시간 충돌로 인한 자동취소)
+  // 판정 대기 J42: 시험 전용(앱 호출 0)
   static NotificationModel createApplicationAutoCanceled({
     required String userId,
     required String businessName,
@@ -1477,305 +1160,12 @@ class NotificationModel {
         'action': 'applicationDetail',
       },
       category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
-    );
-  }
-  /// TO 취소/삭제 알림 생성 (지원자에게)
-  static NotificationModel createTOCanceled({
-    required String userId,
-    required String businessName,
-    required String businessId,
-    required String toTitle,
-    required DateTime workDate,
-    required String status,  // AppStatus.pending 또는 AppStatus.confirmed
-  }) {
-    final statusText = AppStatus.confirmedStatuses.contains(status) ? '확정된 근무' : '지원';
-    return NotificationModel(
-      id: '',
-      userId: userId,
-      type: NotificationType.workCanceled,
-      title: '공고 취소',
-      body: '$businessName의 "$toTitle" 공고가 취소되어 $statusText이(가) 무효화되었습니다.\n근무일: ${FormatHelper.formatDateShort(workDate)}',
-      data: {
-        'businessId': businessId,
-        'action': 'toList',
-        'reason': 'TO_DELETED',
-      },
-      category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
-    );
-  }
-  /// 파트(업무유형) 변경 알림 생성 (지원자에게)
-  static NotificationModel createWorkTypeChanged({
-    required String userId,
-    required String businessName,
-    required String businessId,
-    required DateTime workDate,
-    required String originalWorkType,
-    required String newWorkType,
-    required int newWage,
-    required String applicationId,
-  }) {
-    final formattedWage = newWage.toString().replaceAllMapped(
-      _commaRe,
-      (Match m) => '${m[1]},',
-    );
-    
-    return NotificationModel(
-      id: '',
-      userId: userId,
-      type: NotificationType.workTypeChanged,
-      title: '파트 변경',
-      body: '$businessName에서 귀하의 파트가 변경되었습니다.\n$originalWorkType → $newWorkType ($formattedWage원)\n근무일: ${FormatHelper.formatDateShort(workDate)}',
-      data: {
-        'applicationId': applicationId,
-        'businessId': businessId,
-        'action': 'applicationDetail',
-      },
-      category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
-    );
-  }
-
-  /// 8일차 4대보험 소급 공제 알림 생성 (근로자에게)
-  static NotificationModel createRetroactiveDeductionAlert({
-    required String userId,
-    required String businessName,
-    required String businessId,
-    required DateTime workDate,
-    required int retroactiveAmount,
-    required int grossWage,
-    required int netWage,
-    required String attendanceId,
-  }) {
-    final retroFormatted = retroactiveAmount.toString().replaceAllMapped(
-      _commaRe,
-      (Match m) => '${m[1]},',
-    );
-    final netFormatted = netWage.toString().replaceAllMapped(
-      _commaRe,
-      (Match m) => '${m[1]},',
-    );
-    return NotificationModel(
-      id: '',
-      userId: userId,
-      type: NotificationType.retroactiveDeductionAlert,
-      title: '4대보험 소급 공제 안내',
-      body: '$businessName ${FormatHelper.formatDateShort(workDate)} 근무 포함 이번 달 근무 횟수가 8회를 넘어 '
-          '4대보험이 첫 근무부터 적용됩니다. 이전 근무분 보험료 $retroFormatted원이 이번 급여에서 함께 공제됩니다.\n실수령액: $netFormatted원',
-      data: {
-        'attendanceId': attendanceId,
-        'businessId': businessId,
-        'action': 'wageDetail',
-      },
-      category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
-    );
-  }
-
-  /// 급여 송금 완료 알림 생성 (지원자에게) — [BUG-수정] 급여 이체 완료 후 지원자 알림 발송
-  static NotificationModel createWageTransferred({
-    required String userId,
-    required String workerName,
-    required String businessName,
-    required String businessId,
-    required int finalWage,
-    String? applicationId,
-  }) {
-    return NotificationModel(
-      id: '',
-      userId: userId,
-      type: NotificationType.wageTransferred,
-      title: '급여 송금 완료',
-      body: '[$businessName] $workerName님의 급여가 송금 처리되었습니다. 앱에서 확인하세요.',
-      createdAt: DateTime.now(),
-      data: {
-        if (applicationId != null) 'applicationId': applicationId,
-        'businessId': businessId,
-        'screen': 'wageTransferred',
-      },
-      category: NotificationCategory.personal,
-    );
-  }
-
-  /// 중간정산 요청 알림 생성 (관리자에게)
-  static NotificationModel createInterimSettlementRequested({
-    required String userId,       // 관리자 uid
-    required String workerName,
-    required String businessName,
-    required String businessId,
-    required String settlementRequestId,
-    required int recordCount,
-    required int netAmount,
-    required DateTime periodStart,
-    required DateTime periodEnd,
-  }) {
-    final periodText =
-        '${periodStart.month}/${periodStart.day}~${periodEnd.month}/${periodEnd.day}';
-    return NotificationModel(
-      id: '',
-      userId: userId,
-      type: NotificationType.interimSettlementRequested,
-      title: '중간정산 요청',
-      body: '[$businessName] $workerName 님이 $periodText $recordCount건 중간정산을 요청했습니다.',
-      createdAt: DateTime.now(),
-      data: {
-        'businessId': businessId,
-        'settlementRequestId': settlementRequestId,
-        'screen': 'interimSettlementAdmin',
-      },
-      category: NotificationCategory.admin,
-    );
-  }
-
-  /// 중간정산 승인 알림 생성 (근로자에게) — 이체예정일 포함
-  static NotificationModel createInterimSettlementApproved({
-    required String userId,       // 근로자 uid
-    required String businessName,
-    required String businessId,
-    required String settlementRequestId,
-    required int netAmount,
-    required DateTime periodStart,
-    required DateTime periodEnd,
-    required DateTime scheduledTransferDate,
-  }) {
-    final periodText =
-        '${periodStart.month}/${periodStart.day}~${periodEnd.month}/${periodEnd.day}';
-    final transferText =
-        '${scheduledTransferDate.month}/${scheduledTransferDate.day}';
-    return NotificationModel(
-      id: '',
-      userId: userId,
-      type: NotificationType.interimSettlementApproved,
-      title: '중간정산 승인됨',
-      body: '[$businessName] $periodText 중간정산이 승인되었습니다. $transferText에 이체될 예정입니다.',
-      createdAt: DateTime.now(),
-      data: {
-        'businessId': businessId,
-        'settlementRequestId': settlementRequestId,
-        'scheduledTransferDate': scheduledTransferDate.toIso8601String(),
-        'netAmount': netAmount,
-        'screen': 'interimSettlement',
-      },
-      category: NotificationCategory.personal,
-    );
-  }
-
-  /// 중간정산 거절 알림 생성 (근로자에게)
-  static NotificationModel createInterimSettlementRejected({
-    required String userId,       // 근로자 uid
-    required String businessName,
-    required String businessId,
-    required String settlementRequestId,
-    required DateTime periodStart,
-    required DateTime periodEnd,
-    String? rejectReason,
-  }) {
-    final periodText =
-        '${periodStart.month}/${periodStart.day}~${periodEnd.month}/${periodEnd.day}';
-    return NotificationModel(
-      id: '',
-      userId: userId,
-      type: NotificationType.interimSettlementRejected,
-      title: '중간정산 거절됨',
-      body: '[$businessName] $periodText 중간정산 요청이 거절되었습니다.${rejectReason != null ? '\n사유: $rejectReason' : ''}',
-      createdAt: DateTime.now(),
-      data: {
-        'businessId': businessId,
-        'settlementRequestId': settlementRequestId,
-        'screen': 'interimSettlement',
-      },
-      category: NotificationCategory.personal,
-    );
-  }
-
-  /// 중간정산 완료 알림 생성 (근로자에게)
-  static NotificationModel createInterimSettlementCompleted({
-    required String userId,
-    required String workerName,
-    required String businessName,
-    required String businessId,
-    required int netAmount,
-    required DateTime periodStart,
-    required DateTime periodEnd,
-    required String settlementRequestId,
-  }) {
-    final periodText =
-        '${periodStart.month}/${periodStart.day}~${periodEnd.month}/${periodEnd.day}';
-    return NotificationModel(
-      id: '',
-      userId: userId,
-      // [BUG-FIX] 이전: wageTransferred (오류). 올바른 타입: interimSettlementCompleted
-      // CF callableAdminDirectInterimSettlement는 이미 interimSettlementCompleted를 사용하고 있음.
-      // 이 factory를 통해 createNotification callable을 호출하는 경우도 올바른 type으로 저장됨.
-      type: NotificationType.interimSettlementCompleted,
-      title: '중간정산 완료',
-      body: '[$businessName] $periodText 기간 중간정산이 완료되었습니다. 실수령액을 앱에서 확인하세요.',
-      createdAt: DateTime.now(),
-      data: {
-        'businessId': businessId,
-        'settlementRequestId': settlementRequestId,
-        'screen': 'interimSettlement',
-        'netAmount': netAmount,
-      },
-      category: NotificationCategory.personal,
-    );
-  }
-
-  /// 급여 정산 완료 알림 생성 (지원자에게)
-  static NotificationModel createWageConfirmed({
-    required String userId,
-    required String businessName,
-    required String businessId,
-    required DateTime workDate,
-    required int totalWage,
-    required String attendanceId,
-  }) {
-    return NotificationModel(
-      id: '',
-      userId: userId,
-      type: NotificationType.wageConfirmed,
-      title: '급여 정산 완료',
-      body: '$businessName ${FormatHelper.formatDateShort(workDate)} 근무 급여가 정산되었습니다. 앱에서 확인하세요.',
-      data: {
-        'attendanceId': attendanceId,
-        'businessId': businessId,
-        'action': 'wageDetail',
-      },
-      category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
-    );
-  }
-
-  /// 계약 만료 D-15 알림 (관리자에게)
-  static NotificationModel createContractExpiringReminder({
-    required String userId,
-    required String workerName,
-    required String businessName,
-    required String businessId,
-    required DateTime expiryDate,
-    required String applicationId,
-  }) {
-    return NotificationModel(
-      id: '',
-      userId: userId,
-      type: NotificationType.contractExpiringReminder,
-      title: '계약 만료 임박',
-      body: '$workerName님의 계약이 ${expiryDate.month}/${expiryDate.day}에 만료됩니다. 연장 또는 종료를 선택해 주세요.',
-      // businessId를 data에 포함 — 다중 사업장 관리자가 다른 사업장 선택 중일 때도
-      //           notification.data['businessId']를 우선 사용해 올바른 사업장 컨텍스트로 라우팅.
-      data: {
-        'applicationId': applicationId,
-        'businessId': businessId,
-        'expiryDate': expiryDate.toIso8601String(),
-        'screen': 'contractRenewal',
-      },
-      category: NotificationCategory.admin,
-      createdAt: DateTime.now(),
+      createdAt: AppClock.now(),
     );
   }
 
   /// 계약 연장 확정 알림 (근무자에게)
+  // 판정 대기 J42: 시험 전용(앱 호출 0)
   static NotificationModel createContractRenewed({
     required String userId,
     required String businessName,
@@ -1795,7 +1185,7 @@ class NotificationModel {
         'screen': 'mySchedule',
       },
       category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
+      createdAt: AppClock.now(),
     );
   }
 
@@ -1819,10 +1209,11 @@ class NotificationModel {
         'screen': 'mySchedule',
       },
       category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
+      createdAt: AppClock.now(),
     );
   }
 
+  // 판정 대기 J42: 시험 전용(앱 호출 0)
   static NotificationModel createWageCancelConfirmed({
     required String userId,
     required String businessName,
@@ -1842,7 +1233,7 @@ class NotificationModel {
         'action': 'wageDetail',
       },
       category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
+      createdAt: AppClock.now(),
     );
   }
 
@@ -1866,26 +1257,7 @@ class NotificationModel {
         'action': 'memberInvitation',
       },
       category: NotificationCategory.personal,
-      createdAt: DateTime.now(),
-    );
-  }
-
-  /// 초대 수락 알림 (초대한 관리자에게)
-  static NotificationModel createMemberInvitationAccepted({
-    required String adminUid,
-    required String acceptedName,
-    required String businessName,
-    required String businessId,
-  }) {
-    return NotificationModel(
-      id: '',
-      userId: adminUid,
-      type: NotificationType.memberInvitationAccepted,
-      title: '초대 수락됨',
-      body: '$acceptedName님이 $businessName 관리자 초대를 수락했습니다.',
-      data: {'action': 'memberManagement', 'businessId': businessId},
-      category: NotificationCategory.admin,
-      createdAt: DateTime.now(),
+      createdAt: AppClock.now(),
     );
   }
 
@@ -1904,7 +1276,7 @@ class NotificationModel {
       body: '$rejectedName님이 $businessName 관리자 초대를 거절했습니다.',
       data: {'action': 'memberManagement', 'businessId': businessId},
       category: NotificationCategory.admin,
-      createdAt: DateTime.now(),
+      createdAt: AppClock.now(),
     );
   }
 }

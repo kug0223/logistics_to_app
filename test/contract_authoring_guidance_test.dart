@@ -12,6 +12,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 import 'package:ALfit/models/core/contract_template_model.dart';
 import 'package:ALfit/widgets/dialogs/contract_template_type_selector_sheet.dart';
@@ -45,7 +46,7 @@ Future<String> _renderText(WidgetTester tester, Widget child) async {
 String _source(String relativePath) {
   final f = File(relativePath);
   expect(f.existsSync(), true, reason: '$relativePath 를 찾지 못함');
-  return f.readAsStringSync();
+  return readAppSource(relativePath);
 }
 
 /// 사용자에게 보이는 문구만 추출한다.

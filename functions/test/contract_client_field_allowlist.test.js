@@ -11,14 +11,14 @@
  */
 'use strict';
 
+const {readServerSource} = require('./support/server_source');
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
-const TS = fs.readFileSync(
-    path.join(ROOT, 'functions', 'src', 'index.ts'), 'utf8');
+const TS = readServerSource();
 // [함정] Dart 파일은 CRLF 다 — `\n` 표지가 그대로는 맞지 않는다.
 const DART = fs.readFileSync(
     path.join(ROOT, 'lib', 'models', 'core', 'employment_contract_model.dart'),

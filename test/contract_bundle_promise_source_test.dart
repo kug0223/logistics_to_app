@@ -15,10 +15,11 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _svc() =>
-    File('lib/services/contract_service.dart').readAsStringSync();
-String _fn() => File('functions/src/index.ts').readAsStringSync();
+    readRepoSource('lib/services/contract_service.dart');
+String _fn() => readRepoSource('functions/src/index.ts');
 
 /// 주석을 지운다 — 왜 바꿨는지 적은 문장에 옛 표현이 남아 있다.
 String _codeOf(String raw) => raw
@@ -131,7 +132,7 @@ void main() {
 
     test('CBP-13 슬롯 스키마는 그대로다 (재설계 아님)', () {
       final model =
-          File('lib/models/core/employment_contract_model.dart').readAsStringSync();
+          readRepoSource('lib/models/core/employment_contract_model.dart');
       final cls = _sliceOf(model, 'class ContractSlot {', 'String get wageTypeLabel');
       for (final f in ['applicationId', 'workDate', 'startTime', 'endTime',
         'wage', 'wageType']) {

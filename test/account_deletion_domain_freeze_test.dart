@@ -39,11 +39,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/users_create_rule.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String src) => src
@@ -160,8 +161,8 @@ void main() {
       //   새 계정의 active 는 문서 **생성**(tx.create) 때 한 번 정해진다 — 기존 문서의 상태 전환이 아니므로
       //   deleting 을 active 로 되돌릴 수 없다.
       expect('accountStatus: "active"'.allMatches(cf).length, 0);
-      expect(_src('functions/src/signup_core.ts'), contains('accountStatus: "active",'));
-      expect(_src('functions/src/auth_kakao.ts'), contains('tx.create(userRef, userDoc);'));
+      expect(_src('functions/src/auth/signup_core.ts'), contains('accountStatus: "active",'));
+      expect(_src('functions/src/auth/auth_kakao.ts'), contains('tx.create(userRef, userDoc);'));
       // 그 guard 가 deleting 을 배제한다 — 두 값 중 하나일 때만 active.
       expect(cf, isNot(contains('freshStatus !== "active"')));
     });
@@ -252,7 +253,7 @@ void main() {
       expect(client, isNot(contains(r'applications CF 오류 [${e.code}] (계속 진행)')));
       // 중단이 Final 호출보다 앞이다.
       final appAt = client.indexOf('applications 정리 실패');
-      final finAt = client.indexOf('deleteFinalCallable');
+      final finAt = client.indexOf('profile.deleteAccountFinal(');
       expect(appAt, greaterThan(-1));
       expect(finAt, greaterThan(appAt),
           reason: 'Applications 중단 분기가 Final 호출보다 뒤면 막지 못한다');
@@ -265,9 +266,9 @@ void main() {
     });
 
     test('DEL-FREEZE-A23 호출 순서가 PreData → Applications → Final 이다', () {
-      final i1 = client.indexOf("httpsCallable('callableDeleteAccountPreData'");
-      final i2 = client.indexOf("httpsCallable('callableDeleteAccountApplications'");
-      final i3 = client.indexOf("httpsCallable('callableDeleteAccountFinal'");
+      final i1 = client.indexOf('profile.deleteAccountPreData(');
+      final i2 = client.indexOf('profile.deleteAccountApplications(');
+      final i3 = client.indexOf('profile.deleteAccountFinal(');
       expect(i1, greaterThan(-1));
       expect(i2, greaterThan(i1));
       expect(i3, greaterThan(i2));

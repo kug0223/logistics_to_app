@@ -8,17 +8,17 @@
 //   불가능했다(af1a6f5, 2026-07-17 이후).
 //
 //   이 파일의 계약: 그 막힘을 푸는 대가로 **새 권한 구멍을 내지 않았다**는 것.
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _cf() => File('functions/src/index.ts').readAsStringSync();
-String _form() => File(
-    'lib/screens/business_admin/business_form_screen.dart').readAsStringSync();
-String _docs() => File(
-    'lib/screens/common/document_management_screen.dart').readAsStringSync();
-String _storageRules() => File('storage.rules').readAsStringSync();
-String _firestoreRules() => File('firestore.rules').readAsStringSync();
+String _cf() => readRepoSource('functions/src/index.ts');
+String _form() => readRepoSource(
+    'lib/screens/business_admin/business_form_screen.dart');
+String _docs() => readRepoSource(
+    'lib/screens/common/document_management_screen.dart');
+String _storageRules() => readRepoSource('storage.rules');
+String _firestoreRules() => readRepoSource('firestore.rules');
 
 /// CF 소스에서 한 export 의 본문만 잘라낸다 — **다음 top-level 선언 직전까지.**
 ///
@@ -96,7 +96,8 @@ void main() {
       final form = _form();
       expect(form.contains("'users/\$ownerId/businessLicense_"), isTrue,
           reason: '사업장이 필요 없는 경로여야 신규 등록이 성립한다');
-      expect(form.contains("httpsCallable('callableRegisterBusinessLicense')"),
+      // [R1-T1 이전 · R1-T2 시험 갱신] 호출은 A2 장치 AlfitApi(business.registerBusinessLicense = callableRegisterBusinessLicense).
+      expect(form.contains("AlfitApi.instance.business.registerBusinessLicense({'storagePath': path})"),
           isTrue,
           reason: '경로 기록은 서버가 한다 — 클라이언트가 쓰는 값이 아니다');
     });
@@ -160,7 +161,8 @@ void main() {
   group('[R7-P4.4E.1A] 순서·마무리·재시도', () {
     test('PRECREATE-08 사업장 생성 뒤에 표시용 이미지를 올린다', () {
       final form = _form();
-      final commit = form.indexOf('await batch.commit();');
+      // [R1-T1 이전 · R1-T2 시험 갱신] 생성 batch 는 services/business_form_service.dart commitCreate(같은 batch) — 화면은 그것을 기다린다.
+      final commit = form.indexOf('await _formService.commitCreate(');
       final finalize = form.indexOf('_uploadDeferredImages(uploadBizId)');
       expect(commit, greaterThan(-1));
       expect(finalize, greaterThan(commit),
@@ -170,7 +172,7 @@ void main() {
     test('PRECREATE-08b 등록증 확정은 사업장 생성보다 먼저다', () {
       final form = _form();
       final license = form.indexOf('_registerOwnerBusinessLicense(ownerId');
-      final commit = form.indexOf('await batch.commit();');
+      final commit = form.indexOf('await _formService.commitCreate('); // [R1-T2] 생성 batch 는 서비스로 옮김
       expect(license, greaterThan(-1));
       expect(license, lessThan(commit),
           reason: 'onBusinessCreated 의 자동승인이 등록증을 본다 — 나중이면 놓친다');

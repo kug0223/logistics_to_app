@@ -42,7 +42,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   late Animation<double> _scaleAnim;
 
   bool get _isUser =>
-      widget.role != 'BUSINESS_ADMIN' && widget.role != 'SUPER_ADMIN';
+      // perm-ok: J52 승인 예외 — 역할 문자열로 안내 내용(관리자/근로자 투어)만 고른다 · 인가 아님 · BUSINESS_ADMIN·SUPER_ADMIN=관리자, 그 밖(서브관리자 포함)=근로자 안내 유지 · AdminRole 전환 안 함
+      //   (역할별 분기는 비교식 대신 switch — 인가 판정이 아니라 안내 내용 고르기임을 꼴로도 드러낸다)
+      switch (widget.role) {
+        'BUSINESS_ADMIN' || 'SUPER_ADMIN' => false,
+        _ => true,
+      };
 
   List<_OnboardingPage> get _pages => _isUser ? _userPages : _adminPages;
 
@@ -178,7 +183,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     final page = _pages[_currentPage];
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface,
       body: SafeArea(
         child: Column(
           children: [
@@ -312,7 +317,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               height: 130,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.white,
+                color: AppColors.surface,
                 boxShadow: [
                   BoxShadow(
                     color: color.withValues(alpha: 0.2),
@@ -347,11 +352,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           Container(
             padding: EdgeInsets.all(ResponsiveHelper.spacing(context, 10)),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.surface,
               borderRadius: BorderRadius.circular(12),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
+                  color: AppColors.shadow05,
                   blurRadius: 8,
                   offset: const Offset(0, 2),
                 ),
@@ -429,14 +434,14 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             padding:
                 const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.surface,
               borderRadius: BorderRadius.circular(10),
               border: const Border(
                 left: BorderSide(color: AppColors.infoDark, width: 3),
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
+                  color: AppColors.shadow05,
                   blurRadius: 8,
                   offset: const Offset(0, 2),
                 ),
@@ -452,14 +457,14 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     gradient: const LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: [Color(0xFF1E88E5), Color(0xFF1565C0)],
+                      colors: [AppColors.onboardingGradientStart, AppColors.onboardingGradientEnd],
                     ),
                     borderRadius: BorderRadius.circular(7),
                   ),
                   child: const Icon(
                     Icons.business_rounded,
                     size: 16,
-                    color: Colors.white,
+                    color: AppColors.surface,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -521,7 +526,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             style: TextStyle(
               fontSize: 10,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? Colors.white : AppColors.grey600,
+              color: selected ? AppColors.textOnDark : AppColors.grey600,
             ),
           ),
         ),
@@ -549,7 +554,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             title: '지원 완료',
             subtitle: 'ALfit 물류센터',
             dotBg: AppColors.infoDark,
-            dotIconColor: Colors.white,
+            dotIconColor: AppColors.textOnDark,
             badge: '검토 중',
             badgeBg: AppColors.infoBg,
             badgeColor: AppColors.infoDark,
@@ -559,10 +564,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             title: '근무 확정',
             subtitle: '8.14(금) 09:00~18:00',
             dotBg: AppColors.infoDark,
-            dotIconColor: Colors.white,
+            dotIconColor: AppColors.textOnDark,
             badge: '확정',
             badgeBg: AppColors.infoDark,
-            badgeColor: Colors.white,
+            badgeColor: AppColors.textOnDark,
           ),
           _flowConnector(),
           _flowItem(
@@ -602,11 +607,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             padding:
                 const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.surface,
               borderRadius: BorderRadius.circular(10),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
+                  color: AppColors.shadow05,
                   blurRadius: 6,
                   offset: const Offset(0, 1),
                 ),
@@ -689,11 +694,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             width: double.infinity,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.surface,
               borderRadius: BorderRadius.circular(12),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
+                  color: AppColors.shadow05,
                   blurRadius: 8,
                   offset: const Offset(0, 2),
                 ),
@@ -774,11 +779,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             padding:
                 const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: AppColors.surface,
               borderRadius: BorderRadius.circular(10),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
+                  color: AppColors.shadow05,
                   blurRadius: 8,
                   offset: const Offset(0, 2),
                 ),
@@ -1002,7 +1007,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                           semanticsLabel: _currentPage == _pages.length - 1 ? 'ALfit 시작하기' : null,
                           textAlign: TextAlign.center,
                           style: ResponsiveHelper.bodyStyle(context).copyWith(
-                            color: Colors.white,
+                            color: AppColors.textOnDark,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -1010,7 +1015,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                       const SizedBox(width: 6),
                       const Icon(
                         Icons.arrow_forward_rounded,
-                        color: Colors.white,
+                        color: AppColors.textOnDark,
                         size: 17,
                       ),
                     ],

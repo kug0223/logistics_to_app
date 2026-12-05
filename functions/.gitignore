@@ -12,3 +12,5 @@ node_modules/
 # Environment variables (contains credentials)
 .env
 .env.*
+# 배포 번들(A3a · bundle.build.js 산출)
+dist/

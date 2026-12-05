@@ -86,7 +86,7 @@ class _DaumPostcodeWebViewState extends State<_DaumPostcodeWebView> {
   void _initWebView() {
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Colors.white)
+      ..setBackgroundColor(AppColors.surface)
       ..addJavaScriptChannel(
         'handleAddress',
         onMessageReceived: (JavaScriptMessage message) {
@@ -278,7 +278,7 @@ class _DaumPostcodeWebViewState extends State<_DaumPostcodeWebView> {
           // 로딩 오버레이
           if (_isLoading)
             Container(
-              color: Colors.white,
+              color: AppColors.surface,
               child: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,

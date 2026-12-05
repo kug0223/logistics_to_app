@@ -11,14 +11,15 @@
 //   일 때만 파이프라인이 카카오 SDK unlink 를 부른다. 'KEEP_OTHER_ROLE' 이면 끊지 않고 로그아웃만 한다 —
 //   같은 카카오의 다른 역할 계정 로그인을 보존한다. 탈퇴한 UID 의 서버 링크는 서버가 UID 단위로 정리한다.
 
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 
+import '../../api/alfit_api.dart';
 import '../../services/auth/deletion_reauth_api.dart';
 import '../../services/auth/signup_api.dart';
 import '../../services/auth_service.dart';
 import '../../services/pass_verification_service.dart';
 import '../../theme/app_colors.dart';
+import '../../time/time.dart';
 import '../../utils/dialog_helper.dart';
 import '../../utils/responsive_helper.dart';
 import '../../utils/text_layout.dart';
@@ -79,7 +80,7 @@ class DeletionReauthController extends ChangeNotifier {
         _pipeline = pipeline,
         _kg = kgLauncher ?? ((id) => PassVerificationService.launchCertification(requestId: id)),
         _precheck = precheck,
-        _clock = clock ?? DateTime.now;
+        _clock = clock ?? AppClock.now;
 
   final DeletionReauthApi _api;
   final Future<String?> Function() _pipeline;
@@ -130,7 +131,14 @@ class DeletionReauthController extends ChangeNotifier {
       final pre = _precheck;
       if (pre != null) {
         _set(DeletionReauthPhase.checking);
-        final block = await pre();
+        final String? block;
+        try {
+          block = await pre();
+        } catch (e) {
+          debugPrint('⚠️ 탈퇴 전 확인 실패: $e');
+          _set(DeletionReauthPhase.failed, withdrawPrecheckFailedMessage);
+          return;
+        }
         if (block != null) {
           _set(DeletionReauthPhase.failed, block);
           return;
@@ -192,21 +200,17 @@ class DeletionReauthController extends ChangeNotifier {
 }
 
 /// 설정 탈퇴 전 서버 차단 사유(서브관리자 직책 · 미서명 계약 등). 기존 설정 화면과 같은 callable · 같은 문구.
+///   [J14] 확인 실패는 던진다 — '차단 없음'(null)과 다르다. 컨트롤러가 유료 본인확인(KG) 전에 멈추고 다시 시도하게 한다.
 Future<String?> defaultWithdrawPrecheck() async {
-  try {
-    final r = await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable('callableGetWithdrawBlockers',
-            options: HttpsCallableOptions(timeout: const Duration(seconds: 25)))
-        .call<Map<String, dynamic>>({});
-    final hard = (r.data['hardBlocks'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
-    if (hard.isEmpty) return null;
-    // [impl_64] 차단 문구는 비밀번호 탈퇴 경로와 같은 함수(PENDING_WAGES 안내 포함).
-    return withdrawHardBlockMessage(hard.first);
-  } catch (_) {
-    // 확인을 못 했다고 막지 않는다 — 최종 판정은 서버 Final 이 한다(기존 설정 화면과 같은 권위).
-    return null;
-  }
+  final r = await AlfitApi.instance.profile.getWithdrawBlockers({});
+  final hard = (r['hardBlocks'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>();
+  if (hard.isEmpty) return null;
+  // [impl_64] 차단 문구는 비밀번호 탈퇴 경로와 같은 함수(PENDING_WAGES 안내 포함).
+  return withdrawHardBlockMessage(hard.first);
 }
+
+/// [J14] 탈퇴 전 확인을 못 했을 때 — 차단이 없다고 보고 본인확인으로 넘어가지 않는다.
+const String withdrawPrecheckFailedMessage = '탈퇴할 수 있는지 확인하지 못했어요. 연결을 확인하고 다시 시도해 주세요.';
 
 class DeletionReauthScreen extends StatefulWidget {
   const DeletionReauthScreen({

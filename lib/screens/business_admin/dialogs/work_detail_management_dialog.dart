@@ -2,6 +2,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
 import '../../../providers/user_provider.dart';
+import '../../../permissions/admin_permissions.dart';
 
 import '../../../models/core/work_detail_model.dart';
 import '../../../services/firestore_service.dart';
@@ -14,6 +15,7 @@ import '../../../models/ui/admin_to_list_ui_models.dart';
 import '../../../models/ui/work_capacity_reading.dart';
 import '../../../theme/app_colors.dart';
 import '../../../widgets/common/app_checkbox.dart';
+import '../../../time/time.dart';
 
 abstract class _WDS {
   static const String active      = 'ACTIVE';
@@ -38,12 +40,43 @@ class WorkDetailManagementDialog {
   final VoidCallback onComplete;
   final VoidCallback? onLocalStatsChanged;
 
-  /// 일괄 처리 재진입 방지. [PERF-P12 · 2026-11-26] 예전에는 setState 없는 필드라 처리 중에도 버튼이
+  /// 일괄 처리 재진입 방지. 예전에는 setState 없는 필드라 처리 중에도 버튼이
   ///   그대로 눌릴 것처럼 보였다(진행 표시 0). 이제 처리 중이면 버튼에 진행 표시를 하고 닫기·재실행을 막는다.
   bool _isProcessing = false;
 
   /// 다이얼로그가 떠 있을 때만 다시 그린다(닫힌 뒤 setState 금지).
   void Function(bool busy) _setBusy = (_) {};
+
+  /// [D296-UI-01] 이 창 자신의 route(showDialog 가 만든 것 · 루트 Navigator).
+  ///   처리 함수의 `context` 는 창을 연 **카드**의 것이다. 관리자 셸은 탭마다 중첩 Navigator 를 두므로
+  ///   `Navigator.pop(context)` 는 창이 아니라 그 탭의 공고 목록 페이지를 닫았다(창 남음 · 카드 비활성 →
+  ///   같은 창 재조작 예외 · 취소 시 빈 화면). 루트 맨 위를 닫는 것도 그 사이 다른 루트 화면이 열렸으면
+  ///   그 화면을 닫는다. 그래서 창 route 를 기억해 두고 **그 route 만** 닫는다.
+  ModalRoute<dynamic>? _dialogRoute;
+
+  /// [R6 J21·J25] 이 공고의 사업장(실제 대상)으로 공고 관리 권한을 묻는다 — 선택 사업장 대입 0.
+  ///   확인된 거부만 '권한 없음', 모름/확인 실패는 '확인하지 못함'.
+  bool _canManageTargetTo() {
+    final m = AdminPermissions.fromUserProvider(context.read<UserProvider>())
+        .check(Perm.manageTo, toItem.to.businessId)
+        .blockedMessage('공고 관리 권한이 없습니다.');
+    if (m != null) ToastHelper.showWarning(m);
+    return m == null;
+  }
+
+  /// [D296-UI-01] 창 자신만 닫는다. 이미 닫혔으면(사용자 · 다른 경로) 아무것도 닫지 않는다.
+  void _closeDialog() {
+    final route = _dialogRoute;
+    _dialogRoute = null;
+    if (route == null || !route.isActive) return;
+    final nav = route.navigator;
+    if (nav == null) return;
+    if (route.isCurrent) {
+      nav.pop();
+    } else {
+      nav.removeRoute(route); // 위에 다른 route 가 있다 — 그 화면은 그대로 두고 창만 뺀다
+    }
+  }
 
   WorkDetailManagementDialog({
     required this.context,
@@ -57,7 +90,7 @@ class WorkDetailManagementDialog {
     final selectedWorkDetails = <String>{};
     String? selectedStatus;
 
-    // [SYSTEM-INTEGRATION-R2.4.1 §4] 인원 현황을 못 읽었으면 마감 결정을 시키지 않는다.
+    // 인원 현황을 못 읽었으면 마감 결정을 시키지 않는다.
     //
     //   이 화면은 `$confirmed/${work.requiredCount}명`을 보여 주면서 같은 자리에서
     //   일괄 마감·재개·긴급모집을 실행한다. 통계 조회가 실패하면 confirmed가
@@ -75,12 +108,14 @@ class WorkDetailManagementDialog {
       return;
     }
 
+    _dialogRoute = null;
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) {
-          // [PERF-P12] 처리 중 표시 — 이 다이얼로그가 아직 떠 있을 때만 다시 그린다.
+          _dialogRoute ??= ModalRoute.of(context); // [D296-UI-01] 창 자신의 route
+          // 처리 중 표시 — 이 다이얼로그가 아직 떠 있을 때만 다시 그린다.
           _setBusy = (busy) {
             _isProcessing = busy;
             if (context.mounted) setDialogState(() {});
@@ -108,7 +143,10 @@ class WorkDetailManagementDialog {
           final allSelectableSelected = selectableWorks.isNotEmpty &&
               selectableWorks.every((w) => selectedWorkDetails.contains(w.id));
 
-          return StyledDialog(
+          // [D296-UI-01] 처리 중에는 뒤로가기로도 닫지 않는다(취소 버튼과 같은 규칙) — 처리 뒤 닫기가 창 자신을 닫게.
+          return PopScope(
+            canPop: !_isProcessing,
+            child: StyledDialog(
             title: '업무별 마감 관리',
             subtitle: toItem.to.title,
             icon: Icons.task_alt,
@@ -154,12 +192,13 @@ class WorkDetailManagementDialog {
             ),
             actions: [
               StyledDialogButton.cancel(
-                // [PERF-P12] 처리 중에 닫으면 처리 뒤 닫기(pop)가 다른 화면을 닫는다 — 끝날 때까지 막는다.
+                // 처리 중에 닫으면 처리 뒤 닫기(pop)가 다른 화면을 닫는다 — 끝날 때까지 막는다.
                 onPressed: _isProcessing ? null : () => Navigator.pop(context),
               ),
               if (selectedWorkDetails.isNotEmpty && selectedStatus != null)
                 _buildActionButton(context, selectedStatus!, selectedWorkDetails),
             ],
+          ),
           );
         },
       ),
@@ -263,7 +302,7 @@ class WorkDetailManagementDialog {
             decoration: BoxDecoration(
               color: isSelected
                   ? statusInfo['color'].withValues(alpha: 0.1)
-                  : (isSelectable ? Colors.white : AppColors.grey50),
+                  : (isSelectable ? AppColors.textOnDark : AppColors.grey50),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color: isSelected
@@ -346,7 +385,7 @@ class WorkDetailManagementDialog {
                             color: AppColors.grey500,
                           ),
                           SizedBox(width: ResponsiveHelper.spacing(context, 4)),
-                          // [F267-OVF-WORK-DETAIL] 큰 글자(B 2.0)에서 우측 넘침 → 남은 폭 안에서 줄바꿈(말줄임 0)
+                          // 큰 글자(B 2.0)에서 우측 넘침 → 남은 폭 안에서 줄바꿈(말줄임 0)
                           Flexible(
                             child: Text(
                               '${work.startTime} ~ ${work.endTime}',
@@ -359,7 +398,7 @@ class WorkDetailManagementDialog {
                         ],
                       ),
                       SizedBox(height: ResponsiveHelper.spacing(context, 4)),
-                      // 인원 — [F267-OVF-WORK-DETAIL] 큰 글자(B 2.0)에서 '(대기 N명)' 이 우측 25px 넘침 → Wrap 으로 다음 줄
+                      // 인원 — 큰 글자(B 2.0)에서 '(대기 N명)' 이 우측 25px 넘침 → Wrap 으로 다음 줄
                       Wrap(
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
@@ -550,10 +589,7 @@ class WorkDetailManagementDialog {
   // 일괄 마감
   Future<void> _handleBulkClose(List<WorkDetailModel> works) async {
     // TO-05: 업무별 마감 권한 확인
-    if (context.read<UserProvider>().checkCurrentBusiness((p) => p.canManageTo) != PermissionCheck.allowed) {
-      ToastHelper.showWarning('공고 관리 권한이 없습니다.');
-      return;
-    }
+    if (!_canManageTargetTo()) return;
     if (_isProcessing) return;
     _isProcessing = true;
     try {
@@ -562,19 +598,20 @@ class WorkDetailManagementDialog {
         title: '업무 마감',
         message: '${works.length}개 업무를 마감하시겠습니까?',
         confirmText: '마감',
-        // [DU309 §9.1] 모집 마감(미수락 초대 철회 포함)의 주의는 머리 아이콘에만, 운영 버튼은 brand.
+        // 모집 마감(미수락 초대 철회 포함)의 주의는 머리 아이콘에만, 운영 버튼은 brand.
         iconColor: AppColors.warning,
       );
 
       if (!context.mounted || !confirm) return;
+      if (!_canManageTargetTo()) return; // [R6 J20] 확인 창 뒤 쓰기 직전 같은 대상으로 다시
 
       final adminUID = FirebaseAuth.instance.currentUser?.uid;
       if (adminUID == null) {
         ToastHelper.showError('로그인 정보를 찾을 수 없습니다');
         return;
       }
-      final now = DateTime.now();
-      _setBusy(true); // [PERF-P12] 확인 뒤 서버 처리 동안 진행 표시
+      final now = AppClock.now();
+      _setBusy(true); // 확인 뒤 서버 처리 동안 진행 표시
       try {
         // [F291-C03] 같은 배열을 업무마다 따로 덮어쓰던 동시 체인 N개 → 한 트랜잭션 1회.
         //   반영된 업무만 로컬에 반영하고, 못한 업무가 있으면 그렇게 말한다(예전: 결과 무시·전부 성공 표시).
@@ -599,7 +636,7 @@ class WorkDetailManagementDialog {
         }
 
         if (!context.mounted) return;
-        Navigator.pop(context);
+        _closeDialog(); // [D296-UI-01] 창 자신만(카드 context 의 탭 Navigator 를 닫지 않는다)
         onLocalStatsChanged?.call();
         onComplete();
         if (r.failed.isEmpty) {
@@ -615,7 +652,7 @@ class WorkDetailManagementDialog {
         if (context.mounted) {
           ToastHelper.showError('일부 업무 마감에 실패했습니다');
           // 성공한 항목이 있을 수 있으므로 부모 화면 갱신 후 닫기
-          Navigator.pop(context);
+          _closeDialog(); // [D296-UI-01]
           onLocalStatsChanged?.call();
           onComplete();
         }
@@ -627,10 +664,7 @@ class WorkDetailManagementDialog {
 
   // 일괄 재오픈
   Future<void> _handleBulkReopen(List<WorkDetailModel> works) async {
-    if (context.read<UserProvider>().checkCurrentBusiness((p) => p.canManageTo) != PermissionCheck.allowed) {
-      ToastHelper.showWarning('공고 관리 권한이 없습니다.');
-      return;
-    }
+    if (!_canManageTargetTo()) return;
     if (_isProcessing) return;
     _isProcessing = true;
     try {
@@ -639,17 +673,18 @@ class WorkDetailManagementDialog {
         title: '업무 재오픈',
         message: '${works.length}개 업무를 다시 오픈하시겠습니까?',
         confirmText: '재오픈',
-        // [DU309 §9.1] 재오픈 = 일반 진행 → 버튼·아이콘 brand(기본값). 이전 success.
+        // 재오픈 = 일반 진행 → 버튼·아이콘 brand(기본값). 이전 success.
       );
 
       if (!context.mounted || !confirm) return;
+      if (!_canManageTargetTo()) return; // [R6 J20] 확인 창 뒤 쓰기 직전 같은 대상으로 다시
 
       final adminUID = FirebaseAuth.instance.currentUser?.uid;
       if (adminUID == null) {
         ToastHelper.showError('로그인 정보를 찾을 수 없습니다');
         return;
       }
-      _setBusy(true); // [PERF-P12] 확인 뒤 서버 처리 동안 진행 표시
+      _setBusy(true); // 확인 뒤 서버 처리 동안 진행 표시
       try {
         // [F291-C03] 동시 체인 N개 → 한 트랜잭션 1회 · 반영된 업무만 로컬 반영.
         final r = await firestoreService.reopenWorkDetails(
@@ -669,7 +704,7 @@ class WorkDetailManagementDialog {
         }
 
         if (!context.mounted) return;
-        Navigator.pop(context);
+        _closeDialog(); // [D296-UI-01] 창 자신만(카드 context 의 탭 Navigator 를 닫지 않는다)
         onLocalStatsChanged?.call();
         onComplete();
         if (r.failed.isEmpty) {
@@ -685,7 +720,7 @@ class WorkDetailManagementDialog {
         if (context.mounted) ToastHelper.showError('일부 업무 재오픈에 실패했습니다');
         // 부분 성공된 변경사항을 부모 화면에 반영 (_handleBulkClose와 동일한 패턴)
         if (context.mounted) {
-          Navigator.pop(context);
+          _closeDialog(); // [D296-UI-01]
           onLocalStatsChanged?.call();
           onComplete();
         }
@@ -697,10 +732,7 @@ class WorkDetailManagementDialog {
 
   // 긴급모집 종료
   Future<void> _handleBulkStopEmergency(List<WorkDetailModel> works) async {
-    if (context.read<UserProvider>().checkCurrentBusiness((p) => p.canManageTo) != PermissionCheck.allowed) {
-      ToastHelper.showWarning('공고 관리 권한이 없습니다.');
-      return;
-    }
+    if (!_canManageTargetTo()) return;
     if (_isProcessing) return;
     _isProcessing = true;
     try {
@@ -709,18 +741,19 @@ class WorkDetailManagementDialog {
         title: '긴급모집 종료',
         message: '${works.length}개 업무의 긴급모집을 종료하시겠습니까?',
         confirmText: '종료',
-        // [DU309 §9.1] 긴급모집 표시 종료(모집 자체는 유지) — 주의는 머리 아이콘에만, 버튼 brand.
+        // 긴급모집 표시 종료(모집 자체는 유지) — 주의는 머리 아이콘에만, 버튼 brand.
         iconColor: AppColors.warning,
       );
 
       if (!context.mounted || !confirm) return;
+      if (!_canManageTargetTo()) return; // [R6 J20] 확인 창 뒤 쓰기 직전 같은 대상으로 다시
 
       final adminUID = FirebaseAuth.instance.currentUser?.uid;
       if (adminUID == null) {
         ToastHelper.showError('로그인 정보를 찾을 수 없습니다');
         return;
       }
-      _setBusy(true); // [PERF-P12] 확인 뒤 서버 처리 동안 진행 표시
+      _setBusy(true); // 확인 뒤 서버 처리 동안 진행 표시
       // [F291-C03 같은 뿌리] 긴급모집 종료도 같은 배열을 업무마다 따로 덮어썼다 → 한 트랜잭션 1회.
       final r = await firestoreService.stopEmergencyRecruitments(
         toId: toItem.to.id,
@@ -738,7 +771,7 @@ class WorkDetailManagementDialog {
       }
 
       if (!context.mounted) return;
-      Navigator.pop(context);
+      _closeDialog(); // [D296-UI-01]
       onLocalStatsChanged?.call();
       onComplete();
       if (r.failed.isEmpty) {
@@ -754,7 +787,7 @@ class WorkDetailManagementDialog {
       if (context.mounted) ToastHelper.showError('일부 긴급모집 종료에 실패했습니다');
       // 부분 성공된 변경사항을 부모 화면에 반영
       if (context.mounted) {
-        Navigator.pop(context);
+        _closeDialog(); // [D296-UI-01]
         onLocalStatsChanged?.call();
         onComplete();
       }

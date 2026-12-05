@@ -20,6 +20,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 const _viewPath =
     'lib/screens/business_admin/workforce_management/workforce_operational_view.dart';
@@ -28,7 +29,7 @@ const _appFsPath = 'lib/services/firestore/application_firestore.dart';
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readAppSource(p);
 }
 
 String _codeOf(String b) =>
@@ -139,7 +140,7 @@ void main() {
 
     test('선택 배경 위에서 marker가 사라지지 않는다', () {
       expect(
-        viewFlat.contains('_dot(isSelected ? Colors.white : AppColors.grey600)'),
+        viewFlat.contains('_dot(isSelected ? AppColors.textOnDark : AppColors.grey600)'),
         true,
         reason: '선택 색 위에서 같은 색 dot을 그리면 안 보인다',
       );

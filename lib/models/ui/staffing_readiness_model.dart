@@ -9,7 +9,6 @@
 //   - pendingCount: secondary signal only — 용량 계산에 포함 금지
 //   - byBusiness: 사업장별 상세 (OWNER multi-biz 시 per-business 표시용)
 //
-import 'package:cloud_functions/cloud_functions.dart';
 
 /// 사업장별 날짜 인력 현황
 class StaffingBizData {
@@ -92,7 +91,7 @@ class StaffingDayData {
   ///
   /// 예) 'A센터 4명 · B센터 2명 · 외 1곳'
   /// [limit]을 넘는 사업장은 개수로만 접는다 — Home이 사업장 목록이 되면 안 된다.
-  String? shortageScopeLabel({int limit = 2}) {
+  String? shortageScopeLabel({int limit = 2}) { // 판정 대기 J42: 시험 전용(앱 호출 0)
     final list = shortageBusinesses;
     if (list.isEmpty) return null;
     final shown = list.take(limit).map((b) {
@@ -114,7 +113,7 @@ class StaffingDayData {
   ///
   /// 부족 사업장이 여러 곳일 때 가장 큰 곳 하나만 남기고 나머지를 지우면
   /// 단일 사업장 문제처럼 읽힌다. 그래서 반드시 `외 N곳`을 함께 붙인다.
-  String? shortageLocationLabel() {
+  String? shortageLocationLabel() { // 판정 대기 J42: 시험 전용(앱 호출 0)
     final list = shortageBusinesses;
     if (list.isEmpty) return null;
     final first = list.first;
@@ -191,32 +190,14 @@ class StaffingReadinessModel {
   /// D0~D+7 날짜별 인력 현황 (8일)
   final List<StaffingDayData> days;
 
-  // ── [HOME-V2-08B.2] posting lifecycle signal ─────────────────────────
-  //
-  // 화면에 숫자로 띄우기 위한 KPI가 아니라, Home이 **어떤 상태를 보여줄지**
-  // 고르기 위한 신호다. days의 staffing 숫자와 모집단이 다르다 —
-  // staffing은 D0~D+7에 실제 근무가 걸린 것만 세지만, 이쪽은 근무 날짜와
-  // 무관하게 현재 살아있는 공고를 센다.
-  //
-  // 유효성은 별도 필드 없이 [hasUsableData]로 판단한다. partial이면 두 값은
-  // 성공한 사업장만의 부분합이므로 '공고 없음'을 확정하면 안 된다.
-
-  /// 살아있는 SCHEDULED + ACTIVE + FULL 공고 수 (authorized scope 합).
-  final int publishedPostingCount;
-
-  /// 살아있는 DRAFT가 하나라도 있는가.
-  ///
-  /// 개수가 아니라 존재 여부만 둔다 — Home은 "작성 중인 공고가 있어요"까지만
-  /// 말하고, 정확한 목록과 개수는 공고 탭의 미공개 필터가 보여준다.
-  final bool hasDraftPosting;
+  // [④b §E① 12-05] 서버 응답의 publishedPostingCount·hasDraftPosting 은 구앱 호환으로 계속 보낸다(staffing.ts).
+  //   새 앱은 두 값을 쓰지 않아 모델에서 뺐다 — 다시 쓰려면 소비처와 함께 되살린다.
 
   const StaffingReadinessModel({
     required this.available,
     required this.days,
     this.partial = false,
     this.failedBusinessCount = 0,
-    this.publishedPostingCount = 0,
-    this.hasDraftPosting = false,
   });
 
   factory StaffingReadinessModel.empty() =>
@@ -237,17 +218,17 @@ class StaffingReadinessModel {
   ///
   /// [AH-V2-03] 필요 인원이 0이면 그 날 모집·근무 대상 자체가 없다는 뜻이다.
   /// "대상 없음"과 "대상은 있는데 0명 부족"은 다른 상태다.
-  bool get hasTodayTarget =>
+  bool get hasTodayTarget => // 판정 대기 J42: 시험 전용(앱 호출 0)
       days.isNotEmpty && days.first.requiredCount > 0;
 
   /// D+1~D+7에 인력 운영 대상이 존재하는지.
-  bool get hasFutureTarget =>
+  bool get hasFutureTarget => // 판정 대기 J42: 시험 전용(앱 호출 0)
       days.skip(1).any((d) => d.requiredCount > 0);
 
-  factory StaffingReadinessModel.fromCallable(HttpsCallableResult<dynamic> result) {
-    final data = result.data;
+  /// [BUNDLE1] 응답 본문 해석 — 개별 호출(StaffingReadinessService)과 관리자 홈 묶음 staffing 섹션이 같은 함수를 쓴다.
+  factory StaffingReadinessModel.fromData(Object? data) {
     if (data is! Map) return StaffingReadinessModel.empty();
-    final map = data as Map<Object?, Object?>;
+    final map = Map<Object?, Object?>.from(data);
 
     final available = (map['available'] as bool?) ?? false;
     final rawDays   = map['days'] as List<Object?>? ?? const [];
@@ -261,12 +242,6 @@ class StaffingReadinessModel {
       partial: (map['partial'] as bool?) ?? false,
       failedBusinessCount: (map['failedBusinessCount'] as num?)?.toInt() ?? 0,
       days: days,
-      // [HOME-V2-08B.2] 구 서버 응답에는 없다 — 0 / false로 파싱된다.
-      //   그 조합은 hasUsableData와 함께 읽어야 의미가 생기므로,
-      //   소비자는 partial/available을 먼저 본다.
-      publishedPostingCount:
-          (map['publishedPostingCount'] as num?)?.toInt() ?? 0,
-      hasDraftPosting: (map['hasDraftPosting'] as bool?) ?? false,
     );
   }
 }

@@ -33,11 +33,12 @@ import 'package:ALfit/providers/notification_provider.dart';
 import 'package:ALfit/providers/user_provider.dart';
 import 'package:ALfit/screens/business_admin/business_list_reads.dart';
 import 'package:ALfit/screens/business_admin/business_list_screen.dart';
+import 'support/app_source.dart';
 
 String _read(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readAppSource(p);
 }
 
 const _list = 'lib/screens/business_admin/business_list_screen.dart';

@@ -39,8 +39,8 @@ class _SignaturePadWidgetState extends State<SignaturePadWidget> {
     super.initState();
     _controller = SignatureController(
       penStrokeWidth: 2.5,
-      penColor: Colors.black,
-      exportBackgroundColor: Colors.white,
+      penColor: AppColors.signaturePen,
+      exportBackgroundColor: AppColors.textOnDark,
     );
     _controller.addListener(() {
       final has = _controller.isNotEmpty;
@@ -117,7 +117,7 @@ class _SignaturePadWidgetState extends State<SignaturePadWidget> {
                       .copyWith(fontWeight: FontWeight.bold),
                 ),
               ),
-              // [DU1 후속40 B2-C] 이전 constraints(0)·padding 0 — 외곽은 아이콘(20×20) 크기로 추정(당시 측정은 Icon rect 였다, 후속41 정정).
+              // 이전 constraints(0)·padding 0 — 외곽은 아이콘(20×20) 크기로 추정(당시 측정은 Icon rect 였다, 후속41 정정).
               //   공통 기준 터치 48×48: 아이콘 크기(20)는 그대로, 누르는 영역만 넓힌다(after 실측 IconButton 외곽 48×48).
               IconButton(
                 icon: const Icon(Icons.close, size: 20),
@@ -157,7 +157,7 @@ class _SignaturePadWidgetState extends State<SignaturePadWidget> {
         Container(
           margin: EdgeInsets.symmetric(horizontal: spacing(context, 20)),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surface,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: AppColors.grey200, width: 1.5),
           ),
@@ -168,7 +168,7 @@ class _SignaturePadWidgetState extends State<SignaturePadWidget> {
                 Signature(
                   controller: _controller,
                   height: spacing(context, 240),
-                  backgroundColor: Colors.white,
+                  backgroundColor: AppColors.surface,
                 ),
                 // placeholder — drawing 시작하면 자동으로 사라짐
                 if (!_hasSignature)
@@ -214,7 +214,7 @@ class _SignaturePadWidgetState extends State<SignaturePadWidget> {
                   fontWeight: FontWeight.w500,
                 ),
               ),
-              // [DU1 후속40 B2-C] 실측 54.4×17(392·1.0)·83.5×34(320·2.0) — 터치 48 미만. 글자·아이콘은 그대로, 최소 48×48 영역.
+              // 실측 54.4×17(392·1.0)·83.5×34(320·2.0) — 터치 48 미만. 글자·아이콘은 그대로, 최소 48×48 영역.
               style: TextButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 minimumSize: const Size(48, 48),
@@ -236,7 +236,7 @@ class _SignaturePadWidgetState extends State<SignaturePadWidget> {
               SizedBox(width: spacing(context, 4)),
               Expanded(
                 child: Text(
-                  TextLayout.keepWords('손가락으로 위 영역에 서명해주세요.'), // [DU1 후속40 B2-C] '서|명해주세요' 끊김
+                  TextLayout.keepWords('손가락으로 위 영역에 서명해주세요.'), // '서|명해주세요' 끊김
                   style: ResponsiveHelper.smallStyle(context,
                       color: AppColors.grey500),
                 ),
@@ -256,7 +256,7 @@ class _SignaturePadWidgetState extends State<SignaturePadWidget> {
                 child: OutlinedButton(
                   onPressed: widget.onCancel ?? () => Navigator.pop(context),
                   style: OutlinedButton.styleFrom(
-                    // [DU1 후속40 B2-C] 실측 48 → 기준 주 버튼 52(취소도 같은 줄 높이)
+                    // 실측 48 → 기준 주 버튼 52(취소도 같은 줄 높이)
                     minimumSize: const Size.fromHeight(52),
                     padding: EdgeInsets.symmetric(
                         vertical: spacing(context, 14)),
@@ -278,7 +278,7 @@ class _SignaturePadWidgetState extends State<SignaturePadWidget> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: theme.primaryColor,
                     disabledBackgroundColor: AppColors.grey100,
-                    // [DU1 후속40 B2-C] 실측 48 → 기준 주 버튼 52(취소도 같은 줄 높이)
+                    // 실측 48 → 기준 주 버튼 52(취소도 같은 줄 높이)
                     minimumSize: const Size.fromHeight(52),
                     padding: EdgeInsets.symmetric(
                         vertical: spacing(context, 14)),
@@ -289,7 +289,7 @@ class _SignaturePadWidgetState extends State<SignaturePadWidget> {
                   child: Text(
                     '서명 완료',
                     style: ResponsiveHelper.bodyStyle(context).copyWith(
-                      color: _hasSignature ? Colors.white : AppColors.grey400,
+                      color: _hasSignature ? AppColors.textOnDark : AppColors.grey400,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -323,7 +323,7 @@ Future<Uint8List?> showSignaturePad(
     useRootNavigator: true,
     builder: (_) => SignaturePadWidget(
       title: title,
-      // [F-07-3 수정] useRootNavigator:true로 연 시트는 반드시 rootNavigator로 닫아야 함
+      // useRootNavigator:true로 연 시트는 반드시 rootNavigator로 닫아야 함
       // Navigator.pop(context)는 nearest navigator를 pop → 중첩 네비게이터(탭 구조)에서
       // 시트 대신 ContractSignScreen 자체가 pop될 수 있어 result가 null로 반환되는 버그
       onCancel: () => Navigator.of(context, rootNavigator: true).pop(),

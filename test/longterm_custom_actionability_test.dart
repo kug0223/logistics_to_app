@@ -40,6 +40,7 @@ import 'package:ALfit/providers/user_provider.dart';
 import 'package:ALfit/utils/format_helper.dart';
 import 'package:ALfit/widgets/dialogs/apply/commitment_conflict.dart';
 import 'package:ALfit/widgets/dialogs/apply/longterm_apply_sheet.dart';
+import 'support/server_source.dart';
 import 'support/visible_text.dart'; // [DU272] CTA·이유 문구가 keepWords 라 보이는 글자로 찾는다
 
 const kUid = 'worker1';
@@ -119,7 +120,7 @@ CommitmentConflictDecision candidate({
 String _read(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('없는 파일: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 const _kSheet = 'lib/widgets/dialogs/apply/longterm_apply_sheet.dart';

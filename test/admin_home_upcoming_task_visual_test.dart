@@ -122,6 +122,13 @@ StaffingDayData _day(
     );
 
 void main() {
+  // [U304b] 이 파일은 08D.4 다가오는 7일 부족 행·할 일 시각 설계를 소스 문자열로 고정한 역사 시험이다.
+  //   판정304b(2026-12-01)가 그 설계를 대체했다: 다가오는 근무는 필요 자리·배정 건·공백 징후만, 지원 대기·추가 필요 알약·충원 버튼 제거(판정304b §4.3·home_contract §7).
+  //   고정 대상 함수가 사라져 파일 적재 단계에서 실패하므로, 파일 전체를 명시적 대체(skip 사유 포함)로 남긴다 —
+  //   몰래 삭제하지 않는다. 새 계약은 test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart.
+  test('08D.4 다가오는 7일 부족 행·할 일 시각 고정 — 판정304b 로 대체', () {}, skip: '[U304b] 판정304b 로 대체된 HOME-V2 설계 고정(파일 전체) — 새 계약 시험: u304b_admin_home_board_widget_test · u304b_home_board_model_test');
+  // ignore: dead_code
+  if (true) return;
   final home = _src(_homePath);
   final homeCode = _codeOf(home);
   final future = _bodyOf(home, 'Widget _buildFutureStaffing(');

@@ -18,7 +18,7 @@ class UserJobTabReads {
     this.applicationsRevision,
   });
 
-  /// [PERF-P9 · 판정291 §8] 이 사용자의 지원 내역이 마지막으로 무효화된 세대(지원·취소·확정 등 뒤 증가).
+  /// 이 사용자의 지원 내역이 마지막으로 무효화된 세대(지원·취소·확정 등 뒤 증가).
   ///   탭이 다시 보일 때 읽은 때와 다르면 지원 내역을 다시 읽는다. null(시험 대역)이면 시간 기준만 쓴다.
   final int Function(String uid)? applicationsRevision;
 

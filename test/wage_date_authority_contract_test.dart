@@ -11,6 +11,7 @@
 
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _codeOf(String src) => src
     .split('\n')
@@ -95,7 +96,7 @@ void main() {
   late String code;
 
   setUpAll(() {
-    code = _codeOf(File('functions/src/index.ts').readAsStringSync());
+    code = _codeOf(readRepoSource('functions/src/index.ts'));
   });
 
   // ───────────────────────────────────────────────────────────
@@ -270,31 +271,6 @@ void main() {
         ),
         'not-member',
       );
-    });
-
-    test('P3-30 count 문이 canonical wage 자격을 쓴다', () {
-      final f = _fn(code, 'export const callableGetNotTransferredCount');
-      expect(f.contains('srvAssertWageAuthority('), isTrue);
-      expect(RegExp(r'\bawait assertBizAdmin\(').hasMatch(f), isFalse,
-          reason: 'membership-only 판정이 남아 있으면 안 된다');
-      // 새 helper 를 복제하지 않았다.
-      expect(code.contains('function srvAssertNotTransferredAuthority'),
-          isFalse);
-    });
-
-    test('P3-31 G·H count 의미·모집단은 그대로다', () {
-      final f = _fn(code, 'export const callableGetNotTransferredCount');
-      expect(f.contains('srvPayableForTransfer('), isTrue,
-          reason: '.6-P1 payable population 불변');
-      expect(f.contains('return {count}'), isTrue,
-          reason: '단위는 attendance 문서 수');
-      expect(f.contains('count: 0'), isFalse,
-          reason: '거부를 0으로 돌려주지 않는다');
-      // 권한 판정이 쿼리보다 앞이다 — 거부된 호출자는 세지도 않는다.
-      final gate = f.indexOf('srvAssertWageAuthority(');
-      final query = f.indexOf('.collection("attendance")');
-      expect(gate, greaterThan(-1));
-      expect(query, greaterThan(gate));
     });
 
     test('P3-32 D-1 이 만든 자격 판정을 되돌리지 않았다', () {

@@ -1,6 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../presentation/presentation.dart';
+import '../../time/time.dart';
+
 /// 신분증 열람 요청 사유
 enum IdCardAccessReason {
   incomeTax,        // 소득세 신고
@@ -73,10 +76,10 @@ class IdCardAccessRequestModel {
       customReason: map['customReason'],
       status: _statusFromString(map['status'] ?? 'pending'),
       requestedAt: map['requestedAt'] != null
-          ? (map['requestedAt'] as Timestamp).toDate().toLocal()
+          ? (map['requestedAt'] as Timestamp).toDate()
           : (throw ArgumentError('IdCardAccessRequestModel: requestedAt 필드 누락 (id: $id)')),
-      respondedAt: (map['respondedAt'] as Timestamp?)?.toDate().toLocal(),
-      expiresAt: (map['expiresAt'] as Timestamp?)?.toDate().toLocal(),
+      respondedAt: (map['respondedAt'] as Timestamp?)?.toDate(),
+      expiresAt: (map['expiresAt'] as Timestamp?)?.toDate(),
       applicationId: map['applicationId'],
       rejectionReason: map['rejectionReason'],
       unusableReason: map['unusableReason'] is String ? map['unusableReason'] as String : null,
@@ -136,13 +139,13 @@ class IdCardAccessRequestModel {
   bool get isValidAccess {
     if (status != IdCardAccessStatus.approved) return false;
     if (expiresAt == null) return false;
-    return DateTime.now().isBefore(expiresAt!);
+    return AppClock.now().isBefore(expiresAt!);
   }
 
   /// 만료되었는지
   bool get isExpired {
     if (expiresAt == null) return false;
-    return DateTime.now().isAfter(expiresAt!);
+    return AppClock.now().isAfter(expiresAt!);
   }
 
   /// 대기 중인지
@@ -164,28 +167,10 @@ class IdCardAccessRequestModel {
     }
   }
 
-  /// 상태 텍스트
-  String get statusText {
-    switch (status) {
-      case IdCardAccessStatus.pending:
-        return '승인 대기';
-      case IdCardAccessStatus.approved:
-        return isExpired ? '만료됨' : '승인됨';
-      case IdCardAccessStatus.rejected:
-        return '거절됨';
-      case IdCardAccessStatus.expired:
-        return '만료됨';
-      case IdCardAccessStatus.revoked:
-        return '열람 권한 폐기됨';
-    }
-  }
-
-  /// 남은 유효 기간 (일)
-  int? get remainingDays {
-    if (expiresAt == null) return null;
-    final diff = expiresAt!.difference(DateTime.now()).inDays;
-    return diff > 0 ? diff : 0;
-  }
+  /// 상태 텍스트 — 신분증 열람 표(StatusPresentations.idCardAccess). 승인됐어도 기한이 지났으면 '만료됨'.
+  String get statusText => StatusPresentations.ofIdCardAccess(
+          status == IdCardAccessStatus.approved && isExpired ? IdCardAccessStatus.expired : status)
+      .label;
 
   // ── Static Helper ─────────────────────────────────────────
 
@@ -224,7 +209,7 @@ class IdCardAccessRequestModel {
       case 'rejected': return IdCardAccessStatus.rejected;
       case 'expired': return IdCardAccessStatus.expired;
       case 'revoked': return IdCardAccessStatus.revoked;
-      // 알 수 없는 상태는 rejected로 fallback — pending 오표시 방지
+      // 모르는 값은 pending 으로 읽는다.
       default: return IdCardAccessStatus.pending;
     }
   }
@@ -238,4 +223,4 @@ class IdCardAccessRequestModel {
       case IdCardAccessStatus.revoked: return 'revoked';
     }
   }
-}
+}

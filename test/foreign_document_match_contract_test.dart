@@ -13,11 +13,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -38,7 +39,6 @@ const _ocrPath = 'lib/utils/ocr_verification_helper.dart';
 const _pickPath = 'lib/utils/document_upload_helper.dart';
 const _idPath = 'lib/utils/identity_identifier.dart';
 const _docScreen = 'lib/screens/common/document_management_screen.dart';
-const _foreignReg = 'lib/screens/auth/foreign_register_screen.dart';
 
 void main() {
   final rawCf = _src(_cfPath);
@@ -138,35 +138,7 @@ void main() {
   });
 
   group('INV-3 — 자기 자신으로 검증하지 않는다', () {
-    test('11 외국인 가입 3경로가 같은 근거 함수를 명시적으로 보낸다', () {
-      // [FULL13-REEVAL.2 갱신] 번호를 직접 입력받게 되면서 자기 대조(INV-3)가
-      //   사라졌다. 세 경로는 `_markSelfCheck()` 하나로 근거를 만든다 — 수집 OFF
-      //   이면 여전히 unassessedSelfCheck, ON 이면 같은 사진의 OCR 번호를 후보로.
-      //   이름은 독립 근거가 없어 항상 UNASSESSED 다(foreignSignupSelfCheck).
-      final reg = _codeOf(_src(_foreignReg));
-      final n = '_markSelfCheck()'.allMatches(reg).length;
-      expect(n, 4, reason: '정의 1 + 세 경로 — 보내지 않는 것과 없다고 말하는 것은 다르다');
-      final pick = _flat(_codeOf(_sliceOf(_src(_pickPath),
-          'static Map<String, dynamic> foreignSignupSelfCheck(', "'identifierCandidates'")));
-      expect(pick, contains('if (!collectionEnabled || !ocrAttempted) return unassessedSelfCheck();'));
-      // [FULL13-REEVAL.3 갱신] 이름도 직접 입력 — 이름 판정은 입력 ↔ OCR 이름 비교 결과다.
-      //   비교하지 않았으면 기본값 UNASSESSED 이고, 판정 단어를 위조하지 않는다.
-      expect(pick, contains('DocFieldOutcome nameOutcome = DocFieldOutcome.unassessed'));
-      expect(pick, contains("'name': nameOutcome.wire"));
-      expect(pick, contains("'identifier': DocFieldOutcome.unassessed.wire"));
-      // 가짜 통과를 채워 넣지 않는다.
-      expect(reg, isNot(contains("'nameMatched': true")));
-      expect(reg, isNot(contains("'identifier': 'MATCHED'")));
-    });
-
-    test('12 unassessedSelfCheck는 두 항목 모두 UNASSESSED', () {
-      final fn = _flat(_codeOf(
-          _sliceOf(_src(_pickPath), 'static Map<String, dynamic> unassessedSelfCheck(', '};')));
-      expect(fn, contains("'name': DocFieldOutcome.unassessed.wire"));
-      expect(fn, contains("'identifier': DocFieldOutcome.unassessed.wire"));
-      expect(fn, contains("'overridden': false"));
-    });
-
+    // [L1 · 12-04] 11 · 12(옛 외국인 가입 화면의 자기대조 근거 · unassessedSelfCheck)는 그 화면 · 함수와 함께 지웠다.
     test('13 구버전 payload를 통과 근거로 쓰지 않는다', () {
       final fn = _flat(_codeOf(
           _sliceOf(rawCf, 'function srvComputeDocumentState(', '\n}')));
@@ -225,7 +197,7 @@ void main() {
 
     test('18 표에 없는 성별코드는 추측하지 않는다', () {
       // [ALFIT-AUTH-KAKAO-ONBOARDING.1 갱신] 파생 표는 서버 helper(signup_core deriveFromForeignId)로 옮겨졌다 — 범위 밖은 null.
-      final finalize = _flat(_src('functions/src/signup_core.ts'));
+      final finalize = _flat(_src('functions/src/auth/signup_core.ts'));
       expect(finalize, contains('gender: (code === 5 || code === 7) ? "남성" : "여성"'));
       expect(finalize, contains('if (code < 5 || code > 8) return null;'),
           reason: '구 규칙 코드(9 등)는 기대값을 만들지 않는다 — 거짓 불일치 방지');
@@ -275,7 +247,7 @@ void main() {
       expect(cf, contains('export const verifyPassAuth = onCall('));
       // [ALFIT-AUTH-KAKAO-ONBOARDING.1 갱신] 옛 PASS 쓰기 경로(finalizeRegistration · finalizePassReauth)는 닫혔다. 새 가입은 서버가 확인한
       //   KG 결과 시각을 passVerifiedAt 으로 쓴다(callableCompleteSignup — 클라 값 0).
-      expect(File('functions/src/auth_kakao.ts').readAsStringSync(), contains('passVerifiedAt: s.pass["verifiedAt"]'));
+      expect(readRepoSource('functions/src/auth/auth_kakao.ts'), contains('passVerifiedAt: s.pass["verifiedAt"]'));
       // R1.1 predicate 유지
       expect(cf, contains('srvIsForeignIdentity('));
     });

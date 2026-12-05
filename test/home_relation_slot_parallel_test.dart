@@ -50,6 +50,7 @@ import 'package:ALfit/screens/user/user_home_screen.dart';
 import 'package:ALfit/models/core/user_region.dart';
 import 'support/checkin_contract_fixture.dart';
 import 'package:ALfit/services/payroll_correction_service.dart';
+import 'support/visible_text.dart'; // [F2]
 
 class _FakeApp extends Fake
     with MockPlatformInterfaceMixin
@@ -255,7 +256,7 @@ Future<void> _settle(WidgetTester tester) async {
 
 String _texts(WidgetTester tester) => tester
     .widgetList<Text>(find.byType(Text))
-    .map((t) => t.data ?? t.textSpan?.toPlainText() ?? '')
+    .map((t) => visibleText(t.data ?? t.textSpan?.toPlainText() ?? '')) // [F2 · keepWords(U+2060) 를 벗긴다]
     .where((s) => s.isNotEmpty)
     .join(' | ');
 
@@ -431,7 +432,8 @@ void main() {
     await _settle(tester);
 
     // 날짜 CTA 는 칩을 고른 뒤에 선다(기존 UHR-41 과 같은 경로).
-    final cta = find.textContaining('${d.month}월 ${d.day}일 일자리');
+    // [F2 · 판정286 — 선택일 섹션 제목 「M월 D일 일자리」(keepWords 포함 가능)는 보이는 글자로 찾는다]
+    final cta = findVisibleTextContaining('${d.month}월 ${d.day}일 일자리');
     final chips = find.text('${d.day}');
     expect(chips, findsWidgets, reason: '날짜 띠에 그 날 칩이 있어야 한다');
     for (var k = 0; k < chips.evaluate().length; k++) {
@@ -440,9 +442,13 @@ void main() {
       if (cta.evaluate().isNotEmpty) break;
     }
     expect(cta, findsWidgets, reason: '날짜 CTA 가 서야 수치를 읽을 수 있다');
+    // [F2 · 판정286 으로 후보 총수 「일자리 N개」 표시가 없어졌다(user_home_recommend.dart:145) —
+    //   같은 뜻: 그 날 후보 = 실제로 그려진 카드. toA(닫힘)는 빠지고 toB(모름)만 남아 1개.]
     final t = _texts(tester);
-    expect(t.contains('${d.month}월 ${d.day}일 일자리 1개'), isTrue,
-        reason: 'toB 실패와 무관하게 toA 의 닫힘은 반영돼야 한다 — 2개면 전체가 날아갔다');
+    expect(t.contains('물류센터 상하차 toB'), isTrue,
+        reason: 'toB 는 조회 실패 = 모름으로 후보에 남는다');
+    expect(t.contains('물류센터 상하차 toA'), isFalse,
+        reason: 'toB 실패와 무관하게 toA 의 닫힘은 반영돼야 한다 — 둘 다 보이면 전체가 날아갔다');
   });
 
   testWidgets('HRS-10 이 loader 는 첫 렌더를 막지 않는다', (tester) async {

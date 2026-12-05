@@ -18,8 +18,9 @@
 
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readRepoSource(p);
 
 String _codeOf(String dart) => dart
     .split('\n')
@@ -80,7 +81,10 @@ void main() {
   group('ALP-A 목적 전수', () {
     test('ALP-A1 모든 호출부가 purpose 를 싣는다', () {
       final sites = _callSites();
-      expect(sites.length, greaterThanOrEqualTo(20),
+      // [A0 2026-12-03] 실행 경로에 없던 호출부 삭제로 하한 20 → 17(파싱 실패 감지용 하한).
+      // [R6 닫기 · J14] R6-B 가 호출 0 인 attendance_firestore 의 getTodayConfirmedWorkers(2)·getUnclosedDaysCount(2)
+      //   를 지워 리터럴 호출부 4 가 사라졌다 → 하한 17 → 13. 남은 13 곳 전부 purpose 를 싣는지는 아래 그대로 단언한다.
+      expect(sites.length, greaterThanOrEqualTo(13),
           reason: '호출부를 제대로 못 읽었다 (${sites.length}건)');
       final missing = sites
           .where((s) => !s.body.contains('purpose'))
@@ -310,10 +314,13 @@ void main() {
   test('ALP-M 본인 조회는 이 callable 을 쓰지 않는다', () {
     final appService =
         _codeOf(_read('lib/services/firestore/application_firestore.dart'));
+    // [R4-T2] 호출 창구 = A2 장치 AlfitApi(application.getMyApplications = ApiFns.callableGetMyApplications · 같은 함수).
     final selfBranch = _slice(appService,
-        'if (uid != null && uid.isNotEmpty) {', 'return (result.data');
-    expect(selfBranch, contains('callableGetMyApplications'),
+        'if (uid != null && uid.isNotEmpty) {', "return (result['applications']");
+    expect(selfBranch, contains('AlfitApi.instance.application.getMyApplications('),
         reason: '본인 조회에 관리자 권한 계약을 적용하면 안 된다');
+    expect(_read('lib/api/generated/application_api.dart'),
+        contains('_t.call(ApiFns.callableGetMyApplications,'));
     expect(selfBranch, isNot(contains('purpose')));
   });
 

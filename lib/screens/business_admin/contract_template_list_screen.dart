@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/core/contract_template_model.dart';
+import '../../permissions/admin_permissions.dart';
 import '../../providers/user_provider.dart';
 import '../../services/contract_template_service.dart';
 import '../../services/firestore_service.dart';
@@ -31,7 +32,7 @@ import '../../widgets/dialogs/styled_dialog.dart';
 class ContractTemplateListScreen extends StatefulWidget {
   final String businessId;
 
-  /// [DU344 seam] 템플릿 서비스 주입 지점(시험 · 표시 검증용). null 이면 ContractTemplateService() — 기존과 같다.
+  /// 템플릿 서비스 주입 지점(시험 · 표시 검증용). null 이면 ContractTemplateService — 기존과 같다.
   final ContractTemplateService? templateService;
 
   const ContractTemplateListScreen({super.key, required this.businessId, this.templateService});
@@ -52,13 +53,14 @@ class _ContractTemplateListScreenState
   bool _reloadAgain = false;
   bool _isDuplicating = false;
 
-  /// [UX-P2-04] 복사해올 수 있는 다른 사업장 수.
+  /// 복사해올 수 있는 다른 사업장 수.
   /// 0이면 생성 방법 시트에서 "다른 사업장에서 가져오기" 타일을 숨긴다 —
   /// 소스 후보는 callableGetMyBusiness(adminIds) 기반이라 SUB_ADMIN이나
   /// 단일 사업장 관리자에게는 항상 0이고, 탭하면 빈 시트만 보게 된다.
   /// 시트를 열기 전에 확정해야 타일이 깜빡였다 사라지는 flash가 없다.
-  /// 조회 실패 시 0 유지(fail-closed) — 당겨서 새로고침으로 복구 가능.
-  int _otherBusinessCount = 0;
+  /// 조회 실패 = null(확인 불가 · R6 J14) — 타일을 보이고 시트가 실패 화면을 낸다. 당겨서 새로고침으로 다시 센다.
+  /// 다른 사업장 수. null = 확인하지 못함([R6 J14] 실패를 0(없음)으로 접지 않는다).
+  int? _otherBusinessCount = 0;
   bool _isDeleting = false;
 
   /// [DU353] 조회 실패를 '없음'으로 말하지 않는다(소급 감사 9 §2-1). 마지막 템플릿 조회가 실패했는가.
@@ -70,11 +72,14 @@ class _ContractTemplateListScreenState
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      // [AUTHZ.2] SUB_ADMIN canManageContract 진입 가드
+      // SUB_ADMIN canManageContract 진입 가드
       // Settings/Home의 메뉴 미노출 철학 동일 — 어떤 경로로 진입해도 권한 없으면 차단
-      final up = context.read<UserProvider>();
-      if (up.checkCurrentBusiness((p) => p.canManageContract) != PermissionCheck.allowed) {
-        ToastHelper.showWarning('계약서 관리 권한이 없습니다');
+      // [R6 J21·J25] 이 화면의 사업장(실제 대상)으로 묻는다 — 확인된 거부만 '권한 없음', 모름은 '확인 못함'.
+      final m = AdminPermissions.fromUserProvider(context.read<UserProvider>())
+          .check(Perm.manageContract, widget.businessId)
+          .blockedMessage('계약서 관리 권한이 없습니다');
+      if (m != null) {
+        ToastHelper.showWarning(m);
         Navigator.pop(context);
         return;
       }
@@ -91,9 +96,9 @@ class _ContractTemplateListScreenState
     setState(() => _loading = true);
     try {
       if (kDebugMode) debugPrint('📂 [ContractTemplateListScreen] businessId=${widget.businessId}');
-      // [UX-P2-04] 템플릿 목록과 소스 사업장 수를 병렬 조회 —
+      // 템플릿 목록과 소스 사업장 수를 병렬 조회 —
       //   생성 방법 시트를 열기 전에 타일 노출 여부가 확정되도록 한다.
-      //   _countOtherBusinesses는 자체 catch로 0을 반환하므로
+      //   _countOtherBusinesses는 자체 catch로 null(확인 불가)을 반환하므로
       //   이 조회가 템플릿 로드를 실패시키지 않는다.
       final results = await Future.wait([
         _service.getTemplates(widget.businessId),
@@ -103,7 +108,7 @@ class _ContractTemplateListScreenState
       if (_reloadAgain) return; // [impl_27b] 이 결과는 다시 읽기 요청보다 먼저 출발했다 — 앉히지 않고 아래에서 한 번 더
       setState(() {
         _templates = results[0] as List<ContractTemplateModel>;
-        _otherBusinessCount = results[1] as int;
+        _otherBusinessCount = results[1] as int?;
         _loadFailed = false;
       });
     } catch (e) {
@@ -121,20 +126,24 @@ class _ContractTemplateListScreenState
     }
   }
 
-  /// [UX-P2-04] 복사 소스가 될 수 있는 다른 사업장 수.
+  /// 복사 소스가 될 수 있는 다른 사업장 수.
   ///
   /// _OtherBusinessTemplateSheet와 **동일한 소스 정의**를 쓴다 —
   /// getMyBusiness(= callableGetMyBusiness, adminIds 기반)에서 현재 사업장 제외.
   /// 권한 범위를 넓히지 않으며, 노출 판단에만 쓰인다.
-  Future<int> _countOtherBusinesses() async {
+  ///
+  /// [R6 J14] 조회 실패 = null(확인 불가) — '다른 사업장 없음(0)'으로 접어 타일을 숨기지 않는다.
+  ///   모르면 타일을 보이고, 시트가 사업장 목록을 직접 읽어 실패하면 실패 화면·다시 시도를 낸다.
+  Future<int?> _countOtherBusinesses() async {
     try {
       final uid = FirebaseAuth.instance.currentUser?.uid;
       if (uid == null) return 0;
-      final businesses = await FirestoreService().getMyBusiness(uid);
+      // 실패를 [] 로 접는 getMyBusiness 대신 OrThrow — 실패가 '0개'로 보이지 않게(시트와 같은 소스 · impl_57).
+      final businesses = await FirestoreService().getMyBusinessOrThrow(uid);
       return businesses.where((b) => b.id != widget.businessId).length;
-    } catch (e) {
-      debugPrint('⚠️ [다른 사업장 수 조회 실패] 타일 숨김 처리: $e');
-      return 0; // fail-closed — 빈 시트로 유도하지 않는다
+    } catch (e) { // err-ok: J14 실패 = null(확인 불가) 보존 — 소비부가 타일을 보이고 시트가 실패 화면·다시 시도를 낸다
+      debugPrint('⚠️ [다른 사업장 수 조회 실패] 확인 불가 — 타일은 보인다: $e');
+      return null;
     }
   }
 
@@ -144,7 +153,8 @@ class _ContractTemplateListScreenState
       context,
       isScrollControlled: true,
       builder: (ctx) =>
-          _CreationMethodSheet(showCrossBusiness: _otherBusinessCount > 0),
+          // 모름(null)이면 보인다 — 0 일 때만 숨긴다(R6 J14).
+          _CreationMethodSheet(showCrossBusiness: _otherBusinessCount != 0),
     );
     if (method == null || !mounted) return;
 
@@ -244,7 +254,7 @@ class _ContractTemplateListScreenState
         ),
       ),
     );
-    if (result == true && mounted) _load(); // [BUG-수정] W-M-1: async gap 후 mounted 체크
+    if (result == true && mounted) _load(); // W-M-1: async gap 후 mounted 체크
   }
 
   void _openPreview(ContractTemplateModel t) {
@@ -277,7 +287,7 @@ class _ContractTemplateListScreenState
         if (result == true && mounted) _load();
       }
     } catch (e) {
-      if (mounted) ToastHelper.showError('복사에 실패했습니다'); // [BUG-수정] W-L-1: catch 블록 Toast mounted 체크 추가
+      if (mounted) ToastHelper.showError('복사에 실패했습니다'); // W-L-1: catch 블록 Toast mounted 체크 추가
     } finally {
       if (mounted) setState(() => _isDuplicating = false);
     }
@@ -305,7 +315,7 @@ class _ContractTemplateListScreenState
   @override
   Widget build(BuildContext context) {
     return AppPageScaffold(
-      // [UX-P2-05] 진입 메뉴(설정›계약›"계약서 템플릿")와 제목을 일치시킨다.
+      // 진입 메뉴(설정›계약›"계약서 템플릿")와 제목을 일치시킨다.
       //   기존 '근로계약서 관리'는 실제 계약 목록 화면인
       //   AdminContractManagement('계약서 관리')와 혼동을 만들었다.
       title: '계약서 템플릿',
@@ -554,7 +564,7 @@ enum _CreationMethod {
 // ─── 생성 방법 선택 시트 ──────────────────────────────────────────
 
 class _CreationMethodSheet extends StatelessWidget {
-  /// [UX-P2-04] 복사 가능한 다른 사업장이 있을 때만 해당 타일을 노출한다.
+  /// 복사 가능한 다른 사업장이 있을 때만 해당 타일을 노출한다.
   final bool showCrossBusiness;
   const _CreationMethodSheet({required this.showCrossBusiness});
 
@@ -566,7 +576,7 @@ class _CreationMethodSheet extends StatelessWidget {
       ),
       child: Container(
         decoration: const BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: SafeArea(
@@ -625,7 +635,7 @@ class _CreationMethodSheet extends StatelessWidget {
                   icon: Icons.auto_awesome_outlined,
                   iconColor: AppColors.successDark, // [DU344] success → successDark
                   bgColor: AppColors.successBg,
-                  // [RB-02] '법령 기반' + '자동' 조합은 ALfit이 법적 적합성을
+                  // '법령 기반' + '자동' 조합은 ALfit이 법적 적합성을
                   //   보증하는 인상을 준다. ALfit은 계약 내용을 대신 확정하거나
                   //   적법성을 보증하지 않는 작성 도구이므로 참고용임을 명시한다.
                   title: 'ALfit 기본 조항',
@@ -643,7 +653,7 @@ class _CreationMethodSheet extends StatelessWidget {
                   onTap: () => Navigator.pop(context, _CreationMethod.blank),
                 ),
 
-                // [UX-P2-04] 조건부 기능은 최하단 — 복사할 사업장이 있을 때만 노출.
+                // 조건부 기능은 최하단 — 복사할 사업장이 있을 때만 노출.
                 if (showCrossBusiness) ...[
                   SizedBox(height: ResponsiveHelper.spacing(context, 10)),
                   _MethodTile(
@@ -828,7 +838,7 @@ class _OtherBusinessTemplateSheetState
       ),
       child: Container(
         decoration: const BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: SafeArea(
@@ -1050,7 +1060,7 @@ class _TemplateCard extends StatelessWidget {
         border: Border.all(color: AppColors.grey200),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
+            color: AppColors.shadow04,
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
@@ -1139,7 +1149,7 @@ class _TemplateCard extends StatelessWidget {
             ),
           ),
 
-          // [UX-P3-04] 조항 제목 미리보기 — 템플릿이 여러 개일 때
+          // 조항 제목 미리보기 — 템플릿이 여러 개일 때
           //   Preview를 열지 않고도 내용을 구분할 수 있게 한다.
           //   SelectorDialog와 동일한 "앞 2개 제목 · 외 N개" 패턴.
           //   본문(article.content)은 노출하지 않는다 — 제목만.
@@ -1237,7 +1247,7 @@ class _TemplateCard extends StatelessWidget {
 
   String _fmtDate(DateTime d) => FormatHelper.formatDateDot(d);
 
-  /// [UX-P3-04] 조항 제목 요약 — "제4조 (수당) · 제5조 (휴게) 외 6개"
+  /// 조항 제목 요약 — "제4조 (수당) · 제5조 (휴게) 외 6개"
   ///
   /// 조항이 없어도 "빈 계약서"라고 하지 않는다.
   /// ALfit이 자동 작성하는 제1~3조는 별도로 존재하므로,

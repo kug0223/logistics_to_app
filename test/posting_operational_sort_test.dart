@@ -22,6 +22,7 @@ import 'package:ALfit/models/core/slot_model.dart';
 import 'package:ALfit/models/core/to_model.dart';
 import 'package:ALfit/models/core/work_detail_data.dart';
 import 'package:ALfit/models/ui/admin_to_list_ui_models.dart';
+import 'support/server_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // fixture
@@ -205,7 +206,7 @@ const _fnPath = 'functions/src/index.ts';
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>

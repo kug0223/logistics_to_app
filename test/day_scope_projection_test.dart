@@ -171,13 +171,14 @@ void main() {
       expect(_label(_dev0928(), '9/28', unknown: true), '9/28');
     });
 
-    test('SCOPE-C2 보여 줄 그룹이 없으면 날짜만', () {
+    test('SCOPE-C2 보여 줄 그룹이 없으면 확인된 0 을 적는다(BUNDLE1 · 사업장 전환 때 머리 줄 유지) · 모름은 날짜만', () {
       final allClosed = [
         for (var i = 1; i <= 4; i++)
           _row(toId: 'c$i', wdId: 'w$i', isClosed: true),
       ];
       expect(_bodyGroups(allClosed), isEmpty);
-      expect(_label(allClosed, '9/28'), '9/28');
+      expect(_label(allClosed, '9/28'), '9/28 · 공고 0개 · 업무 0개');
+      expect(_label(allClosed, '9/28', unknown: true), '9/28');
     });
 
     test('SCOPE-C3 종료 단위에 지원이 있으면 본문에 서고 수에도 들어간다', () {

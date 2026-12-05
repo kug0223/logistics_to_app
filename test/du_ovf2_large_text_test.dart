@@ -1,6 +1,7 @@
 // [OVF2 · 판정272 다음 순서 1] ovf2(F272-OVF-INVITE-METHOD · RECOVERY · AVAILABLE-ERROR · AVAILABLE-FILTER0) 회귀 — 4 조건 · strict runner · 캡처 0.
 //   하니스 = v1g/ovf1/test_cand_r4/du_ovf1_large_text_test.dart(1dad34bc0c8e1688) 의 글꼴·FakeCore·_NoHttp·_Ctx·_strict 줄 그대로(문자열 목록 단언 · exceptionAsString).
 //   조건 = 320×640 · dpr 1.0 · 글자 2.0(B) · RoleTheme.businessAdminTheme · ko_KR. 대역 = 제품의 기존 시험 훅(service: · RegistrationRecoveryReads) · 새 제품 코드 0.
+//   [L1 · 12-04] B-RRCF(옛 가입 복구 화면 · 서버에서 닫힌 옛 외국인 가입 재개) 사례는 그 화면과 함께 지웠다.
 import 'dart:async';
 import 'dart:io';
 
@@ -13,8 +14,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 'package:ALfit/models/core/available_worker_model.dart';
-import 'package:ALfit/screens/auth/registration_recovery_reads.dart';
-import 'package:ALfit/screens/auth/registration_recovery_screen.dart';
 import 'package:ALfit/screens/business_admin/dialogs/available_workers_bottom_sheet.dart';
 import 'package:ALfit/screens/business_admin/dialogs/invite_method_sheet.dart';
 import 'package:ALfit/services/available_workers_service.dart';
@@ -231,25 +230,6 @@ Future<void> _invm(_Ctx c) async {
   expect(done && result == null, isTrue, reason: '장벽 결과 null · $result');
 }
 
-/// B-RRCF — 가입 복구(외국인등록증 재입력 단계 · 갤러리 suite r4 _rrcCase('F') 와 같은 대역 · 약관 읽기 0 · 동의 기록 0).
-Future<void> _rrcf(_Ctx c) async {
-  var consents = 0;
-  Navigator.of(c.host!).push(MaterialPageRoute<void>(
-      builder: (_) => RegistrationRecoveryScreen(
-          reads: RegistrationRecoveryReads(
-              currentUid: () => 'owner-700',
-              userDoc: (_) async => <String, dynamic>{'role': 'USER'},
-              terms: () async => throw StateError('OVF2 시험 대역 — 약관 읽기 0'),
-              recordConsent: (_) async => consents++))));
-  await c.frames(12);
-  expect(find.byType(RegistrationRecoveryScreen), findsOneWidget, reason: '가입 복구 화면 열림');
-  await c.visible(_plain('외국인등록증 정보 등록 필요'), '제목', hit: false);
-  // 아래 단추 2 — 둘 다 보임·hit(누르기 0: 이어서 완료 = 외국인 가입 화면(쓰기 경로) · 돌아가기 = 로그아웃(Auth))
-  await c.visible(_plain('외국인 가입 이어서 완료'), '단추 외국인 가입 이어서 완료'); // [ovf3] keepWords 뒤 정확 글 = _plain
-  await c.visible(_plain('로그인 화면으로 돌아가기'), '단추 로그인 화면으로 돌아가기');
-  expect(consents, 0, reason: '동의 기록 0');
-}
-
 /// B-AVW 오류(:794) — 조회 실패 → 오류 안내 · '다시 시도' 1→2 호출 · 장벽 닫힘.
 Future<void> _avwErr(_Ctx c) async {
   final svc = _Workers(fail: true);
@@ -309,9 +289,6 @@ void main() {
   });
   testWidgets('OVF2-B-INVM 근무 초대 방법 시트(320×640 · 글자 2.0) — 넘침 0 · 선택지 2 보임·hit · 선택 결과 · 장벽 닫힘', (t) async {
     await _strict(t, _vB, _invm);
-  });
-  testWidgets('OVF2-B-RRCF 가입 복구 외국인등록증 단계(320×640 · 글자 2.0) — 넘침 0 · 제목 · 아래 단추 2 보임·hit', (t) async {
-    await _strict(t, _vB, _rrcf);
   });
   testWidgets('OVF2-B-AVWR 근무 가능 인력 조회 실패(320×640 · 글자 2.0) — 넘침 0 · 오류 안내 · 다시 시도 1→2 · 장벽 닫힘', (t) async {
     await _strict(t, _vB, _avwErr);

@@ -31,11 +31,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String src) => src
@@ -106,15 +107,19 @@ List<_RawSite> _rawNotificationWrites(String raw) {
   final lines = raw.split(RegExp(r'\r?\n'));
   final out = <_RawSite>[];
   for (var i = 0; i < lines.length; i++) {
-    if (!lines[i].contains('collection("notifications")')) continue;
+    // [N2 · D296-FCM-01] 알림 문서 ref 는 `collection("notifications")` 체인 말고도
+    //   경로 문자열(`users/${…}/notifications/${…}` — 예: trigger 의 srvEventDocRef 대체 경로 · db.doc)로도 만들 수 있다.
+    //   그 꼴도 같은 raw writer 후보로 센다(감시 범위를 좁히지 않는다). 경로 문자열 자체가 문서 ref 이므로 창 검사 없이 자리로 둔다.
+    final tmpl = lines[i].contains('/notifications/\${');
+    if (!lines[i].contains('collection("notifications")') && !tmpl) continue;
     final win = lines
         .sublist(i, i + 8 > lines.length ? lines.length : i + 8)
         .join(' ')
         .replaceAll(RegExp(r'\s+'), ' ');
     // 읽기 전용 chain 은 제외
     final head = win.length > 140 ? win.substring(0, 140) : win;
-    if (RegExp(r'\.where\(|\.orderBy\(|\.limit\(\d').hasMatch(head)) continue;
-    if (!RegExp(r'\.add\(|\.create\(|\.set\(|\.doc\(').hasMatch(win)) continue;
+    if (!tmpl && RegExp(r'\.where\(|\.orderBy\(|\.limit\(\d').hasMatch(head)) continue;
+    if (!tmpl && !RegExp(r'\.add\(|\.create\(|\.set\(|\.doc\(').hasMatch(win)) continue;
     var fn = '?';
     for (var k = i; k >= 0; k--) {
       final m = RegExp(r'^(?:export const (\w+)|async function (\w+)|function (\w+))')
@@ -491,8 +496,37 @@ void main() {
     });
 
     test('NOTIF-TRIG-02 문서가 없으면 발송하지 않는다', () {
-      final f = _fn(raw, 'onNotificationCreated');
-      expect(_flat(f), contains('if (!doc.exists) return true;'));
+      // [N2 · D296-FCM-01] 점유 결과가 true/false 에서 MISSING|SENT|BUSY|CLAIMED 로 나뉘었다(삭제·이미 발송·발송 중 구분).
+      //   지키려던 것은 그대로다 — 문서가 없으면 점유 쓰기 없이 끝나고, 발송(sendEachForMulticast) 전에 return 한다.
+      final f = _flat(_fn(raw, 'onNotificationCreated'));
+      expect(f, contains('if (!doc.exists) return "MISSING";'));
+      final missing = f.indexOf('return "MISSING";');
+      final claimWrite = f.indexOf('tx.update(notifRef');
+      expect(missing >= 0 && claimWrite > missing, isTrue,
+          reason: '문서가 없을 때 점유 쓰기 전에 끝나야 한다(삭제된 문서 되살리기 0)');
+      final branch = f.indexOf('if (fcmClaim === "MISSING") {');
+      final nextBranch = f.indexOf('if (fcmClaim === "SENT")');
+      final send = f.indexOf('sendEachForMulticast(');
+      expect(branch >= 0 && nextBranch > branch && send > nextBranch, isTrue,
+          reason: 'MISSING 분기는 발송보다 앞에 있어야 한다');
+      expect(f.substring(branch, nextBranch), contains('return; }'),
+          reason: 'MISSING 이면 발송 없이 끝난다');
+    });
+
+    test('NOTIF-TRIG-03 [N2] 경로 문자열로 만든 알림 ref 도 raw writer 감시 대상이다(음성)', () {
+      // 감시기가 경로 문자열 꼴을 놓치면 NOTIF-BYPASS-01 이 새 raw writer 를 못 본다.
+      const fake = 'export const evilWriter = onCall(async () => {\n'
+          '  const r = db.doc(`users/\${uid}/notifications/\${id}`);\n'
+          '  await r.set({title: "x"});\n'
+          '});\n';
+      expect(_rawNotificationWrites(fake).map((s) => s.fn).toSet(), {'evilWriter'});
+      // trigger 는 이벤트 본문 ref 를 쓰고, params 경로는 대체용으로만 넘긴다.
+      final f = _flat(_fn(raw, 'onNotificationCreated'));
+      expect(f, contains('const notifRef = srvEventDocRef([snapshot],'));
+      final h = _flat(_helper(raw, 'srvEventDocRef'));
+      for (final bad in ['.set(', '.create(', '.add(', '.update(']) {
+        expect(h, isNot(contains(bad)), reason: 'srvEventDocRef 는 ref 만 고른다(쓰기 0)');
+      }
     });
   });
 

@@ -12,6 +12,7 @@
  *   실제로 재현되는지(과거 요청 A 의 후보로 새 요청 B 가 조기 승인)만 확인한다.
  */
 process.env.TZ = 'UTC';
+const {readServerSource} = require('./support/server_source');
 const {test} = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
@@ -84,7 +85,7 @@ const ROOTS = NEGCTL ? ['processContractRenewalChecks'] : [
 ];
 const {exports: X, info} = loadIndexClosure(ROOTS, F, {HttpsError, console: QCON, Date: FakeDate});
 console.log('[폐포] ' + info + (NEGCTL ? ' · NEGCTL' : ''));
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+const SRC = readServerSource();
 const AG = NEGCTL ? null : require(path.join(__dirname, '..', 'lib', 'resign_agg.js'));
 
 const call = (fn, data, uid) => fn({data, auth: uid ? {uid, token: {}} : undefined});

@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../time/time.dart';
 
 /// 근로자 근무 가능일 모델
 ///
@@ -39,18 +40,18 @@ class WorkerAvailabilityModel {
 
   /// DateTime → "YYYY-MM-DD" dateKey (KST 기준)
   static String dateKeyFrom(DateTime d) {
-    final kst = d.toUtc().add(const Duration(hours: 9));
+    final kst = Kst.wall(d);
     return '${kst.year}-'
         '${kst.month.toString().padLeft(2, '0')}-'
         '${kst.day.toString().padLeft(2, '0')}';
   }
 
   /// 오늘(KST) dateKey
-  static String todayKey() => dateKeyFrom(DateTime.now());
+  static String todayKey() => dateKeyFrom(AppClock.now());
 
   /// 오늘 + 90일(KST) dateKey (inclusive upper bound)
   static String maxKey() =>
-      dateKeyFrom(DateTime.now().add(const Duration(days: 90)));
+      dateKeyFrom(AppClock.now().add(const Duration(days: 90)));
 
   /// 저장/표시 유효 날짜 필터:
   ///   today 이상 && today+90 이하 만 허용.
@@ -104,14 +105,6 @@ class WorkerAvailabilityModel {
 
   // ─── 직렬화 (AvailabilityService.saveAvailability에서 직접 쓰기) ──
   // toMap은 서비스에서 필드를 직접 구성하므로 참고용 제공
-
-  Map<String, dynamic> toSaveMap() => {
-    'uid': uid,
-    'dates': dates,
-    'city': city,
-    if (district != null && district!.isNotEmpty) 'district': district,
-    'updatedAt': FieldValue.serverTimestamp(),
-  };
 
   // ─── 편의 게터 ────────────────────────────────────────────────
 

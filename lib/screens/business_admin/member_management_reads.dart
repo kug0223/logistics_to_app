@@ -1,5 +1,4 @@
 /// [DU401 S024] 팀원 관리(MemberManagementScreen) 화면의 **읽기 경계** — 관측 seam.
-///
 ///   production 은 `reads: null` 이다. 화면은 기존 서비스 메서드를 같은 인자 · 같은 순서로 그대로 부른다.
 ///   읽기 세 개만 둔다.
 ///     • 사업장 이름 — 기존 관대한 조회(`getBusinessesByIds`, 실패 시 빈 목록)의 계약을 바꾸지 않는다.

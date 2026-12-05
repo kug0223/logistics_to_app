@@ -10,11 +10,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 String _read(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('파일을 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readAppSource(p);
 }
 
 /// 주석을 지운 코드만 남긴다 — 표지를 주석에 두지 않기 위해.

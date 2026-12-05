@@ -39,6 +39,7 @@ import 'package:ALfit/theme/role_theme.dart';
 import 'package:ALfit/utils/navigation_key.dart';
 
 import 'support/visible_text.dart';
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake with MockPlatformInterfaceMixin implements FirebaseAppPlatform {
   @override
@@ -56,7 +57,7 @@ class _FakeCore extends FirebasePlatform with MockPlatformInterfaceMixin {
   List<FirebaseAppPlatform> get apps => [_FakeApp()];
 }
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readAppSource(p);
 
 /// 쓰기를 붙잡을 수 있는 저장소 — 늦은 write 재현.
 class _Gate extends RamHomeRecommendStore {
@@ -209,10 +210,8 @@ void main() {
   // ── (1) refreshUserData 근본 원인 ─────────────────────────────────────
   test('RF-1 lib 전체 refreshUserData() 호출부 = 허용 목록뿐 · 서명/날인 저장은 확정 값 반영', () {
     const allowed = {
-      'lib/screens/auth/foreign_register_screen.dart', // 가입 완료 → 계정 상태 전환(전체 재적재 필요 · auth 담당)
-      'lib/screens/auth/register_screen.dart', // 〃
-      'lib/screens/auth/registration_recovery_screen.dart', // 복구 → active 전환
-      'lib/screens/common/notification_screen.dart', // 초대 수락 → SubAdmin 권한 부여(역할 변화 · CF 트리거 폴링)
+      // [R2-T2] 알림 화면 분할 — 초대 수락 처리(_handleMemberInvitation)가 part 파일로 옮겨 갔다(같은 호출부 1).
+      'lib/screens/common/notification_screen_destinations.dart', // 초대 수락 → SubAdmin 권한 부여(역할 변화 · CF 트리거 폴링)
     };
     final hits = <String>{};
     for (final f in Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))) {
@@ -391,7 +390,9 @@ void main() {
         expect(a, greaterThan(0), reason: sig);
         return src.substring(a, (a + 2500).clamp(0, src.length)).indexOf('HomeRecommendCache.shared.invalidateAll()');
       }
-      for (final sig in ['Future<void> signOut() async {', 'void enterDeletionRecovery(', 'void toggleAdminMode() {',
+      // [R5-T2] 로그아웃 본문은 T1 이 user_provider_session.dart(part · `_signOutImpl`)로 옮겼다 — `signOut()` 은 그것을 부르는 껍데기.
+      expect(src.contains('Future<void> signOut() => _signOutImpl();'), isTrue);
+      for (final sig in ['Future<void> _signOutImpl() async {', 'void enterDeletionRecovery(', 'void toggleAdminMode() {',
           'Future<void> switchToAdminMode(String businessId) async {']) {
         expect(fnHas(sig), greaterThanOrEqualTo(0), reason: '$sig 에서 폐기');
       }

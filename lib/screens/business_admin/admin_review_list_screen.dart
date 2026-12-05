@@ -2,10 +2,11 @@
 
 import 'dart:async';
 
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../api/alfit_api.dart';
 import '../../models/core/attendance_model.dart';
+import '../../time/time.dart';
 import '../../utils/toast_helper.dart';
 
 // Utils
@@ -84,7 +85,8 @@ class _AdminReviewListScreenState extends State<AdminReviewListScreen>
   String? _cachedBusinessId;
 
   // 필터 상태
-  int _selectedYear = DateTime.now().year;
+  // 판정 대기 J27: 올해·나이 = 기기 시간대 기준(KST 기준 이행은 판정 뒤)
+  int _selectedYear = AppClock.now().year;
   int _selectedMonth = 0; // 0 = 전체
 
   // 파생 상태 (캐시) — _recomputeDerived()로 일괄 갱신
@@ -97,12 +99,12 @@ class _AdminReviewListScreenState extends State<AdminReviewListScreen>
   // 검색+기한 파생값 — _recomputePendingFiltered()로 갱신
   List<ReviewRequestModel> _filteredActivePending = [];
   List<ReviewRequestModel> _filteredExpiredPending = [];
-  DateTime _pendingNow = DateTime.now();
+  DateTime _pendingNow = AppClock.now();
 
   /// raw 데이터 또는 필터(_selectedYear/_selectedMonth)가 바뀔 때마다 호출.
   /// setState 밖에서 필드를 갱신하고, 호출부가 setState로 rebuild를 트리거한다.
   void _recomputeDerived() {
-    final now = DateTime.now();
+    final now = AppClock.now();
 
     final years = <int>{};
     for (final r in _rawWritten)  { years.add(r.reviewYear); }
@@ -143,7 +145,7 @@ class _AdminReviewListScreenState extends State<AdminReviewListScreen>
   }
 
   void _recomputePendingFiltered() {
-    _pendingNow = DateTime.now();
+    _pendingNow = AppClock.now();
     final filtered = _searchQuery.isEmpty
         ? _pendingRequests
         : _pendingRequests.where((r) {
@@ -195,7 +197,7 @@ class _AdminReviewListScreenState extends State<AdminReviewListScreen>
 
   Future<void> _showReplyDialogLocked(MonthlyReviewModel review) async {
     if (_isProcessing) return;
-    // [FC-ADM-01 OWNERSHIP FIX] _ReviewReplyDialog(StatefulWidget)이 ctrl을
+    // _ReviewReplyDialog(StatefulWidget)이 ctrl을
     // 직접 소유하고 State.dispose()에서 해제한다.
     // addPostFrameCallback dispose 패턴 제거.
     final text = await showDialog<String>(
@@ -261,7 +263,7 @@ class _AdminReviewListScreenState extends State<AdminReviewListScreen>
         _reviewService.getAllNonPublishedRequestsForBusiness(businessId),
       ]);
 
-      // [S-01 fix] Future.wait 이후 mounted 체크 — CF 과금·dispose된 State 쓰기 방지
+      // Future.wait 이후 mounted 체크 — CF 과금·dispose된 State 쓰기 방지
       if (!mounted) return;
 
       final writtenPage = results[0] as ReviewPage<MonthlyReviewModel>;
@@ -286,14 +288,11 @@ class _AdminReviewListScreenState extends State<AdminReviewListScreen>
         final ids = missingNameIds.take(30).toList();
         final resolvedMap = <String, String>{};
         try {
-          final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-              .httpsCallable('callableGetUsersBatch',
-                  options: HttpsCallableOptions(timeout: const Duration(seconds: 15)));
-          final response = await callable.call<Map<String, dynamic>>({
+          final response = await AlfitApi.instance.profile.getUsersBatch({
             'uids': ids,
             'businessId': _cachedBusinessId,
-          });
-          final usersRaw = (response.data['users'] as Map?)?.cast<String, dynamic>() ?? {};
+          }, const ApiCallOptions(timeout: Duration(seconds: 15)));
+          final usersRaw = (response['users'] as Map?)?.cast<String, dynamic>() ?? {};
           for (final entry in usersRaw.entries) {
             final name = (entry.value as Map)['name'] as String? ?? '';
             resolvedMap[entry.key] = name.isNotEmpty ? name : '근무자';
@@ -409,7 +408,7 @@ class _AdminReviewListScreenState extends State<AdminReviewListScreen>
           ),
         ),
       ],
-      // [DESIGN-PATCH-4] TabBar → AppPageScaffold.bottom (기존 body Container 제거)
+      // TabBar → AppPageScaffold.bottom (기존 body Container 제거)
       bottom: TabBar(
         controller: _tabController,
         isScrollable: !tabsFit,
@@ -743,7 +742,7 @@ class _AdminReviewListScreenState extends State<AdminReviewListScreen>
               ? []
               : [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
+                    color: AppColors.shadow04,
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
@@ -822,7 +821,7 @@ class _AdminReviewListScreenState extends State<AdminReviewListScreen>
                                   : AppColors.textSecondary,
                         ),
                         SizedBox(width: ResponsiveHelper.spacing(context, 3)),
-                        // [DU429 · DU430] 마감 글이 칸보다 길면(320@2.0) '마감' / 날짜 사이 공백에서만 줄을 바꾼다 — softWrap:false 는 넘쳤다.
+                        // 마감 글이 칸보다 길면(320@2.0) '마감' / 날짜 사이 공백에서만 줄을 바꾼다 — softWrap:false 는 넘쳤다.
                         //   날짜 단독 122.4 ≤ 마감 칸 135.0(진단 du430)이라 날짜는 한 덩어리로 읽힌다.
                         Flexible(
                           child: Text(
@@ -857,7 +856,7 @@ class _AdminReviewListScreenState extends State<AdminReviewListScreen>
                     // [DU429] 임박이어도 주 버튼은 브랜드 채움이다(흰 글자 / error 는 3.68:1 · 빨강은 확인 순간에만).
                     //   임박은 카드 빨간 테두리 · 알람 아이콘 · '임박!' errorDark 글자가 알린다.
                     backgroundColor: theme.primaryColor,
-                    foregroundColor: Colors.white,
+                    foregroundColor: AppColors.textOnDark,
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8)),
                     minimumSize: Size.zero,
@@ -870,7 +869,7 @@ class _AdminReviewListScreenState extends State<AdminReviewListScreen>
                   child: Text(
                     '작성',
                     style: ResponsiveHelper.smallStyle(context,
-                        color: Colors.white),
+                        color: AppColors.textOnDark),
                   ),
                 ),
             ],
@@ -884,7 +883,7 @@ class _AdminReviewListScreenState extends State<AdminReviewListScreen>
     final reviewer = userProvider.currentUser;
     if (reviewer == null) return;
 
-    // [R7-RER.2 §5] 급여 마감을 되돌린 달은 근거가 없다 — 폼을 열지 않는다.
+    // 급여 마감을 되돌린 달은 근거가 없다 — 폼을 열지 않는다.
     //   관리자 자신이 마감을 취소한 경우도 포함된다. 영구 차단이 아니라
     //   보류이므로 복구 경로를 함께 말한다. canonical 경계는 서버다.
     if (req.isEligibilitySuspended) {
@@ -903,30 +902,24 @@ class _AdminReviewListScreenState extends State<AdminReviewListScreen>
         '${req.reviewYear}-${req.reviewMonth.toString().padLeft(2, '0')}';
 
     try {
-      // CF 경유: callableGetUsersBatch + callableGetAdminAttendances 병렬 실행
-      final usersBatchCallable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableGetUsersBatch',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 30)));
-      final attendanceCallable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableGetAdminAttendances',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 30)));
+      const opts = ApiCallOptions(timeout: Duration(seconds: 30));
       final results = await Future.wait([
-        usersBatchCallable.call<Map<String, dynamic>>({
+        AlfitApi.instance.profile.getUsersBatch({
           'uids': [req.workerId],
           'businessId': req.businessId,
-        }),
-        attendanceCallable.call<Map<String, dynamic>>({
+        }, opts),
+        AlfitApi.instance.attendance.getAdminAttendances({
           'businessId': req.businessId,
           'yearMonth': yearMonthStr,
           'userId': req.workerId,
-        }),
+        }, opts),
       ]);
 
-      final usersResult = results[0] as HttpsCallableResult<Map<String, dynamic>>;
+      final usersResult = results[0];
       // 플러그인은 최상위만 Map<String, dynamic> 으로 바꾼다 — 안쪽은
       //   Map<Object?, Object?> 이므로 cast 로 감싼다(직접 캐스팅은 TypeError).
       final users =
-          (usersResult.data['users'] as Map?)?.cast<String, dynamic>() ?? {};
+          (usersResult['users'] as Map?)?.cast<String, dynamic>() ?? {};
       final workerData =
           (users[req.workerId] as Map?)?.cast<String, dynamic>();
       if (workerData != null) {
@@ -934,13 +927,13 @@ class _AdminReviewListScreenState extends State<AdminReviewListScreen>
         final birthDateRaw = workerData['birthDate'];
         if (birthDateRaw is Map) {
           final s = (birthDateRaw['_seconds'] as num? ?? 0).toInt();
-          workerAge = DateTime.now().year -
+          workerAge = AppClock.now().year -
               DateTime.fromMillisecondsSinceEpoch(s * 1000).year;
         }
       }
 
-      final cfResult = results[1] as HttpsCallableResult<Map<String, dynamic>>;
-      final cfItems = (cfResult.data['items'] as List<dynamic>? ?? []);
+      final cfResult = results[1];
+      final cfItems = (cfResult['items'] as List<dynamic>? ?? []);
       // [R7-P1-4 §11] canonical 실근무 판정 — 서버 srvIsActualFinalizedWork와 같다.
       //   이전에는 wageStatus만 봤다. 그런데 callableBatchSetNoShow는 노쇼에도
       //   wageStatus를 confirmed로 쓰므로(0원 마감), 오지 않은 날이 근무일로

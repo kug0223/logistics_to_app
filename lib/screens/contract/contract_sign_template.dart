@@ -1,0 +1,678 @@
+part of 'contract_sign_screen.dart';
+
+// 계약서 본문 템플릿 위젯·섹션·행·슬롯 표·서명 칸·서명 이미지. contract_sign_screen.dart 에서 나눔(동작 동일).
+
+// ─── 계약서 본문 템플릿 위젯 ─────────────────────────────────────
+
+class ContractTemplateWidget extends StatelessWidget {
+  final ContractSnapshot snapshot;
+  final DateTime contractDate;
+  final List<ContractSlot> slots;
+  final List<ContractArticle> articles;
+  /// [R8P6-SIG-CUTOVER] 서명 이미지의 출처 — URL 대신 **계약 id + 존재 여부**.
+  ///
+  ///   `contractId` 가 null 이면 계약이 없는 화면(템플릿 미리보기)이다 —
+  ///   서명 링크를 받으려 하지 않고 인감 base64 미리보기만 그린다.
+  final String? contractId;
+  final bool hasEmployerSignature;
+  final bool hasWorkerSignature;
+
+  /// 미서명 상태의 사업주 인감 미리보기용 base64
+  final String? employerSealBase64;
+  /// 날인 방식: 'stamp'(도장) | 'signature'(서명)
+  final String employerSealType;
+  final String? ownerNameOverride;
+  /// 렌더 테스트용 — 비우면 `ContractService` 가 CF 를 부른다.
+  final ContractSignatureResolver? signatureResolver;
+  /// 구 계약서 isLongTerm 오류 보정용 override
+  final bool? isLongTermOverride;
+
+  const ContractTemplateWidget({
+    super.key,
+    required this.snapshot,
+    required this.contractDate,
+    this.slots = const [],
+    this.articles = const [],
+    this.contractId,
+    this.hasEmployerSignature = false,
+    this.hasWorkerSignature = false,
+    this.employerSealBase64,
+    this.employerSealType = 'stamp',
+    this.ownerNameOverride,
+    this.isLongTermOverride,
+    this.signatureResolver,
+  });
+
+  String get _ownerName {
+    if (snapshot.ownerName.isNotEmpty) return snapshot.ownerName;
+    return ownerNameOverride ?? '';
+  }
+
+  bool get _isLongTerm => isLongTermOverride ?? snapshot.isLongTerm;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.all(ResponsiveHelper.spacing(context, 24)),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.grey200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 제목
+          Center(
+            child: Text(
+              '근 로 계 약 서',
+              style: ResponsiveHelper.titleStyle(context).copyWith(
+                fontWeight: FontWeight.bold,
+                letterSpacing: 4,
+              ),
+            ),
+          ),
+
+          SizedBox(height: ResponsiveHelper.spacing(context, 28)),
+
+          _Section(title: '제1조 (근로계약 당사자)', children: [
+            _InfoRow(label: '사업장명', value: snapshot.businessName),
+            _InfoRow(label: '대표자', value: _ownerName),
+            _InfoRow(label: '사업자번호', value: snapshot.businessNumber),
+            _InfoRow(label: '소재지', value: snapshot.businessAddress),
+            if (snapshot.businessPhone != null)
+              _InfoRow(label: '연락처', value: snapshot.businessPhone!),
+            _Divider(),
+            _InfoRow(label: '근로자 성명', value: snapshot.workerName),
+            if (snapshot.workerBirthDate != null)
+              _InfoRow(label: '생년월일', value: snapshot.workerBirthDate!),
+            if (snapshot.workerPhone != null)
+              _InfoRow(label: '연락처', value: snapshot.workerPhone!),
+            if (snapshot.workerAddress != null)
+              _InfoRow(label: '주소', value: snapshot.workerAddress!),
+          ]),
+
+          SizedBox(height: ResponsiveHelper.spacing(context, 20)),
+
+          _Section(title: '제2조 (근무 조건)', children: [
+            _InfoRow(label: '근무 장소', value: snapshot.workPlace),
+            _InfoRow(label: '담당 업무', value: snapshot.workType),
+            if (_isLongTerm) ...[
+              _InfoRow(label: '근무 기간', value: snapshot.workPeriodText),
+              if (snapshot.workDays != null)
+                _InfoRow(label: '근무 요일', value: snapshot.workDaysText),
+              _InfoRow(label: '근무 시간', value: snapshot.workTimeText),
+            ] else ...[
+              _InfoRow(
+                label: '근무 형태',
+                value: '단기 (${slots.length}일)',
+              ),
+              _InfoRow(label: '기본 근무 시간', value: snapshot.workTimeText),
+              if (slots.isNotEmpty) ...[
+                SizedBox(height: ResponsiveHelper.spacing(context, 8)),
+                _SlotsTable(slots: slots),
+              ],
+            ],
+          ]),
+
+          SizedBox(height: ResponsiveHelper.spacing(context, 20)),
+
+          _Section(title: '제3조 (임금)', children: [
+            _InfoRow(
+                label: snapshot.wageTypeLabel,
+                value: snapshot.formattedWage),
+            if (snapshot.hourlyWage != null)
+              _InfoRow(label: '통상시급', value: snapshot.formattedHourlyWage),
+            _InfoRow(label: '지급 방법', value: snapshot.paymentMethod),
+            if (snapshot.payScheduleTypeLabel.isNotEmpty)
+              _InfoRow(label: '지급 방식', value: snapshot.payScheduleTypeLabel),
+            _InfoRow(label: '지급 일정', value: snapshot.payScheduleLabel),
+            if (snapshot.taxDeductionType != InsuranceRateModel.typeNone)
+              _InfoRow(
+                label: '공제 방식',
+                value: InsuranceRateModel.typeLabel(snapshot.taxDeductionType),
+              ),
+            // [R7-PAYROLL-POLICY.4] 임금 계산의 **시간 기준**도 임금 조건이다.
+            //   근로자가 이 숫자를 계약서에서 확인할 수 없으면, 지각 1분이
+            //   30분 공제가 되는 이유를 알 수 없다.
+            //   값은 Application snapshot 에서만 온다 — 없으면 적지 않는다.
+            // [R7-PAYROLL-POLICY.4B] 다섯 줄에서 **7개 전부**로. 빠져 있던
+            //   조출 단위·늦게 퇴근 인정 범위도 지급액을 바꾼다.
+            //   항목·문구는 근로자 수락 화면·PDF 와 같은 곳에서 온다.
+            if (snapshot.attendancePolicy case final policy?) ...[
+              // [ATTENDANCE-RULE-GUIDE.29-A1] 임금 조항 아래 '근태 인정 기준' — 근무시간 → 출근/퇴근 기준,
+              //   기준마다 바로 아래에 이 근무 시각의 사례. 값은 계약 snapshot 그대로다(현재 사업장 기준으로
+              //   바꾸지 않는다). 서명 완료 계약의 PDF 는 서명 때 만들어 보관한 파일이라 이 표시가 바꾸지 않는다.
+              SizedBox(height: ResponsiveHelper.spacing(context, 14)),
+              Text(kAttendanceRuleGuideTitle,
+                  style: ResponsiveHelper.bodyStyle(context, color: AppColors.textPrimary)
+                      .copyWith(fontWeight: FontWeight.w800)),
+              SizedBox(height: ResponsiveHelper.spacing(context, 4)),
+              AttendanceRuleGuideView(
+                guide: attendanceRuleGuide(policy,
+                    startHHmm: snapshot.startTime, endHHmm: snapshot.endTime),
+              ),
+            ],
+          ]),
+
+          // 템플릿 조항 (관리자가 설정한 자유 조항)
+          ...articles.map((article) => Padding(
+            padding: EdgeInsets.only(
+                top: ResponsiveHelper.spacing(context, 20)),
+            child: _Section(title: article.title, children: [
+              _Paragraph(article.content),
+            ]),
+          )),
+
+          SizedBox(height: ResponsiveHelper.spacing(context, 32)),
+
+          // 날짜
+          Center(
+            child: Text(
+              _today(),
+              style: ResponsiveHelper.bodyStyle(context)
+                  .copyWith(color: AppColors.grey600),
+            ),
+          ),
+
+          SizedBox(height: ResponsiveHelper.spacing(context, 24)),
+
+          // 서명란
+          Row(
+            children: [
+              Expanded(
+                child: _SignBlock(
+                  label: '사업주 (갑)',
+                  name: _ownerName,
+                  contractId: contractId,
+                  role: 'employer',
+                  hasSignature: hasEmployerSignature,
+                  imageBase64: employerSealBase64,
+                  stampLabel: employerSealType == 'signature' ? '(서명)' : '(인감)',
+                  signatureResolver: signatureResolver,
+                ),
+              ),
+              SizedBox(width: ResponsiveHelper.spacing(context, 16)),
+              Expanded(
+                child: _SignBlock(
+                  label: '근로자 (을)',
+                  name: snapshot.workerName,
+                  contractId: contractId,
+                  role: 'worker',
+                  hasSignature: hasWorkerSignature,
+                  stampLabel: '(서명)',
+                  signatureResolver: signatureResolver,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _today() {
+    // [UI-4] createdAt 은 instant 다 — KST 달력 날짜로 읽는다. GMT 기기에서 KST 10-29
+    //   02:25 에 만든 계약이 `2026년 10월 28일` 로 보였다(LOCAL 실측, 저장값은 정상).
+    final d = FormatHelper.toKstDate(contractDate);
+    return '${d.year}년 ${d.month}월 ${d.day}일';
+  }
+}
+
+// ─── 내부 서브 위젯 ───────────────────────────────────────────────
+
+class _Section extends StatelessWidget {
+  final String title;
+  final List<Widget> children;
+  const _Section({required this.title, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // [DU335] 조항 제목 낱말 단위('제1조 (근로계약 당 / 사자)' 해소) — 원문은 낭독용
+        Text(TextLayout.keepWords(title),
+            semanticsLabel: title,
+            style: ResponsiveHelper.bodyStyle(context)
+                .copyWith(fontWeight: FontWeight.bold)),
+        SizedBox(height: ResponsiveHelper.spacing(context, 8)),
+        Container(
+          width: double.infinity,
+          padding: EdgeInsets.all(ResponsiveHelper.spacing(context, 14)),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: AppColors.grey100),
+          ),
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: children),
+        ),
+      ],
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  final String label;
+  final String value;
+  const _InfoRow({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    // [.29-A1] 띄어쓰기 없는 라벨('사업자번호')이 상한보다 길면(392dp·2.0) '사업자번 / 호' 로 강제 줄바꿈됐다.
+    //   실제 글자 배율로 재서 상한을 넘으면 라벨을 값 위 한 줄로 올린다(쪼개지 않는다).
+    // 라벨은 읽어야 하는 정보 — grey500(흰 바탕 2.68:1) → textSecondary(5.92:1). 본문·서명·snapshot·PDF 불변
+    final labelStyle = ResponsiveHelper.smallStyle(context, color: AppColors.textSecondary);
+    final maxLabel = ResponsiveHelper.spacing(context, 124) - ResponsiveHelper.spacing(context, 8);
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: DefaultTextStyle.of(context).style.merge(labelStyle)),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final stacked = painter.width > maxLabel;
+    painter.dispose();
+    if (stacked) {
+      return Padding(
+        padding: EdgeInsets.only(bottom: ResponsiveHelper.spacing(context, 6)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(TextLayout.keepWords(label), semanticsLabel: label, style: labelStyle),
+            Text(TextLayout.keepWords(value), semanticsLabel: value,
+                style: ResponsiveHelper.smallStyle(context)
+                    .copyWith(fontWeight: FontWeight.w500)),
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding:
+          EdgeInsets.only(bottom: ResponsiveHelper.spacing(context, 6)),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // 라벨 칸을 **고정폭**으로 두면 칸보다 긴 라벨이
+          //   칸 안에서 줄바꿈되어 값과 뒤섞여 읽힌다. 기기(393dp·배율 0.9)에서
+          //   `기본 근무 시간` 이 `기본 근무 시` + 값 + `간` 으로 보였다.
+          //   짧은 라벨의 **정렬은 그대로** 두되(최소폭), 칸을 넘는 라벨은
+          //   한 줄로 늘어나게 한다. 최대폭은 값 칸을 지키는 상한이다.
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: ResponsiveHelper.spacing(context, 76),
+              maxWidth: ResponsiveHelper.spacing(context, 124),
+            ),
+            child: Padding(
+              padding:
+                  EdgeInsets.only(right: ResponsiveHelper.spacing(context, 8)),
+              // [TEXT-LAYOUT-CONSUMER.29] 상한(124)을 넘는 라벨이 320dp·1.3 에서 '기본 근무 …' 로 잘렸다.
+              //   자르지 않고 **띄어쓰기에서만** 줄을 바꾼다('기본 근무' / '시간') — 예전처럼 음절 단위로
+              //   쪼개져 값과 뒤섞이지(DEVICE-GP-INFOROW) 않는다.
+              child: Text(TextLayout.keepWords(label),
+                  semanticsLabel: label,
+                  style: ResponsiveHelper.smallStyle(context,
+                      color: AppColors.textSecondary)),
+            ),
+          ),
+          Expanded(
+            child: Text(TextLayout.keepWords(value), semanticsLabel: value,
+                style: ResponsiveHelper.smallStyle(context)
+                    .copyWith(fontWeight: FontWeight.w500)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Paragraph extends StatelessWidget {
+  final String text;
+  const _Paragraph(this.text);
+
+  @override
+  Widget build(BuildContext context) {
+    // [DU335] 조항 본문 낱말 단위 조판(S048 · S019 본문 후속, 소급 5 채택) — 줄바꿈 · 번호 · 원문 그대로,
+    //   화면 글자에만 줄바꿈 제어 문자를 둔다. 낭독은 원문이다. PDF(contract_pdf_builder)는 이 위젯을 쓰지 않는다.
+    //   한 낱말이 칸보다 길면('기간제및단시간근로자보호법,') Flutter 가 낱말 안에서 강제로 끊으므로 잘리지는 않는다.
+    return Text(
+      TextLayout.phrases(text),
+      semanticsLabel: text,
+      style: ResponsiveHelper.smallStyle(context),
+    );
+  }
+}
+
+class _Divider extends StatelessWidget {
+  const _Divider();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.symmetric(
+          vertical: ResponsiveHelper.spacing(context, 8)),
+      child: const Divider(height: 1, color: AppColors.grey300),
+    );
+  }
+}
+
+class _SlotsTable extends StatelessWidget {
+  final List<ContractSlot> slots;
+  const _SlotsTable({required this.slots});
+
+  static const Map<int, double> _flex = {0: 2.5, 1: 1.8, 2: 1.8, 3: 2.2};
+  static const double _cellPad = 12; // 좌우 6 + 6
+
+  @override
+  Widget build(BuildContext context) {
+    // [TEXT-LAYOUT-CONSUMER.29] 기기 320dp·글자 1.3 에서 칸이 좁아 '2026-1 / 0-29', '17:3 / 5',
+    //   '10,32 / 0원' 으로 갈렸다 — 날짜·시각·금액은 쪼개지 않는다. 각 칸의 가장 긴 값을 **실제 글자 배율로
+    //   재서** 모든 칸에 들어가면 표, 하나라도 모자라면 근무일마다 한 덩어리(날짜 / 시간 · 임금).
+    //   상수 폭으로 정하면 글꼴마다(기기·시험) 판단이 갈린다.
+    return LayoutBuilder(builder: (context, c) {
+      if (!c.hasBoundedWidth || _tableFits(context, c.maxWidth)) return _table(context);
+      return _stacked(context);
+    });
+  }
+
+  bool _tableFits(BuildContext context, double width) {
+    final style = DefaultTextStyle.of(context).style.merge(ResponsiveHelper.tinyStyle(context));
+    final header = DefaultTextStyle.of(context).style.merge(ResponsiveHelper.tinyStyle(context)
+        .copyWith(fontWeight: FontWeight.bold));
+    final scaler = MediaQuery.textScalerOf(context);
+    double w(String t, TextStyle st) {
+      final p = TextPainter(
+          text: TextSpan(text: t, style: st), textDirection: TextDirection.ltr, textScaler: scaler, maxLines: 1)
+        ..layout();
+      final v = p.width;
+      p.dispose();
+      return v;
+    }
+    const heads = ['근무일', '시작', '종료', '임금'];
+    final total = _flex.values.fold<double>(0, (a, b) => a + b);
+    for (var i = 0; i < 4; i++) {
+      var need = w(heads[i], header);
+      for (final sl in slots) {
+        final v = [sl.workDate, sl.startTime, sl.endTime, sl.formattedWage][i];
+        need = need < w(v, style) ? w(v, style) : need;
+      }
+      if (width * _flex[i]! / total < need + _cellPad + 1) return false;
+    }
+    return true;
+  }
+
+  Widget _stacked(BuildContext context) {
+    final value = ResponsiveHelper.tinyStyle(context);
+    return Container(
+      decoration: BoxDecoration(border: Border.all(color: AppColors.grey300, width: 0.5)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < slots.length; i++)
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+              decoration: BoxDecoration(
+                border: i == 0
+                    ? null
+                    : const Border(top: BorderSide(color: AppColors.grey300, width: 0.5)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(slots[i].workDate, softWrap: false,
+                      style: value.copyWith(fontWeight: FontWeight.w600)),
+                  Wrap(spacing: 10, children: [
+                    Text(TextLayout.range(slots[i].startTime, slots[i].endTime),
+                        semanticsLabel: '${slots[i].startTime} ~ ${slots[i].endTime}',
+                        style: value),
+                    Text(slots[i].formattedWage, softWrap: false, style: value),
+                  ]),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _table(BuildContext context) {
+    return Table(
+      border: TableBorder.all(color: AppColors.grey300, width: 0.5),
+      columnWidths: {
+        for (final e in _flex.entries) e.key: FlexColumnWidth(e.value),
+      },
+      children: [
+        // 헤더
+        TableRow(
+          decoration: BoxDecoration(color: AppColors.grey100),
+          children: ['근무일', '시작', '종료', '임금'].map((h) =>
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+              child: Text(h,
+                style: ResponsiveHelper.tinyStyle(context,
+                    color: AppColors.grey600)
+                    .copyWith(fontWeight: FontWeight.bold)),
+            ),
+          ).toList(),
+        ),
+        // 슬롯 행
+        ...slots.map((s) => TableRow(
+          children: [s.workDate, s.startTime, s.endTime, s.formattedWage]
+              .map((v) => Padding(
+                    padding: const EdgeInsets.symmetric(
+                        vertical: 5, horizontal: 6),
+                    child: Text(v,
+                        style: ResponsiveHelper.tinyStyle(context)),
+                  ))
+              .toList(),
+        )),
+      ],
+    );
+  }
+}
+
+class _SignBlock extends StatelessWidget {
+  final String label;
+  final String name;
+
+  /// [R8P6-SIG-CUTOVER] 서명 이미지의 출처 — URL 이 아니라 **계약과 역할**이다.
+  ///
+  ///   예전에는 계약 문서의 영구 토큰 URL 을 그대로 받아 그렸다. 그 URL 은
+  ///   만료도 로그인도 없어서 한 번 본 사람이 계속 열 수 있었다. 이제는
+  ///   `계약 id + 역할`만 받고, 링크는 열 때마다 서버가 권한을 보고 낸다.
+  ///
+  ///   `contractId` 가 없으면 계약이 아직 없는 화면(템플릿 미리보기)이다 —
+  ///   그때는 인감 base64 미리보기만 그린다.
+  final String? contractId;
+  final String? role;
+
+  /// 서명 이미지가 존재하는가 — 없으면 링크를 받으려 시도하지 않는다.
+  final bool hasSignature;
+
+  /// 미서명 상태의 미리보기용 base64 — 서명 이미지가 없을 때만 사용
+  final String? imageBase64;
+  final String stampLabel;
+  final ContractSignatureResolver? signatureResolver;
+
+  const _SignBlock({
+    required this.label,
+    required this.name,
+    this.contractId,
+    this.role,
+    this.hasSignature = false,
+    this.imageBase64,
+    this.stampLabel = '(서명)',
+    this.signatureResolver,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hasUrl = hasSignature &&
+        contractId != null && contractId!.isNotEmpty && role != null;
+    final hasBase64 = imageBase64 != null && imageBase64!.isNotEmpty;
+
+    return Container(
+      padding: EdgeInsets.all(ResponsiveHelper.spacing(context, 14)),
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.grey300),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        children: [
+          Text(label,
+              style: ResponsiveHelper.smallStyle(context,
+                  color: AppColors.textSecondary)), // grey500(2.68) → textSecondary — 읽어야 하는 서명란 라벨
+          SizedBox(height: ResponsiveHelper.spacing(context, 8)),
+          SizedBox(
+            height: 48,
+            child: hasUrl
+                // 서명 시점 고정 이미지 — 링크는 그때의 권한으로 받는다
+                ? _ContractSignatureImage(
+                    contractId: contractId!,
+                    role: role!,
+                    resolver: signatureResolver,
+                  )
+                : hasBase64
+                    // 미서명 상태 미리보기 (base64)
+                    ? Image.memory(base64Decode(imageBase64!), fit: BoxFit.contain)
+                    : const SizedBox.shrink(),
+          ),
+          const Divider(color: AppColors.grey400),
+          Text(name,
+              style: ResponsiveHelper.smallStyle(context)
+                  .copyWith(fontWeight: FontWeight.w500)),
+          Text(stampLabel,
+              style: ResponsiveHelper.tinyStyle(context,
+                  color: AppColors.textTertiary)), // grey400(1.88) → textTertiary
+        ],
+      ),
+    );
+  }
+}
+
+/// [R8P6-SIG-CUTOVER] 서명 이미지 1칸 — 링크를 **그때의 권한으로** 받아 그린다.
+///
+///   ## 캐시 키가 왜 URL 이 아닌가
+///
+///   받은 링크는 15분 뒤 만료되므로 매번 다른 문자열이다. `CachedNetworkImage` 는
+///   `cacheKey` 를 주지 않으면 `imageUrl` 을 키로 쓰기 때문에, 그냥 두면 **같은
+///   서명 이미지를 열 때마다 다시 내려받는다.**
+///
+///   그래서 서버가 함께 주는 `signatureVersion`(서명이 저장된 attempt)을 키에 쓴다.
+///   `계약 id + 역할`만으로 키를 만들면 안 된다 — 같은 계약을 **재서명**하면 새
+///   attempt 경로에 새 파일이 저장되므로, 옛 키가 옛 이미지를 계속 돌려준다.
+///
+///   ## 실패를 숨기지 않는다
+///
+///   예전에는 로드 실패가 `SizedBox.shrink()` 였다 — 서명란이 조용히 비었고,
+///   근로자는 사업주가 서명을 안 한 것인지 화면이 못 가져온 것인지 알 수 없었다.
+///   지금은 못 가져왔다고 말하고, 한 번 더 시도할 수 있게 한다.
+class _ContractSignatureImage extends StatefulWidget {
+  final String contractId;
+  final String role;
+  final ContractSignatureResolver? resolver;
+
+  const _ContractSignatureImage({
+    required this.contractId,
+    required this.role,
+    this.resolver,
+  });
+
+  @override
+  State<_ContractSignatureImage> createState() =>
+      _ContractSignatureImageState();
+}
+
+class _ContractSignatureImageState extends State<_ContractSignatureImage> {
+  ContractSignatureLink? _link;
+  bool _loading = true;
+  bool _failed = false;
+
+  /// 만료된 링크로 이미지가 깨졌을 때 **한 번만** 다시 받는다.
+  bool _retriedAfterExpiry = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolve();
+  }
+
+  Future<void> _resolve() async {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    try {
+      final resolve = widget.resolver ??
+          (String c, String r) => ContractService().fetchContractSignature(c, r);
+      final link = await resolve(widget.contractId, widget.role);
+      if (!mounted) return;
+      setState(() {
+        _link = link;
+        _loading = false;
+      });
+    } catch (e) {
+      if (kDebugMode) debugPrint('서명 이미지 링크 발급 실패: $e');
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return const Center(
+        child: SizedBox(
+          width: 16,
+          height: 16,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+
+    final link = _link;
+    if (_failed || link == null) return _retry(context);
+
+    return CachedNetworkImage(
+      imageUrl: link.url,
+      // 링크는 15분마다 바뀌지만 **이미지는 그대로**다 — 판으로 캐시한다.
+      cacheKey: 'contract_sig_${widget.contractId}_'
+          '${widget.role}_${link.version}',
+      fit: BoxFit.contain,
+      placeholder: (_, __) => const SizedBox.shrink(),
+      errorWidget: (_, __, ___) {
+        // 캐시가 비었는데 링크가 이미 만료된 경우다 — 한 번 다시 받는다.
+        if (!_retriedAfterExpiry) {
+          _retriedAfterExpiry = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _resolve();
+          });
+          return const SizedBox.shrink();
+        }
+        return _retry(context);
+      },
+    );
+  }
+
+  Widget _retry(BuildContext context) {
+    return Center(
+      child: TextButton(
+        onPressed: _resolve,
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          minimumSize: Size.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        child: Text(
+          '서명 불러오기 실패 · 다시 시도',
+          textAlign: TextAlign.center,
+          style: ResponsiveHelper.tinyStyle(context, color: AppColors.error),
+        ),
+      ),
+    );
+  }
+}

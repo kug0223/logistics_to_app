@@ -19,10 +19,10 @@
 //   숫자를 맞추려고 한쪽을 복사하지 않는다 — 모르는 것을 모른다고 말하게 하고,
 //   실제로 불러와서 둘 다 canonical 을 보게 한다.
 
-import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readAppSource(p);
 
 String _codeOf(String dart) => dart
     .split('\n')
@@ -363,7 +363,6 @@ void main() {
     test('LSP-U3 화면이 null 을 0 으로 단정하지 않는다', () {
       for (final path in [
         'lib/widgets/admin/cards/admin_to_group_card.dart',
-        'lib/widgets/admin/cards/admin_to_item_card.dart',
       ]) {
         final code = _codeOf(_read(path));
         // WorkDetailRow 에 넘기는 statsFailed 가 null 을 함께 본다.

@@ -126,12 +126,6 @@ class _Owner extends UserProvider {
   bool get subAdminPermissionsLoaded => true;
   @override
   PermissionWatchState get currentBusinessPermissionHealth => PermissionWatchState.verified;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForAnyBusiness(bool Function(MemberPermissions p) check, {required bool whenUnknown}) => true;
 }
 
 /// SubAdmin — CP04 :95 와 같은 판정에 이름만 긴 표본(요청 §2).
@@ -157,13 +151,6 @@ class _Sub extends UserProvider {
   bool get subAdminPermissionsLoaded => true;
   @override
   PermissionWatchState get currentBusinessPermissionHealth => PermissionWatchState.verified;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) =>
-      check(perms[_current] ?? const MemberPermissions()) ? PermissionCheck.allowed : PermissionCheck.denied;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => check(perms[_current] ?? const MemberPermissions());
-  @override
-  bool canForAnyBusiness(bool Function(MemberPermissions p) check, {required bool whenUnknown}) => perms.values.any(check);
 }
 
 BusinessModel _business(String id, String name) => BusinessModel(
@@ -180,7 +167,7 @@ Map<String, dynamic> _day(int o, int req, int conf, int short, {int? pending, Li
 
 StaffingReadinessModel _staffing(List<Map<String, dynamic>> days, {bool partial = false, int failed = 0}) =>
     StaffingReadinessModel(
-        available: true, partial: partial, failedBusinessCount: failed, publishedPostingCount: 1,
+        available: true, partial: partial, failedBusinessCount: failed,
         days: days.map(StaffingDayData.fromMap).toList());
 
 class _Template extends Fake implements ContractTemplateModel {

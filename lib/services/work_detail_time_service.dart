@@ -21,11 +21,60 @@ import 'package:flutter/foundation.dart';
 import '../models/core/application_model.dart';
 import '../utils/work_detail_helper.dart';
 
+/// 슬롯·공고 문서의 존재 여부와 workDetails 원자료.
+typedef _WdDoc = ({bool exists, List<dynamic>? wd});
+
 class WorkDetailTimeService {
   const WorkDetailTimeService._();
 
   /// [targetWorkers] 기준 workDetail 시간 맵을 로드한다.
-  static Future<Map<String, dynamic>> load(List<ApplicationModel> targetWorkers) async {
+  static Future<Map<String, dynamic>> load(List<ApplicationModel> targetWorkers) =>
+      _load(targetWorkers, _firestoreSlotWd, _firestoreToWd);
+
+  /// [BUNDLE1] 관리자 홈 묶음이 서버에서 읽어 온 원자료(슬롯·공고 문서의 workDetails)로 같은 맵을 만든다.
+  ///   맵 구성(정규화·키·폴백 순서·마스터 보정)은 [load] 와 **같은 코드**다 — 바뀐 것은 문서를 어디서 받는가뿐.
+  ///   원자료에 없는 문서(서버가 보내지 않은 키)는 원래대로 Firestore 에서 직접 읽는다.
+  static Future<Map<String, dynamic>> loadFromRaw(
+    List<ApplicationModel> targetWorkers, {
+    required Map<String, List<dynamic>?> slots,
+    required Map<String, List<dynamic>?> tos,
+    required Set<String> slotMissing,
+    required Set<String> toMissing,
+  }) {
+    Future<_WdDoc> slot(String toId, String slotId) {
+      final k = '$toId/$slotId';
+      if (slotMissing.contains(k)) return Future.value(const (exists: false, wd: null));
+      if (slots.containsKey(k)) return Future.value((exists: true, wd: slots[k]));
+      return _firestoreSlotWd(toId, slotId);
+    }
+
+    Future<_WdDoc> to(String toId) {
+      if (toMissing.contains(toId)) return Future.value(const (exists: false, wd: null));
+      if (tos.containsKey(toId)) return Future.value((exists: true, wd: tos[toId]));
+      return _firestoreToWd(toId);
+    }
+
+    return _load(targetWorkers, slot, to);
+  }
+
+  static Future<_WdDoc> _firestoreSlotWd(String toId, String slotId) async {
+    final doc = await FirebaseFirestore.instance
+        .collection('tos').doc(toId)
+        .collection('slots').doc(slotId)
+        .get();
+    return (exists: doc.exists, wd: doc.data()?['workDetails'] as List<dynamic>?);
+  }
+
+  static Future<_WdDoc> _firestoreToWd(String toId) async {
+    final doc = await FirebaseFirestore.instance.collection('tos').doc(toId).get();
+    return (exists: doc.exists, wd: doc.data()?['workDetails'] as List<dynamic>?);
+  }
+
+  static Future<Map<String, dynamic>> _load(
+    List<ApplicationModel> targetWorkers,
+    Future<_WdDoc> Function(String toId, String slotId) readSlot,
+    Future<_WdDoc> Function(String toId) readTo,
+  ) async {
     final Map<String, dynamic> timeInfoMap = {};
 
 
@@ -77,25 +126,21 @@ class WorkDetailTimeService {
 
     try {
       // 슬롯 문서 병렬 조회 (toId당 여러 슬롯 가능)
-      // [PERF-L27] 슬롯 문서와 슬롯 없는 TO 문서는 서로의 결과를 쓰지 않는다 — **함께** 보낸다
+      // 슬롯 문서와 슬롯 없는 TO 문서는 서로의 결과를 쓰지 않는다 — **함께** 보낸다
       //   (예전엔 슬롯 왕복이 끝난 뒤 TO 를 읽었다). 맵에 넣는 순서는 그대로(슬롯 → TO)라 결과가 같다
       //   (복합키는 나중 값 · workType 폴백키는 먼저 값 규칙이 순서에 의존한다).
       final slotFutures = slotPairs.entries.expand((e) =>
-          e.value.map((slotId) => FirebaseFirestore.instance
-              .collection('tos').doc(e.key)
-              .collection('slots').doc(slotId)
-              .get()));
+          e.value.map((slotId) => readSlot(e.key, slotId)));
       final slotDocsFuture = Future.wait(slotFutures);
       final toDocsFuture = toIds.isEmpty
-          ? Future.value(<DocumentSnapshot<Map<String, dynamic>>>[])
-          : Future.wait(toIds.map((id) =>
-              FirebaseFirestore.instance.collection('tos').doc(id).get()));
+          ? Future.value(<_WdDoc>[])
+          : Future.wait(toIds.map(readTo));
       // 슬롯 쪽이 먼저 실패해도 TO 쪽 오류가 '처리되지 않은 오류' 로 새지 않게(await 하면 그대로 throw).
       toDocsFuture.ignore();
       final slotDocs = await slotDocsFuture;
       for (final doc in slotDocs) {
         if (!doc.exists) continue;
-        final raw = doc.data()?['workDetails'] as List<dynamic>?;
+        final raw = doc.wd;
         if (raw != null && raw.isNotEmpty) extractFromWorkDetails(raw);
       }
 
@@ -104,7 +149,7 @@ class WorkDetailTimeService {
         final toDocs = await toDocsFuture;
         for (final doc in toDocs) {
           if (!doc.exists) continue;
-          final raw = doc.data()?['workDetails'] as List<dynamic>?;
+          final raw = doc.wd;
           if (raw != null) extractFromWorkDetails(raw);
         }
       }
@@ -136,12 +181,11 @@ class WorkDetailTimeService {
         masterIds.add(toId);
       }
       if (masterIds.isNotEmpty) {
-        final masterFutures = masterIds.map((id) =>
-            FirebaseFirestore.instance.collection('tos').doc(id).get());
+        final masterFutures = masterIds.map(readTo);
         final masterDocs = await Future.wait(masterFutures);
         for (final doc in masterDocs) {
           if (!doc.exists) continue;
-          final raw = doc.data()?['workDetails'] as List<dynamic>?;
+          final raw = doc.wd;
           if (raw == null) continue;
           for (var wd in raw) {
             final data = Map<String, dynamic>.from(wd as Map);
@@ -167,7 +211,10 @@ class WorkDetailTimeService {
         }
       }
     } catch (e) {
+      // [R6 J14] 못 읽은 것을 '시간 정보 없음'(빈 맵)으로 돌려주지 않는다 — 빈 맵이면 근태 판정·홈 I/O 가
+      //   예정 시각 없이 계산된다. 던져서 소비부(당일 명단 실패 화면 · 홈 세 숫자 함께 모름)가 실패를 말한다.
       debugPrint('❌ WorkDetail 시간 조회 실패: $e');
+      rethrow;
     }
 
     return timeInfoMap;

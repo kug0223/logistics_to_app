@@ -81,19 +81,6 @@ class _AdminP extends UserProvider {
       managedBusinessIds: const [_biz]);
   @override
   String? get effectiveBusinessId => _biz;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(
-          String businessId, bool Function(MemberPermissions p) check) =>
-      true;
-  @override
-  PermissionCheck checkForBusiness(
-          String businessId, bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
 }
 
 /// 공고 탭 첫 로드를 거친 상태 — 이 화면은 그 전까지 스피너만 그린다.

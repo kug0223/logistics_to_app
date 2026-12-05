@@ -1,11 +1,11 @@
 // [DU1-F2~F4] 대표 화면 보완 계약(소스) — DU_followup_2 §2.
 //   실제 렌더·320dp·2.0 분절 해소는 기기 캡처(D:\AlFit-evidence\DU1\afterC3)가 근거다. 여기서는 되돌림을 막는다.
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
-String _code(String p) => File(p)
-    .readAsLinesSync()
+String _code(String p) => readAppSource(p)
+    .split('\n')
     .where((l) => !l.trimLeft().startsWith('//'))
     .join('\n');
 

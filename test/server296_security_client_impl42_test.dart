@@ -4,6 +4,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/services/contract_service.dart';
 import 'package:ALfit/utils/request_relation_error.dart';
+import 'support/server_source.dart';
 
 /// [서버296 보안 묶음 · impl_42] 앱 연결
 ///   V  무효 계약 지원서 재처리 = callableRetryVoidFailedApplications 1회 · 클라 voidFailedAppIds 쓰기 0 · kept/오류 안내
@@ -54,21 +55,21 @@ void main() {
     });
 
     test('V4 소스 — callable 1회 · 클라 voidFailedAppIds 쓰기 0 · 건별 취소 0 · 화면은 kept/오류 안내', () {
-      final svc = File('lib/services/contract_service.dart').readAsStringSync();
+      final svc = readRepoSource('lib/services/contract_service.dart');
       final b = svc.substring(svc.indexOf('Future<RetryVoidFailedResult> retryVoidFailedApps('),
           svc.indexOf('// ── 내부: 번들 탐색 ──'));
-      expect(b.contains("'callableRetryVoidFailedApplications'"), isTrue);
+      expect(b.contains('ApiFns.callableRetryVoidFailedApplications'), isTrue); // [R4-T1 호출 창구 · R4-T2 시험] 같은 callable
       expect(b.contains("{'contractId': contract.id}"), isTrue);
       expect(b.contains('voidFailedAppIds'), isFalse, reason: '클라 직접 쓰기 0(rules R2374)');
       expect(b.contains('cancelConfirmedApplication'), isFalse);
       expect(RegExp(r'\.update\(').hasMatch(b), isFalse);
-      final scr = File('lib/screens/business_admin/admin_contract_management_screen.dart').readAsStringSync();
+      final scr = readRepoSource('lib/screens/business_admin/admin_contract_management_screen.dart');
       final h = scr.substring(scr.indexOf('Future<void> _retryVoidFailedApps('), scr.indexOf('Future<void> _sendContractFromApp('));
       expect(h.contains('if (result.needsAttention) {'), isTrue);
       expect(h.contains('ToastHelper.showWarning(result.message());'), isTrue);
       expect(h.contains('ToastHelper.showError(retryVoidFailedErrorMessage(e));'), isTrue);
       expect(h.contains(r'$e'), isFalse);
-      final idx = File('functions/src/index.ts').readAsStringSync();
+      final idx = readRepoSource('functions/src/index.ts');
       expect(idx.contains('export const callableRetryVoidFailedApplications = onCall('), isTrue);
       expect(idx.contains('{code: "CONTRACT_NOT_VOIDED"}'), isTrue);
       expect(idx.contains('return {success: true, canceled, cleared, kept};'), isTrue);
@@ -93,17 +94,21 @@ void main() {
     });
 
     test('R2 소스 — SCR 서비스가 보류 거절을 false 로 접지 않고 다시 던진다 · 화면 4곳 + PCR 2곳이 안내한다', () {
-      final svc = File('lib/services/firestore/attendance_firestore.dart').readAsStringSync();
+      final svc = readRepoSource('lib/services/firestore/attendance_firestore.dart');
       expect('if (requestHeldMessageOf(e) != null) rethrow;'.allMatches(svc).length, 2);
-      final srm = File('lib/screens/business_admin/dialogs/schedule_request_management_dialog.dart').readAsStringSync();
+      final srm = readRepoSource('lib/screens/business_admin/dialogs/schedule_request_management_dialog.dart');
       expect('ToastHelper.showWarning(held);'.allMatches(srm).length, 2);
-      final fwm = File('lib/screens/business_admin/dialogs/fixed_worker_management_dialog.dart').readAsStringSync();
+      final fwm = readRepoSource('lib/screens/business_admin/dialogs/fixed_worker_management_dialog.dart');
       expect('held != null ? ToastHelper.showWarning(held)'.allMatches(fwm).length, 2);
-      final dash = File('lib/screens/business_admin/payroll/payroll_payment_dashboard_screen.dart').readAsStringSync();
-      final seg = dash.substring(dash.indexOf('Future<void> _approveChangeRequest('), dash.indexOf('void _toggleBatchMode() {'));
+      final dash = readRepoSource('lib/screens/business_admin/payroll/payroll_payment_dashboard_screen.dart');
+      // [R3-T2] T1 분할로 승인·거절 처리기가 part(_actions) 끝 두 메서드가 됐다 — 구간 = 승인 시작 ~ 거절 메서드의 닫는 줄(part 순서 무관).
+      final segStart = dash.indexOf('Future<void> _approveChangeRequest(');
+      final rejStart = dash.indexOf('Future<void> _rejectChangeRequest(', segStart);
+      expect(segStart >= 0 && rejStart > segStart, isTrue);
+      final seg = dash.substring(segStart, rejStart + RegExp(r'\r?\n  \}\r?\n').firstMatch(dash.substring(rejStart))!.end);
       expect('final held = requestHeldMessageOf(e);'.allMatches(seg).length, 2);
       expect(seg.contains(r'$e'), isFalse);
-      final idx = File('functions/src/index.ts').readAsStringSync();
+      final idx = readRepoSource('functions/src/index.ts');
       for (final c in ['SCR_RELATION_MISMATCH', 'SCR_TYPE_INVALID', 'PCR_RELATION_MISMATCH']) {
         expect(idx.contains('code: "$c"'), isTrue, reason: '서버 code $c');
       }

@@ -21,11 +21,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _read(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('없는 파일: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 const _kFn = 'functions/src/index.ts';
@@ -250,7 +251,10 @@ void main() {
       expect(mod.contains('OPEN_ENDED_DAY_NUM'), isTrue);
       // 순수하다 — Firestore·admin SDK 를 쓰지 않는다.
       expect(mod.contains('firebase-admin'), isFalse);
-      expect(mod.contains('import '), isFalse);
+      // [R5-T2] KST 식은 순수 모듈 kst_core.ts(외부 import 0)에서 가져온다 — 그 밖의 import 는 없다.
+      expect(RegExp(r'^import ', multiLine: true).allMatches(mod).length, 1);
+      expect(mod.contains('from "./kst_core";'), isTrue);
+      expect(RegExp(r'^import ', multiLine: true).hasMatch(_read('functions/src/kst_core.ts')), isFalse);
     });
 
     test('PXD-42 겹침 판정만의 예외는 종료일 모름 하나다', () {

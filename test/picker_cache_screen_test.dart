@@ -24,7 +24,6 @@ import 'package:ALfit/models/core/business_member_model.dart';
 import 'package:ALfit/models/core/user_model.dart';
 import 'package:ALfit/providers/notification_provider.dart';
 import 'package:ALfit/providers/user_provider.dart';
-import 'package:ALfit/screens/auth/foreign_register_screen.dart';
 import 'package:ALfit/screens/common/settings_screen.dart';
 import 'package:ALfit/utils/navigation_key.dart';
 
@@ -68,11 +67,6 @@ class _Admin extends UserProvider {
   bool get isAdminMode => false;
   @override
   bool get subAdminPermissionsLoaded => true;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
   @override
   Future<void> refreshUserData() async => refreshes++;
 }
@@ -219,72 +213,5 @@ void main() {
     });
   });
 
-  group('FRN — 외국인 신분증(resume) — 업로드까지 보존, 종료 시 정리', () {
-    Future<void> pumpForeign(WidgetTester t) async {
-      t.view.physicalSize = const Size(400, 2000);
-      t.view.devicePixelRatio = 1.0;
-      addTearDown(t.view.reset);
-      await t.pumpWidget(MaterialApp(
-        navigatorKey: navigatorKey,
-        home: const ForeignRegisterScreen(role: UserRole.USER, isResume: true),
-      ));
-      await _real(t, 6);
-    }
-
-    Future<void> pickGallery(WidgetTester t) async {
-      final g = findVisibleText('갤러리에서 선택');
-      await _waitFor(t, g);
-      await t.ensureVisible(g.first);
-      await t.tap(g.first);
-      await _real(t, 12); // 선택 → OCR(플러그인 없음 → 예외) → 채택
-    }
-
-    testWidgets('FRN-1 OCR 오류에도 채택된 파일은 남고(업로드용), 화면이 닫히면 정리된다', (t) async {
-      final c = _controls(h);
-      await pumpForeign(t);
-      await pickGallery(t);
-      final held = File('${h.cache.path}/scaled_64.jpg');
-      expect(held.existsSync(), isTrue, reason: 'OCR 오류 뒤 확인 단계로 갔고, 업로드까지 이 경로를 쓴다');
-      expect(_mine(h).length, 2, reason: 'UUID 사본 + scaled_ — 아직 소유 중');
-
-      await t.pumpWidget(const SizedBox()); // 화면 종료(dispose)
-      await _real(t, 4);
-      expect(_mine(h), isEmpty, reason: '화면이 닫히면 놓는다');
-      _expectControls(h, c);
-    });
-
-    testWidgets('FRN-2 같은 사진 재선택 — 앞 선택만 놓고 지금 쓰는 scaled_ 는 지우지 않는다', (t) async {
-      await pumpForeign(t);
-      await pickGallery(t);
-      final firstDirs = h.picker.created.where((p) => !p.endsWith('.jpg')).toList();
-
-      await t.binding.handlePopRoute(); // 확인 → 촬영 단계로
-      await _real(t, 4);
-      await pickGallery(t); // 같은 MediaStore id → 같은 scaled_64 덮어씀
-      final held = File('${h.cache.path}/scaled_64.jpg');
-      expect(held.existsSync(), isTrue, reason: '새 선택이 업로드까지 쓸 파일');
-      for (final d in firstDirs) {
-        expect(Directory(d).existsSync(), isFalse, reason: '앞 선택의 UUID 사본은 놓았다');
-      }
-      expect(_mine(h).length, 2);
-
-      await t.pumpWidget(const SizedBox());
-      await _real(t, 4);
-      expect(_mine(h), isEmpty);
-    });
-
-    testWidgets('FRN-3 재선택 창 취소 — 들고 있던 파일은 그대로 남는다', (t) async {
-      await pumpForeign(t);
-      await pickGallery(t);
-      await t.binding.handlePopRoute();
-      await _real(t, 4);
-      h.picker.cancel = true;
-      await pickGallery(t);
-      expect(File('${h.cache.path}/scaled_64.jpg').existsSync(), isTrue);
-      expect(_mine(h).length, 2);
-      await t.pumpWidget(const SizedBox());
-      await _real(t, 4);
-      expect(_mine(h), isEmpty);
-    });
-  });
+  // [L1 · 12-04] FRN(옛 외국인 가입 화면 · 서버 LEGACY_SIGNUP_CLOSED) 묶음은 그 화면과 함께 지웠다.
 }

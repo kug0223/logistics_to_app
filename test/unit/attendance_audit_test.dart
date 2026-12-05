@@ -576,9 +576,9 @@ void main() {
       });
     });
 
-    // ── B-4. resolveRules ────────────────────────────────────
-    test('B-15: resolveRules — null → defaults 폴백 (overtimeUnit=10 포함)', () {
-      final resolved = resolveRules(null);
+    // ── B-4. AttendanceRules.defaults ────────────────────────────────────
+    test('B-15: AttendanceRules.defaults — 기본값 (overtimeUnit=10 포함)', () {
+      final resolved = AttendanceRules.defaults();
       expect(resolved.earlyWindow,      30);
       expect(resolved.earlyArrivalUnit, 30);
       expect(resolved.lateGrace,        5);

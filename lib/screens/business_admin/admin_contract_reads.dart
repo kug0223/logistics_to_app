@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../../models/core/application_model.dart';
 import '../../models/core/employment_contract_model.dart';
 import '../../services/contract_service.dart';
@@ -47,4 +49,9 @@ class AdminContractReads {
       unsentApplications: svc.getUnsentApplicationsByBusiness,
     );
   }
+
+  /// 지원서 한 건을 서버에서 바로 읽는다(캐시 아님) — 계약서 작성 직전 최신 값 확인.
+  ///   주입 대역 없음(쓰기 흐름 안의 단건 확인) · 예전 화면 안 인라인 읽기와 같은 호출(R4-T1 이전).
+  static Future<DocumentSnapshot<Map<String, dynamic>>> applicationFromServer(String appId) =>
+      FirebaseFirestore.instance.collection('applications').doc(appId).get(const GetOptions(source: Source.server));
 }

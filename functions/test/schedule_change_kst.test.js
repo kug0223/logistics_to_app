@@ -13,6 +13,7 @@
 //     · 범위는 양끝 포함, 인접일은 밖.
 //     · 배열의 "같은 날" 제거/추가는 정확히 그 날만 건드린다.
 'use strict';
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -304,7 +305,7 @@ t('K10 cross-type 전환 — 같은 D identity 가 유지된다 (§35)', () => {
 
 // ══ 소스 계약 ═══════════════════════════════════════════════════════════
 console.log('\n── SRC schedule-change 소스 계약 ──');
-const src = fs.readFileSync(SRC, 'utf8');
+const src = readServerSource();
 const span = (startMark, endMark) => {
   const a = src.indexOf(startMark);
   assert.ok(a > 0, `시작 마커 없음: ${startMark}`);
@@ -435,16 +436,19 @@ t('K16b wall-clock 시간 축은 그대로다 (§8)', () => {
 
 t('SRC7 알림 문구·권한·attendance guard 는 변경 0', () => {
   // §80 알림 — KST 라벨 그대로.
-  assert.ok(src.includes('const dateStr = `${targetDateKST.getUTCMonth() + 1}월 ${targetDateKST.getUTCDate()}일`;'));
+  // [R4-T2] 손 +9h 식 → KST 장치 kstWall(같은 월·일 — functions/test/r4t2_guard_equivalence K5).
+  assert.ok(src.includes('const targetDateKST = kstWall(scrData.targetDate as admin.firestore.Timestamp);'));
+  assert.ok(src.includes('const dateStr = `${targetDateKST.month}월 ${targetDateKST.day}일`;'));
   // §21 1B attendance guard 그대로.
   assert.ok(src.includes('const leaveDateStr = srvKstDateKey(targetDateTs.toDate());'));
   assert.ok(src.includes('if (attSnap.exists && attSnap.data()?.checkIn != null) {'));
   // 권한 — **실제 검사 줄**을 고정한다. 이름이 주석에도 있어서 단순 등장
   //   검사는 주석만 남아도 통과한다.
+  //   [R4-T2] 손 관계 블록 → 장치 authorizeBusiness(canManageWorkers) — 거절 문구는 장치 기본값(같은 글자).
   assert.ok(src.includes(
-      'if (!scrPerms.canManageWorkers) throw new HttpsError(' +
-      '"permission-denied", "근로자 관리 권한이 없습니다.");'),
+      'await authorizeBusiness(callerUid, scrBusinessId, {perm: "canManageWorkers"});'),
   'schedule-change 권한 검사 줄이 바뀌었다');
+  assert.ok(src.includes('canManageWorkers: "근로자 관리 권한이 없습니다.",'), '장치 거절 문구가 바뀌었다');
 });
 
 console.log(`\n${pass} pass, ${fails.length} fail`);

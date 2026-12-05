@@ -173,7 +173,7 @@ class _ContractImportResultScreenState
             onPressed: _goEdit,
             style: ElevatedButton.styleFrom(
               backgroundColor: Theme.of(context).primaryColor,
-              foregroundColor: Colors.white,
+              foregroundColor: AppColors.textOnDark,
               // [DU336] 320 · 2.0 에서 두 줄 글자가 버튼 가장자리에 붙었다(가로 여백 0) — 가로 16 · 가운데 · 낱말 단위
               padding: EdgeInsets.symmetric(
                   vertical: ResponsiveHelper.spacing(context, 16),
@@ -191,7 +191,7 @@ class _ContractImportResultScreenState
                   : '빈 템플릿으로 편집 시작',
               textAlign: TextAlign.center,
               style: ResponsiveHelper.bodyStyle(context).copyWith(
-                color: Colors.white,
+                color: AppColors.textOnDark,
                 fontWeight: FontWeight.bold,
               ),
             ),

@@ -62,7 +62,7 @@ class BusinessWorkTypeModel {
       displayOrder: (map['displayOrder'] as num?)?.toInt() ?? 0,
       isActive: map['isActive'] ?? true,
       createdAt: map['createdAt'] != null
-          ? (map['createdAt'] as Timestamp).toDate().toLocal()
+          ? (map['createdAt'] as Timestamp).toDate()
           : (throw ArgumentError('BusinessWorkTypeModel: createdAt 필드 누락 (id: $id)')),
     
       oneLineIntro: map['oneLineIntro'],

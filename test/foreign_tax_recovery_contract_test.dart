@@ -12,11 +12,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -61,7 +62,9 @@ void main() {
     });
 
     test('03 본인만 호출한다 (§13)', () {
-      expect(rec, contains('const uid = request.auth.uid;'));
+      // [R3-T2] 인증 확인은 공용 장치 requireAuth(request) — 돌려주는 값이 request.auth.uid 다(common/guard.ts).
+      expect(rec, contains('const uid = requireAuth(request);'));
+      expect(File('functions/src/common/guard.ts').readAsStringSync(), contains('return request.auth.uid;'));
       // 입력에 타인을 지정하는 인자가 없다 — payload는 번호 하나뿐이다.
       expect(rec, contains(
           'request.data as {rawForeignIdentifier?: unknown}'));
@@ -224,7 +227,7 @@ void main() {
     });
 
     test('22 복구 제출은 복구 callable로 간다', () {
-      expect(svc, contains("httpsCallable('callableRecoverForeignTaxIdentity')"));
+      expect(svc, contains('AlfitApi.instance.wage.recoverForeignTaxIdentity('));
       // [FULL13-REEVAL.2 갱신] 현재 등록증 근거를 함께 보낸다.
       expect(_flat(doc), contains('TaxIdentityService.recoverForeign(value, documentEvidence: evidence)'));
     });

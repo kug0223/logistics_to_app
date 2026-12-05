@@ -27,7 +27,7 @@ const _falsePositive = <String>{
   // 사업장 미선택 분기에서 자기 잠금을 가진 `_loadMyBusinesses` 로 넘기고 return — 잠금 전 await 는 그 위임뿐
   'lib/screens/business_admin/to_management/create_to_screen.dart:_reCheckPrerequisites',
   // 잠금 전 await 는 "휴게 확인 필요" 안내 뒤 바로 return 하는 분기뿐 — mutation 경로는 첫 await 전에 잠근다
-  'lib/screens/business_admin/dialogs/wage_confirm_dialog.dart:_processIndividualConfirm',
+  'lib/screens/business_admin/dialogs/wage_confirm_dialog_actions.dart:_processIndividualConfirm',  // [R3-T2] T1 분할로 part(_actions) 로 옮김 · 같은 메서드
 };
 
 final _dialogAwait = RegExp(

@@ -189,16 +189,16 @@ void main() {
             value: PostingQuotaResult.tryFromMap(resp(scopes, denied: denied, failed: failed)));
 
     test('QB-1 문장 — 0/4 · 3/4 · 4/4 · 5/4(하향)', () {
-      expect(PostingQuotaSummaryBar.sentenceOf(sc(0, 4)), '진행 중 공고 0 / 4개 · 4개 더 등록할 수 있어요 · 관리자·서브관리자 공용 한도');
-      expect(PostingQuotaSummaryBar.sentenceOf(sc(3, 4)), '진행 중 공고 3 / 4개 · 1개 더 등록할 수 있어요 · 관리자·서브관리자 공용 한도');
-      expect(PostingQuotaSummaryBar.sentenceOf(sc(4, 4)), '진행 중 공고 4 / 4개 · 한도에 도달했어요 · 관리자·서브관리자 공용 한도');
-      expect(PostingQuotaSummaryBar.sentenceOf(sc(5, 4)), '진행 중 공고 5 / 4개 · 한도가 낮아져 새 공고는 등록할 수 없어요 · 관리자·서브관리자 공용 한도');
+      expect(PostingQuotaSummaryBar.sentenceOf(sc(0, 4)), '공고 한도 0 / 4개 · 4개 더 등록할 수 있어요 · 관리자·서브관리자 공용 한도');
+      expect(PostingQuotaSummaryBar.sentenceOf(sc(3, 4)), '공고 한도 3 / 4개 · 1개 더 등록할 수 있어요 · 관리자·서브관리자 공용 한도');
+      expect(PostingQuotaSummaryBar.sentenceOf(sc(4, 4)), '공고 한도 4 / 4개 · 한도에 도달했어요 · 관리자·서브관리자 공용 한도');
+      expect(PostingQuotaSummaryBar.sentenceOf(sc(5, 4)), '공고 한도 5 / 4개 · 한도가 낮아져 새 공고는 등록할 수 없어요 · 관리자·서브관리자 공용 한도');
     });
 
     testWidgets('QB-2 한도 도달 → 진행 중 공고 보기 · 화면 읽기는 한 번', (t) async {
       var shown = 0;
       await pump(t, loaded([scope('t', ['a'], 4, 4)]), onShow: () => shown++);
-      expect(find.bySemanticsLabel(RegExp(r'^진행 중 공고 4 / 4개')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'^공고 한도 4 / 4개')), findsOneWidget);
       await t.tap(find.byType(TextButton));
       expect(shown, 1);
     });
@@ -229,8 +229,8 @@ void main() {
 
     testWidgets('QB-6 소유자가 다른 두 범위 → 줄 2개, 분모를 합치지 않는다', (t) async {
       await pump(t, loaded([scope('t1', ['a'], 3, 4), scope('t2', ['c'], 0, 6)]));
-      expect(find.bySemanticsLabel(RegExp(r'^합성 물류센터 본점 · 진행 중 공고 3 / 4개')), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp(r'^다른 소유자 사업장 · 진행 중 공고 0 / 6개')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'^합성 물류센터 본점 · 공고 한도 3 / 4개')), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'^다른 소유자 사업장 · 공고 한도 0 / 6개')), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp(r'3 / 10|/ 10개')), findsNothing);
       expect(find.bySemanticsLabel(RegExp('공용 한도')), findsOneWidget);
     });
@@ -262,8 +262,11 @@ void main() {
       final src = File('lib/screens/business_admin/jobs_root_screen.dart').readAsStringSync();
       expect(src.contains('if (!_wasLoading && loading) _ensureQuota(force: true);'), isTrue);
       expect(src.contains('if (_wasLoading && !loading) _ensureQuota();'), isTrue);
-      expect(src.contains('if (user == null || user.isSuperAdmin) return const [];'), isTrue);
-      expect(src.contains('if (up.isSubAdmin) return _controller.requestedScope ?? const [];'), isTrue);
+      // [R6-T1b J22·J24] 역할·범위는 AdminPermissions 하나 — 서브관리자 = 확인된 범위만 · 사장 = 관리 목록 ·
+      //   슈퍼관리자·사용자 불러오기 전(unknown) = 묻지 않음(isOwner 가 아니면 빈 목록).
+      expect(src.contains('final perms = AdminPermissions.fromUserProvider(up);'), isTrue);
+      expect(src.contains('if (perms.isSubAdmin) return _controller.requestedScope ?? const [];'), isTrue);
+      expect(src.contains('return perms.isOwner ? perms.facts.ownedIds : const [];'), isTrue);
     });
     test('QW-2 한도 거절 3지점(생성·수정·공개)에서 요약을 다시 읽는다 · 목록 항목을 세지 않는다', () {
       final svc = File('lib/services/firestore/to_firestore.dart').readAsStringSync();

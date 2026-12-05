@@ -368,7 +368,7 @@ void main() {
             return const LegalReadiness(status: LegalReadinessStatus.current);
           },
           homeBundle: ({required String uid, required String generation, required List<({int year, int month})> months,
-              bool includeLegal = false}) async {
+              bool includeLegal = false, bool includeRenewal = false}) async {
             log.add({'uid': uid, 'generation': generation, 'months': months.length, 'legal': includeLegal});
             await Future<void>.delayed(const Duration(milliseconds: 200));
             return make(includeLegal);

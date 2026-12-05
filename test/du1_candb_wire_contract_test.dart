@@ -15,13 +15,14 @@ import 'package:ALfit/models/core/application_model.dart';
 import 'package:ALfit/models/core/attendance_model.dart';
 import 'package:ALfit/services/firestore_service.dart';
 import 'package:ALfit/utils/work_detail_helper.dart';
+import 'support/server_source.dart';
 
 const _consumerKeys = <String>[
   'wage', 'wageType', 'breakMinutes', 'baseHourlyWage', 'nightAllowanceApplied', 'nightIncluded',
   'taxDeductionType', 'shiftType', 'startTime', 'endTime', 'payScheduleType', 'payScheduleDay',
 ];
 
-Map<String, dynamic> _json(String p) => Map<String, dynamic>.from(jsonDecode(File(p).readAsStringSync()) as Map);
+Map<String, dynamic> _json(String p) => Map<String, dynamic>.from(jsonDecode(readRepoSource(p)) as Map);
 
 void main() {
   final wire = cfHydrateForTest(_json('test/fixtures/du1_candb_wire.json'));

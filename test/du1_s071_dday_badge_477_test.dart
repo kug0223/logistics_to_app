@@ -129,9 +129,10 @@ ApplicationModel _long(int n) => _mk(status: AppStatus.confirmed, applicationTyp
 
 final _cases = <({String id, ApplicationModel app, DateTime clock, String badge, Color before, Color after})>[
   (id: 'EXP', app: _long(-3), clock: _afterIntake, badge: '만료', before: AppColors.grey500, after: AppColors.textSecondary),
-  (id: 'SOON', app: _long(5), clock: _afterIntake, badge: 'D-5', before: AppColors.error, after: AppColors.errorDark),
-  (id: 'NEAR', app: _long(10), clock: _afterIntake, badge: 'D-10', before: AppColors.warning, after: AppColors.warningDark),
-  (id: 'FAR', app: _long(30), clock: _afterIntake, badge: 'D-30', before: AppColors.success, after: AppColors.successDark),
+  // [F318 D-2 · 감사318 §4] 배지 글이 '종료 D-N' 으로 뜻을 밝혔다(숫자 · 분기 · 색 그대로) — 찾는 글만 맞춘다.
+  (id: 'SOON', app: _long(5), clock: _afterIntake, badge: '종료 D-5', before: AppColors.error, after: AppColors.errorDark),
+  (id: 'NEAR', app: _long(10), clock: _afterIntake, badge: '종료 D-10', before: AppColors.warning, after: AppColors.warningDark),
+  (id: 'FAR', app: _long(30), clock: _afterIntake, badge: '종료 D-30', before: AppColors.success, after: AppColors.successDark),
 ];
 
 void _out(String s) {

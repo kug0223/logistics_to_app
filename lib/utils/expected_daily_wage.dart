@@ -43,7 +43,7 @@ class ExpectedDailyWage {
   /// 입력 급여 유형(그대로).
   final String? wageType;
 
-  /// [F294-WAGE-01 · C294-WAGE-A] 급여 유형을 **모른다**(공고 원문에 없거나 모르는 값 · 모델 기본 'hourly' 가 아님).
+  /// 급여 유형을 **모른다**(공고 원문에 없거나 모르는 값 · 모델 기본 'hourly' 가 아님).
   ///   소비처는 이때 모델의 `wageTypeLabel`(기본 '시급') · 원시 금액으로 돌아가지 않는다 — '급여 확인 필요'.
   final bool typeUnknown;
 
@@ -117,7 +117,7 @@ class ExpectedDailyWage {
         breakMinutes: wd.breakMinutes,
       );
 
-  /// [F293-WAGE-01 · C294-WAGE-D] 예상 단계 — 근태가 없거나, 급여 산정 전이고 노쇼/결근이 아니다.
+  /// 예상 단계 — 근태가 없거나, 급여 산정 전이고 노쇼/결근이 아니다.
   ///   산정·확정 단계(HB3 미공개 금액 포함)에서는 예상액을 보이지 않는다. 일정 카드와 그 카드가 여는 상세가 같은 판정을 쓴다.
   static bool isExpectedStage(AttendanceModel? att) =>
       att == null ||
@@ -169,7 +169,7 @@ class ExpectedWageRange {
   final int needsCheck;
   final int notHourly;
 
-  /// [C294-WAGE-A] 유형을 모르는 업무 수 · [C294-WAGE-B] 알려진 유형의 가짓수(hourly/daily/monthly).
+  /// 유형을 모르는 업무 수 · 알려진 유형의 가짓수(hourly/daily/monthly).
   final int unknownType;
   final int knownTypes;
   final int? minAmount;
@@ -248,7 +248,7 @@ class ExpectedWageText {
   /// 원시 단가 표시 — 유효한 양수만 금액으로, 누락(0 이하)은 [wageUnknown](큰 '0원' 금지 · C294-WAGE-C).
   static String rawWage(int wage) => wage > 0 ? _won(wage) : wageUnknown;
 
-  /// [AUD-3 M3 · 판정296] 월 예정 수입처럼 **합계의 일부를 계산할 수 없을 때**(unknownShifts > 0) — 부분합이나 0원을
+  /// 월 예정 수입처럼 **합계의 일부를 계산할 수 없을 때**(unknownShifts > 0) — 부분합이나 0원을
   ///   전체 금액처럼 말하지 않는다. 모두 계산 가능 → '22,000원' · 일부만 → '22,000원 + 확인 필요' · 하나도 없음 → '확인 필요'.
   static String partialTotal(int total, int unknownShifts) => unknownShifts <= 0
       ? _won(total)
@@ -263,7 +263,7 @@ class ExpectedWageText {
   static String? daily(ExpectedDailyWage e) => switch (e.kind) {
         ExpectedWageKind.estimate => '하루 예상 ${_won(e.amount!)}',
         ExpectedWageKind.needsCheck => needsCheck,
-        // [C294-WAGE-A] 유형을 모르면 기존 표시(모델 기본 '시급')로 돌려보내지 않는다.
+        // 유형을 모르면 기존 표시(모델 기본 '시급')로 돌려보내지 않는다.
         ExpectedWageKind.notHourly => e.typeUnknown ? wageUnknown : null,
       };
 
@@ -281,7 +281,7 @@ class ExpectedWageText {
       case ExpectedWageKind.needsCheck:
         return e.rate != null ? '시급 ${_won(e.rate!)} · $needsCheck' : needsCheck;
       case ExpectedWageKind.notHourly:
-        // [C294-WAGE-A] 유형을 모르면 '급여 확인 필요'(기존 표시 = 모델 기본 '시급' 으로 돌아가지 않는다).
+        // 유형을 모르면 '급여 확인 필요'(기존 표시 = 모델 기본 '시급' 으로 돌아가지 않는다).
         return e.typeUnknown ? wageUnknown : null;
     }
   }
@@ -293,7 +293,7 @@ class ExpectedWageText {
   ///   시급 업무가 없음 → null(기존 표시 유지).
   static String? dailyRange(ExpectedWageRange r) {
     if (r.total == 0) return null;
-    // [C294-WAGE-A·B] 유형을 모르거나 유형이 둘 이상이면(일급+월급 포함) 한 단위 범위로 합치지 않는다.
+    // 유형을 모르거나 유형이 둘 이상이면(일급+월급 포함) 한 단위 범위로 합치지 않는다.
     if (r.mixed) return r.total == 1 ? wageUnknown : perWorkWage;
     if (!r.anyHourly) return null;
     if (r.complete) return '하루 예상 ${_span(r.minAmount!, r.maxAmount!)}';

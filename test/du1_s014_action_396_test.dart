@@ -34,6 +34,7 @@ import 'package:ALfit/theme/app_colors.dart';
 import 'package:ALfit/theme/role_theme.dart';
 
 import 'support/du1_vq_capture.dart';
+import 'support/perm_facts_double.dart'; // [R6-T1b] 권한 사실 대역
 import 'support/visible_text.dart';
 
 class _FakeApp extends Fake with MockPlatformInterfaceMixin implements FirebaseAppPlatform {
@@ -53,7 +54,10 @@ class _FakeCore extends FirebasePlatform with MockPlatformInterfaceMixin {
   List<FirebaseAppPlatform> get apps => [_FakeApp()];
 }
 
-class _Provider extends UserProvider {
+// [R6-T1b J20·J25] 권한은 AdminPermissions 사실 입구로 준다. 서브관리자 = 사업장별 권한 값(canManage) ·
+//   사장 = 관리 목록 안 사업장 허용(J25) — '사장 · 관리 권한 없음'(③)은 같은 뜻의 사실 = 관리 목록에 아직 없는
+//   사업장(모름 → 실행 닫힘 · '공고 등록' 없음 · 목록·수정·운영 종료 자리 유지).
+class _Provider extends UserProvider with PermFactsDouble {
   _Provider({required this.subAdmin, required this.canManage, required this.ids});
 
   final bool subAdmin;
@@ -61,24 +65,24 @@ class _Provider extends UserProvider {
   final List<String> ids;
 
   @override
-  UserModel? get currentUser => UserModel(
+  String? get factSelectedId => null;
+  @override
+  MemberPermissions? factPermsFor(String businessId) =>
+      canManage ? MemberPermissions.all() : MemberPermissions.none();
+  @override
+  UserModel? get factUser => UserModel(
         uid: 'u1',
         username: 'u1',
         name: '김사장',
         email: 'u1@alfit.local',
         role: subAdmin ? UserRole.USER : UserRole.BUSINESS_ADMIN,
-        managedBusinessIds: ids,
+        managedBusinessIds: subAdmin || canManage ? ids : const [],
         subAdminBusinessIds: subAdmin ? ids : const [],
       );
   @override
   bool get isSubAdmin => subAdmin;
   @override
   bool get isBusinessAdmin => !subAdmin;
-  @override
-  String? get effectiveBusinessId => null;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) =>
-      canManage ? PermissionCheck.allowed : PermissionCheck.denied;
 }
 
 BusinessModel _biz(String id, String name,

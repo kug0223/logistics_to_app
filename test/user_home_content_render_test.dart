@@ -35,6 +35,7 @@ import 'package:ALfit/screens/user/user_tab_scope.dart';
 import 'package:ALfit/screens/user/dialogs/my_requests_dialog.dart';
 import 'package:ALfit/screens/common/job_posting_screen.dart';
 import 'package:ALfit/services/payroll_correction_service.dart';
+import 'support/app_source.dart';
 
 /// [R7-P2-1 P21-H/E] **실제 지원자 홈 위젯**을 콘텐츠와 함께 그린다.
 ///
@@ -865,7 +866,7 @@ void main() {
         reason: 'Hero 의 출근 CTA 가 출퇴근 화면으로 가야 한다');
     // 목적지는 인자를 받지 않는다 — 대상 동일성은 **같은 canonical 술어**가
     //   보장한다(두 화면 모두 isWorkingOnDate). 그 계약을 소스로 고정한다.
-    final home = File('lib/screens/user/user_home_screen.dart').readAsStringSync();
+    final home = readAppSource('lib/screens/user/user_home_screen.dart');
     final dest =
         File('lib/screens/user/attendance_check_screen.dart').readAsStringSync();
     expect(home.contains('isWorkingOnDate(today)'), isTrue);
@@ -921,7 +922,7 @@ void main() {
     final dest =
         File('lib/screens/user/attendance_check_screen.dart').readAsStringSync();
     final home =
-        File('lib/screens/user/user_home_screen.dart').readAsStringSync();
+        readAppSource('lib/screens/user/user_home_screen.dart');
     for (final token in [
       "att.status == 'missed_checkout'",
       "AttendanceModel.statusNoShow",
@@ -1112,12 +1113,12 @@ void main() {
     // DATE_ONLY canonical 은 KST 자정 instant 다(P1-3 temporal owner).
     //   홈은 비교 양쪽을 모두 FormatHelper.toKstDate 로 정규화한다.
     final home =
-        File('lib/screens/user/user_home_screen.dart').readAsStringSync();
+        readAppSource('lib/screens/user/user_home_screen.dart');
     final body = home.substring(home.indexOf('AttendanceModel? _openOvernightAttendance('));
     final until = body.substring(0, body.indexOf('Widget _buildOvernightCheckoutCard('));
     expect(until.contains('FormatHelper.toKstDate(_now())'), isTrue);
-    // 시계 주입은 production 에서 DateTime.now 로 떨어진다.
-    expect(home.contains('DateTime _now() => (widget.clock ?? DateTime.now)();'),
+    // 시계 주입은 production 에서 앱 시계(AppClock.now · 시험 고정 외에는 DateTime.now 와 같음)로 떨어진다.
+    expect(home.contains('DateTime _now() => (widget.clock ?? AppClock.now)();'),
         isTrue);
     expect(until.contains('FormatHelper.toKstDate(att.workDate) != yesterday'), isTrue);
     // 기기 로컬 자정으로 어제를 만들지 않는다.

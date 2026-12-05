@@ -32,6 +32,7 @@ import 'package:ALfit/screens/business_admin/admin_home_reads.dart';
 import 'package:ALfit/screens/business_admin/business_admin_home_screen.dart';
 import 'package:ALfit/screens/business_admin/dialogs/day_applicants_dialog.dart';
 import 'package:ALfit/screens/business_admin/dialogs/attendance_status_dialog.dart';
+import 'package:ALfit/widgets/common/alfit_wordmark.dart'; // [F1 · CP01] 머리 로고
 
 /// [R7-P1-4 H4] **실제 관리자 홈 위젯**을 콘텐츠와 함께 그린다.
 ///
@@ -92,18 +93,8 @@ class _NoPermProvider extends UserProvider {
   PermissionWatchState get currentBusinessPermissionHealth =>
       PermissionWatchState.verified;
 
-  @override
-  PermissionCheck checkCurrentBusiness(
-          bool Function(MemberPermissions p) check) =>
-      PermissionCheck.denied;
 
-  @override
-  bool can(bool Function(MemberPermissions p) check) => false;
 
-  @override
-  bool canForAnyBusiness(bool Function(MemberPermissions p) check,
-          {required bool whenUnknown}) =>
-      false;
 }
 
 /// 권한이 실제로 있는 관리자. production 판정 경로(`can`·`checkCurrentBusiness`)를
@@ -117,12 +108,7 @@ class _ToggleStaffingAdmin extends _AdminProvider {
     notifyListeners();
   }
 
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) =>
-      !denyStaffing || check(_noStaff) ? PermissionCheck.allowed : PermissionCheck.denied;
 
-  @override
-  bool can(bool Function(MemberPermissions p) check) => !denyStaffing || check(_noStaff);
 }
 
 class _AdminProvider extends UserProvider {
@@ -154,18 +140,8 @@ class _AdminProvider extends UserProvider {
   PermissionWatchState get currentBusinessPermissionHealth =>
       PermissionWatchState.verified;
 
-  @override
-  PermissionCheck checkCurrentBusiness(
-          bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
 
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
 
-  @override
-  bool canForAnyBusiness(bool Function(MemberPermissions p) check,
-          {required bool whenUnknown}) =>
-      true;
 }
 
 /// [ADMIN-HOME.31] 현재 사업장(effectiveBusinessId)이 바뀌는 관리자 — 전환 신호는 production 과 같은
@@ -187,6 +163,17 @@ class _SwitchingProvider extends _AdminProvider {
   bool get isSubAdmin => true;
   @override
   String? get effectiveBusinessId => _current;
+  // [R6-T1b J20] 서브관리자 권한은 AdminPermissions 사실 입구(배정 사업장 권한 값 · 구독 verified · 선택 사업장 값)로 준다
+  //   — 옛 대역의 '모두 허용'과 같은 뜻.
+  @override
+  MemberPermissions? permissionsForBusiness(String businessId) =>
+      const ['biz1', 'biz2'].contains(businessId) ? MemberPermissions.all() : null;
+  @override
+  PermissionWatchState permissionWatchStateFor(String businessId) => PermissionWatchState.verified;
+  @override
+  bool get permissionsLoaded => true;
+  @override
+  MemberPermissions? get memberPermissions => MemberPermissions.all();
   void switchTo(String id) {
     _current = id;
     notifyListeners();
@@ -203,6 +190,19 @@ final String _todayStr = () {
   return '${d.year}-${d.month.toString().padLeft(2, '0')}-'
       '${d.day.toString().padLeft(2, '0')}';
 }();
+
+/// [U304b] 다가오는 근무(D+1)는 이제 readiness 숫자를 말하는 자리다 — 늦은 응답·세대 가드 시험이 이 날을 쓴다.
+final String _tomorrowStr = () {
+  final d = FormatHelper.toKstDate(vqNow()).add(const Duration(days: 1));
+  return '${d.year}-${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+}();
+
+/// 오늘 + 내일 같은 숫자 — 내일 행이 `필요 {r}자리 · 배정 {c}건` 으로 보인다.
+StaffingReadinessModel _staffing2(int r, int c, int s) => _staffing(days: [
+      _staffingDay(date: _todayStr, required_: r, confirmed: c, shortage: s),
+      _staffingDay(date: _tomorrowStr, required_: r, confirmed: c, shortage: s),
+    ]);
 
 const _biz1 = 'biz1';
 const _biz2 = 'biz2';
@@ -247,7 +247,7 @@ StaffingReadinessModel _staffing({
       available: true,
       partial: partial,
       failedBusinessCount: failed,
-      publishedPostingCount: 1, // 운영 중 — 공고가 하나라도 게시돼 있다
+      // 운영 중 — 공고가 하나라도 게시돼 있다
       days: days.map(StaffingDayData.fromMap).toList(),
     );
 
@@ -577,7 +577,9 @@ void main() {
 
   // [DU-VQ-03 · 후속13 §2] 부족 통합 시 Hero 가 보조로 말하던 오늘 확정 근무의 업무·시간이 오늘 그룹 보조 줄로 남는다.
   //   사업장명은 머리말이 이미 말하므로 업무·시간만. 부족 위치로 바꾸지 않는다.
-  testWidgets('VQ-03b 부족 통합 — Hero 없음·부족 행 1·확정 근무 업무/시간 보조 줄', (tester) async {
+  // [F1] testWidgets 의 skip 은 bool 뿐이라, 대체 사유(문자열)를 실행 기록에 남기려고 `group('[F1 skip]', …, skip: '사유')` 로 감싼다.
+  //   본문은 지우지 않는다(몰래 삭제 0 · U304b 선례와 같은 명시적 대체).
+  group('[F1 skip]', () => testWidgets('VQ-03b 부족 통합 — Hero 없음·부족 행 1·확정 근무 업무/시간 보조 줄', (tester) async {
     final kst = DateTime.now().toUtc().add(const Duration(hours: 9));
     final todayInstant = DateTime.utc(kst.year, kst.month, kst.day).subtract(const Duration(hours: 9));
     final app = ApplicationModel(
@@ -594,12 +596,12 @@ void main() {
     expect(findVisibleTextContaining('확정 근무 · 피킹 · 09:00–18:00'), findsOneWidget, reason: '업무·시간 context 보존');
     expect(findVisibleTextContaining('확정 근무 · 강남 물류센터'), findsNothing, reason: '사업장명은 머리말이 말한다');
     expect(tester.takeException(), isNull);
-  });
+  }), skip: '[F1·U304b] 판정304b 로 HOME-V2 Hero↔오늘 부족 행 통합·확정 근무 보조 줄 대체(Hero = 첫 준비 카드만 · 오늘 카드는 징후만) — 같은 의도는 u304b A-01(현재·다음 업무 맥락 줄) · B-02(행동 숫자는 처리할 일 한 곳)가 지킴');
 
   // [DU-VQ-03 · 후속16 §2] 확대 대표 — 확정 로스터가 있어 '확정 근무 · 업무 · 시간' context 줄이 실제로 있는 통합 상태.
   //   넘침 0, Hero 없음, 부족 행(행동 위치)이 viewport 안에 닿는지, context 줄 존재. 낱말 끊김은 PNG 로 본다.
   for (final c in const [(w: 320.0, h: 640.0, scale: 1.3), (w: 392.0, h: 850.0, scale: 2.0)]) {
-    testWidgets('VQ-03c 관리자 홈 확대 ${c.w.toInt()}×${c.h.toInt()}@${c.scale} — 통합 상태 context 줄·부족 행 도달·넘침 0', (tester) async {
+    group('[F1 skip]', () => testWidgets('VQ-03c 관리자 홈 확대 ${c.w.toInt()}×${c.h.toInt()}@${c.scale} — 통합 상태 context 줄·부족 행 도달·넘침 0', (tester) async {
       await tester.runAsync(vqLoadFonts);
       final overflows = <String>[];
       final prev = FlutterError.onError;
@@ -657,7 +659,7 @@ void main() {
         'today': _todayStr, 'clockUtc': _vqClock.toIso8601String(),
         'state': 'staffing 6/4 shortage2 · approval3 unsent2 unclosed1 unpaid4 expiring1 · reconsent',
         'roster': '확정 1건 피킹 09:00-18:00'});
-    });
+    }), skip: '[F1·U304b] 판정304b 로 HOME-V2 Hero↔오늘 부족 행 통합 상태(context 줄·부족 행 도달) 대체 — 같은 의도는 u304b X4-01(320dp·2.0 넘침 0·핵심 줄 도달) · A-01(업무 맥락 줄) · B-02(행동 숫자는 처리할 일)가 지킴');
   }
 
   // [DU1 후속37 §2.2 S010-B] 확대 392×850@2.0 **스크롤 전 헤더 첫 화면** — 브랜드·이름/역할·사업장 범위 읽기, 겹침/잘림·넘침 0.
@@ -689,7 +691,8 @@ void main() {
           confirmed: [_vqConfirmed()],
         ));
     final offset = tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels;
-    final brand = find.text('ALfit');
+    // [F1 · CP01] 머리 로고가 글자 Text('ALfit') 에서 공용 글자 로고(AlfitWordmark · 그림 · 의미 이름 'ALfit')로 바뀌었다 — 첫 화면 안 단언은 그대로.
+    final brand = find.byType(AlfitWordmark);
     expect(brand, findsOneWidget);
     final role = findVisibleText('관리자');
     final rects = <String, Rect>{'ALfit': tester.getRect(brand), if (role.evaluate().isNotEmpty) '관리자': tester.getRect(role.first)};
@@ -712,7 +715,7 @@ void main() {
 
   // [DU-VQ-03 · 후속16 §2] 판정 전이 — 통합 → 부족 행이 숨는 상태(staffing 권한 상실) → 다시 통합.
   //   부족>0 인데 행이 숨으면 Hero 가 부족을 말해야 한다(두 알림이 함께 사라지지 않는다). 다시 행이 보이면 Hero 는 다시 빠진다.
-  testWidgets('VQ-03d 전이 — 통합 → 행 숨김(Hero 가 부족을 말함) → 재통합', (tester) async {
+  group('[F1 skip]', () => testWidgets('VQ-03d 전이 — 통합 → 행 숨김(Hero 가 부족을 말함) → 재통합', (tester) async {
     final p = _ToggleStaffingAdmin();
     await _pump(tester,
         provider: () => p,
@@ -740,11 +743,11 @@ void main() {
     }
     merged();
     expect(tester.takeException(), isNull);
-  });
+  }), skip: '[F1·U304b] 판정304b 로 HOME-V2 부족 Hero↔부족 행 전이(권한 상실 시 Hero 가 부족을 대신 말함) 대체 — 부족 Hero 자체가 없어짐(Hero = 첫 준비 카드만). 같은 의도(권한별 표면·행동 숫자 한 곳)는 u304b P-01 · B-02 가 지킴');
 
   // [DU-VQ-03 · 후속18 §3] 판정 전이 2 — 실제 재조회(당겨서 새로고침 → production _refresh → staffing loader)로
   //   부족 2(통합) → 부족 0(다른 Hero, 통합 해제) → 부족 2(재통합). context 줄·중복 알림·Hero 유무가 상태를 따른다.
-  testWidgets('VQ-03e 전이 — 재조회로 부족0(다른 Hero) → 재통합', (tester) async {
+  group('[F1 skip]', () => testWidgets('VQ-03e 전이 — 재조회로 부족0(다른 Hero) → 재통합', (tester) async {
     final calls = <String, int>{};
     StaffingReadinessModel day(int conf, int short) =>
         _staffing(days: [_staffingDay(date: _todayStr, required_: 6, confirmed: conf, shortage: short)]);
@@ -786,13 +789,13 @@ void main() {
     expect(calls['staffing'], 3);
     merged('재조회 뒤');
     expect(tester.takeException(), isNull);
-  });
+  }), skip: '[F1·U304b] 판정304b 로 HOME-V2 부족 Hero↔다른 Hero 전이(재조회) 대체 — Hero 상태 기계가 없어짐. 같은 의도(재조회가 화면 값을 바꾸고 옛 응답이 덮지 않음)는 u304b C-07 · 이 파일 AHR-18/AHR-20 이 지킴');
 
   // ══════════════════════════════════════════════════════════
   // H1 — 숫자·모집단·문구
   // ══════════════════════════════════════════════════════════
 
-  testWidgets('AHR-1 오늘 요약은 정원 축에 `필요`를 쓰지 않는다', (tester) async {
+  group('[F1 skip]', () => testWidgets('AHR-1 오늘 요약은 정원 축에 `필요`를 쓰지 않는다', (tester) async {
     await _pump(tester, reads: _reads());
 
     expect(tester.takeException(), isNull);
@@ -802,16 +805,15 @@ void main() {
         reason: '`필요`와 `더 필요`가 다른 모집단이어서 5-0=5로 읽혔다');
     // 부족은 별도 행에서 자기 모집단으로 말한다
     expect(findVisibleTextContaining('2명 부족'), findsOneWidget);
-  });
+  }), skip: '[F1·U304b] 판정304b 로 HOME-V2 오늘 요약(`N명 중 M명 확정` · `N명 부족` 행) 대체 — 명수 문구 폐기, 규모는 자리·건 단위. 같은 의도(정원 축과 부족 축을 섞지 않음)는 이 파일 AHR-2(`필요 N자리 · 배정 M건`) · AHR-9(`명 중` 0) · u304b A-01 이 지킴');
 
-  testWidgets('AHR-2 전원 확정은 한 문장으로 말한다', (tester) async {
-    await _pump(tester,
-        reads: _reads(
-            staffing: _staffing(days: [
-          _staffingDay(date: _todayStr, required_: 4, confirmed: 4, shortage: 0),
-        ])));
+  // [U304b-B] 판정304b · home_contract §4 — `전원 …`·`문제없음` 단정 문구를 쓰지 않는다. 규모는 자리·건 단위로만.
+  testWidgets('AHR-2 다 채운 날도 `전원 확정` 단정 없이 필요 자리·배정 건으로 말한다', (tester) async {
+    await _pump(tester, reads: _reads(staffing: _staffing2(4, 4, 0)));
 
-    expect(findVisibleText('4명 전원 확정'), findsOneWidget);
+    expect(findVisibleTextContaining('전원 확정'), findsNothing);
+    expect(findVisibleText('필요 4자리 · 배정 4건'), findsOneWidget);
+    expect(findVisibleText('배정 공백 있음'), findsNothing);
     expect(findVisibleTextContaining('부족'), findsNothing);
   });
 
@@ -833,17 +835,21 @@ void main() {
     expect(findVisibleText('긴급 1건'), findsOneWidget);
     // 계약 미발송 = 발송해야 할 계약서 수, 계약 확인 필요 = 갱신 결정 대상 관계 수
     expect(findVisibleText('2건'), findsWidgets);
-    expect(findVisibleText('4건 · 만료 1'), findsOneWidget);
+    // [F1 · 판정283 A안] 계약 확인 필요 = 수량 알약 `4건`(제목 옆) + 만료 보조줄 `만료 후 미결정 1건`(예전 한 배지 `4건 · 만료 1`).
+    expect(findVisibleText('4건'), findsWidgets);
+    expect(findVisibleText('만료 후 미결정 1건'), findsOneWidget);
     // 화면 어디에도 이 수치들을 인원수로 부르지 않는다
     expect(findVisibleText('3명'), findsNothing);
     expect(findVisibleText('2명'), findsNothing);
-    expect(findVisibleText('4명 · 만료 1'), findsNothing);
+    expect(findVisibleText('4명'), findsNothing); // [F1] 옛 배지 꼴 대신 새 알약 꼴의 인원수 표기 0
+    expect(findVisibleTextContaining('만료 후 미결정 1명'), findsNothing);
   });
 
   testWidgets('AHR-4 0건은 행을 만들지 않고, 전부 성공일 때만 안심 문구', (tester) async {
     await _pump(tester, reads: _reads(summary: _summary()));
 
-    expect(findVisibleText('처리할 업무가 없어요'), findsOneWidget);
+    // [U304b-B] home_contract §8 큐 성공 0 원문.
+    expect(findVisibleText('지금 처리할 일이 없어요'), findsOneWidget);
     expect(findVisibleText('지원 검토'), findsNothing);
     expect(findVisibleText('퇴사 요청'), findsNothing);
   });
@@ -868,11 +874,14 @@ void main() {
             rosterError: StateError('roster down')));
 
     expect(tester.takeException(), isNull);
-    expect(findVisibleText('인력 정보를 불러오지 못했습니다'), findsOneWidget);
-    expect(findVisibleText('출근 현황을 불러오지 못했습니다'), findsOneWidget);
+    // [F1 · 판정304b] 인력(readiness) 실패는 다가오는 근무 칸이, 출근(명단) 실패는 오늘의 근무 누적 기록 줄이 자기 자리에서 말한다.
+    expect(findVisibleText('다가오는 근무를 불러오지 못했어요'), findsOneWidget);
+    expect(findVisibleText('출퇴근 기록을 불러오지 못했어요'), findsOneWidget);
     expect(findVisibleTextContaining('0명 중 0명'), findsNothing);
     expect(findVisibleTextContaining('출근 0/0'), findsNothing);
-    expect(findVisibleText('재시도'), findsWidgets);
+    expect(findVisibleTextContaining('필요 0자리'), findsNothing); // [F1] 새 원문 꼴의 0 합성도 0
+    expect(findVisibleTextContaining('누적 출퇴근 기록 · 출근 0건'), findsNothing);
+    expect(findVisibleText('다시 시도'), findsWidgets); // [F1] 재시도 → 다시 시도(DU555 조작 라벨)
   });
 
   testWidgets('AHR-7 부분 실패는 부분합임을 밝힌다', (tester) async {
@@ -910,18 +919,17 @@ void main() {
           businesses: [
             _business(_biz1, '서울특별시 강남구 제1물류센터 야간운영팀 상시근무지'),
           ],
-          staffing: _staffing(days: [
-            _staffingDay(
-                date: _todayStr, required_: 128, confirmed: 96, shortage: 32),
-          ]),
+          // [F1 · 판정304b] readiness 숫자는 다가오는 근무(D+1) 행이 말한다 — 오늘+내일 같은 숫자(AHR-15 와 같은 fixture 꼴).
+          staffing: _staffing2(128, 96, 32),
           summary: _summary(
               approval: 147, approvalOverdue: 23, unsent: 88, resign: 12),
         ));
 
     expect(tester.takeException(), isNull,
         reason: '좁은 폭·큰 글자에서 예외 0 — 글자 축소·배율 무효화로 덮지 않는다');
-    expect(findVisibleText('128명 중 96명 확정'), findsOneWidget);
-    expect(findVisibleTextContaining('32명 부족'), findsOneWidget);
+    // [F1 · 판정304b] `128명 중 96명 확정`·`32명 부족` → `필요 128자리 · 배정 96건` + 공백 징후(숫자·행동은 처리할 일 소유).
+    expect(findVisibleText('필요 128자리 · 배정 96건'), findsOneWidget);
+    expect(findVisibleText('배정 공백 있음'), findsWidgets);
     expect(findVisibleText('147건'), findsWidgets);
   });
 
@@ -952,8 +960,10 @@ void main() {
           ]),
         ));
 
-    expect(findVisibleText('전체 2개 사업장 합계'), findsOneWidget);
-    expect(findVisibleText('9명 중 4명 확정'), findsOneWidget);
+    // [U304b-B] 오늘의 근무 범위 줄 — `{M월 D일} · {HH:mm} 기준 · 전체 {n}개 사업장`(home_contract §4).
+    // [BUNDLE1 · 다중 사업장] 처리할 일·공고 현황·다가오는 근무 부제도 범위를 말한다 — 오늘 범위 줄은 `기준 · 전체 n개`.
+    expect(findVisibleTextContaining('기준 · 전체 2개 사업장'), findsOneWidget);
+    expect(findVisibleTextContaining('명 중'), findsNothing, reason: '명수·자리 혼용 문구 폐기');
   });
 // ══════════════════════════════════════════════════════════
   // H3 — 레이아웃 배율 위임(폭별 렌더)
@@ -964,15 +974,14 @@ void main() {
       await _pump(tester,
           size: Size(w, 1800),
           reads: _reads(
-              staffing: _staffing(days: [
-                _staffingDay(
-                    date: _todayStr, required_: 12, confirmed: 7, shortage: 5),
-              ]),
+              // [F1 · 판정304b] readiness 숫자는 다가오는 근무(D+1) 행이 말한다(AHR-15 와 같은 fixture 꼴).
+              staffing: _staffing2(12, 7, 5),
               summary: _summary(approval: 6, approvalOverdue: 2, unsent: 3)));
 
-      expect(tester.takeException(), isNull, reason: ' dp 에서 예외');
-      expect(findVisibleText('12명 중 7명 확정'), findsOneWidget, reason: ' dp');
-      expect(findVisibleTextContaining('5명 부족'), findsOneWidget, reason: ' dp');
+      expect(tester.takeException(), isNull, reason: '$w dp 에서 예외');
+      // [F1 · 판정304b] `12명 중 7명 확정`·`5명 부족` → `필요 12자리 · 배정 7건` + 공백 징후.
+      expect(findVisibleText('필요 12자리 · 배정 7건'), findsOneWidget, reason: '$w dp');
+      expect(findVisibleText('배정 공백 있음'), findsWidgets, reason: '$w dp');
       expect(findVisibleText('6건'), findsWidgets, reason: ' dp');
       expect(findVisibleText('처리할 일'), findsOneWidget, reason: ' dp');
     }
@@ -981,7 +990,7 @@ void main() {
   // H1 후속 — 부족의 범위가 화면에서 말해지는가
   // ══════════════════════════════════════════════════════════
 
-  testWidgets('AHR-11 정원-확정이 부족과 다른 날은 부족의 범위를 말한다', (tester) async {
+  group('[F1 skip]', () => testWidgets('AHR-11 정원-확정이 부족과 다른 날은 부족의 범위를 말한다', (tester) async {
     // 정원 5(모집이 끝난 단위 포함) · 확정 0 · 모집 가능한 부족 2
     await _pump(tester, reads: _reads());
 
@@ -997,9 +1006,9 @@ void main() {
     expect(findVisibleTextContaining('모집이 끝난'), findsNothing);
     // 숫자를 새로 만들지 않는다.
     expect(findVisibleTextContaining('3명'), findsNothing);
-  });
+  }), skip: '[F1·U304b] 판정304b 로 HOME-V2 오늘 요약 보조 줄(`지금 모집 중인 업무만 센 숫자예요` · 정원-확정≠부족 설명) 대체 — 숫자는 `필요 N자리 · 배정 M건` 원문 그대로, 공백은 징후만. 같은 의도(숫자를 새로 만들지 않고 모집단을 섞지 않음)는 이 파일 AHR-2 · u304b B-02 · u304b_home_board_model F/L 이 지킴');
 
-  testWidgets('AHR-12 정원-확정이 부족과 같은 날은 보조 줄이 없다', (tester) async {
+  group('[F1 skip]', () => testWidgets('AHR-12 정원-확정이 부족과 같은 날은 보조 줄이 없다', (tester) async {
     await _pump(tester,
         reads: _reads(
             staffing: _staffing(days: [
@@ -1009,9 +1018,9 @@ void main() {
     expect(findVisibleText('5명 중 3명 확정'), findsOneWidget);
     expect(findVisibleText('2명 부족'), findsOneWidget);
     expect(findVisibleText('지금 모집 중인 업무만 센 숫자예요'), findsNothing, reason: '맞아떨어지는 날에 군더더기를 두지 않는다');
-  });
+  }), skip: '[F1·U304b] 판정304b 로 HOME-V2 오늘 요약 보조 줄 대체 — 같은 의도(맞아떨어지는 날 군더더기 0 · 단정 문구 0)는 이 파일 AHR-2 · u304b B-02 가 지킴');
 
-  testWidgets('AHR-13 과충원 상쇄로 부족이 더 큰 날도 같은 보조 줄', (tester) async {
+  group('[F1 skip]', () => testWidgets('AHR-13 과충원 상쇄로 부족이 더 큰 날도 같은 보조 줄', (tester) async {
     // 단위별 max(0, req-conf) 합산이라 부족 > 정원-확정 이 될 수 있다.
     await _pump(tester,
         reads: _reads(
@@ -1022,9 +1031,9 @@ void main() {
     expect(findVisibleText('5명 중 4명 확정'), findsOneWidget);
     expect(findVisibleText('2명 부족'), findsOneWidget);
     expect(findVisibleText('지금 모집 중인 업무만 센 숫자예요'), findsOneWidget);
-  });
+  }), skip: '[F1·U304b] 판정304b 로 HOME-V2 오늘 요약 보조 줄 대체 — 같은 의도(과충원 상쇄로 부족>정원-확정 인 날도 서버 부족값을 그대로 씀)는 u304b_home_board_model F/L · 이 파일 AHR-2 가 지킴');
 
-  testWidgets('AHR-14 새 보조 줄의 긴 텍스트가 320dp·배율 1.3 에서 넘치지 않는다',
+  group('[F1 skip]', () => testWidgets('AHR-14 새 보조 줄의 긴 텍스트가 320dp·배율 1.3 에서 넘치지 않는다',
       (tester) async {
     await _pump(tester,
         size: const Size(320, 1800),
@@ -1059,7 +1068,7 @@ void main() {
     expect(findVisibleTextContaining('32명 부족'), findsOneWidget);
     expect(findVisibleText('지금 모집 중인 업무만 센 숫자예요'), findsOneWidget);
     expect(findVisibleText('128명 중 0명 확정'), findsOneWidget);
-  });
+  }), skip: '[F1·U304b] 판정304b 로 HOME-V2 부족 위치 라벨+보조 줄 대체 — 같은 의도(긴 사업장명·큰 수가 320dp·1.3 에서 넘치지 않음)는 이 파일 AHR-8 · AHR-31A(다가오는 근무 행 긴 사업장명) · u304b X4-01 이 지킴');
 // ══════════════════════════════════════════════════════════
   // H2 후속 — 투어 판정이 데이터를 막지 않는다
   // ══════════════════════════════════════════════════════════
@@ -1075,11 +1084,13 @@ void main() {
     await _pump(tester,
         reads: _reads(
             tour: () => never.future,
+            staffing: _staffing2(5, 0, 2),
             summary: _summary(approval: 3, unsent: 2)));
 
     expect(tester.takeException(), isNull);
-    expect(findVisibleText('5명 중 0명 확정'), findsOneWidget); // staffing loader
-    expect(findVisibleText('출근 예정 전'), findsOneWidget); // attendance loader
+    // [U304b] staffing → 다가오는 근무 행, attendance → 누적 출퇴근 기록 줄(새 원문)
+    expect(findVisibleText('필요 5자리 · 배정 0건'), findsOneWidget); // staffing loader
+    expect(findVisibleText('누적 출퇴근 기록 · 출근 0건 · 퇴근 0건'), findsOneWidget); // attendance loader
     expect(findVisibleText('3건'), findsWidgets); // canonical summary loader
     expect(find.byType(CircularProgressIndicator), findsNothing,
         reason: '끝나지 않는 spinner 로 남지 않는다');
@@ -1090,11 +1101,15 @@ void main() {
     await _pump(tester,
         reads: _reads(
             tour: () => Future<bool>.error(StateError('prefs unavailable')),
+            // [F1 · 판정304b] readiness 숫자는 다가오는 근무(D+1) 행이 말한다(AHR-15 와 같은 fixture 꼴).
+            staffing: _staffing2(5, 0, 2),
             summary: _summary(approval: 3)));
 
     expect(tester.takeException(), isNull, reason: '투어 실패가 화면 예외로 새지 않는다');
-    expect(findVisibleText('5명 중 0명 확정'), findsOneWidget);
-    expect(findVisibleText('2명 부족'), findsOneWidget);
+    // [F1 · 판정304b] `5명 중 0명 확정`·`2명 부족` → staffing loader 결과 `필요 5자리 · 배정 0건` + 공백 징후.
+    expect(findVisibleText('필요 5자리 · 배정 0건'), findsOneWidget);
+    expect(findVisibleText('배정 공백 있음'), findsWidgets);
+    expect(findVisibleText('누적 출퇴근 기록 · 출근 0건 · 퇴근 0건'), findsOneWidget); // attendance loader 도 막히지 않았다
     expect(findVisibleText('3건'), findsWidgets);
     // 실패를 '완료'로 저장하지 않는다 — 다음 진입에서 다시 판정한다.
     final prefs = await SharedPreferences.getInstance();
@@ -1106,7 +1121,7 @@ void main() {
       (tester) async {
     final late_ = Completer<bool>();
     await _pump(tester, reads: _reads(tour: () => late_.future));
-    expect(findVisibleText('5명 중 0명 확정'), findsOneWidget);
+    expect(findVisibleText('오늘의 근무'), findsOneWidget);
 
     // 홈을 버린다.
     await tester.pumpWidget(const MaterialApp(home: Scaffold(body: Text('다른 화면'))));
@@ -1120,7 +1135,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(findVisibleText('다른 화면'), findsOneWidget);
-    expect(findVisibleText('5명 중 0명 확정'), findsNothing, reason: '홈을 되살리지 않는다');
+    expect(findVisibleText('오늘의 근무'), findsNothing, reason: '홈을 되살리지 않는다');
   });
 // ══════════════════════════════════════════════════════════
   // H2 후속 — 늦은 응답(실제로 발생한 결함의 최소 순서)
@@ -1132,9 +1147,7 @@ void main() {
     await _pump(tester,
         reads: _reads(staffingByCall: [
           first.future,
-          Future<StaffingReadinessModel>.value(_staffing(days: [
-            _staffingDay(date: _todayStr, required_: 5, confirmed: 3, shortage: 2),
-          ])),
+          Future<StaffingReadinessModel>.value(_staffing2(5, 3, 2)),
         ]));
 
     // 두 번째 로드를 일으킨다 — 다른 탭의 mutation 회수 경로(실제 production 신호).
@@ -1142,20 +1155,18 @@ void main() {
     for (var i = 0; i < 15; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(findVisibleText('5명 중 3명 확정'), findsOneWidget, reason: '두 번째(최신) 응답');
+    // [U304b] readiness 숫자는 다가오는 근무 행이 말한다.
+    expect(findVisibleText('필요 5자리 · 배정 3건'), findsOneWidget, reason: '두 번째(최신) 응답');
 
     // 이제 첫 응답이 옛 값으로 도착한다.
-    first.complete(_staffing(days: [
-      _staffingDay(date: _todayStr, required_: 9, confirmed: 0, shortage: 9),
-    ]));
+    first.complete(_staffing2(9, 0, 9));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
     expect(tester.takeException(), isNull);
-    expect(findVisibleText('5명 중 3명 확정'), findsOneWidget);
-    expect(findVisibleText('9명 중 0명 확정'), findsNothing, reason: '옛 응답이 현재 값을 덮었다');
-    expect(findVisibleTextContaining('9명 부족'), findsNothing);
+    expect(findVisibleText('필요 5자리 · 배정 3건'), findsOneWidget);
+    expect(findVisibleText('필요 9자리 · 배정 0건'), findsNothing, reason: '옛 응답이 현재 값을 덮었다');
   });
 
   testWidgets('AHR-19 늦게 온 실패가 현재 scope 를 에러로 덮지 않는다', (tester) async {
@@ -1163,16 +1174,14 @@ void main() {
     await _pump(tester,
         reads: _reads(staffingByCall: [
           first.future,
-          Future<StaffingReadinessModel>.value(_staffing(days: [
-            _staffingDay(date: _todayStr, required_: 4, confirmed: 4, shortage: 0),
-          ])),
+          Future<StaffingReadinessModel>.value(_staffing2(4, 4, 0)),
         ]));
 
     WorkforceController.notifyDataChanged(origin: AdminMutationOrigin.workforce);
     for (var i = 0; i < 15; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(findVisibleText('4명 전원 확정'), findsOneWidget);
+    expect(findVisibleText('필요 4자리 · 배정 4건'), findsOneWidget);
 
     first.completeError(StateError('늦게 도착한 실패'));
     for (var i = 0; i < 10; i++) {
@@ -1180,8 +1189,8 @@ void main() {
     }
 
     expect(tester.takeException(), isNull);
-    expect(findVisibleText('4명 전원 확정'), findsOneWidget);
-    expect(findVisibleText('인력 정보를 불러오지 못했습니다'), findsNothing,
+    expect(findVisibleText('필요 4자리 · 배정 4건'), findsOneWidget);
+    expect(findVisibleText('다가오는 근무를 불러오지 못했어요'), findsNothing,
         reason: '현재 값이 있는데 옛 실패로 에러 상태가 되면 안 된다');
   });
 
@@ -1198,7 +1207,7 @@ void main() {
     for (var i = 0; i < 15; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(findVisibleText('처리할 업무가 없어요'), findsOneWidget);
+    expect(findVisibleText('지금 처리할 일이 없어요'), findsOneWidget);
 
     // 처리 전에 보냈던 응답이 이제 도착한다.
     first.complete(_summary(approval: 3, resign: 1));
@@ -1209,7 +1218,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(findVisibleText('지원 검토'), findsNothing, reason: '처리한 할 일이 되살아났다');
     expect(findVisibleText('퇴사 요청'), findsNothing);
-    expect(findVisibleText('처리할 업무가 없어요'), findsOneWidget);
+    expect(findVisibleText('지금 처리할 일이 없어요'), findsOneWidget);
   });
 
   testWidgets('AHR-21 화면을 버린 뒤 도착한 응답이 예외를 남기지 않는다', (tester) async {
@@ -1250,13 +1259,22 @@ void main() {
     final staffingBefore = calls['staffing'] ?? 0;
     final rosterBefore = calls['roster'] ?? 0;
 
-    await tester.tap(findVisibleText('당일 명단'));
+    // [F1 · 판정304b · BUNDLE1] `당일 명단` CTA → 오늘의 근무 `근무자 명단` 버튼. 여러 사업장이면 같은 범위의
+    //   사업장별 시트(합계 = 카드)를 먼저 보이고, 고른 사업장으로 연다 — 날짜·사업장 목록 전달 단언은 그대로.
+    await tester.ensureVisible(find.text('근무자 명단'));
+    await tester.tap(find.text('근무자 명단'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byKey(const ValueKey('today-scope-sheet')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('today-scope-row-$_biz1')));
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
     final dialog = tester.widget<AttendanceStatusDialog>(
         find.byType(AttendanceStatusDialog));
+    expect(dialog.initialBusinessId, _biz1, reason: '[F1] 시트에서 고른 사업장으로 연다');
     // 날짜 context — 홈이 보고 있는 오늘(KST 달력일)과 같은 값.
     final today = FormatHelper.toKstDate(DateTime.now());
     expect(dialog.date.year, today.year);
@@ -1290,9 +1308,12 @@ void main() {
             _business(_biz1, '강남 물류센터'),
             _business(_biz2, '평택 센터'),
           ],
+          // [F1 · 판정304b] 오늘 `N명 부족` 행이 없어졌다 — 날짜별 부족은 다가오는 근무 날짜 행(D+1)이 말하고,
+          //   그 행을 누르면 그날 + 대상 사업장으로 업무별 현황을 연다. 오늘 날짜는 다가오는 근무에 나오지 않는다.
           staffing: _staffing(days: [
+            _staffingDay(date: _todayStr, required_: 0, confirmed: 0, shortage: 0),
             _staffingDay(
-              date: _todayStr,
+              date: _tomorrowStr,
               required_: 9,
               confirmed: 4,
               shortage: 3,
@@ -1310,17 +1331,22 @@ void main() {
         ));
 
     final staffingBefore = calls['staffing'] ?? 0;
-    await tester.tap(findVisibleTextContaining('3명 부족'));
+    final row = findVisibleTextContaining('필요 9자리 · 배정 4건');
+    expect(row, findsOneWidget);
+    expect(findVisibleText('배정 공백 있음'), findsOneWidget, reason: '[F1] 부족은 그 날짜 행의 징후로 보인다');
+    await tester.ensureVisible(row);
+    await tester.tap(row);
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
     final dad = tester.widget<DayApplicantsDialog>(find.byType(DayApplicantsDialog));
-    final today = FormatHelper.toKstDate(DateTime.now());
-    expect(dad.date.year, today.year);
-    expect(dad.date.month, today.month);
-    expect(dad.date.day, today.day);
-    // 부족한 사업장만, 부족 큰 순서 — 시트 초기 선택이 그곳이 되도록.
+    final shown = FormatHelper.toKstDate(dad.date);
+    final tomorrow = FormatHelper.toKstDate(vqNow()).add(const Duration(days: 1));
+    expect(shown.year, tomorrow.year);
+    expect(shown.month, tomorrow.month);
+    expect(shown.day, tomorrow.day);
+    // 그 날 근무가 필요한 사업장만 — 다른 사업장으로 열리지 않는다(부족 큰 순서 정렬은 SCOPE-04 모델 시험).
     expect(dad.businessIds, [_biz2]);
 
     final ctx = tester.element(find.byType(DayApplicantsDialog));
@@ -1418,7 +1444,11 @@ void main() {
                   {'count': 4, 'soonCount': 1, 'manualReviewCount': 2})));
       expect(tester.takeException(), isNull, reason: '넘침 없음');
       expect(findVisibleText('퇴사 요청'), findsOneWidget);
-      expect(findVisibleText('수동 검토 2건 · 내일 자동 승인 1건'), findsOneWidget);
+      // [F1 · CP04 §4] 한 배지 `수동 검토 2건 · 내일 자동 승인 1건` → 보조줄 두 줄. 임박 집계는 자동 승인 제외가
+      //   완결되지 않은 수라 확약 문구(`자동 승인`) 대신 `빠른 검토 필요 N건`(warning). 두 수를 모두 말하는 뜻은 그대로.
+      expect(findVisibleText('수동 검토 2건'), findsOneWidget);
+      expect(findVisibleText('빠른 검토 필요 1건'), findsOneWidget);
+      expect(findVisibleTextContaining('자동 승인'), findsNothing);
       expect(findVisibleText('4건'), findsWidgets);
     });
 
@@ -1451,7 +1481,8 @@ void main() {
               summary: resignSummary(
                   {'count': 2, 'soonCount': 1, 'manualReviewCount': 0})));
       expect(tester.takeException(), isNull);
-      expect(findVisibleText('내일 자동 승인 1건'), findsOneWidget);
+      // [F1 · CP04 §4] 임박 집계 문구 `내일 자동 승인 1건` → `빠른 검토 필요 1건`(확약 문구 0).
+      expect(findVisibleText('빠른 검토 필요 1건'), findsOneWidget);
       expect(findVisibleTextContaining('수동 검토'), findsNothing);
     });
   }
@@ -1495,22 +1526,21 @@ void main() {
           ));
       expect(tester.takeException(), isNull);
 
-      // 오늘 부족 행
-      final issue = textOf(tester, '42명 부족 · ');
-      expect(issue.semanticsLabel, '42명 부족 · $longName', reason: '접근성 이름은 원문');
-      expect(issue.maxLines, isNull, reason: '긴 사업장명이 말줄임으로 사라지지 않는다');
-      expect(issue.overflow, isNot(TextOverflow.ellipsis));
-      for (final word in ['42명', '부족', '물류센터', '사업장']) {
-        expect(wordKept(issue.data!, word), isTrue, reason: '낱말 안 줄바꿈 금지: $word');
+      // [F1 · 판정304b] 오늘 `N명 부족 · 사업장` 행은 없어졌다(아래 skip 기록) — 사업장명이 붙는 자리는 다가오는 근무 날짜 행이다.
+      // 다가오는 근무 행 — `필요 {R}자리 · 배정 {C}건 · {사업장}`(예전 `5명 중 0명 확정 · {사업장}`) 한 Text.rich.
+      final future = textOf(tester, '필요 5자리 · 배정 0건');
+      final plain = future.data ?? future.textSpan!.toPlainText();
+      expect(future.semanticsLabel, '필요 5자리 · 배정 0건 · $longName', reason: '접근성 이름은 원문');
+      expect(future.maxLines, isNull, reason: '긴 사업장명이 말줄임으로 사라지지 않는다');
+      expect(future.overflow, isNot(TextOverflow.ellipsis));
+      for (final word in ['[합성]', '물류센터', '사업장']) {
+        expect(wordKept(plain, word), isTrue, reason: "낱말 안 줄바꿈 금지: $word (320·1.3 에서 '[합|성]' 으로 끊겼다)");
       }
-      expect(issue.data!.contains('\u2060\u00A0\u2060· '), isTrue, reason: '구분점은 앞 조각에 붙는다');
-
-      // 다가오는 7일 행
-      final future = textOf(tester, '5명 중 0명 확정');
-      expect(future.semanticsLabel, '5명 중 0명 확정 · $longName');
-      expect(future.maxLines, isNull);
-      expect(wordKept(future.data!, '[합성]'), isTrue, reason: "320·1.3 에서 '[합|성]' 으로 끊겼다");
+      expect(plain.contains('\u2060\u00A0\u2060· '), isTrue, reason: '구분점은 앞 조각에 붙는다');
     });
+
+    group('[F1 skip]', () => testWidgets('AHR-31A ${w.toInt()}dp·$scale 오늘 부족 행 부분', (tester) async {}),
+        skip: '[F1·U304b] 판정304b 로 HOME-V2 오늘 부족 행(`N명 부족 · 사업장`) 대체 — 오늘 카드엔 숫자 행 없이 징후만. 같은 의도(긴 사업장명 낱말 단위·말줄임 0)는 바로 위 AHR-31A 다가오는 근무 행 · u304b X4-01 이 지킴');
   }
 
   testWidgets('AHR-31B 마감 필요 — 가장 오래된 날을 앱 날짜 표기로(값은 서버 그대로)', (tester) async {
@@ -1541,14 +1571,13 @@ void main() {
           businesses: [_business(_biz1, '강남 센터'), _business(_biz2, '평택 센터')],
           staffingScopes: scopes,
           staffingByCall: [
-            Future<StaffingReadinessModel>.value(_staffing(days: [
-              _staffingDay(date: _todayStr, required_: 9, confirmed: 0, shortage: 9),
-            ])),
+            Future<StaffingReadinessModel>.value(_staffing2(9, 0, 9)),
             aLate.future, // A 를 다시 읽는 중(예: 갱신) — 전환 뒤에 도착한다
             b.future,
           ],
         ));
-    expect(findVisibleText('9명 중 0명 확정'), findsOneWidget, reason: 'A 첫 값');
+    // [U304b] readiness 숫자는 다가오는 근무 행이 말한다.
+    expect(findVisibleText('필요 9자리 · 배정 0건'), findsOneWidget, reason: 'A 첫 값');
 
     // A 를 한 번 더 읽기 시작 → 응답 전에 B 로 전환
     WorkforceController.notifyDataChanged(origin: AdminMutationOrigin.jobs);
@@ -1560,27 +1589,22 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(scopes.last, _biz2, reason: '전환 뒤 읽기는 B 범위');
-    expect(findVisibleText('9명 중 0명 확정'), findsNothing, reason: 'B 를 읽는 동안 A 숫자를 보이지 않는다');
-    expect(findVisibleTextContaining('9명 부족'), findsNothing);
+    expect(findVisibleText('필요 9자리 · 배정 0건'), findsNothing, reason: 'B 를 읽는 동안 A 숫자를 보이지 않는다');
 
-    b.complete(_staffing(days: [
-      _staffingDay(date: _todayStr, required_: 4, confirmed: 3, shortage: 1),
-    ]));
+    b.complete(_staffing2(4, 3, 1));
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(findVisibleText('4명 중 3명 확정'), findsOneWidget);
+    expect(findVisibleText('필요 4자리 · 배정 3건'), findsOneWidget);
 
     // 이제 A 의 늦은 응답
-    aLate.complete(_staffing(days: [
-      _staffingDay(date: _todayStr, required_: 9, confirmed: 0, shortage: 9),
-    ]));
+    aLate.complete(_staffing2(9, 0, 9));
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(tester.takeException(), isNull);
-    expect(findVisibleText('4명 중 3명 확정'), findsOneWidget);
-    expect(findVisibleText('9명 중 0명 확정'), findsNothing, reason: 'A 의 늦은 응답이 B 를 덮었다');
+    expect(findVisibleText('필요 4자리 · 배정 3건'), findsOneWidget);
+    expect(findVisibleText('필요 9자리 · 배정 0건'), findsNothing, reason: 'A 의 늦은 응답이 B 를 덮었다');
   });
 
   testWidgets('AHR-31D 단일 사업장 header — 긴 사업장명을 한 줄 말줄임으로 지우지 않는다(392·1.3, 2.0 은 기기 — 시험 글꼴이 약 30% 넓다)', (tester) async {
@@ -1591,7 +1615,9 @@ void main() {
     expect(tester.takeException(), isNull);
     final name = textOf(tester, '물류센터');
     expect(name.semanticsLabel, longName);
-    expect(name.maxLines, 2, reason: '두 줄까지 보인다(예전 1줄 말줄임)');
+    // [F1 · CP04 정밀 §8 B 규칙 1] 중요한 범위 정보는 말줄임 없이 전문·자연 높이 — 두 줄 상한(ADMIN-HOME.31)도 없어졌다.
+    expect(name.maxLines, isNull, reason: '줄 수 상한 없이 전문(예전 1줄 → 2줄 말줄임)');
+    expect(name.overflow, isNot(TextOverflow.ellipsis));
     final p = tester.renderObject<RenderParagraph>(find.descendant(
         of: findVisibleTextContaining('물류센터').first,
         matching: find.byType(RichText),
@@ -1610,7 +1636,8 @@ void main() {
     }
     walk(tester.binding.pipelineOwner.semanticsOwner!.rootSemanticsNode!);
     expect(labels.where((l) => l == '알림'), hasLength(1), reason: '종 이름은 한 번');
-    expect(labels.where((l) => l == '관리' ), isNotEmpty, reason: '설정 버튼 이름');
+    // [U304b-B · 판정304b §8 K] 헤더 관리 버튼 제거(대표 확정) — 홈 머리에 '관리' 이름이 남지 않는다.
+    expect(labels.where((l) => l == '관리' ), isEmpty, reason: '헤더 관리 버튼 제거');
     expect(find.bySemanticsLabel('알림'), findsOneWidget);
     final node = tester.getSemantics(find.bySemanticsLabel('알림'));
     expect(node.hasFlag(SemanticsFlag.isButton), isTrue);
@@ -1628,10 +1655,12 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byKey(const ValueKey('admin-home-readiness-failed')), findsOneWidget);
     expect(findVisibleText('공고 준비 상태를 확인하지 못했어요'), findsOneWidget);
-    expect(findVisibleText('오늘 예정된 근무는 없어요'), findsOneWidget,
-        reason: '준비 상태를 몰라도 Hero 는 운영 상태를 말한다(예전 = 영구 뼈대)');
+    // [U304b-B] Hero 는 준비 카드 하나만 남았다 — 준비를 몰라도 섹션은 뼈대에 묶이지 않고 자기 상태를 말한다.
+    expect(findVisibleText('오늘의 근무'), findsOneWidget,
+        reason: '준비 상태를 몰라도 운영 섹션은 그려진다(예전 = 영구 뼈대)');
+    expect(findVisibleText('지금 처리할 일이 없어요'), findsOneWidget);
     expect(findVisibleText('오늘 상황을 확인하지 못했어요'), findsNothing,
-        reason: 'Hero 전체를 오류로 바꾸지 않는다');
+        reason: '전체를 오류로 바꾸지 않는다');
   });
 
   testWidgets('AHR-Q18-2 다시 시도 → 같은 loader 로 다시 읽고 성공하면 실패 줄이 사라진다', (tester) async {
@@ -1660,6 +1689,6 @@ void main() {
   testWidgets('AHR-Q18-3 성공 경로는 실패 줄을 만들지 않는다(회귀)', (tester) async {
     await _pump(tester, reads: _reads(staffing: _staffing(days: const [])));
     expect(find.byKey(const ValueKey('admin-home-readiness-failed')), findsNothing);
-    expect(findVisibleText('오늘 예정된 근무는 없어요'), findsOneWidget);
+    expect(findVisibleText('오늘의 근무'), findsOneWidget);
   });
 }

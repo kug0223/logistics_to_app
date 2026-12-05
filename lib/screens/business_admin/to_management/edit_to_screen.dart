@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 
 // Models
@@ -34,8 +33,13 @@ import '../../../widgets/common/app_page_scaffold.dart'; // PATCH-1 (ADMIN-DESIG
 import '../../common/notification_screen.dart';
 import '../../../widgets/common/notification_badge.dart';
 import '../../../utils/server_reject_codes.dart';
+import '../../../time/time.dart';
+import '../../../api/alfit_api.dart';
+import 'to_form_reads.dart';
 
-/// [POSTING-V2-03G.1 TC2] 편집 화면이 지원 관계를 읽는 두 가지 방식.
+part 'edit_to_work_change_guard.dart';
+
+/// 편집 화면이 지원 관계를 읽는 두 가지 방식.
 ///
 /// 둘은 목적이 다르고, 그래서 신선도 요구도 다르다. 한 캐시로 합치면
 /// 더 약한 쪽(안내)의 신선도가 더 강한 쪽(방어)에 그대로 적용된다.
@@ -79,26 +83,34 @@ class EditApplicationRelations {
   /// 캐시를 건너뛰는 조회. 실패해도 기억하지 않는다 —
   /// 일시적 실패 뒤 사용자가 다시 저장을 누르면 다시 시도해야 한다.
   Future<List<Map<String, dynamic>>?> fresh() async {
-    try {
-      final apps = await _fetch();
-      // 더 새 값이므로 안내용도 함께 갱신한다. 이전 실패도 해소된다.
-      _cached = apps;
-      _advisoryFailed = false;
-      return apps;
-    } catch (e) {
-      debugPrint('⚠️ 지원 현황 조회 실패: $e');
-      return null;
-    }
+    // null = 확인하지 못함(빈 목록과 다르다) — 호출자가 저장을 막는다(FAIL CLOSE).
+    final r = await ApiResult.guard(_fetch);
+    return r.when(
+      ok: (apps) {
+        // 더 새 값이므로 안내용도 함께 갱신한다. 이전 실패도 해소된다.
+        _cached = apps;
+        _advisoryFailed = false;
+        return apps;
+      },
+      failure: (e) {
+        debugPrint('⚠️ 지원 현황 조회 실패: $e');
+        return null;
+      },
+    );
   }
 }
 
 /// [CREATE-ROLLBACK] 근무 날짜 등록이 끝났다고 확인되지 않아 예약 공개가 막힌 경우.
 ///   준비 단계 문제가 아니다 — 기다려도 저절로 풀리지 않으므로 그 사실을 말한다.
 String? publishSlotBlockNotice(String? code) => switch (code) {
-      'SLOTS_INCOMPLETE' =>
+      // 공개 이력이 있는 장기 공고의 게시 기간이 지나 예약 공개하지 않았다.
+      ServerRejectCode.postingPeriodEnded =>
+        '게시 기간이 끝나 예약 공개되지 않았어요\n'
+            '새로 모집하려면 다시 모집하기를 이용해 주세요',
+      ApiReason.slotsIncomplete =>
         '근무 날짜 등록이 끝나지 않아 예약 공개되지 않았어요\n'
             '공고를 삭제한 뒤 다시 등록해 주세요',
-      'SLOTS_UNVERIFIED' =>
+      ApiReason.slotsUnverified =>
         '근무 날짜가 모두 등록됐는지 확인할 수 없어 예약 공개되지 않았어요\n'
             '날짜를 확인하거나 공고를 다시 등록해 주세요',
       _ => null,
@@ -123,6 +135,10 @@ class AdminEditTOScreen extends StatefulWidget {
 }
 
 class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
+  // part 파일의 extension 이 setState 를 부를 수 있게 한다(동작 그대로 · protected 경고 회피).
+  @override
+  void setState(VoidCallback fn) => super.setState(fn);
+
   final _formKey = GlobalKey<FormState>();
   final _firestoreService = FirestoreService();
 
@@ -171,7 +187,12 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
     _slotTitleController = TextEditingController();
     _hoursBeforeStart = widget.to.hoursBeforeStart ?? 2;
     _fixedDeadline = widget.to.isContractType ? null : widget.to.applicationDeadline;
-    _publishMode = widget.to.publishMode;
+    // 공개 중(isPublished)인데 문서 publishMode 가 'draft' 로 어긋나 있으면 즉시 공개로 시작한다
+    //   (슬롯 모드의 draft → immediate 보정과 같은 규칙). 예전에는 처음 선택이 '미공개 저장'이 되어
+    //   설명만 고쳐 저장해도 공고가 비공개로 바뀌었다. 미공개 선택지 자체는 남긴다(판정302 — 명시 선택 + 확인창).
+    _publishMode = (widget.to.isPublished && widget.to.publishMode == 'draft')
+        ? 'immediate'
+        : widget.to.publishMode;
     _publishDaysBefore = widget.to.publishDaysBefore ?? 1;
     _publishTime = widget.to.publishTime ?? '14:00';
     _postingDurationDays = widget.to.postingDurationDays;
@@ -184,7 +205,7 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
         final vf = slot!.visibleFrom!;
         final diff = FormatHelper.toKstDate(slot.date).difference(FormatHelper.toKstDate(vf)).inDays;
         _publishDaysBefore = diff.clamp(1, 14);
-        final vfKst = vf.toUtc().add(const Duration(hours: 9));
+        final vfKst = Kst.wall(vf);
         _publishTime = '${vfKst.hour.toString().padLeft(2, '0')}:${vfKst.minute.toString().padLeft(2, '0')}';
       } else {
         // draft면 즉시공개로, 아니면 TO 설정 유지
@@ -289,7 +310,7 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
 
   Future<void> _saveChanges() async {
     if (_isSaving) return; // WAGE-GUARD 다이얼로그 대기 중 중복 저장 방지
-    // [UX-FIX 2026-08-10] 키보드 포커스 해제 — unfocus 없으면 Navigator.pop 후 _dependents.isEmpty crash
+    // 키보드 포커스 해제 — unfocus 없으면 Navigator.pop 후 _dependents.isEmpty crash
     FocusScope.of(context).unfocus();
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
@@ -310,12 +331,11 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
       ToastHelper.showError('필요 인원은 1명 이상이어야 합니다');
       return;
     }
-    // [impl_58 · server_296 A4] 서버 경계(정수 1–999)와 같게.
+    // 서버 경계(정수 1–999)와 같게.
     if (_workDetails.any((w) => w.requiredCount > kRequiredCountMax)) {
       ToastHelper.showError(requiredCountInvalidMessage);
       return;
     }
-
 
     // [WAGE-GUARD] 임금 관련 필드가 실제로 변경됐을 때만 경고 표시
     // draft 제외 의도: TO 최초 공개 전 draft 수정에는 확정 근무자가 없으므로 경고 불필요.
@@ -329,12 +349,12 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
     var sentEditRevision = _expectedEditRevision;
 
     try {
-      if ((_publishMode != 'draft' || isExistingSlotEdit) &&
+      if ((_publishMode != 'draft' || isExistingSlotEdit || widget.to.isPublished) &&
           _hasWageFieldsChanged()) {
         final proceed = await _showWageGuardWarning();
         if (!mounted) return;
         if (!proceed) {
-          // [M1-FIX] WAGE-GUARD 취소 시 _hasChanges 복원 — finally가 _isSaving만 복원하므로
+          // WAGE-GUARD 취소 시 _hasChanges 복원 — finally가 _isSaving만 복원하므로
           // _hasChanges = false가 유지되면 PopScope.canPop이 true가 되어 미저장 경고 없이 이탈.
           setState(() => _hasChanges = true);
           return;
@@ -352,6 +372,25 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
 
       // ── 미공개(draft) 처리 ───────────────────────────────────
       if (_publishMode == 'draft') {
+        // 공개 중 공고를 비공개로 바꾸는 것은 허용하되, **명시 선택 + 영향 확인** 뒤에만 저장한다.
+        //   비공개 = 새 노출·모집 정지. 기존 지원·확정·계약·출퇴근·급여는 자동으로 취소·변경하지 않는다.
+        //   취소하면 쓰기 0 · 편집 화면과 공개 설정은 그대로 둔다.
+        if (widget.to.isPublished) {
+          final confirmed = await DialogHelper.showConfirm(
+            context,
+            title: '공고를 비공개로 바꿀까요?',
+            message: '일자리 목록에서 숨겨집니다.\n기존 지원과 확정된 근무는 유지됩니다.',
+            confirmText: '비공개로 저장',
+          );
+          if (!mounted) return;
+          if (!confirmed) {
+            setState(() => _hasChanges = true); // 저장 안 함 — 미저장 경고 상태 복원
+            return;
+          }
+        }
+        // [N5] 업무를 건드리지 않았으면 workDetails 를 싣지 않는다 — 서버 확정자 guard 는 키가 실렸는지를 본다
+        //   (공개 분기 [POSTING-V2-03G.1] 과 같은 규칙). 예전에는 비공개 저장이 늘 실어서 확정자 있는 공고가 거부될 수 있었다.
+        final draftWorkDetailsChanged = _hasWorkDetailsChanged();
         final draftUpdates = <String, dynamic>{
           'publishMode': 'draft',
           'isPublished': false,
@@ -359,7 +398,8 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
           'publishAt': null,  // null → CF가 FieldValue.delete() 처리
           'title': _titleController.text.trim(),
           'description': _descriptionController.text.trim(),
-          'workDetails': WorkDetailData.listToFirestore(_workDetailsForSave),
+          if (draftWorkDetailsChanged)
+            'workDetails': WorkDetailData.listToFirestore(_workDetailsForSave),
           'postingDurationDays': _postingDurationDays,
           'hoursBeforeStart': _hoursBeforeStart,
         };
@@ -383,22 +423,16 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
         // _firstSlotDate null(슬롯 없음)이면 오늘 기준으로 예약 설정
         final refDate = widget.to.isContractType
             ? (widget.to.rangeStart ?? widget.to.createdAt)
-            : (_firstSlotDate ?? DateTime.now());
-        final targetDate =
-            refDate.subtract(Duration(days: _publishDaysBefore));
-        final timeParts = _publishTime.split(':');
-        if (timeParts.length < 2) {
+            : (_firstSlotDate ?? AppClock.now());
+        // [R6 J27 D6] 기준일(저장 시각) → KST 근무일 − N일 + KST 벽시계 공개 시각 → 저장 epoch(기기 시간대 무관).
+        final targetDay = Kst.dayOf(refDate).subtract(Duration(days: _publishDaysBefore));
+        final at = Kst.at(targetDay, _publishTime);
+        if (at == null) {
           ToastHelper.showError('공개 시간 형식이 올바르지 않습니다 (HH:mm)');
           return;
         }
-        publishAt = DateTime(
-          targetDate.year,
-          targetDate.month,
-          targetDate.day,
-          int.tryParse(timeParts[0]) ?? 0,
-          int.tryParse(timeParts[1]) ?? 0,
-        );
-        if (publishAt.isBefore(DateTime.now())) {
+        publishAt = at;
+        if (publishAt.isBefore(AppClock.now())) {
           shouldPublishImmediately = true;
           publishAt = null;
           ToastHelper.showInfo('공개 예정 시간이 지나 즉시 공개로 전환됩니다');
@@ -411,11 +445,7 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
       // [M-15] totalSlots 스테일 방지 — 저장 직전 서버 최신값 조회 (flex TO만)
       int freshTotalSlots = widget.to.totalSlots;
       if (!widget.to.isContractType) {
-        final freshToSnap = await FirebaseFirestore.instance
-            .collection('tos')
-            .doc(widget.to.id)
-            .get(const GetOptions(source: Source.server));
-        freshTotalSlots = (freshToSnap.data()?['totalSlots'] as int?) ?? widget.to.totalSlots;
+        freshTotalSlots = (await readServerTotalSlots(widget.to.id)) ?? widget.to.totalSlots;
         if (!mounted) return;
       }
       final numSlots = widget.to.isContractType ? 1 : (freshTotalSlots > 0 ? freshTotalSlots : 1);
@@ -423,7 +453,7 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
 
       // isManualClosed가 아닌 isClosed 기준 — CF 자동마감(isManualClosed=false) 포함
       final wasClosed = widget.to.isClosed;
-      // [PUB-CF] 첫 공개 전환은 callablePublishTO CF로 처리 (maxActiveTOs 서버 강제)
+      // 첫 공개 전환은 callablePublishTO CF로 처리 (maxActiveTOs 서버 강제)
       final shouldPublish = shouldPublishImmediately && !widget.to.isPublished;
 
       // workDetails(임금 포함)를 통째로 덮어씀 → 이미 확정된 지원자가 있어도
@@ -445,13 +475,20 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
         },
         'hoursBeforeStart': _hoursBeforeStart,
         'publishMode': _publishMode,
-        // null → CF가 FieldValue.delete() 처리; ms epoch → CF가 Timestamp 변환
-        'publishAt': publishAt?.toUtc().millisecondsSinceEpoch,
+        // [N6 · D296-PUB-02] 이미 공개 중이고 재개가 아닌 일반 편집에는 공개 일정 키를 **싣지 않는다**.
+        //   예전에는 늘 'publishAt': null 을 보내 서버가 '예약 → 즉시 공개 전환'으로 읽고 게시 만료를
+        //   '지금 + 게시기간'으로 다시 잡았다(설명만 고쳐도 만료가 밀림 · 매일 고치면 사실상 무기한).
+        //   키가 없으면 서버는 기존 만료에서 원래 발행 시각을 역산한다(기간 같으면 만료 그대로 · 기간 변경이면 원래 기준 + 새 기간).
+        //   공개 전(예약·즉시 전환)과 닫힌 공고 재개(wasClosed)는 예전처럼 보낸다.
+        if (!widget.to.isPublished || wasClosed) ...{
+          // null → CF가 FieldValue.delete() 처리; ms epoch → CF가 Timestamp 변환
+          'publishAt': publishAt?.toUtc().millisecondsSinceEpoch,
+          'publishDaysBefore':
+              _publishMode == 'scheduled' ? _publishDaysBefore : null,
+          'publishTime': _publishMode == 'scheduled' ? _publishTime : null,
+        },
         // 첫 공개(shouldPublish=true)는 callablePublishTO CF가 처리 — 여기선 제외
         if (!shouldPublish) 'isPublished': shouldPublishImmediately,
-        'publishDaysBefore':
-            _publishMode == 'scheduled' ? _publishDaysBefore : null,
-        'publishTime': _publishMode == 'scheduled' ? _publishTime : null,
         'postingDurationDays': _postingDurationDays,
         // 재개: isManualClosed=false 전달 → CF가 reopenedBy/reopenedAt/closedAt/closedBy 처리
         if (wasClosed) ...{
@@ -470,22 +507,25 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
           expectedEditRevision: sentEditRevision);
       updateCommitted = true;
 
-      // [PUB-CF] 첫 공개: CF callablePublishTO (maxActiveTOs 서버 강제)
+      // 첫 공개: CF callablePublishTO (maxActiveTOs 서버 강제)
       if (shouldPublish) {
         try {
           await _firestoreService.publishTO(widget.to.id);
         } on FirebaseFunctionsException catch (e) {
-          // [P4.4C-ERR-01] readiness 거부는 코드로 판별한다 — 서버 메시지를
+          // readiness 거부는 코드로 판별한다 — 서버 메시지를
           //   그대로 띄우면 `POSTING_NOT_READY:` 접두어가 샌다.
           if (PostingNotReady.parse(e) case final notReady?) {
             if (mounted) ToastHelper.showError(notReady.message);
-          } else if (e.code == 'failed-precondition') {
+          } else if (postingPeriodEndedMessageOf(e) case final ended?) {
+            // 게시 기간이 끝난 공고의 재공개 거절 — 공개 조건 일반 문구로 뭉개지 않는다.
+            if (mounted) ToastHelper.showError(ended);
+          } else if (e.code == ApiCode.failedPrecondition) {
             if (mounted) ToastHelper.showError('공개 조건을 확인해 주세요');
           } else if (e.toString().contains('MAX_ACTIVE_TO_LIMIT')) {
             final parts = e.toString().split(':');
             final limitStr = parts.length >= 2 ? parts.last : '4';
             if (mounted) ToastHelper.showError('진행 중인 공고가 $limitStr개를 초과할 수 없습니다');
-          } else if (e.code == 'permission-denied') {
+          } else if (e.code == ApiCode.permissionDenied) {
             // [POSTING-QUOTA-42] 권한 거절은 '잠시 후 다시 시도'가 아니다.
             if (mounted) ToastHelper.showError('공고 관리 권한이 없습니다.\n공고 관리 권한이 있는 관리자에게 문의하세요.');
           } else {
@@ -542,7 +582,7 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
 
       _firestoreService.clearCache(toId: widget.to.id);
 
-      // [impl_29 · Q27 · 판정292 C292-03] 공고 수정은 이미 커밋됐다(서버 editRevision = 보낸 값 + 1). 슬롯 동기화만 실패한
+      // 공고 수정은 이미 커밋됐다(서버 editRevision = 보낸 값 + 1). 슬롯 동기화만 실패한
       //   갈래가 이 번호를 채택하지 않아, 안내대로 '다시 저장' 하면 열 때 번호로 보내 STALE-EDIT 로 막혔다(다른 관리자 없이도).
       //   공개 실패·바깥 실패 갈래와 같은 규칙: **내가 보낸 값 + 1** 만 채택한다(서버 최신값을 읽지 않는다 — 그 사이
       //   다른 관리자가 고쳤으면 다음 저장은 여전히 충돌로 멈춘다). 입력은 화면에 그대로 남는다.
@@ -566,7 +606,7 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
         }
         final msg = _cfErrorMessage(e) ?? '수정에 실패했습니다';
         ToastHelper.showError(msg);
-        // [POSTING-AUTH-43/44] 수정은 커밋되고 공개만 실패했으면(한도 등) 내 수정이 승인된 버전을 기준으로 둔다.
+        // 수정은 커밋되고 공개만 실패했으면(한도 등) 내 수정이 승인된 버전을 기준으로 둔다.
         if (updateCommitted) _adoptCommittedRevision(sentEditRevision);
         if (mounted) setState(() => _hasChanges = true);
       }
@@ -613,10 +653,12 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
         final parts = work.startTime.split(':');
         if (parts.length != 2) return work;
         // startTime은 항상 KST — DateTime.utc()로 생성 후 KST→UTC(-9h) 변환
-        final deadline = DateTime.utc(
-          slot.date.year, slot.date.month, slot.date.day,
-          int.tryParse(parts[0]) ?? 0, int.tryParse(parts[1]) ?? 0,
-        ).subtract(const Duration(hours: 9)).subtract(Duration(hours: _hoursBeforeStart));
+        // [D296-DL-01] 근무일은 KST 달력일로 정한다 — slot.date 는 KST 자정 instant 를 기기 시간대로 읽은 값이라
+        //   UTC·미국 기기에서 .day 가 하루 앞선다(마감이 하루 일찍). FormatHelper.toKstDate 는 기기 시간대와 무관하다.
+        final kstDay = FormatHelper.toKstDate(slot.date);
+        final deadline = Kst.midnightOf(kstDay.year, kstDay.month, kstDay.day)
+            .add(Duration(hours: int.tryParse(parts[0]) ?? 0, minutes: int.tryParse(parts[1]) ?? 0))
+            .subtract(Duration(hours: _hoursBeforeStart));
         return work.copyWith(applicationDeadline: deadline);
       }).toList();
 
@@ -638,10 +680,8 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
       }
 
       // [4H.0C-SINGLE-GUARD] updateSlotFull → callableUpdateSlotWorkDetails (서버 identity guard)
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableUpdateSlotWorkDetails',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 30)));
-      await callable.call({
+      // 옛 시간 제한 30초 유지(명세 60초).
+      await AlfitApi.instance.posting.updateSlotWorkDetails({
         'toId': widget.to.id,
         'slotId': slot.id,
         // [impl_29 · J3] 같은 정체(업무·시작·끝)만 이 날짜의 현재 상태를 잇고, 시간·업무를 바꾼 새 정체는 마감·긴급을 비운다.
@@ -652,7 +692,7 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
         'visibleFromMs': visibleFrom?.millisecondsSinceEpoch,
         'clearVisibleFrom': clearVisibleFrom,
         'expectedEditRevision': slot.editRevision, // [STALE-EDIT]
-      });
+      }, const ApiCallOptions(timeout: Duration(seconds: 30)));
 
       _firestoreService.clearCache(toId: widget.to.id);
       if (!mounted) return;
@@ -660,490 +700,6 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
       NavigationHelper.popWithChange(context);
     } catch (e) {
       debugPrint('❌ 슬롯 수정 실패: $e');
-      if (mounted) {
-        if (_isStaleEditConflict(e)) {
-          setState(() => _isSaving = false);
-          await _showStaleEditDialog();
-          return;
-        }
-        ToastHelper.showError(_cfErrorMessage(e) ?? '수정에 실패했습니다');
-      }
-    } finally {
-      if (mounted) setState(() => _isSaving = false);
-    }
-  }
-
-
-  // ============================================================
-  // [POSTING-V2-03G.1] 업무 변경 사전 확인
-  // ============================================================
-
-  /// 이 공고의 지원 현황 원본 조회. 캐시 정책은 [EditApplicationRelations]가 정한다.
-  ///
-  /// 화면을 닫으면 함께 사라진다 — 전역 캐시로 승격하지 않는다.
-  Future<List<Map<String, dynamic>>> _fetchApplications() async {
-    // [CF 이전 2026-07-13] callableGetApplicationsByBiz (Admin SDK, businessId+toId)
-    // [R8-P7.1] cap 에서 잘린 것을 전부로 오해하지 않도록 페이징 헬퍼 경유.
-    // [R7-P1-2.3] 업무 변경의 영향 범위를 세는 조회다. 쓰는 값은 status ·
-    //   workDetailId/wdId · slotId · 시간뿐이라 정원 projection 으로 충분하다.
-    //   사람 이름·연락처를 받지 않는다.
-    return fetchApplicationsByBizPaged({
-      'businessId': widget.to.businessId,
-      'toId': widget.to.id,
-      'purpose': FirestoreService.purposeCapacity,
-      'limit': 2000,
-    }, timeout: const Duration(seconds: 15));
-  }
-
-  /// 서버가 지원서를 업무에 매칭하는 세 가지 방식을 그대로 따른다.
-  ///   · 신규: workDetailId == '업무_시작_종료'
-  ///   · 레거시: workDetailId == 업무명 (시간대 구분 없음 — 보수적으로 일치로 본다)
-  ///   · wdId 직접 매칭
-  bool _appMatchesWork(Map<String, dynamic> app, WorkDetailData work) {
-    final workDetailId = app['workDetailId'];
-    if (workDetailId == work.id) return true;
-    if (workDetailId == work.workType) return true;
-    final wdId = work.wdId;
-    if (wdId != null && app['wdId'] == wdId) return true;
-    return false;
-  }
-
-  bool _isForSlot(Map<String, dynamic> app, String slotId) =>
-      app['slotId'] == slotId;
-
-  /// 슬롯 경로 identity guard가 보는 상태 — 확정까지 포함한다.
-  static const _slotIdentityStatuses = [
-    AppStatus.pending,
-    AppStatus.invited,
-    AppStatus.contractPending,
-    AppStatus.confirmed,
-  ];
-
-  /// 마스터(TO) 경로 identity guard가 보는 상태.
-  ///
-  /// [POSTING-V2-03J.1] CONFIRMED 추가 — 서버 ACTIVE_STATUSES와 같은 집합이다.
-  /// 이전에는 확정자를 blanket이 따로 막았지만, blanket이 좁아지면서
-  /// 이 판정이 확정 근무자의 업무·시간 약속을 지키는 자리가 됐다.
-  static const _toIdentityStatuses = [
-    AppStatus.pending,
-    AppStatus.invited,
-    AppStatus.contractPending,
-    AppStatus.confirmed,
-  ];
-
-  /// 정원을 차지한 상태 — requiredCount 하한.
-  static const _occupancyStatuses = [
-    AppStatus.confirmed,
-    AppStatus.contractPending,
-  ];
-
-  /// [next]로 바꾸려 할 때 서버가 거부할 이유. 막을 이유가 없으면 null.
-  ///
-  /// 스냅샷이 없으면(아직 못 읽었거나 실패) null을 돌려준다 — 사전 안내를
-  /// 포기하는 것이지 허가가 아니다. 서버가 최종 판정을 그대로 한다.
-  String? _workChangeBlockReason(
-    List<Map<String, dynamic>> apps,
-    List<WorkDetailData> next,
-  ) {
-    final nextIds = next.map((w) => w.id).toSet();
-    final removed =
-        _originalWorkDetails.where((w) => !nextIds.contains(w.id)).toList();
-
-    if (widget.isSlotMode) {
-      // 슬롯 경로 — 날짜별로 독립이다. 다른 날짜의 지원자는 이 날짜를 묶지 않는다.
-      final slotIds = widget.isBatchMode
-          ? widget.batchSlots!.map((s) => s.id).toList()
-          : [widget.slot!.id];
-
-      for (final work in removed) {
-        final blocked = apps.any((app) =>
-            _slotIdentityStatuses.contains(app['status']) &&
-            slotIds.any((id) => _isForSlot(app, id)) &&
-            _appMatchesWork(app, work));
-        if (blocked) {
-          return '해당 업무 시간대에 활성 지원자가 있어 업무 구성을 변경할 수 없습니다. '
-              '해당 지원을 먼저 처리해주세요.';
-        }
-      }
-
-      // 필요 인원은 "지원자 존재"가 아니라 **확정 인원 미만**일 때만 막힌다.
-      for (final work in next) {
-        final occupied = apps
-            .where((app) =>
-                _occupancyStatuses.contains(app['status']) &&
-                slotIds.any((id) => _isForSlot(app, id)) &&
-                _appMatchesWork(app, work))
-            .length;
-        if (occupied > 0 && work.requiredCount < occupied) {
-          return "'${work.workType}' 업무의 필요 인원(${work.requiredCount})은 "
-              '현재 확정 인원($occupied)보다 작게 설정할 수 없습니다.';
-        }
-      }
-      return null;
-    }
-
-    // 마스터(TO) 경로.
-    //
-    // [POSTING-V2-03J.1] 서버가 "확정자가 있으면 근무 조건 전체 금지"에서
-    //   필드별 판정으로 바뀌었다. 여기서도 같은 기준을 쓴다 — 서버는 허용하는데
-    //   클라이언트가 먼저 막으면 관리자는 이유를 알 수 없다.
-
-    // 사라지거나 identity가 바뀐 업무 — 확정자도 보호 대상이다.
-    //
-    // [POSTING-V2-03J.3] 업무명이 아니라 **그 업무**에 걸린 지원서만 본다.
-    //   removed의 원소는 _originalWorkDetails에서 왔으므로 work.id는
-    //   변경 전 compositeId다 — 시간·업무명 변경도 옛 identity로 판정된다.
-    //   레거시(workDetailId == 업무명)는 _appMatchesWork가 보수적으로 잡는다.
-    for (final work in removed) {
-      final blocked = apps.any((app) =>
-          _toIdentityStatuses.contains(app['status']) &&
-          _appMatchesWork(app, work));
-      if (blocked) {
-        return "'${work.workType}' 업무에 활성 지원자가 있어 업무 구성을 변경할 수 없습니다. "
-            '해당 지원을 먼저 처리해주세요.';
-      }
-    }
-
-    // 남아 있는 업무의 필드별 판정.
-    for (final work in next) {
-      final orig = _originalWorkDetails.where((o) => o.id == work.id).firstOrNull;
-      if (orig == null) continue; // 새로 추가한 업무 — 기존 약속과 무관하다
-
-      // wdId 교체는 기존 지원서와의 연결을 끊는다 — identity 파괴다.
-      //
-      // [POSTING-V2-03J.3] 판정 기준은 **교체 전** identity(orig)다. 서버와
-      //   마찬가지로 CONTRACT에서는 wdId 자체가 없어 사실상 도달하지 않는다.
-      if (orig.wdId != null && work.wdId != orig.wdId) {
-        final blocked = apps.any((app) =>
-            _toIdentityStatuses.contains(app['status']) &&
-            _appMatchesWork(app, orig));
-        if (blocked) {
-          return "'${work.workType}' 업무에 활성 지원자가 있어 업무 구성을 변경할 수 없습니다. "
-              '해당 지원을 먼저 처리해주세요.';
-        }
-      }
-
-      // 필요 인원은 이미 자리를 차지한 인원 아래로 내릴 수 없다.
-      //
-      // [POSTING-V2-03J.2] 업무명이 아니라 **그 업무**에 걸린 사람만 센다.
-      //   같은 '포장'이어도 09-18과 18-22는 다른 자리다. 서버와 같은 매칭을
-      //   쓴다(_appMatchesWork: compositeId · 레거시 업무명 · wdId).
-      if (work.requiredCount < orig.requiredCount) {
-        final occupied = apps
-            .where((app) =>
-                _occupancyStatuses.contains(app['status']) &&
-                _appMatchesWork(app, work))
-            .length;
-        if (work.requiredCount < occupied) {
-          return "'${work.workType}' 업무의 필요 인원(${work.requiredCount})은 "
-              '현재 확정 인원($occupied)보다 작게 설정할 수 없습니다.';
-        }
-      }
-    }
-    return null;
-  }
-
-  /// 업무를 [next]로 바꾸는 것이 허용되는지 확인하고, 아니면 안내 후 false.
-  ///
-  /// **form에 반영하기 전에** 호출한다 — 다 고쳐 놓고 돌려받는 것이 원래 문제였다.
-  Future<bool> _canApplyWorkChange(List<WorkDetailData> next) async {
-    // 안내용 — 세션 캐시를 쓴다. 낡아도 저장에서 서버가 최종 판정한다.
-    final apps = await _applicationRelations.advisory();
-    if (!mounted) return false;
-    if (apps == null) return true; // 사전 확인 불가 — 서버가 최종 판정한다
-    final reason = _workChangeBlockReason(apps, next);
-    if (reason == null) return true;
-    ToastHelper.showError(reason);
-    return false;
-  }
-
-  /// 저장 payload에 workDetails를 실을지 결정한다.
-  ///
-  /// 서버의 확정자 guard는 **값이 바뀌었는지가 아니라 키가 실렸는지**를 본다.
-  /// 그래서 제목만 고쳐도 workDetails를 늘 함께 보내면, 서버가 허용하는
-  /// 수정까지 '근무 조건 수정'으로 거부됐다.
-  bool _hasWorkDetailsChanged() {
-    final before = WorkDetailData.listToCFPayload(_originalWorkDetails);
-    final after = WorkDetailData.listToCFPayload(_workDetails);
-    if (before.length != after.length) return true;
-    for (var i = 0; i < before.length; i++) {
-      final a = before[i];
-      final b = after[i];
-      if (a.length != b.length) return true;
-      for (final entry in a.entries) {
-        if (!b.containsKey(entry.key) || b[entry.key] != entry.value) return true;
-      }
-    }
-    return false;
-  }
-
-  // [WAGE-GUARD] TO workDetails 변경 전 미확정 근무자 경고 다이얼로그
-  // wageType·breakMinutes·야간설정은 저장 시점 TO값 재참조 — 확정 전 근무자 급여에 영향
-  /// [POSTING-V2-03I.3] 급여 산정에 실제로 쓰이는 조건이 바뀌었는가.
-  ///
-  /// 이전에는 `requiredCount`와 업무 개수 변화까지 이 판정에 들어 있었다.
-  /// 필요 인원은 급여 계산식 어디에도 쓰이지 않는데, 인원만 고쳐도 임금 경고가
-  /// 떴다. 업무 추가·삭제도 마찬가지다 — 그쪽은 03G.1 preflight의 책임이고,
-  /// 남은 업무의 임금 조건이 그대로면 경고할 것이 없다.
-  ///
-  /// `startTime`/`endTime`도 뺀다. 시간 변경은 업무 identity 변경이라
-  /// 활성 지원자가 있으면 03G.1 preflight가 form 반영 전에 막고, 지원자가
-  /// 없으면 이 경고 자체가 뜨지 않는다 — 실질적으로 도달할 수 없는 중복이었다.
-  bool _hasWageFieldsChanged() {
-    // 업무 개수가 다르면 같은 업무끼리 비교할 수 없다. 남아 있는 업무 중
-    // identity가 같은 것만 짝지어 임금 조건 변화를 본다.
-    for (final cur in _workDetails) {
-      final orig =
-          _originalWorkDetails.where((o) => o.id == cur.id).firstOrNull;
-      if (orig == null) continue; // 새로 추가된 업무 — 기존 약속과 무관
-      if (cur.wage != orig.wage ||
-          cur.wageType != orig.wageType ||
-          cur.breakMinutes != orig.breakMinutes ||
-          cur.nightAllowanceApplied != orig.nightAllowanceApplied ||
-          cur.nightIncluded != orig.nightIncluded ||
-          cur.baseHourlyWage != orig.baseHourlyWage ||
-          cur.taxDeductionType != orig.taxDeductionType) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /// [POSTING-V2-03I.4] 레거시 지원서가 스냅샷하지 못한 조건이 바뀐 업무.
-  ///
-  /// 금액·급여유형은 레거시 지원서도 지원 시점 값을 갖고 있으므로 여기 없다 —
-  /// 그 둘은 활성 레거시가 있어도 바꿀 수 있다.
-  ///
-  /// [POSTING-V2-03K.1] "바뀌었는가"(bool)에서 "어느 업무가 바뀌었는가"로
-  /// 바꿨다. 서버는 03K에서 그 업무에 걸린 레거시만 보는데, 클라이언트가
-  /// 공고 전체를 하나로 보면 관계 없는 업무 수정까지 먼저 막는다.
-  ///
-  /// 매칭 기준은 **변경 전** 업무다 — 서버가 슬롯에 저장된 old WD에서
-  /// wdId를 가져오는 것과 같은 이유다.
-  List<WorkDetailData> _legacyProtectedChangedWorks() {
-    final changed = <WorkDetailData>[];
-    for (final cur in _workDetails) {
-      final orig =
-          _originalWorkDetails.where((o) => o.id == cur.id).firstOrNull;
-      if (orig == null) continue;
-      if (cur.breakMinutes != orig.breakMinutes ||
-          cur.nightAllowanceApplied != orig.nightAllowanceApplied ||
-          cur.nightIncluded != orig.nightIncluded ||
-          cur.baseHourlyWage != orig.baseHourlyWage ||
-          cur.taxDeductionType != orig.taxDeductionType) {
-        changed.add(orig);
-      }
-    }
-    return changed;
-  }
-
-  /// [POSTING-V2-03K.1] 이 지원서가 [work]의 급여 조건에 묶여 있는가.
-  ///
-  /// 서버 03K와 같은 의미다. 식별 키(workDetailId·wdId)가 하나라도 있으면
-  /// 기존 [_appMatchesWork]가 그대로 판정한다. 둘 다 없으면 어느 업무인지
-  /// 복원할 근거가 없으므로 보수적으로 걸린 것으로 본다 —
-  /// 슬롯 경로는 슬롯 범위 전체, 마스터 경로는 서버 쿼리가 업무명으로
-  /// 좁혀지므로 업무명 범위까지다.
-  bool _appBoundToWork(Map<String, dynamic> app, WorkDetailData work) {
-    final hasKey = app['workDetailId'] is String || app['wdId'] is String;
-    if (!hasKey) {
-      return widget.isSlotMode || app['selectedWorkType'] == work.workType;
-    }
-    return _appMatchesWork(app, work);
-  }
-
-  Future<bool> _showWageGuardWarning() async {
-    // [POSTING-V2-03G.1 TC2] **매번 다시 읽는다.** 안내용 세션 캐시를 쓰지 않는다.
-    //   FLEX 슬롯 임금에는 서버 가드가 없어 이 경고가 마지막 방어선인데,
-    //   업무를 고치던 몇 분 전 스냅샷으로 '확정자 없음'이라 판단하면
-    //   그 사이 확정된 근무자의 급여 조건이 경고 없이 바뀐다.
-    //   읽기 한 번을 아끼는 것보다 확정 관계의 최신성이 우선이다.
-    final appsRaw = await _applicationRelations.fresh();
-    if (!mounted) return false;
-    if (appsRaw == null) {
-      // [4H.0B-WAGE-01] FAIL CLOSE — 조회 실패 시 저장 차단 (SINGLE/BATCH 서버 가드 없으므로)
-      //   실패를 기억하지 않으므로 다시 저장을 누르면 다시 조회한다.
-      debugPrint('⚠️ WAGE-GUARD 쿼리 실패 (저장 차단)');
-      ToastHelper.showError('지원자 상태를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.');
-      return false;
-    }
-    // [POSTING-V2-03I.1] 경고 대상은 '확정자'가 아니라 **이미 임금을 약속받은 사람 전체**다.
-    //   지원·초대 시점에 서버가 application.wage로 스냅샷을 남기므로,
-    //   PENDING·INVITED도 이번 변경의 영향을 받지 않는다. 같은 안내가 필요하다.
-    //   같은 fresh 응답을 그대로 쓴다 — 추가 조회 없음.
-    const cohortStatuses = [
-      AppStatus.pending,
-      AppStatus.invited,
-      AppStatus.contractPending,
-      AppStatus.confirmed,
-    ];
-    const confirmedStatuses = [AppStatus.confirmed, AppStatus.contractPending];
-    final hasCohort = appsRaw.any((m) => cohortStatuses.contains(m['status']));
-    if (!hasCohort) return true; // 약속된 사람이 없다 — 경고할 것이 없다
-    final hasConfirmed =
-        appsRaw.any((m) => confirmedStatuses.contains(m['status']));
-
-    // [POSTING-V2-03I.4] 스냅샷 이전 지원서는 일부 조건을 지원 시점 값으로
-    //   갖고 있지 않다. 그 조건을 바꾸면 서버가 거부하므로, "기존 지원자의
-    //   조건은 유지됩니다"라고 안내한 뒤 저장을 시도하게 두면 모순이다.
-    //   같은 응답에서 판별한다 — 추가 조회 없음.
-    //
-    // [POSTING-V2-03K.1] **바뀐 업무에 실제로 걸린** 레거시만 본다.
-    //   이전에는 공고 어딘가에 레거시가 있고 어딘가의 조건이 바뀌었으면
-    //   막았다. 서버(03K)는 그 업무의 관계만 보므로, 관계 없는 다른 업무의
-    //   조건 변경을 클라이언트가 먼저 막는 일이 생겼다.
-    final legacyChangedWorks = _legacyProtectedChangedWorks();
-    if (legacyChangedWorks.isNotEmpty) {
-      // 슬롯 경로는 그 날짜의 지원서만 본다 — 서버도 slotId로 좁힌다.
-      final slotIds = widget.isSlotMode
-          ? (widget.isBatchMode
-              ? widget.batchSlots!.map((s) => s.id).toList()
-              : [widget.slot!.id])
-          : const <String>[];
-      final activeLegacy = appsRaw
-          .where((m) =>
-              cohortStatuses.contains(m['status']) &&
-              m['nightAllowanceApplied'] == null &&
-              (!widget.isSlotMode ||
-                  slotIds.any((id) => _isForSlot(m, id))))
-          .toList();
-      final blocked = legacyChangedWorks
-          .any((w) => activeLegacy.any((m) => _appBoundToWork(m, w)));
-      if (blocked) {
-        ToastHelper.showError(
-          '이 공고에는 이전 버전의 지원 기록이 있어 일부 급여 산정 조건을 변경할 수 없습니다. '
-          '해당 지원 관계가 종료된 후 변경해 주세요.',
-        );
-        return false;
-      }
-    }
-
-    if (!mounted) return false;
-    final result = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => StyledDialog(
-        title: '임금 및 급여 산정 조건 변경',
-        subtitle: hasConfirmed ? '이 공고에 확정된 근무자가 있습니다' : '이 공고에 기존 지원자가 있습니다',
-        icon: Icons.warning_amber_rounded,
-        headerColor: AppColors.warning,
-        content: Text(
-          // [POSTING-V2-03I.3] 금액뿐 아니라 휴게시간·야간·연장 단가·공제까지
-          //   지원 시점 조건이 지원서에 저장되므로, 변경은 이후 지원자에게만 적용된다.
-          '임금이나 급여 산정 조건을 변경해도 기존 지원자의 지원 당시 조건은 유지됩니다. '
-          '변경된 조건은 이후 새로 지원하는 사람부터 적용됩니다.'
-          '${hasConfirmed ? '\n이미 확정된 근무자의 약속된 임금과 지급 기준도 변경되지 않습니다.' : ''}'
-          '\n\n계속 저장하시겠습니까?',
-          style: ResponsiveHelper.bodyStyle(ctx, color: AppColors.grey700),
-        ),
-        actions: [
-          StyledDialogButton.cancel(
-            onPressed: () => Navigator.pop(ctx, false),
-          ),
-          StyledDialogButton.primary(
-            text: '계속 저장',
-            onPressed: () => Navigator.pop(ctx, true),
-          ),
-        ],
-      ),
-    );
-    return result == true;
-  }
-
-  Future<void> _saveBatchSlotChanges() async {
-    try {
-      final slots = widget.batchSlots!;
-
-      // [4H.0B-BATCH-01] 배치 저장 전 명시적 확인 — 기존 업무 구성이 교체됨을 고지
-      final confirmed = await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (ctx) => StyledDialog(
-          title: '${slots.length}개 날짜 일괄 적용',
-          icon: Icons.edit_calendar_outlined,
-          headerColor: AppColors.brand,
-          content: Text(
-            '선택한 ${slots.length}개 날짜의 기존 업무 설정이 현재 설정으로 교체됩니다.\n\n'
-            '날짜별로 다르게 설정된 업무·시간·급여도 동일하게 변경됩니다.',
-            style: ResponsiveHelper.bodyStyle(ctx, color: AppColors.grey700),
-          ),
-          actions: [
-            StyledDialogButton.cancel(
-              onPressed: () => Navigator.of(ctx).pop(false),
-            ),
-            StyledDialogButton.primary(
-              text: '일괄 적용',
-              onPressed: () => Navigator.of(ctx).pop(true),
-            ),
-          ],
-        ),
-      );
-      if (!mounted || confirmed != true) return;
-
-      // 공개 설정을 명시적으로 변경했을 때만 draft TO 자동 전환 (이중 호출 방지를 위해 결과 캐싱)
-      if (_slotPublishChanged && widget.to.publishMode == 'draft') {
-        final visibleFroms = slots.map((s) => _calcSlotVisibleFrom(s.date).$1).toList();
-        final anyImmediate = visibleFroms.any((vf) => vf == null);
-        final earliestVisibleFrom = visibleFroms
-            .whereType<DateTime>()
-            .fold<DateTime?>(null, (e, vf) => e == null || vf.isBefore(e) ? vf : e);
-        if (!await _applyTODraftTransition(anyImmediate ? null : earliestVisibleFrom)) return;
-      }
-
-      // [4H.0C-BATCH-GUARD] WriteBatch → callableUpdateSlotWorkDetails (서버 identity guard)
-      // 서버에서 isClosed / duplicate ID / ACTIVE 지원자 검증 후 원자적으로 저장.
-      final batchPayload = <Map<String, dynamic>>[];
-      for (final slot in slots) {
-        final updatedWorkDetails = _workDetails.map((work) {
-          final parts = work.startTime.split(':');
-          if (parts.length != 2) return work;
-          // startTime은 항상 KST — DateTime.utc()로 생성 후 KST→UTC(-9h) 변환
-          final deadline = DateTime.utc(
-            slot.date.year, slot.date.month, slot.date.day,
-            int.tryParse(parts[0]) ?? 0, int.tryParse(parts[1]) ?? 0,
-          ).subtract(const Duration(hours: 9)).subtract(Duration(hours: _hoursBeforeStart));
-          return work.copyWith(applicationDeadline: deadline);
-        }).toList();
-
-        DateTime? slotDeadline;
-        if (updatedWorkDetails.isNotEmpty) {
-          slotDeadline = updatedWorkDetails
-              .where((d) => d.applicationDeadline != null)
-              .map((d) => d.applicationDeadline!)
-              .fold<DateTime?>(null, (earliest, dt) =>
-                  earliest == null || dt.isBefore(earliest) ? dt : earliest);
-        }
-        final (visibleFrom, clearVisibleFrom) = _calcSlotVisibleFrom(slot.date);
-
-        batchPayload.add({
-          'slotId': slot.id,
-          // [impl_21 · Q25 · 2026-11-26] 편집 폼은 **첫 날짜**의 업무 사본에서 시작한다. 예전에는 그 사본의
-          //   마감·긴급 모집 상태까지 모든 날짜에 그대로 보내, 첫 날짜에서 마감한 업무가 다른 날짜에서도 마감되고
-          //   다른 날짜에서만 마감·긴급이던 업무는 그 상태가 지워졌다(서버는 받은 배열을 그대로 쓴다).
-          //   이제 날짜마다 **그 날짜 슬롯의 현재 업무**와 짝지어(같은 업무·시작·끝) 상태 필드만 그 날짜 것으로 둔다.
-          'workDetails': WorkDetailData.listToCFPayload(
-              WorkDetailData.withStatusFrom(updatedWorkDetails, slot.workDetails)),
-          'applicationDeadlineMs': slotDeadline?.millisecondsSinceEpoch,
-          'visibleFromMs': visibleFrom?.millisecondsSinceEpoch,
-          'clearVisibleFrom': clearVisibleFrom,
-          'expectedEditRevision': slot.editRevision, // [STALE-EDIT]
-        });
-      }
-
-      final batchCallable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableUpdateSlotWorkDetails',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 60)));
-      await batchCallable.call({
-        'toId': widget.to.id,
-        'batchUpdates': batchPayload,
-      });
-
-      _firestoreService.clearCache(toId: widget.to.id);
-      if (!mounted) return;
-      ToastHelper.showSuccess('${slots.length}개 날짜가 수정되었습니다');
-      NavigationHelper.popWithChange(context);
-    } catch (e) {
-      debugPrint('❌ 일괄 슬롯 수정 실패: $e');
       if (mounted) {
         if (_isStaleEditConflict(e)) {
           setState(() => _isSaving = false);
@@ -1359,12 +915,12 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
     }
 
     return PopScope(
-      // [F-01-4 수정] 저장 진행 중에는 뒤로가기 차단
+      // 저장 진행 중에는 뒤로가기 차단
       // _saveChanges()에서 _hasChanges=false를 즉시 설정하므로 기존 canPop:!_hasChanges만으로는
       // _isSaving=true인 동안도 canPop=true가 되어 Firestore 작업 중 화면 이탈 허용됨
       canPop: !_hasChanges && !_isSaving,
       onPopInvokedWithResult: (didPop, _) async {
-        // [M1-FIX] 저장 진행 중(_isSaving)에는 다이얼로그 없이 즉시 차단
+        // 저장 진행 중(_isSaving)에는 다이얼로그 없이 즉시 차단
         if (didPop || _isSaving) return;
         final nav = Navigator.of(context);
         final leave = await DialogHelper.showConfirm(
@@ -1382,10 +938,10 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
       child: AppPageScaffold(
         title: appBarTitle,
         actions: [
-          // [M1-FIX] 저장 진행 중에는 알림 화면 이동 차단
+          // 저장 진행 중에는 알림 화면 이동 차단
           _buildNotificationAction(disabled: _isSaving),
         ],
-        // [DU1 구현58 C1 S031] Scaffold 는 키보드가 올라와도 bottomNavigationBar 를 올리지 않는다 — 제목 입력 중
+        // Scaffold 는 키보드가 올라와도 bottomNavigationBar 를 올리지 않는다 — 제목 입력 중
         //   '저장하기' 가 키보드(300) 뒤에 가려졌다(320·2.0 / 360·1.0 실측). create(구현54)와 같은 방식으로 키보드 높이만큼 올린다.
         bottomNavigationBar: Padding(
           padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -1439,7 +995,7 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
                   workStartAvailableFrom: widget.to.workStartAvailableFrom,
                   workStartAvailableUntil: widget.to.workStartAvailableUntil,
                 ),
-                // [DU542b · 감사138 4-5] 같은 뜻의 변경 불가 줄은 위 날짜 선택기 안내 한 곳으로 합쳤다(중복 제거 · 수정 가능 범위 그대로).
+                // 같은 뜻의 변경 불가 줄은 위 날짜 선택기 안내 한 곳으로 합쳤다(중복 제거 · 수정 가능 범위 그대로).
                 SizedBox(height: ResponsiveHelper.spacing(context, 8)),
                 TOTitleSection(titleController: _titleController),
                 SizedBox(height: ResponsiveHelper.spacing(context, 12)),
@@ -1594,7 +1150,7 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
   String? _cfErrorMessage(Object e) {
     // [POSTING-QUOTA-42] 한도·권한 거절을 '수정에 실패했습니다'로 뭉개지 않는다(재개·편집·공개 모두 서버가 판정).
     //   한도는 CF 예외로도, 서비스가 바꾼 Exception('MAX_ACTIVE_TO_LIMIT:N')으로도 온다 — 같은 말을 한다.
-    // [impl_58 · server_296 A3/A4/A6] 허용 밖 항목(TO_FIELD_NOT_ALLOWED) · 정원 · 날짜 거절 — 공고 수정 · 슬롯 단건/일괄 수정 공용.
+    // 허용 밖 항목(TO_FIELD_NOT_ALLOWED) · 정원 · 날짜 거절 — 공고 수정 · 슬롯 단건/일괄 수정 공용.
     //   서버 문구(필드 이름이 섞인 개발 문장)를 그대로 띄우지 않고 code 로 고른 안내를 쓴다.
     if (postingInputRejectMessageOf(e) case final inputMsg?) return inputMsg;
     final raw = e.toString();
@@ -1607,7 +1163,7 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
       if (safeCodes.contains(e.code) && (e.message?.isNotEmpty ?? false)) {
         return e.message;
       }
-      if (e.code == 'permission-denied') {
+      if (e.code == ApiCode.permissionDenied) {
         return '공고 관리 권한이 없습니다.\n공고 관리 권한이 있는 관리자에게 문의하세요.';
       }
     }
@@ -1616,7 +1172,7 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
 
   /// [STALE-EDIT] failed-precondition + "다른 관리자" 메시지 → stale edit 충돌
   bool _isStaleEditConflict(Object e) {
-    if (e is FirebaseFunctionsException && e.code == 'failed-precondition') {
+    if (e is FirebaseFunctionsException && e.code == ApiCode.failedPrecondition) {
       final msg = e.message ?? '';
       return msg.contains('다른 관리자');
     }
@@ -1696,14 +1252,16 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
     final h = int.tryParse(parts[0]);
     final m = int.tryParse(parts[1]);
     if (h == null || m == null) return (null, true);
-    // [TZ-02 FIX] DateTime.utc()로 KST→UTC 명시 변환 — TZ-01(updateSlotsPublishSettings)과 동일 패턴
+    // DateTime.utc로 KST→UTC 명시 변환 — TZ-01(updateSlotsPublishSettings)과 동일 패턴
     // DateTime(y,m,d,h,m)은 기기 로컬 타임존 기준 → UTC 시뮬레이터에서 9시간 오차
     // DateTime.utc(y,m,d,h-9,m)은 "KST h시"를 UTC로 직접 표현 (Dart가 언더플로 자동 처리)
+    // slotDate 는 KST 자정 instant 를 기기 시간대로 읽은 값 — KST 달력일로 바꿔 쓴다.
+    final kstDay = FormatHelper.toKstDate(slotDate);
     var vf = DateTime.utc(
-      slotDate.year, slotDate.month, slotDate.day, h - 9, m,
+      kstDay.year, kstDay.month, kstDay.day, h - 9, m,
     ).subtract(Duration(days: _publishDaysBefore));
     // isBefore 체크: UX 안내 전용 (실제 공개는 CF 서버 시간 기준)
-    if (vf.isBefore(DateTime.now().toUtc())) {
+    if (vf.isBefore(AppClock.now().toUtc())) {
       ToastHelper.showInfo('공개 예정 시간이 지나 즉시 공개로 전환됩니다');
       return (null, true);
     }
@@ -1711,15 +1269,17 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
   }
 
   /// TO가 draft일 때 공개 설정에 따라 자동 전환.
-  /// [H1-FIX] draft→active 한도 우회 차단 — _applyTODraftTransition 경로에서도 assertActiveTOLimit 체크
+  /// draft→active 한도 우회 차단 — _applyTODraftTransition 경로에서도 assertActiveTOLimit 체크
   /// 반환값: true = 전환 성공(또는 예약 설정), false = 한도 초과로 차단됨
   Future<bool> _applyTODraftTransition(DateTime? visibleFrom) async {
     if (visibleFrom == null) {
-      // [PUB-CF] draft → 즉시공개(active) 전환: CF callablePublishTO (maxActiveTOs 서버 강제)
+      // draft → 즉시공개(active) 전환: CF callablePublishTO (maxActiveTOs 서버 강제)
       try {
         await _firestoreService.publishTO(widget.to.id);
       } on FirebaseFunctionsException catch (fe) {
-        if (mounted) ToastHelper.showError('공고를 공개할 수 없습니다: ${fe.message ?? ''}');
+        if (mounted) {
+          ToastHelper.showError(postingPeriodEndedMessageOf(fe) ?? '공고를 공개할 수 없습니다: ${fe.message ?? ''}');
+        }
         return false;
       } on Exception catch (e) {
         if (e.toString().contains('MAX_ACTIVE_TO_LIMIT')) {

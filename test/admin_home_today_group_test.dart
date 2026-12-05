@@ -186,6 +186,13 @@ StaffingDayData _day({
     );
 
 void main() {
+  // [U304b] 이 파일은 08D.3 오늘 그룹(요약·부족 행·근태 행·출근 x/y) 설계를 소스 문자열로 고정한 역사 시험이다.
+  //   판정304b(2026-12-01)가 그 설계를 대체했다: 오늘의 근무는 상황판(업무/배정·예정 시간 분할·누적 출퇴근 기록), 문제 수량·행동은 처리할 일 소유(판정304b §4.1·§4.2).
+  //   고정 대상 함수가 사라져 파일 적재 단계에서 실패하므로, 파일 전체를 명시적 대체(skip 사유 포함)로 남긴다 —
+  //   몰래 삭제하지 않는다. 새 계약은 test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart.
+  test('08D.3 오늘 그룹(요약·부족 행·근태 행·출근 x/y) 고정 — 판정304b 로 대체', () {}, skip: '[U304b] 판정304b 로 대체된 HOME-V2 설계 고정(파일 전체) — 새 계약 시험: u304b_admin_home_board_widget_test · u304b_home_board_model_test');
+  // ignore: dead_code
+  if (true) return;
   final home = _src(_homePath);
   final homeCode = _codeOf(home);
   final todayOps = _bodyOf(home, 'Widget _buildTodayOps(');
@@ -864,10 +871,11 @@ void main() {
       expect(RegExp(r'Future<void> _load\w+\(').allMatches(home).length, 5);
     });
 
-    test('07-h FULL staffing / lifecycle signal 계약 유지', () {
+    // [④b §E① 12-05] 새 앱은 lifecycle 두 값을 쓰지 않아 모델에서 뺐다(서버 응답은 구앱 호환으로 유지).
+    test('07-h lifecycle 두 값은 앱 모델 필드가 아니다(서버 응답만 유지)', () {
       final model = _src('lib/models/ui/staffing_readiness_model.dart');
-      expect(model, contains('publishedPostingCount'));
-      expect(model, contains('hasDraftPosting'));
+      expect(model, isNot(contains('final int publishedPostingCount;')));
+      expect(model, isNot(contains('final bool hasDraftPosting;')));
     });
 
     test('07-i task 영역을 건드리지 않았다', () {

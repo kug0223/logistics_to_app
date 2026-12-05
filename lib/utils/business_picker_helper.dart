@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/core/business_model.dart';
 import '../providers/user_provider.dart';
+import '../permissions/admin_permissions.dart';
 import '../services/firestore_service.dart';
 import '../theme/app_colors.dart';
 import '../utils/dialog_helper.dart';
@@ -17,7 +18,7 @@ import '../utils/text_layout.dart';
 /// 2개+ → 바텀시트 피커 후 반환
 class BusinessPickerHelper {
   ///
-  /// [includeClosed] [BUSINESS-ARCHIVE] 운영을 종료한 사업장도 고를 수 있게 한다.
+  /// [includeClosed] 운영을 종료한 사업장도 고를 수 있게 한다.
   ///   계약·급여·정산·통계·리뷰처럼 **지나간 기록**을 보는 화면은 true 다 —
   ///   운영 종료 뒤에도 이미 일한 건의 급여·계약은 처리해야 한다.
   ///   업무·템플릿처럼 앞으로의 운영을 설정하는 화면은 false(기본).
@@ -34,7 +35,7 @@ class BusinessPickerHelper {
       return null;
     }
 
-    // [R8-P7.4] 조회 실패를 '등록된 사업장이 없습니다'로 바꾸지 않는다.
+    // 조회 실패를 '등록된 사업장이 없습니다'로 바꾸지 않는다.
     //   여기는 공고 등록으로 들어가는 길목이다 — 못 읽은 것을 0개로 말하면
     //   관리자는 사업장이 사라졌다고 읽고 다시 만들려 한다. OrThrow 변형은
     //   이 구분을 위해 이미 있다(AH-V2-01).
@@ -50,7 +51,8 @@ class BusinessPickerHelper {
       } else {
         // CF callableGetMyBusiness 대신 UserProvider에 이미 있는 managedBusinessIds로
         // 병렬 doc.get — CF 콜드스타트(1–3초) 제거, Firestore 오프라인 캐시 활용
-        final managedIds = userProvider.currentUser?.managedBusinessIds ?? [];
+        // [R6 J24] 사장 관리 목록 = 권한 장치의 사실(앱 힌트). 이 선택기는 사장·서브관리자 경로다(슈퍼관리자는 전체 목록 화면).
+        final managedIds = AdminPermissions.fromUserProvider(userProvider).facts.ownedIds;
         businesses =
             await FirestoreService().getBusinessesByIdsOrThrow(managedIds);
       }
@@ -114,9 +116,9 @@ class _BusinessPickerSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // [DU297 BP2] 큰 글자 배치 전환 기준 — DU264·295 와 같다(1.3배 이상).
+    // 큰 글자 배치 전환 기준 — DU264·295 와 같다(1.3배 이상).
     final stacked = MediaQuery.textScalerOf(context).scale(10) >= 13;
-    // [DU297 BP1] 사업장 이름은 낱말 단위(identity), 읽기 이름 원문.
+    // 사업장 이름은 낱말 단위(identity), 읽기 이름 원문.
     Widget nameText(BusinessModel biz) => Text(
           TextLayout.identity(biz.name),
           semanticsLabel: biz.name,
@@ -157,7 +159,7 @@ class _BusinessPickerSheet extends StatelessWidget {
               IconButton(
                 icon: const Icon(Icons.close),
                 onPressed: () => Navigator.pop(context),
-                // [DU297 BP4] compact(40×40) 제거 → 누름 48
+                // compact(40×40) 제거 → 누름 48
                 color: AppColors.grey600,
               ),
             ],
@@ -207,7 +209,7 @@ class _BusinessPickerSheet extends StatelessWidget {
                                     ),
                             ),
                             const SizedBox(width: 16),
-                            // [DU297 BP2] 큰 글자에서는 '운영 종료' 를 이름 아래로
+                            // 큰 글자에서는 '운영 종료' 를 이름 아래로
                             //   (옆에 두면 B320 2.0 이름 칸이 95px 로 줄어 '한빛 분 | 류센터').
                             Expanded(
                               child: stacked && biz.isDeactivated
@@ -223,7 +225,7 @@ class _BusinessPickerSheet extends StatelessWidget {
                                 padding: const EdgeInsets.only(left: 8),
                                 child: closedTag,
                               ),
-                            // [DU297 BP3] 화살표 grey300(1.32) → textTertiary
+                            // 화살표 grey300(1.32) → textTertiary
                             const Icon(Icons.chevron_right,
                                 color: AppColors.textTertiary, size: 20),
                           ],

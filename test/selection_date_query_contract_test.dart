@@ -22,11 +22,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/utils/format_helper.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -68,8 +69,6 @@ String _tsSliceOf(String source, String from, String to) {
 const _cfPath = 'functions/src/index.ts';
 const _appSvcPath = 'lib/services/firestore/application_firestore.dart';
 const _attSvcPath = 'lib/services/firestore/attendance_firestore.dart';
-const _calendarPath =
-    'lib/screens/business_admin/dialogs/pending_approval_calendar_dialog.dart';
 const _fsSvcPath = 'lib/services/firestore_service.dart';
 const _queueSvcPath = 'lib/services/support_review_queue_service.dart';
 const _detailPath = 'lib/widgets/dialogs/worker_detail_dialog.dart';
@@ -204,49 +203,6 @@ void main() {
   });
 
   // ═════════════════════════════════════════════════════════════
-  // 4. 캘린더 — 키·비교·표시가 한 기준
-  // ═════════════════════════════════════════════════════════════
-  group('R1.2.1-04 승인대기 캘린더', () {
-    final cal = _codeOf(_src(_calendarPath));
-
-    test('04-a 그룹 키가 KST', () {
-      expect(cal.contains('FormatHelper.formatDateISO(app.workDate)'), isTrue);
-      expect(cal.contains("DateFormat('yyyy-MM-dd')"), isFalse);
-    });
-
-    test('04-b 오늘/기한지남 판정이 같은 KST 키끼리 비교된다', () {
-      // 전에는 키가 기기 local, todayOnly가 DateTime.utc라 서로 다른 기준끼리
-      // isBefore로 비교되고 있었다.
-      final stats = _bodyOf(cal, 'void _calculateStats()');
-      expect(stats.contains('FormatHelper.formatDateISO(DateTime.now())'), isTrue);
-      expect(stats.contains('DateTime.parse('), isFalse);
-      expect(stats.contains('compareTo(todayKey) < 0'), isTrue);
-    });
-
-    test('04-c 선택한 날짜를 KST calendar date로 넘긴다', () {
-      final body = _bodyOf(cal, 'Widget _buildContent(ThemeData theme)');
-      expect(body.contains('DateTime.utc(parsed.year, parsed.month, parsed.day)'), isTrue);
-      expect(body.contains('_openDayApplicants(date)'), isTrue);
-    });
-
-    test('04-d 날짜 라벨도 KST', () {
-      expect(cal.contains('FormatHelper.formatDateCompact(date)'), isTrue);
-      expect(cal.contains("DateFormat('M/d(E)'"), isFalse);
-    });
-
-    test('04-e 조회 실패를 0건으로 보여주지 않는다', () {
-      expect(cal.contains('_hasLoadError'), isTrue);
-      expect(cal.contains("'승인 대기 현황을 불러오지 못했어요'"), isTrue);
-      // 실패 상태에서 0건 요약 카드를 띄우지 않는다
-      expect(cal.contains('if (!isLoading && !_hasLoadError) _buildSummaryCard()'), isTrue);
-      final svc = _codeOf(_src(_appSvcPath));
-      final b = _after(svc, 'getPendingApplicationsByMonthAndBusiness({', 1500);
-      expect(b.contains('rethrow;'), isTrue);
-      expect(b.contains('return [];'), isFalse);
-    });
-  });
-
-  // ═════════════════════════════════════════════════════════════
   // 5. Applicant review — capability
   // ═════════════════════════════════════════════════════════════
   group('R1.2.1-05 applicant review capability', () {
@@ -255,8 +211,9 @@ void main() {
     test('05-a users 조회의 applicantReview는 canManageTo를 요구한다', () {
       final s = _tsSliceOf(cf, 'export const callableGetUsersBatch = onCall',
           'const BANK_ONLY_FIELDS');
-      expect(s.contains('isApplicantReview && !isSuperAdmin && !isAdmin'), isTrue);
-      expect(s.contains('reviewPerms?.canManageTo !== true'), isTrue);
+      // [R6-T2 J01] 목적별 capability = 공용 인가 인자 — applicantReview 만 canManageTo, 그 밖은 사업장 관계(멤버)만.
+      //   관계(슈퍼·owner·adminIds)는 판정표가 먼저 통과시킨다(옛 !isSuperAdmin && !isAdmin 과 같은 답).
+      expect(s.contains('await authorizeBusiness(callerUid, businessId, isApplicantReview ? {perm: "canManageTo"} : {});'), isTrue);
     });
 
     // [R7-P1-2.3] 아래 셋은 옛 분기 구조를 문자열로 고정하고 있었다.
@@ -365,13 +322,15 @@ void main() {
       //   키에 목적이 들어가므로 축약본과 전체본은 애초에 같은 칸에 못 들어간다.
       final s = _codeOf(_src(_fsSvcPath));
       final b = _after(s, 'getUsersBatch(', 2600);
-      expect(b.contains("String ck(String uid) => purpose == null"), isTrue,
+      // [F317-USERS-SCOPE · 감사317 ①] 키가 '목적|uid' → '세션 세대|호출자|사업장|목적|대상' 으로 넓어졌다.
+      //   목적별 분리(축약본·전체본 다른 칸)라는 이 시험의 불변식은 그대로 — 목적 칸이 키에 남는지 본다.
+      expect(b.contains('String ck(String uid) => _userCacheKey('), isTrue,
           reason: '캐시 키가 목적별로 나뉘어야 한다');
-      expect(b.contains(r"'$purpose|$uid'"), isTrue);
+      expect(b.contains('businessId: businessId, purpose: purpose, targetUid: uid'), isTrue);
       expect(b.contains('_userCache[ck(uid)]'), isTrue);
       expect(b.contains('_userCacheTimestamps[ck(uid)]'), isTrue);
-      // 전체본 키는 그대로 uid — 기존 캐시 semantics 보존.
-      expect(b.contains('purpose == null ? uid :'), isTrue);
+      // 전체본(목적 null)은 목적 칸이 빈 별도 칸 — 축약본과 섞이지 않는다.
+      expect(s.contains(r"'$sessionEpoch|$caller|$businessId|${purpose ?? ''}|$targetUid'"), isTrue);
     });
 
     test('06-f purpose 미지정 호출은 기존 semantics 그대로', () {

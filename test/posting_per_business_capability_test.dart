@@ -19,8 +19,14 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/business_member_model.dart';
+import 'support/perm_source.dart';
+import 'support/server_source.dart';
+import 'support/posting_scope_contract.dart'; // [F2]
 
 const _providerPath = 'lib/providers/user_provider.dart';
+// [R6-C2 · 사실 교정 5] 옛 provider 판정 API(can·canForBusiness·canForAnyBusiness)는 지웠다 — 같은 안전 속성을
+//   판정 장치 한 곳(AdminPermissions._check · checkAny)의 원문으로 확인한다.
+const _permsPath = 'lib/permissions/admin_permissions.dart';
 const _shellPath = 'lib/screens/business_admin/business_admin_shell.dart';
 const _cardPath = 'lib/widgets/admin/cards/admin_to_group_card.dart';
 const _dayPath =
@@ -37,11 +43,15 @@ const _listPath =
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), true, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
-String _codeOf(String b) =>
-    b.split('\n').where((l) => !l.trimLeft().startsWith('//')).join('\n');
+// [R2-T2] 판정 대기 표식(`// judgment-pending: Jxx …`)은 줄 끝 주석이다 — 코드가 아니므로 함께 뺀다(코드 글은 그대로).
+String _codeOf(String b) => b
+    .split('\n')
+    .where((l) => !l.trimLeft().startsWith('//'))
+    .map((l) => l.replaceFirst(RegExp(r'\s*// judgment-pending:.*$'), ''))
+    .join('\n');
 
 String _flat(String b) => b.replaceAll(RegExp(r'\s+'), ' ');
 
@@ -163,13 +173,13 @@ void main() {
     });
 
     test('01-d 소스가 businessId로 조회한다', () {
-      final body = _flat(_codeOf(
-          _bodyOf(_src(_providerPath), 'bool canForBusiness(')));
-      expect(
-          body.contains(
-              'final perms = _subAdminPermissionsByBusinessView[businessId];'),
-          true);
-      expect(body.contains('if (perms == null) return false;'), true);
+      final body = _flat(_codeOf(_bodyOf(_src(_permsPath),
+          'PermissionCheck _check(String? businessId, bool Function(MemberPermissions) test)')));
+      // 대상 사업장 값으로 판정 · 배정 밖 = 거부(fail-closed) · 값 없음은 허용으로 접지 않는다.
+      expect(body.contains('final p = facts.byBusiness[businessId] ??'), true);
+      expect(body.contains('if (!facts.assignedIds.contains(businessId)) return PermissionCheck.denied;'), true);
+      expect(body.contains('if (p != null) return test(p) ? PermissionCheck.allowed : PermissionCheck.denied;'), true);
+      expect(_src(_providerPath).contains('bool canForBusiness('), false, reason: '옛 provider bool 판정 삭제');
     });
   });
 
@@ -251,21 +261,24 @@ void main() {
       final code = _codeOf(_src(_providerPath));
       expect(code.contains('bool _subAdminPermissionsLoaded = false;'), true);
       expect(code.contains('bool get subAdminPermissionsLoaded =>'), true);
-      final body = _flat(_codeOf(
-          _bodyOf(_src(_providerPath), 'bool canForAnyBusiness(')));
-      expect(
-          body.contains('if (!_subAdminPermissionsLoaded) return whenUnknown;'),
-          true);
+      // 하이드레이션 전 = 모름(unknown) — 거부로 수렴하지 않는다(판정 장치 한 곳).
+      final body = _flat(_codeOf(_bodyOf(_src(_permsPath),
+          'PermissionCheck _check(String? businessId, bool Function(MemberPermissions) test)')));
+      expect(body.contains('if (!facts.hydrated) return PermissionCheck.unknown;'), true);
+      expect(_src(_providerPath).contains('bool canForAnyBusiness('), false, reason: '옛 whenUnknown bool 삭제');
     });
   });
 
   // ── §48 flicker 방지 전략 ───────────────────────────────────────
   group('CAP-04 하이드레이션 중 탭이 사라지지 않는다', () {
     test('04-a whenUnknown이 기존 선택-사업장 판정이다', () {
-      final body = _flat(_codeOf(_bodyOf(
-          _src(_providerPath), 'bool get canManagePostingAnywhere =>')));
-      expect(body.contains('whenUnknown: can((p) => p.canManageTo),'), true,
+      // [R6 J22] 옛 provider 게터(canManagePostingAnywhere · whenUnknown)는 지워졌다 — 탭은 AdminPermissions.checkAny 의
+      //   네 상태를 쓰고, 확인된 거부(denied)일 때만 숨긴다. 하이드레이션 전(모름)에는 탭이 그대로 남는다(flicker 없음).
+      final shell = _flat(_codeOf(_src(_shellPath)));
+      expect(shell.contains('if (!perms.checkAny(Perm.manageTo).hidesAffordance) 1,'), true,
           reason: '하이드레이션 전 동작이 기존과 달라지면 새 flicker가 생긴다');
+      expect(_src(_providerPath).contains('bool get hidesAffordance => this == PermissionCheck.denied;'), true);
+      expect(_src('lib/permissions/admin_permissions.dart').contains('Perm.manageTo => p.canManageTo,'), true);
     });
 
     test('04-b 하이드레이션 전 동작이 기존 계약과 같다', () {
@@ -315,15 +328,18 @@ void main() {
       const f = _Fixture(role: _Role.superAdmin);
       expect(f.canManagePostingAnywhere, true);
       expect(f.canForBusiness('anything', (p) => p.canManageTo), true);
-      final body = _flat(
-          _codeOf(_bodyOf(_src(_providerPath), 'bool canForBusiness(')));
-      expect(body.contains('if (user.isBusinessAdmin || user.isSuperAdmin) return true;'),
-          true);
+      // [R6-C2] 슈퍼관리자 = 사업장 문서로 판정하지 않는 허용(판정 장치 _check · checkAny).
+      final body = _flat(_codeOf(_bodyOf(_src(_permsPath),
+          'PermissionCheck _check(String? businessId, bool Function(MemberPermissions) test)')));
+      expect(body.contains('case AdminRole.superAdmin: return PermissionCheck.allowed;'), true);
+      final any = _flat(_codeOf(_bodyOf(_src(_permsPath), 'PermissionCheck checkAny(Perm perm)')));
+      expect(any.contains('case AdminRole.owner: case AdminRole.superAdmin: return PermissionCheck.allowed;'), true);
     });
 
     test('05-e Shell이 새 계약을 쓴다', () {
       final code = _codeOf(_src(_shellPath));
-      expect(code.contains('if (up.canManagePostingAnywhere) 1,'), true);
+      // [R6 J22] 공고 탭 = 배정 범위 전체(AdminPermissions.checkAny · 하나라도 허용) — 확인된 거부일 때만 숨긴다.
+      expect(code.contains('if (!perms.checkAny(Perm.manageTo).hidesAffordance) 1,'), true);
       expect(code.contains('if (up.can((p) => p.canManageTo)) 1,'), false,
           reason: '탭이 선택 사업장 권한으로 회귀했다');
       // [R5-G] 다른 두 탭은 4-state 로 옮겼다 — 감추는 것은 확인된 거부일
@@ -338,12 +354,15 @@ void main() {
   group('CAP-06 카드 액션이 대상 사업장 기준이다', () {
     test('06-a 카드 게이트가 groupItem.businessId를 쓴다', () {
       final code = _flat(_codeOf(_src(_cardPath)));
+      // [R6-T1 J20] 대상 사업장 check(Perm.manageTo) — canDelete 2곳, canManageTo 는 같은 값(canDelete)을 쓴다.
       expect(
-          'up.canForBusiness(widget.groupItem.businessId, (p) => p.canManageTo)'
+          'AdminPermissions.fromUserProvider(up).check(Perm.manageTo, widget.groupItem.businessId) == PermissionCheck.allowed'
               .allMatches(code)
               .length,
-          4,
-          reason: 'canManageTo 2곳 + canDelete 2곳');
+          2,
+          reason: 'canDelete 2곳(canManageTo = canDelete)');
+      expect('final canManageTo = canDelete;'.allMatches(code).length, 2);
+      expect(permAllowedByField('manageTo'), 'canManageTo');
       expect(code.contains('up.can((p) => p.canManageTo)'), false,
           reason: '선택 사업장 판정이 남아 있다');
     });
@@ -374,33 +393,39 @@ void main() {
 
     test('06-d 삭제의 owner/super 예외가 보존됐다', () {
       final code = _flat(_codeOf(_src(_cardPath)));
+      // [R6-T1 J20·J25] owner/super 예외는 AdminPermissions 판정표 안 — 슈퍼 = 허용 · 사업주 = 자기 사업장 허용.
       expect(
-          code.contains('final canDelete = user?.isBusinessAdmin == true || '
-              'user?.isSuperAdmin == true || up.canForBusiness('),
+          code.contains('final canDelete = AdminPermissions.fromUserProvider(up).check(Perm.manageTo, widget.groupItem.businessId)'),
           true);
+      final ap = File('lib/permissions/admin_permissions.dart').readAsStringSync();
+      expect(ap.contains('case AdminRole.superAdmin:\n        return PermissionCheck.allowed;'), true);
+      expect(ap.contains('return facts.ownedIds.contains(businessId) ? PermissionCheck.allowed : PermissionCheck.unknown;'), true);
     });
   });
 
   // ── §52 지원자 다이얼로그 ───────────────────────────────────────
   group('CAP-07 지원자 액션이 대상 사업장 기준이다', () {
     test('07-a DayApplicantsDialog가 보고 있는 사업장으로 판정한다', () {
-      final body = _flat(
-          _codeOf(_bodyOf(_src(_dayPath), 'bool _canForSelectedBiz(')));
-      expect(body.contains('final bizId = _selectedBusinessId;'), true);
-      expect(body.contains('return up.canForBusiness(bizId, check);'), true);
-      expect(body.contains('if (bizId == null || bizId.isEmpty) return up.can(check);'),
-          true, reason: '사업장을 특정할 수 없을 때만 폴백');
+      // [R6-T1 J20] 보고 있는 사업장(_selectedBusinessId)으로 AdminPermissions.check — 사업장을 모르면 '모름'(허용 아님 · fail closed).
+      final code = _flat(_codeOf(_src(_dayPath)));
+      expect(code.contains('bool _canForSelectedBiz(Perm perm) => '
+          'AdminPermissions.of(context, listen: false).check(perm, _selectedBusinessId) == PermissionCheck.allowed;'), true);
+      final ap = File('lib/permissions/admin_permissions.dart').readAsStringSync();
+      expect(ap.contains('if (businessId == null || businessId.isEmpty) return PermissionCheck.unknown;'), true);
     });
 
     test('07-b 확정·거절·일괄확정·계약이 모두 그 helper를 쓴다', () {
       final code = _codeOf(_src(_dayPath));
-      expect('_canForSelectedBiz((p) => p.canManageTo)'.allMatches(code).length,
+      // [R6-T1 J20] 람다 → Perm(같은 플래그 확인).
+      expect('_canForSelectedBiz(Perm.manageTo)'.allMatches(code).length,
           greaterThanOrEqualTo(3));
       expect(
-          '_canForSelectedBiz((p) => p.canManageContract)'
+          '_canForSelectedBiz(Perm.manageContract)'
               .allMatches(code)
               .length,
           greaterThanOrEqualTo(2));
+      expect(permAllowedByField('manageTo'), 'canManageTo');
+      expect(permAllowedByField('manageContract'), 'canManageContract');
       expect(code.contains('up.can((p) => p.canManageTo)'), false);
       expect(code.contains('up.can((p) => p.canManageContract)'), false);
     });
@@ -431,16 +456,18 @@ void main() {
     test('08-a targetPermissions가 UNKNOWN 폴백으로 살아 있다', () {
       final code = _flat(_codeOf(_src(_workPath)));
       expect(code.contains('final MemberPermissions? targetPermissions;'), true);
-      final body = _flat(_codeOf(_bodyOf(_src(_workPath), 'bool _permissionFor(')));
-      expect(body.contains('if (up.subAdminPermissionsLoaded) {'), true);
-      expect(body.contains('final target = widget.targetPermissions; '
-          'if (target != null) return check(target);'), true);
+      // [R6-T1 J20] 판정 = AdminPermissions.check(대상 사업장) — 확인된 답이면 그것, 서브관리자의 '모름'일 때만 알림 snapshot.
+      final body = _flat(_codeOf(_bodyOf(_src(_workPath), 'PermissionCheck _permCheck(')));
+      expect(body.contains('final r = perms.check(perm, widget.toItem.to.businessId); '
+          'if (r != PermissionCheck.unknown || !perms.isSubAdmin) return r;'), true);
+      expect(body.contains('final target = widget.targetPermissions; if (target == null) return r; '
+          'return perm.allowedBy(target) ? PermissionCheck.allowed : PermissionCheck.denied;'), true);
       // canManageTo / canManageContract 둘 다 같은 경로를 쓴다
-      expect(code.contains('bool _canManageTo() => _permissionFor((p) => p.canManageTo);'),
+      expect(code.contains('bool _canManageTo() => _permissionFor(Perm.manageTo);'),
           true);
       expect(
           code.contains(
-              'bool _canManageContract() => _permissionFor((p) => p.canManageContract);'),
+              'bool _canManageContract() => _permissionFor(Perm.manageContract);'),
           true);
     });
 
@@ -456,8 +483,9 @@ void main() {
       final notif =
           _codeOf(_src('lib/screens/common/notification_screen.dart'));
       expect(notif.contains('targetPermissions'), true);
+      // [R6 J22] 사업주·슈퍼 = allowed(역할 판정 PermissionFacts.roleOf).
       expect(
-          notif.contains('if (!up.isSubAdmin) return _AdminAccessResult.allowed;'),
+          _flat(notif).contains('case AdminRole.owner: case AdminRole.superAdmin: return _AdminAccessResult.allowed;'),
           true);
     });
   });
@@ -469,7 +497,7 @@ void main() {
           _codeOf(_bodyOf(_src(_createToPath), 'Future<void> _loadMyBusinesses(')));
       expect(
           body.contains('final allBusinesses = membershipBusinesses '
-              '.where((b) => userProvider.canForBusiness(b.id, (p) => p.canManageTo)) '
+              '.where((b) => (AdminPermissions.fromUserProvider(userProvider).check(Perm.manageTo, b.id) == PermissionCheck.allowed)) '
               '.toList();'),
           true);
     });
@@ -481,10 +509,13 @@ void main() {
           body.contains(
               'final bizIds = userProvider.currentUser?.subAdminBusinessIds ?? [];'),
           true);
+      // [R6 J24] 사장 관리 목록 = AdminPermissions 사실(ownedIds = currentUser.managedBusinessIds 그대로).
       expect(
           body.contains(
-              'final managedIds = userProvider.currentUser?.managedBusinessIds ?? [];'),
+              'final managedIds = AdminPermissions.fromUserProvider(userProvider).facts.ownedIds;'),
           true);
+      expect(File('lib/permissions/admin_permissions.dart').readAsStringSync()
+          .contains('ownedIds: List.unmodifiable(u.managedBusinessIds)'), true);
     });
 
     test('09-c B는 selectable이 아니다 (§30)', () {
@@ -630,12 +661,11 @@ void main() {
   // ── §4, §35, §58 범위 밖 무변경 ─────────────────────────────────
   group('CAP-12 범위 밖 무변경', () {
     test('12-a 기존 can() semantics 무변경 (§4)', () {
-      final body = _flat(_codeOf(_bodyOf(_src(_providerPath), 'bool can(')));
-      expect(
-          body.contains('if (_currentUser?.isBusinessAdmin == true) return true; '
-              'if (_memberPermissions != null) return check(_memberPermissions!); '
-              'return false;'),
+      // [R6-C2] bool 질문은 판정 장치의 '검증된 허용' 하나 — 모름·확인 실패는 false(옛 provider can() 삭제).
+      expect(_flat(_codeOf(_src(_permsPath))).contains(
+              'bool can(Perm perm, String? businessId) => check(perm, businessId) == PermissionCheck.allowed;'),
           true);
+      expect(_src(_providerPath).contains('bool can(bool Function(MemberPermissions p) check)'), false);
     });
 
     test('12-b 선택-사업장 권한과 listener가 남아 있다 (§13)', () {
@@ -647,12 +677,12 @@ void main() {
 
     test('12-c read scope 무변경 (§35)', () {
       // [POSTING-V2-03N.1] scope 결정은 _scopeOf로 옮겨졌다 — 내용은 그대로.
-      final body = _flat(_codeOf(
-          _bodyOf(_src(_ctrlPath), '({List<String>? ids, List<String> unresolved}) _scopeOf(')));
-      expect(body.contains('final s = up.subAdminBusinessesFor((p) => p.canManageTo); '
-          'return (ids: s.allowed, unresolved: s.unresolved);'),
-          true);
-      expect(body.contains('return (ids: user.managedBusinessIds, unresolved: const <String>[]);'), true);
+      // [F2 · R6 J24 — 판정 본문이 _scopeOfStatic → AdminPermissions.scope(Perm.manageTo) 로 옮겨졌다. 같은 뜻을 정본 위치에서(test/support/posting_scope_contract.dart)]
+      final sc = PostingScopeContract.read();
+      expect(sc.singleResolver, true);
+      expect(sc.subAdminByCanManageTo, true);
+      expect(sc.ownerManaged, true);
+      final body = sc.ap;
       // [SUBADMIN-SCOPE.40] 서브관리자 범위 = 공고 권한이 확인된 배정(서버 R5-D2 가 canManageTo 를 요구한다).
       //   서버가 사업장마다 canManageTo 를 요구한다 — 같은 권한으로 좁혀야 목록이 산다.
       expect(body.contains('canManageTo'), true,

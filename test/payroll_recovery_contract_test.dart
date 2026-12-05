@@ -12,11 +12,15 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _src(String p) {
+String _src(String p) =>
+    p == _userHomeMain ? _userHomeFiles.map(_srcOne).join('\n') : _srcOne(p);
+
+String _srcOne(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -146,10 +150,16 @@ void main() {
       expect(home, contains('_reads.documentCorrections()'));
       expect(home, contains('_buildCorrectionTaskCard'));
       final reads = _src('lib/screens/user/user_home_reads.dart');
-      expect(reads,
-          contains('documentCorrections: PayrollCorrectionService.loadMine'));
+      // [F2 · PERF_WHOME — 기본값이 같은 정적 호출을 PerfLog.timed 로 감쌌다(계측만 · 호출 대상 그대로)]
+      expect(reads.replaceAll(RegExp(r'\s+'), ' '),
+          contains("documentCorrections: () => PerfLog.timed('PERF_WHOME.call', 'documentCorrections', PayrollCorrectionService.loadMine)"));
       final svc = _src(_corrSvc);
-      expect(svc, contains('callableGetMyDocumentCorrections'));
+      // [F2 · API 계층 도입 — 서비스는 AlfitApi.profile.getMyDocumentCorrections() 를 부르고, 그 메서드가
+      //   callableGetMyDocumentCorrections 를 부른다(생성 코드). 같은 뜻을 두 고리로 확인]
+      expect(svc, contains('AlfitApi.instance.profile.getMyDocumentCorrections()'));
+      expect(_src('lib/api/generated/profile_api.dart').replaceAll(RegExp(r'\s+'), ' '),
+          contains('getMyDocumentCorrections([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) => '
+              '_t.call(ApiFns.callableGetMyDocumentCorrections'));
     });
 
     test('12 T2 — 알림을 읽거나 지워도 Task 는 남는다', () {
@@ -162,7 +172,9 @@ void main() {
     });
 
     test('13 T4 — 본인 것만 본다', () {
-      expect(myCorr, contains('const workerUid = request.auth.uid'));
+      // [R2-T2] 호출자 uid = requireAuth(request)(common/guard.ts · request.auth.uid 를 돌려준다).
+      expect(myCorr, contains('const workerUid = requireAuth(request);'));
+      expect(File('functions/src/common/guard.ts').readAsStringSync(), contains('return request.auth.uid;'));
       expect(myCorr, contains('.where("workerUid", "==", workerUid)'));
       // 클라이언트가 uid 를 넘기지 않는다.
       expect(_src(_corrSvc), isNot(contains("'workerUid'")));
@@ -251,8 +263,9 @@ void main() {
     });
 
     test('25 U4·§25 — 권한은 canManageWage 다', () {
-      expect(batch, contains('perms.canManageWage'));
-      expect(refresh, contains('perms.canManageWage'));
+      // [R6-T2 J01] 관계 + canManageWage = 공용 인가 한 줄(두 곳 같은 꼴).
+      expect(batch, contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageWage"});'));
+      expect(refresh, contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageWage"});'));
       for (final f in ['canManageWorkers', 'canManageTo']) {
         expect(batch, isNot(contains(f)), reason: f);
         expect(refresh, isNot(contains(f)), reason: f);
@@ -307,3 +320,15 @@ void main() {
     });
   });
 }
+
+// [R1-T2 · 근로자 홈 분할] user_home_screen.dart 는 part 5개(머리·약속·카드·추천·배치)로 나뉘었다 —
+//   같은 화면(같은 라이브러리) 원문으로 이어 읽어 기존 대조의 뜻을 그대로 유지한다.
+const _userHomeMain = 'lib/screens/user/user_home_screen.dart';
+const _userHomeFiles = [
+  _userHomeMain,
+  'lib/screens/user/user_home_header.dart',
+  'lib/screens/user/user_home_hero.dart',
+  'lib/screens/user/user_home_cards.dart',
+  'lib/screens/user/user_home_recommend.dart',
+  'lib/screens/user/user_home_layout.dart',
+];

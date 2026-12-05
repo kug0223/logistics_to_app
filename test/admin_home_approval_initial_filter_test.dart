@@ -1,8 +1,9 @@
-import 'dart:io';
 
 import 'package:ALfit/screens/business_admin/support_review_queue_screen.dart';
 import 'package:ALfit/utils/format_helper.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
+import 'support/perm_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // AH-V2-04C APPROVAL-INITIAL-FILTER
@@ -19,7 +20,8 @@ import 'package:flutter_test/flutter_test.dart';
 const _homePath = 'lib/screens/business_admin/business_admin_home_screen.dart';
 const _queuePath = 'lib/screens/business_admin/support_review_queue_screen.dart';
 
-String _src(String p) => File(p).readAsStringSync();
+// [R6-T2] 관리자 홈 게이트는 Perm 꼴 → 옛 원문 꼴로 보이게(perm_source.homeGateView · 플래그 대응 확인 포함).
+String _src(String p) => homeGateView(p, readRepoSource(p));
 String _codeOf(String b) =>
     b.split('\n').where((l) => !l.trimLeft().startsWith('//')).join('\n');
 
@@ -302,11 +304,12 @@ void main() {
         '_loadStaffingReadiness',
         '_loadTodayAttendance',
       });
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('§16 KST classifier를 되돌리지 않았다', () {
       final f = _dartBody(queue, '_Priority _priorityOf(');
-      expect(f.contains('FormatHelper.toKstDate(DateTime.now())'), isTrue);
+      // [R1-T1 이전 · R1-T2 시험 갱신] 지금 = A6 시계 장치 AppClock.now()(기본 DateTime.now · KST 변환은 그대로).
+      expect(f.contains('FormatHelper.toKstDate(AppClock.now())'), isTrue);
       expect(f.contains('DateTime(now.year, now.month, now.day)'), isFalse);
     });
 
@@ -371,7 +374,7 @@ void main() {
       expect(home.contains('targetLocationLabel()'), isTrue);
       expect(home.contains(r"'근태 확인 $needsAttention건'"), isTrue);
       expect(home.contains('AttendanceReviewHelper.requiresReviewNow('), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('처리할 일 9종 유지', () {
       final rows = _dartBody(home, '_makeActionRows(BuildContext context');

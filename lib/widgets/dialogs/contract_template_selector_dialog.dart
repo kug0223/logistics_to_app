@@ -32,13 +32,33 @@ class ContractTemplateSelectorDialog {
   static Future<List<ContractArticle>?> show(
     BuildContext context, {
     required String businessId,
+  }) async =>
+      (await pick(context, businessId: businessId))?.articles;
+
+  /// [DEFECT1-TEMPLATE] 고른 템플릿의 **조항과 id** 를 함께 돌려준다.
+  ///   [show] 는 조항만 돌려줘 계약 생성 호출부가 `templateId` 를 넘길 길이 없었다 —
+  ///   템플릿을 골라 발송해도 employment_contracts.templateId 가 늘 null 이었다(N 스모크 B4).
+  ///   빈 계약서로 진행 = 조항 [] · id null. 취소 = null.
+  static Future<ContractTemplatePick?> pick(
+    BuildContext context, {
+    required String businessId,
   }) {
-    return DialogHelper.showSheet<List<ContractArticle>?>(
+    return DialogHelper.showSheet<ContractTemplatePick?>(
       context,
       isScrollControlled: true,
       builder: (_) => _SelectorSheet(businessId: businessId),
     );
   }
+}
+
+/// [DEFECT1-TEMPLATE] 템플릿 선택 결과 — 조항 + 템플릿 id(빈 계약서면 null).
+class ContractTemplatePick {
+  final List<ContractArticle> articles;
+  final String? templateId;
+  const ContractTemplatePick({required this.articles, this.templateId});
+
+  /// 빈 계약서로 진행.
+  static const empty = ContractTemplatePick(articles: <ContractArticle>[]);
 }
 
 class _SelectorSheet extends StatefulWidget {
@@ -84,7 +104,7 @@ class _SelectorSheetState extends State<_SelectorSheet> {
 
       if (uid != null) {
         final businesses = await (reads?.myBusinesses ??
-            FirestoreService().getMyBusiness)(uid);
+            FirestoreService().getMyBusinessOrThrow)(uid); // [R6-C2 · J14] 실패 = 아래 catch 의 실패 화면·다시 시도(내 사업장 템플릿만으로 조용히 줄이지 않음)
         if (businesses.isNotEmpty) {
           final allLists = await Future.wait(
             businesses.map((b) =>
@@ -118,7 +138,11 @@ class _SelectorSheetState extends State<_SelectorSheet> {
 
   void _confirm() {
     if (_selectedIndex == null) return;
-    Navigator.pop(context, _templates![_selectedIndex!].articles);
+    final t = _templates![_selectedIndex!];
+    Navigator.pop(
+        context,
+        ContractTemplatePick(
+            articles: t.articles, templateId: t.id.isEmpty ? null : t.id));
   }
 
   @override
@@ -129,7 +153,7 @@ class _SelectorSheetState extends State<_SelectorSheet> {
     return Container(
       constraints: BoxConstraints(maxHeight: maxH),
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: Column(
@@ -223,7 +247,7 @@ class _SelectorSheetState extends State<_SelectorSheet> {
                                 color: selected
                                     ? theme.primaryColor
                                         .withValues(alpha: 0.06)
-                                    : Colors.white,
+                                    : AppColors.textOnDark,
                                 borderRadius:
                                     BorderRadius.circular(12),
                                 border: Border.all(
@@ -330,13 +354,13 @@ class _SelectorSheetState extends State<_SelectorSheet> {
                               borderRadius:
                                   BorderRadius.circular(12)),
                           elevation: 0,
-                          foregroundColor: Colors.white,
+                          foregroundColor: AppColors.textOnDark,
                         ),
                         child: Text(
                           '선택한 템플릿으로 계약서 작성',
                           style: ResponsiveHelper.bodyStyle(context)
                               .copyWith(
-                                  color: Colors.white,
+                                  color: AppColors.textOnDark,
                                   fontWeight: FontWeight.bold),
                         ),
                       ),
@@ -347,7 +371,7 @@ class _SelectorSheetState extends State<_SelectorSheet> {
                     width: double.infinity,
                     child: OutlinedButton(
                       onPressed: () =>
-                          Navigator.pop(context, <ContractArticle>[]),
+                          Navigator.pop(context, ContractTemplatePick.empty),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.grey600,
                         side: const BorderSide(
@@ -405,7 +429,7 @@ class _SelectorSheetState extends State<_SelectorSheet> {
     }
   }
 
-  // ── [UX-P2-03] ALfit 기본 조항 직결 ─────────────────────────
+  // ── ALfit 기본 조항 직결 ─────────────────────────
   // 이전에는 이 버튼이 ContractTemplateListScreen(관리 화면)으로 이동해
   // [추가]→[ALfit 기본]→[유형] 3단계를 더 거치게 했다. 나머지 두 버튼은
   // 그 자리에서 끝나는데 이것만 맥락이 끊겼다.
@@ -508,10 +532,10 @@ class _SelectorSheetState extends State<_SelectorSheet> {
                 icon: const Icon(Icons.upload_file_outlined, size: 16),
                 label: Text('기존 계약서로 시작',
                     style: ResponsiveHelper.smallStyle(context,
-                        color: Colors.white, fontWeight: FontWeight.w600)),
+                        color: AppColors.textOnDark, fontWeight: FontWeight.w600)),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: theme.primaryColor,
-                  foregroundColor: Colors.white,
+                  foregroundColor: AppColors.textOnDark,
                   elevation: 0,
                   padding: EdgeInsets.symmetric(
                       vertical: ResponsiveHelper.spacing(context, 12)),
@@ -528,7 +552,7 @@ class _SelectorSheetState extends State<_SelectorSheet> {
               child: OutlinedButton.icon(
                 onPressed: _startDefaultFromEmpty,
                 icon: const Icon(Icons.auto_awesome_outlined, size: 16),
-                // [RB-02] CreationMethodSheet와 동일 명칭 — 완성된 계약서가 아니라
+                // CreationMethodSheet와 동일 명칭 — 완성된 계약서가 아니라
                 //   작성을 시작하기 위한 참고용 기본 조항임을 이름에서 드러낸다.
                 label: Text('ALfit 기본 조항',
                     style: ResponsiveHelper.smallStyle(context,
@@ -548,7 +572,7 @@ class _SelectorSheetState extends State<_SelectorSheet> {
             // 3) 빈 계약서로 진행
             TextButton(
               onPressed: () =>
-                  Navigator.pop(context, <ContractArticle>[]),
+                  Navigator.pop(context, ContractTemplatePick.empty),
               child: Text(
                 '빈 계약서로 진행',
                 style: ResponsiveHelper.smallStyle(context,

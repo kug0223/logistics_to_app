@@ -14,13 +14,13 @@
  *     FC-E  guard 블록 실행: 좌석 쓰기 전에 throw, 장기는 통과
  */
 'use strict';
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const ts = require('typescript');
 
-const SRC = fs.readFileSync(
-    path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+const SRC = readServerSource();
 
 // ── 원문 추출 ────────────────────────────────────────────────────────────
 /** 선언 시작부터 중괄호 균형이 맞는 지점까지 잘라낸다. */

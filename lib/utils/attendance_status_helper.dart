@@ -6,6 +6,7 @@
 
 import '../models/core/attendance_model.dart';
 import '../models/core/application_model.dart';
+import 'format_helper.dart';
 
 class AttendanceStatusHelper {
   // ── 시간 변환 ──────────────────────────────────────────────
@@ -67,7 +68,7 @@ class AttendanceStatusHelper {
 
   /// 실제 출근이 예정보다 [thresholdMinutes](기본 30)분 이상 이른지
   ///
-  /// [A21 설계] 야간 시프트(예: 예정 시작 00:30, 실제 출근 23:30)에서 자정 넘김 보정을 하지 않는다.
+  /// 야간 시프트(예: 예정 시작 00:30, 실제 출근 23:30)에서 자정 넘김 보정을 하지 않는다.
   /// 이유: 조출은 "같은 근무 시프트 내에서 일찍 출근"을 의미하며, 야간 시프트에서는
   /// checkIn이 scheduledStart보다 항상 크게 나타나므로 오감지 우려가 없다.
   /// (scheduled=30, actual=1410 → 30-1410 < 0 → 조출 아님으로 올바르게 처리)
@@ -220,5 +221,27 @@ class AttendanceStatusHelper {
     } catch (_) {
       return false;
     }
+  }
+
+  // ── [DEFECT1-ROSTER] 근무 시작 전인가 ────────────────────────
+
+  /// 그 KST 근무일([kstDayKey] = `FormatHelper.toKstDate`/`kstDayKeyOfCivil` 키)의
+  /// 예정 시작([scheduledStart] `HH:mm`, KST 벽시계)이 [now] 보다 뒤인가.
+  ///
+  ///   · 미래 날짜 → true · 과거 날짜 → false
+  ///   · 오늘 → 시작 시각 전이면 true · 시각을 못 읽으면 false(시작 전이라 단정하지 않는다)
+  ///   근무 탭(`WorkforceOperationalView._isBeforeStart`)과 같은 판정 — 당일명단 머리
+  ///   '미출근' 이 시작 전 인원을 세어 근무 탭 '미출근 0' 과 어긋났다(N 스모크 N7).
+  static bool isBeforeShiftStart({
+    required DateTime kstDayKey,
+    required String scheduledStart,
+    required DateTime now,
+  }) {
+    final today = FormatHelper.toKstDate(now);
+    if (kstDayKey.isAfter(today)) return true;
+    if (kstDayKey.isBefore(today)) return false;
+    final start = FormatHelper.kstWallClockInstant(kstDayKey, scheduledStart);
+    if (start == null) return false;
+    return now.isBefore(start);
   }
 }

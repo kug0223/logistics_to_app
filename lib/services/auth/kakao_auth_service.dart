@@ -20,10 +20,6 @@ import '../auth_service.dart';
 /// 로그인 수단. 이메일은 후속(§7) — 같은 서버 연결 구조(authLinks)를 쓴다.
 enum LoginProviderKind { kakao, email }
 
-extension LoginProviderKindName on LoginProviderKind {
-  String get wireName => this == LoginProviderKind.kakao ? 'kakao' : 'email';
-}
-
 enum ProviderLoginStatus {
   /// 토큰을 받았다(아직 서버 확인 전).
   success,

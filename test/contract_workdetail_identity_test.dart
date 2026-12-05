@@ -18,13 +18,14 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/work_detail_data.dart';
+import 'support/server_source.dart';
 
 const _cfPath = 'functions/src/index.ts';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String s) =>
@@ -213,11 +214,9 @@ void main() {
 
     test('04-b 클라이언트 배열 수정기는 identity를 바꾸지 않는다', () {
       final svc = _codeOf(_src('lib/services/firestore_service.dart'));
-      expect(svc.contains('_updateWorkDetailInArray('), true);
-      // 호출부 모두 closedAt/emergency만 건드린다.
-      for (final u in const ['clearClosedAt: true', 'clearEmergency: true']) {
-        expect(svc.contains(u), true, reason: u);
-      }
+      // [A0 2026-12-03] 클라이언트 배열 수정기(_updateWorkDetailInArray)와 그 호출부는
+      // 앱 실행 경로에 없어 삭제됐다 — 클라이언트가 업무 배열을 직접 고치는 writer 자체가 없다.
+      expect(svc.contains('_updateWorkDetailInArray('), false);
       // updater가 workType/시간을 바꾸는 호출부가 없다.
       expect(svc.contains('updater: (d) => d.copyWith(workType:'), false);
       expect(svc.contains('updater: (d) => d.copyWith(startTime:'), false);

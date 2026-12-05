@@ -14,11 +14,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/contract_template_model.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), isTrue, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync().replaceAll('\r\n', '\n');
+  return readRepoSource(p).replaceAll('\r\n', '\n');
 }
 
 const _home = 'lib/screens/business_admin/business_admin_home_screen.dart';
@@ -52,7 +53,7 @@ void main() {
     test('CP5-01b 계약 발송도 그 사업장 것만 고른다 (전제)', () {
       final s = _src(_contractDialog);
       expect(
-          s.contains('ContractTemplateSelectorDialog.show(context, '
+          s.contains('ContractTemplateSelectorDialog.pick(context, '
               'businessId: bizId)'),
           isTrue);
     });
@@ -229,13 +230,14 @@ void main() {
       expect(s.contains('String _sealErrorMessage(Object e) {'), isTrue);
       final i = s.indexOf('String _sealErrorMessage(Object e) {');
       final body = s.substring(i, i + 900);
+      // [R5-T2] 코드 문자열은 같은 값의 공용 상수 ApiCode.x 로 비교한다(lib/api/api_code.dart · 값 고정은 test/api/api_code_test.dart).
       for (final code in const [
         'unauthenticated',
-        'permission-denied',
-        'invalid-argument',
+        'permissionDenied',
+        'invalidArgument',
         'unavailable',
       ]) {
-        expect(body.contains("'$code'"), isTrue, reason: code);
+        expect(body.contains('ApiCode.$code'), isTrue, reason: code);
       }
     });
 
@@ -270,7 +272,7 @@ void main() {
     //   적어 뒀다. P4.4C 가 템플릿·고용주 날인을 더했고 P4.4C.1 이 그 판정을
     //   transaction 안에서도 쓸 수 있는 evaluator 로 옮겼다.
     //   기대값을 새 사실로 옮긴다 — 셀을 지우지 않는다.
-    final s = File('functions/src/index.ts').readAsStringSync();
+    final s = readRepoSource('functions/src/index.ts');
     // 등록증(Storage 호출)만 gate 본문에 남았다.
     final gi = s.indexOf('async function assertBusinessPostingReady(');
     expect(gi, greaterThan(-1));

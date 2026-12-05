@@ -1,6 +1,8 @@
 import 'dart:io';
 
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:cloud_functions/cloud_functions.dart' show FirebaseFunctionsException;
+import '../../api/alfit_api.dart';
+import '../../permissions/admin_permissions.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:path_provider/path_provider.dart';
@@ -32,6 +34,9 @@ import '../../widgets/app_select_field.dart';
 import '../../widgets/common/id_document_kind_sheet.dart';
 import 'foreign_id_document_screen.dart';
 import '../../utils/encryption_helper.dart';
+
+part 'document_management_screen_sections.dart';
+part 'document_management_screen_dialogs.dart';
 
 /// 📄 내 서류 관리 화면 (역할별 분기)
 /// - 지원자(USER): 신분증 + 통장 정보
@@ -181,7 +186,7 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
               padding: ResponsiveHelper.listPadding(context),
               children: [
                 // ✅ 역할별 분기
-                if (user.role == UserRole.BUSINESS_ADMIN) ...[
+                if (PermissionFacts.roleOf(user) == AdminRole.owner) ...[
                   // 🏢 관리자: 사업자등록증
                   _buildAdminDocuments(user),
                 ] else ...[
@@ -619,9 +624,8 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
       //    클라이언트 직접 write는 Rules denylist로 막혀 있다.
       _stage('등록하고 있어요');
       newLicensePath = storagePath; // CF 호출 전 Storage orphan 추적
-      await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableRegisterBusinessLicense')
-          .call({'storagePath': storagePath});
+      await ApiTransport.instance.callRaw(ApiFns.callableRegisterBusinessLicense,
+          {'storagePath': storagePath}, timeout: const Duration(seconds: 60));
       newLicensePath = null; // CF 성공 — Storage 정리 불필요
 
       // 3. 업로드·저장 성공 후 기존 이미지 삭제 (best-effort)
@@ -817,16 +821,16 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
 
     // 배지 아이콘/텍스트
     final Widget badgeChild = isComplete
-        ? const Icon(Icons.check_rounded, color: Colors.white, size: 13)
+        ? const Icon(Icons.check_rounded, color: AppColors.textOnDark, size: 13)
         : isError
-            ? const Icon(Icons.priority_high_rounded, color: Colors.white, size: 13)
+            ? const Icon(Icons.priority_high_rounded, color: AppColors.textOnDark, size: 13)
             : isPending
                 ? const Icon(Icons.hourglass_empty_rounded,
-                    color: Colors.white, size: 12)
+                    color: AppColors.textOnDark, size: 12)
                 : Text(
                     '$step',
                     style: const TextStyle(
-                      color: Colors.white,
+                      color: AppColors.textOnDark,
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                       height: 1.0,
@@ -960,11 +964,9 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
       _stage('사진을 올리고 있어요');
       final int attemptSeq;
       try {
-        final begin = await FirebaseFunctions.instanceFor(
-                region: 'asia-northeast3')
-            .httpsCallable('callableBeginIdDocumentSubmission')
-            .call<Map<String, dynamic>>();
-        final seq = (begin.data['attemptSeq'] as num?)?.toInt();
+        final begin = await ApiTransport.instance.callRaw(
+            ApiFns.callableBeginIdDocumentSubmission, null, timeout: const Duration(seconds: 60));
+        final seq = ((begin as Map)['attemptSeq'] as num?)?.toInt();
         if (seq == null || seq <= 0) {
           throw StateError('attemptSeq 없음');
         }
@@ -1003,16 +1005,14 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
       //      판정이 아니다 — 서버가 이 근거로 문서 상태를 정한다.
       _stage('등록하고 있어요');
       newIdCardPath = storagePath; // CF 호출 전 Storage orphan 추적
-      await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableMarkIdCardVerified')
-          .call({
+      await ApiTransport.instance.callRaw(ApiFns.callableMarkIdCardVerified, {
         'storagePath': storagePath,
         'selfCheck': picked.selfCheck,
         'attemptSeq': attemptSeq,
         // [ALFIT-AUTH-KAKAO-ONBOARDING.1 · §5] 국적 미확정 사용자가 고른 서류 종류 — 서버가 후보 종류(1~4/5~8)와
         //   nationalityStatus(domestic · id_document_declared) 판정에 쓴다. 옛 계정은 보내지 않는다(기존 판정 그대로).
         if (documentKind != null) 'documentKind': documentKind,
-      });
+      }, timeout: const Duration(seconds: 60));
       newIdCardPath = null; // CF 성공 — Storage 정리 불필요
 
       // 3. 기존 이미지는 서버가 지운다.
@@ -1032,9 +1032,8 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
       //   서버가 지우지 않는다. 등록 처리가 아직 진행 중이면 정리가 먼저 그 경로를 막는다.
       if (newIdCardPath != null) {
         try {
-          await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-              .httpsCallable('callableDiscardIdCardUpload')
-              .call({'storagePath': newIdCardPath});
+          await ApiTransport.instance.callRaw(ApiFns.callableDiscardIdCardUpload,
+              {'storagePath': newIdCardPath}, timeout: const Duration(seconds: 60));
         } catch (e) {
           debugPrint('⚠️ 업로드 정리 요청 실패 (무시): $e');
         }
@@ -1044,7 +1043,7 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
         //   일반 실패가 아니라 무엇을 하면 되는지 말한다.
         final emptyFile = e is FirebaseFunctionsException &&
             e.details is Map &&
-            (e.details as Map)['code'] == 'ID_CARD_EMPTY';
+            (e.details as Map)['code'] == ApiReason.idCardEmpty;
         ToastHelper.showError(emptyFile
             ? '신분증 사진 파일이 비어 있어요. 다시 찍거나 골라 주세요.'
             : '신분증 등록에 실패했습니다');
@@ -1083,9 +1082,7 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
       if (accountHolder != null && accountHolder.isNotEmpty) {
         payload['accountHolder'] = accountHolder;
       }
-      await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableUpdateBankAccount')
-          .call(payload);
+      await ApiTransport.instance.callRaw(ApiFns.callableUpdateBankAccount, payload, timeout: const Duration(seconds: 60));
 
       await userProvider.refreshCurrentUser();
       if (!mounted) return;
@@ -1103,9 +1100,9 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
       if (mounted) {
         // FirebaseFunctionsException의 code로 원인별 안내 분기
         final msg = switch (code) {
-          'unauthenticated' => '인증에 실패했습니다. 앱을 재시작 후 다시 시도해 주세요.',
-          'permission-denied' => '권한이 없습니다. 지원자 계정으로 로그인 후 이용해 주세요.',
-          'failed-precondition' => '계정 정보가 완전하지 않습니다. 이름을 먼저 등록해 주세요.',
+          ApiCode.unauthenticated => '인증에 실패했습니다. 앱을 재시작 후 다시 시도해 주세요.',
+          ApiCode.permissionDenied => '권한이 없습니다. 지원자 계정으로 로그인 후 이용해 주세요.',
+          ApiCode.failedPrecondition => '계정 정보가 완전하지 않습니다. 이름을 먼저 등록해 주세요.',
           _ => '급여정보 저장에 실패했습니다',
         };
         ToastHelper.showError(msg);
@@ -1136,9 +1133,7 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
 
     try {
       // [HIGH-01] CF callableDeleteIdCard — Firestore 먼저 업데이트 + Storage best-effort 삭제 CF 내부 처리
-      await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableDeleteIdCard')
-          .call({});
+      await ApiTransport.instance.callRaw(ApiFns.callableDeleteIdCard, {}, timeout: const Duration(seconds: 60));
 
       await userProvider.refreshCurrentUser();
       if (!mounted) return;
@@ -1175,9 +1170,7 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
     try {
       // CF callableDeleteBankInfo — Firestore 먼저 업데이트(Admin SDK) + Storage best-effort 삭제
       // isBankbookVerified/bankbookVerifiedAt 초기화도 CF 내부에서 처리
-      await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableDeleteBankInfo')
-          .call({});
+      await ApiTransport.instance.callRaw(ApiFns.callableDeleteBankInfo, {}, timeout: const Duration(seconds: 60));
 
       await userProvider.refreshCurrentUser();
       if (!mounted) return;
@@ -1315,12 +1308,12 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
     return Container(
       padding: EdgeInsets.all(ResponsiveHelper.spacing(context, 16)),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.grey200),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
+            color: AppColors.shadow03,
             blurRadius: 4,
             offset: const Offset(0, 1),
           ),
@@ -1491,1286 +1484,6 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
     }
   }
 
-  /// 📄 신원 확인 카드 — 단층 구조 (Nested Card 금지)
-  /// 아이템 행 + 구분선 + CTA 버튼으로만 구성
-  ///
-  /// [V3 FOREIGN-DOCUMENT-FIRST]
-  ///   외국인 isIdVerified=true: 가입 중 등록된 외국인등록증과 연결됨
-  ///   → 재업로드를 요구하지 않음. 이미지 갱신은 허용 (카드 갱신 등).
-  Widget _buildIdCardSection(UserModel user) {
-    // [BUG-ID-01] 신규 flow는 idCardImagePath만 저장 → idCardImageUrl 없어도 등록 상태 표시
-    final hasIdCard = user.idCardImagePath != null || user.idCardImageUrl != null;
-    // [V3 FOREIGN-DOCUMENT-FIRST] 외국인 여부 & 가입 시 등록 완료 여부
-    final isForeignRegistered = user.isForeign && user.isIdVerified;
-
-    return Container(
-      padding: EdgeInsets.all(ResponsiveHelper.spacing(context, 16)),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.grey200),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 4,
-            offset: const Offset(0, 1),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          // ── 아이템 행 ──────────────────────────────────────────────
-          Row(
-            children: [
-              Icon(
-                Icons.badge_outlined,
-                size: 22,
-                // [DU627b · 판정207 §4] 항목 식별 아이콘 = 장식 → 중립 textSecondary(등록됨) / grey400(미등록) — 행의 강조는 오른쪽 상태 칩 하나.
-                // 예전 infoDark 는 같은 카드의 brand 단추 · 상태 칩 옆 두 번째 파랑이었다(세무 · 급여 계좌 아이콘도 같은 값).
-                color: hasIdCard ? AppColors.textSecondary : AppColors.grey400,
-              ),
-              SizedBox(width: ResponsiveHelper.spacing(context, 12)),
-              // [DU1 구현137 ②] 세무 머리와 같은 Wrap — B 320×2.0 에서 칩 옆 부제가 '주민등록 / 증 또는 운 / 전면허증' 으로 끊겼다(구현136 관측).
-              Expanded(
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  runSpacing: ResponsiveHelper.spacing(context, 6),
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          isForeignRegistered ? '외국인등록증' : '신분증',
-                          style: ResponsiveHelper.bodyStyle(context)
-                              .copyWith(fontWeight: FontWeight.w600),
-                        ),
-                        Text(
-                          isForeignRegistered
-                              ? '가입 시 등록됨 — 갱신 시 재업로드 가능'
-                              : '주민등록증 또는 운전면허증',
-                          style: ResponsiveHelper.tinyStyle(context,
-                              color: isForeignRegistered ? AppColors.successDark : AppColors.textSecondary), // [DU1 구현89] 2.68 → textSecondary
-                        ),
-                      ],
-                    ),
-                    // [DOCUMENT-VERIFICATION-INTEGRITY-R0] 상태를 그대로 말한다.
-                    //
-                    //   예전에는 파일이 있기만 하면 '✓ 등록완료'였다. 인식이
-                    //   실패했든, 이름이 달랐든, 사용자가 경고를 넘겼든 화면은
-                    //   똑같이 초록 체크를 보여줬다 — 그것이 제보된 현상이다.
-                    //   '확인 완료'는 사람이 확인한 경우에만 쓴다.
-                    if (hasIdCard)
-                      _docStatusChip(context, _idCardStatus(user))
-                    else
-                      // [DU1 후속110 S038] 세무 미등록과 같은 중립 표시(⊖ 미등록) — 이 상태 행에는 탭 동작이 없는데
-                      //   chevron 이 '눌러서 이동'처럼 보였다. 등록은 아래 '신분증 등록하기' 버튼이 맡는다.
-                      _docStatusChip(context, _unregisteredStatus),
-                  ],
-                ),
-              ),
-            ],
-          ),
-
-          // ── 구분선 ─────────────────────────────────────────────────
-          Padding(
-            padding: EdgeInsets.symmetric(
-                vertical: ResponsiveHelper.spacing(context, 12)),
-            child: const Divider(
-                height: 1, thickness: 0.5, color: AppColors.grey200),
-          ),
-
-          // [RELEASE-CORRECTION-PRIVACY-INLINE-DISCLOSURE]
-          //   올리기 전에 무엇에 쓰이고 누가 언제 열 수 있는지 먼저 말한다.
-          //   방침 링크를 눌러야만 알 수 있는 상태로 두지 않는다.
-          const PrivacyInlineNotice(
-            disclosure: PrivacyDisclosure.idDocument,
-            icon: Icons.badge_outlined,
-          ),
-          SizedBox(height: ResponsiveHelper.spacing(context, 12)),
-
-          // ── CTA 버튼 ───────────────────────────────────────────────
-          if (hasIdCard)
-            // 완료: 경량 텍스트 링크 행 — "다시 등록하기"는 사진 재촬영/재업로드 의미 명확화
-            Row(
-              children: [
-                TextButton(
-                  onPressed: _isLoading ? null : _uploadIdCardTap,
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    // [DU1 구현129 C128-1] 글자 링크도 터치 최소 48×48(구현128 관측: 높이 N 19 / B 37). 글자·색·배치는 그대로.
-                    minimumSize: const Size(48, 48),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    foregroundColor: AppColors.grey600,
-                  ),
-                  child: Text('다시 등록하기',
-                      style: ResponsiveHelper.smallStyle(context,
-                          color: AppColors.grey600,
-                          fontWeight: FontWeight.w500)),
-                ),
-                const Spacer(),
-                TextButton(
-                  onPressed: _isLoading ? null : _deleteIdCardTap,
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    // [DU1 구현129 C128-1] 글자 링크도 터치 최소 48×48(구현128 관측: 높이 N 19 / B 37). 글자·색·배치는 그대로.
-                    minimumSize: const Size(48, 48),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    // [DU1 구현131 C128-2] 인라인 삭제는 글자 링크(채움 없음)라 낮은 강조이고, 색은 작은 글 대비를 넘는 errorDark —
-                    //   예전 errorFaded(#EF5350)는 흰 카드 위 3.49:1(작은 글 4.5 미만, 구현128 관측). 확인 dialog 의 강한 red 는 그대로다.
-                    foregroundColor: AppColors.errorDark,
-                  ),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.delete_outline, size: 13),
-                    const SizedBox(width: 3),
-                    Text('삭제',
-                        style: ResponsiveHelper.smallStyle(context,
-                            color: AppColors.errorDark,
-                            fontWeight: FontWeight.w500)),
-                  ]),
-                ),
-              ],
-            )
-          else if (user.isNationalityUnconfirmed)
-            // [ALFIT-AUTH-KAKAO-ONBOARDING.1] 국적 미확정(새 계정) — 두 서류를 같은 틀로 받는다는 것을 말한다.
-            _flatPrimaryButton(
-              text: '신분증 · 외국인등록증 등록하기',
-              onPressed: _isLoading ? null : _uploadIdCardTap,
-              icon: Icons.camera_alt,
-            )
-          else
-            // 미등록: 신분증 등록하기 flat primary
-            _flatPrimaryButton(
-              text: '신분증 등록하기',
-              onPressed: _isLoading ? null : _uploadIdCardTap,
-              icon: Icons.camera_alt,
-            ),
-        ],
-      ),
-    );
-  }
-
-  /// 💳 급여정보 준비 카드 — 단층 구조 (Nested Card 금지)
-  /// 완료 조건: 계좌정보(은행+계좌번호) + 통장사본 모두 있어야 등록완료
-  ///
-  /// 6-상태 분기 (verificationStatus 우선, 없으면 문서 존재 여부로 판단):
-  ///   B+ (등록 완료): hasBankAccount && hasBankbookDocument
-  ///   B (계좌만)   : hasBankAccount && !hasBankbookDocument
-  ///   A (미등록)   : !hasBankAccount
-  ///
-  /// [PII-DOC-R1.5.5] bankVerificationStatus 기반 3분기('확인 완료' /
-  ///   '제출 완료' / '확인 필요')를 제거했다. 그 필드에는 값을 쓰는 서버
-  ///   코드가 하나도 없다(남은 것은 legacy 정리용 delete뿐). 아무도 만들지
-  ///   않는 값으로 "확인 완료"라고 말하면 하지 않은 확인을 했다고 하는 것이고,
-  ///   "확인 필요"라고 말하면 해결할 수 없는 할 일을 주는 것이다.
-  ///   남는 것은 사실뿐이다 — 등록됐는가.
-  ///   지급 가능 여부의 canonical 판정은 R1.6 Payroll Readiness가 맡는다.
-  Widget _buildBankInfoSection(UserModel user) {
-    // [V3 FOREIGN HOLDER] user.hasBankAccount getter 사용 — accountHolder 포함
-    final hasBankAccount = user.hasBankAccount;
-    final hasBankbook = user.hasBankbookDocument;
-
-    // ── 우측 상태 뱃지 ────────────────────────────────────────────
-    final Widget statusBadge;
-    if (hasBankAccount && hasBankbook) {
-      // B+: 계좌 + 통장사본 제출 완료.
-      //   [DOCUMENT-VERIFICATION-INTEGRITY-R0] 여기가 '등록완료' 초록 체크였다.
-      //   제출은 확인이 아니다 — 서버가 기록한 상태를 그대로 말한다.
-      statusBadge = _docStatusChip(context, _bankbookStatus(user));
-    } else if (hasBankAccount) {
-      // B: 계좌만 있고 통장사본 없음 — '미등록' 표시 금지 (BANKBOOK-UX-01 수정)
-      statusBadge = Text('계좌 등록됨',
-          style: ResponsiveHelper.smallStyle(context,
-              color: AppColors.textSecondary, fontWeight: FontWeight.w500));
-    } else {
-      // A: 완전 미등록
-      // [DU1 후속110 S038] 세무·신분증 미등록과 같은 중립 표시 — chevron 은 탭 동작 없는 상태 행에 '이동'을 암시했다.
-      statusBadge = _docStatusChip(context, _unregisteredStatus);
-    }
-
-    // ── 부제 텍스트 ────────────────────────────────────────────────
-    // accountNumber는 AES-CBC 암호화 저장 → 복호화 불가 → 전체 노출 금지
-    // bankName은 평문 저장 → 표시 가능
-    final String subText;
-    if (hasBankAccount && hasBankbook) {
-      // B+: V3 완료 — 은행명만 표시 (통장사본 포함 등록 완료)
-      subText = user.bankName ?? '급여 계좌 등록됨';
-    } else if (hasBankAccount) {
-      // B: 계좌만 — 통장사본 미제출
-      subText = '${user.bankName!} · 통장사본 등록 필요';
-    } else {
-      subText = '은행 · 계좌 · 예금주 · 통장사본';
-    }
-
-    // [DU1 구현130 C128-3] 제목 · 은행명 묶음 — 아래 머리 Row 에서 상태에 따라 Wrap / Expanded 로 쓴다(위젯 구성은 예전 Column 그대로).
-    final Widget titleBlock = Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('급여 계좌',
-                        style: ResponsiveHelper.bodyStyle(context)
-                            .copyWith(fontWeight: FontWeight.w600)),
-                    Text(subText,
-                        // [DU1 구현89 S038] 2.68:1 → textSecondary
-                        style: ResponsiveHelper.tinyStyle(context,
-                            color: AppColors.textSecondary)),
-                  ],
-                );
-
-    return Container(
-      padding: EdgeInsets.all(ResponsiveHelper.spacing(context, 16)),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.grey200),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.03),
-            blurRadius: 4,
-            offset: const Offset(0, 1),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          // ── 아이템 행 ──────────────────────────────────────────────
-          Row(
-            children: [
-              Icon(
-                Icons.account_balance_wallet_outlined,
-                size: 22,
-                // 계좌가 등록되면 아이콘 색상 활성화 (통장사본 여부 무관)
-                color: hasBankAccount ? AppColors.textSecondary : AppColors.grey400,
-              ),
-              SizedBox(width: ResponsiveHelper.spacing(context, 12)),
-              // [DU1 구현130 C128-3] 제출 완료에서는 묶음과 상태 칩을 Wrap 으로 — 한 줄에 들어가면 칩이 예전처럼 오른쪽,
-              //   모자라면(좁은 폭 · 큰 글자) 칩이 묶음 아래 줄로 가서 제목 '급여 계좌' 가 음절로 끊기지 않는다
-              //   (구현128 관측: B 320×2.0 에서 '급여 계 / 좌'). 계좌만 · 미등록은 예전 Row 배치 그대로.
-              // [DU1 구현137 ②] 미등록도 Wrap(B 관측: 부제 '통장 / 사본') — 계좌만(통장사본 없음)은 fixture 가 없어 예전 Row 그대로.
-              if (!(hasBankAccount && !hasBankbook))
-                Expanded(
-                  child: Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    runSpacing: ResponsiveHelper.spacing(context, 6),
-                    children: [titleBlock, statusBadge],
-                  ),
-                )
-              else ...[
-                Expanded(child: titleBlock),
-                // 상태 뱃지 (우측)
-                statusBadge,
-              ],
-            ],
-          ),
-
-          // ── 구분선 ─────────────────────────────────────────────────
-          Padding(
-            padding: EdgeInsets.symmetric(
-                vertical: ResponsiveHelper.spacing(context, 12)),
-            child: const Divider(
-                height: 1, thickness: 0.5, color: AppColors.grey200),
-          ),
-
-          // ── CTA ────────────────────────────────────────────────────
-          // [PII-DOC-R1.5.5] isVerified / isMismatch / isReviewRequired
-          //   세 분기를 제거했다. 모두 bankVerificationStatus 값에 걸려
-          //   있었고 그 값을 만드는 서버 코드가 없어 도달 불가였다.
-          //   isVerified 분기의 CTA는 아래 등록 완료 분기와 동일했다.
-          if (hasBankAccount && hasBankbook)
-            // 등록 완료 — 계좌 변경 / 전체 삭제 경량 행
-            Row(
-              children: [
-                TextButton(
-                  onPressed: _isLoading ? null : _showBankEditDialog,
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    // [DU1 구현129 C128-1] 글자 링크도 터치 최소 48×48(구현128 관측: 높이 N 19 / B 37). 글자·색·배치는 그대로.
-                    minimumSize: const Size(48, 48),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    foregroundColor: AppColors.grey600,
-                  ),
-                  child: Text('계좌 변경하기',
-                      style: ResponsiveHelper.smallStyle(context,
-                          color: AppColors.grey600,
-                          fontWeight: FontWeight.w500)),
-                ),
-                const Spacer(),
-                TextButton(
-                  onPressed: _isLoading ? null : _deleteBankInfoTap,
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    // [DU1 구현129 C128-1] 글자 링크도 터치 최소 48×48(구현128 관측: 높이 N 19 / B 37). 글자·색·배치는 그대로.
-                    minimumSize: const Size(48, 48),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    // [DU1 구현131 C128-2] 신분증 삭제와 같은 errorDark(작은 글 대비).
-                    foregroundColor: AppColors.errorDark,
-                  ),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.delete_outline, size: 13),
-                    const SizedBox(width: 3),
-                    Text('삭제',
-                        style: ResponsiveHelper.smallStyle(context,
-                            color: AppColors.errorDark,
-                            fontWeight: FontWeight.w500)),
-                  ]),
-                ),
-              ],
-            )
-          else if (hasBankAccount && !hasBankbook)
-            // B: 계좌만 — 통장사본 등록 유도
-            _flatPrimaryButton(
-              text: '통장사본 등록하기',
-              onPressed: _isLoading ? null : _uploadBankbookImage,
-              icon: Icons.camera_alt,
-            )
-          else
-            // A: 완전 미등록
-            _flatPrimaryButton(
-              text: '급여정보 등록하기',
-              onPressed: _showBankEditDialog,
-              icon: Icons.add,
-            ),
-        ],
-      ),
-    );
-  }
-
-  /// 급여정보 수정 다이얼로그
-  Future<void> _showBankEditDialog() async {
-    // [FC-DOC-02 OWNERSHIP FIX] _BankEditDialog(StatefulWidget)이 customBankCtrl을
-    // 직접 소유하고 State.dispose()에서 해제한다. _accountNumberController는
-    // Dialog가 초기값을 받아 로컬 컨트롤러로 관리하고, 결과를 _BankEditResult로 반환.
-
-    // [V3 FOREIGN HOLDER] isForeign + 기존 accountHolder 전달
-    final user = context.read<UserProvider>().currentUser;
-    // [ALFIT-AUTH-KAKAO-ONBOARDING.1 · server_api_1 §6] 국적 미확정이면 예금주 기준(이름 출처)을 정할 수 없다 —
-    //   서버도 NATIONALITY_UNCONFIRMED 로 거절한다. 입력을 받기 전에 서류 먼저라고 말한다.
-    if (user != null && user.isNationalityUnconfirmed) {
-      ToastHelper.showInfo('신분증 또는 외국인등록증을 먼저 등록해 주세요');
-      return;
-    }
-    final isForeign = user?.isForeign ?? false;
-    final initialAccountHolder = user?.accountHolder;
-
-    final result = await showDialog<_BankEditResult>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => _BankEditDialog(
-        initialBank: _selectedBank,
-        initialAccountNumber: _accountNumberController.text,
-        isForeign: isForeign,
-        initialAccountHolder: initialAccountHolder,
-      ),
-    );
-
-    if (result == null || !mounted) return;
-
-    final previousBank = _selectedBank; // [BUG-ROLLBACK] 실패 시 롤백용 이전 은행명 보존
-    setState(() {
-      _selectedBank = result.bankName;
-      _accountNumberController.text = result.accountNumber; // _saveBankInfo()가 읽는 컨트롤러 동기화
-    });
-    try {
-      // [BUG-ROLLBACK FIX] CLAUDE.md '낙관적 업데이트 실패 시 롤백 필수' 준수
-      // [V3 FOREIGN HOLDER] 외국인이면 result.accountHolder를 CF로 전달
-      await _saveBankInfo(accountHolder: result.accountHolder);
-    } catch (_) {
-      if (mounted) setState(() => _selectedBank = previousBank);
-    }
-  }
-
-  /// 통장사본 업로드
-  /// [AUD-5 ②-3] callable 실패가 '서버가 기록하지 않았음' 이 확정인 오류인가(입력·권한·상태 거절 등).
-  ///   시간 초과 · 연결 끊김 · 내부 오류 · 알 수 없음 · 취소는 결과를 모른다 — false.
-  static bool _bankbookMarkDefinitelyFailed(Object e) =>
-      e is FirebaseFunctionsException &&
-      const {
-        'invalid-argument',
-        'failed-precondition',
-        'permission-denied',
-        'not-found',
-        'unauthenticated',
-        'already-exists',
-        'resource-exhausted',
-        'out-of-range',
-        'unimplemented',
-      }.contains(e.code);
-
-  Future<void> _uploadBankbookImage() async {
-    if (_isLoading) return;
-    final userProvider = context.read<UserProvider>();
-    final user = userProvider.currentUser;
-    if (user == null) return;
-
-    setState(() => _isLoading = true); // 피커 전에 설정 — 피커 도중 이중 탭 방지
-    _stage('사진을 준비하고 있어요'); // [PERF-L42] 압축 구간 단계 문구
-
-    // [R8-P5] orphan 추적을 URL 이 아니라 Storage 경로로 한다 —
-    //   업로드가 더 이상 download URL 을 만들지 않으므로 지울 대상도 경로다.
-    String? newBankbookPath;
-    try {
-      // [V3 FOREIGN HOLDER] 외국인: user.name 기반 예금주 비교 skip (legalName 불일치 오탐)
-      // 내국인: user.name 기반 SOFT 이름 검증 유지
-      final picked = await DocumentUploadHelper.pickAndVerifyBankbook(
-        context,
-        user.isForeign ? null : user.name,
-        expectedAccountNumber: (user.accountNumber?.isEmpty ?? true) ? null : user.accountNumber,
-        // expectedBankName 미사용: 스크린샷 내 은행명 표기가 다양해 오탐 가능성 높음
-      );
-
-      if (picked == null || !mounted) return; // finally가 _isLoading 초기화
-      final imagePath = picked.path;
-
-      // [R7-P4.4E.11B §16] 이전 경로를 여기서 캡처하지 않는다 — 서버가
-      //   검증해서 돌려주는 `previousBankbookPath` 만 삭제 대상이다.
-
-      // 1. 새 이미지 먼저 업로드 — 예외 여부와 무관하게 임시 파일 삭제 보장
-      //
-      // [R8-P5] uploadImage → uploadImageNoUrl.
-      //   uploadImage 는 업로드 뒤 getDownloadURL() 을 한 번 더 부른다.
-      //   DEV 실측 warm 약 250ms 짜리 왕복인데, 그렇게 얻은 URL 로 하는 일이 없다:
-      //     · 통장사본 열람은 callableGetBankbookSignedUrl(1시간 Signed URL) 전용이고
-      //       ([V3] worker_detail_dialog — bankbookImageUrl 직접 노출 금지)
-      //     · callableGetUsersBatch 는 응답에서 이 필드를 지워서 보낸다
-      //   그러면서도 **영구 토큰이 박힌 다운로드 URL** 이 PII 문서에 대해 만들어져
-      //   Firestore 에 저장되고 있었다. 신분증은 [BUG-ID-01] 로 이미 이 경로를 막았다 —
-      //   통장사본만 남아 있었다.
-      _stage('사진을 올리고 있어요');
-      final storagePath = 'users/${user.uid}/bankbook_${DateTime.now().millisecondsSinceEpoch}.jpg';
-      bool uploadOk = false;
-      try {
-        _lastUploadPct = -1; // [PERF-L42] 보낸 비율을 단계 문구로
-        uploadOk = await _storageService.uploadImageNoUrl(imagePath, storagePath,
-            onProgress: _uploadProgress);
-      } finally {
-        // TMP-01: pickAndVerifyBankbook이 반환한 임시 압축 파일.
-        try { await File(imagePath).delete(); } catch (_) {}
-      }
-
-      if (!uploadOk) {
-        if (mounted) ToastHelper.showError('이미지 업로드에 실패했습니다');
-        return;
-      }
-
-      // 2. CF로 통장사본 canonical state 기록 — Admin SDK 경유로 직접 쓰기 차단 준수
-      //    [DOCUMENT-VERIFICATION-INTEGRITY-R0] storagePath 직통 + 기기 확인 근거.
-      //    [R8-P5] imageUrl 미전달 — 서버가 canonical 로 쓰는 값은 storagePath 하나다.
-      _stage('등록하고 있어요');
-      newBankbookPath = storagePath; // CF 호출 전 Storage orphan 추적
-      final markResult = await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableMarkBankbookVerified')
-          .call({
-        'storagePath': storagePath,
-        'selfCheck': picked.selfCheck,
-      });
-      newBankbookPath = null; // CF 성공 — Storage 정리 불필요
-
-      // 3. 기존 이미지 삭제 (best-effort)
-      //
-      // [R7-P4.4E.11B §16·§17] 예전엔 **클라이언트가 자기 로컬 모델의**
-      //   `bankbookImagePath`/`bankbookImageUrl` 을 그대로 믿고 지웠다.
-      //   그 값이 (패치 전에 심어진) 신분증 경로라면 신분증 object 가
-      //   삭제됐다 — 통장사본 교체가 다른 서류를 파괴하는 경로였다.
-      //
-      //   이제 서버가 트랜잭션에서 읽은 값을 통장사본 술어로 검증해
-      //   `previousBankbookPath` 로 돌려준다. 그 값만 지운다.
-      //   경로 문법을 클라이언트에 복제하지 않는다.
-      final prev = (markResult.data is Map)
-          ? (markResult.data as Map)['previousBankbookPath'] as String?
-          : null;
-      // [PERF-L42] 서버(callableMarkBankbookVerified)가 같은 거래에서 옛 경로를 정리 목록에 올리고
-      //   응답 전에 지운다(functions/src/index.ts — arrayUnion(safePrevPath) · await srvDrainBankbookCleanup).
-      //   그래서 평소에는 클라이언트가 같은 파일을 한 번 더 지우지 않는다. 서버가 아직 못 지웠다고 알릴 때만
-      //   (`cleanupPending == true`) 예전처럼 한 번 지운다 — 지워도 지우지 않아도 안전하다(서버가 다시 시도한다).
-      final cleanupPending = (markResult.data is Map) &&
-          (markResult.data as Map)['cleanupPending'] == true;
-      if (cleanupPending && prev != null && prev.isNotEmpty) {
-        try {
-          await _storageService.deleteImage(prev);
-        } catch (e) {
-          debugPrint('⚠️ 기존 통장사본 삭제 실패 (무시): $e');
-        }
-      }
-
-      await userProvider.refreshCurrentUser();
-      if (!mounted) return;
-
-      _hasChanges = true;
-      ToastHelper.showSuccess('통장사본이 등록되었습니다');
-    } catch (e) {
-      // [R8-P5] CF 실패 시 업로드된 통장사본 Storage orphan 방지 (경로 기반 — 신분증과 동일)
-      // [AUD-5 ②-3] 단, **서버가 기록하지 않았다고 확정된 실패**일 때만 지운다. 시간 초과 · 연결 끊김처럼 결과를 모르는
-      //   실패에서 지우면, 서버가 이미 현재 통장사본으로 등록한 파일을 앱이 지워 users 는 '등록' 인데 파일이 없게 됐다.
-      //   결과를 모르면 지우지 않고 users 문서를 다시 읽어 실제로 등록됐는지 확인한다(등록됐으면 성공으로 맞춘다).
-      var committed = false;
-      if (newBankbookPath != null) {
-        if (_bankbookMarkDefinitelyFailed(e)) {
-          try { await _storageService.deleteImage(newBankbookPath); } catch (_) {}
-        } else {
-          try {
-            await userProvider.refreshCurrentUser();
-            committed = userProvider.currentUser?.bankbookImagePath == newBankbookPath;
-          } catch (_) {}
-        }
-      }
-      if (committed) {
-        _hasChanges = true;
-        if (mounted) ToastHelper.showSuccess('통장사본이 등록되었습니다');
-      } else if (mounted) {
-        ToastHelper.showError('통장사본 등록에 실패했습니다');
-      }
-    } finally {
-      if (mounted) setState(() { _isLoading = false; _loadingMessage = null; });
-    }
-  }
-
-  // ============================================================
-  // 공통 UI 헬퍼 위젯
-  // ============================================================
-
-  /// 플랫 기본 버튼 — Gradient 없음, ALfit Blue 단색
-  Widget _flatPrimaryButton({
-    required String text,
-    required VoidCallback? onPressed,
-    IconData? icon,
-  }) {
-    return SizedBox(
-      width: double.infinity,
-      child: ElevatedButton(
-        onPressed: onPressed,
-        style: ElevatedButton.styleFrom(
-          // [DU1 구현89 S038] 옛 #1565C0 이 같은 화면 단계 원(브랜드 #3859E8)·앱 주 행동색과 달랐다 — 브랜드 토큰(흰 글자 5.58:1).
-          backgroundColor: AppColors.brand,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          padding: EdgeInsets.symmetric(
-              vertical: ResponsiveHelper.spacing(context, 10)),  // 14→10: 카드 시각 무게 경감
-          // [DU1 구현89 S038] 실측 48 — 공통 기준 주 버튼 최소 52(여백은 그대로, 최소값만).
-          minimumSize: const Size.fromHeight(52),
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12)),
-          disabledBackgroundColor: AppColors.grey200,
-          disabledForegroundColor: AppColors.grey500,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 18),
-              SizedBox(width: ResponsiveHelper.spacing(context, 6)),
-            ],
-            // [R7-P2-1 후속 H6-D] 320dp·글자 2.0 에서 '신분증 등록하기' 가
-            //   Row 를 0.3px~30px 넘겼다(측정). 아이콘과 함께 놓이는 라벨은
-            //   남는 폭 안에서 줄어들게 한다 — 버튼이 잘려 나가지 않는다.
-            Flexible(
-              child: Text(text,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: ResponsiveHelper.bodyStyle(context,
-                      color: Colors.white, fontWeight: FontWeight.w600)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// 섹션 헤더 (settings_screen.dart 동일 스타일)
-  ///   [DU485] 설정 화면은 DU241 에서 16 bold 본문색 · 아이콘 없음으로 바뀌었는데 여기는 옛 양식(grey500 작은 글자 + 아이콘 · grey50 위 약 2.6)이었다.
-  ///   설정의 `_buildSectionHeader` 와 같은 정의로 맞춘다. 원문 그대로(짧은 두세 낱말).
-  Widget _buildSectionHeader(String title) {
-    return Padding(
-      padding: EdgeInsets.only(left: ResponsiveHelper.spacing(context, 4)),
-      child: Text(
-        title,
-        style: const TextStyle(
-            fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-      ),
-    );
-  }
-
-  /// 안내 배너 (CommonWidgets.infoCard 대체)
-  Widget _buildInfoBanner({
-    required String message,
-    required IconData icon,
-    required Color color,
-  }) {
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: ResponsiveHelper.spacing(context, 14),
-        vertical: ResponsiveHelper.spacing(context, 10),
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: 0.2)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 16, color: color),
-          SizedBox(width: ResponsiveHelper.spacing(context, 8)),
-          Expanded(
-            child: Text(
-              message,
-              style: ResponsiveHelper.tinyStyle(context, color: color),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// FC-DOC-02 OWNERSHIP FIX: _BankEditDialog
-// customBankCtrl + accountNumberCtrl을 Dialog State가 직접 소유하고 dispose().
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _BankEditResult {
-  final String bankName;
-  final String accountNumber;
-  // [V3 FOREIGN HOLDER] 외국인만 사용 — 내국인은 null (CF가 users.name으로 자동 설정)
-  final String? accountHolder;
-  const _BankEditResult({
-    required this.bankName,
-    required this.accountNumber,
-    this.accountHolder,
-  });
-}
-
-class _BankEditDialog extends StatefulWidget {
-  final String? initialBank;
-  final String initialAccountNumber;
-  // [V3 FOREIGN HOLDER] 외국인만 사용 — 내국인은 false
-  final bool isForeign;
-  final String? initialAccountHolder;
-
-  const _BankEditDialog({
-    this.initialBank,
-    required this.initialAccountNumber,
-    this.isForeign = false,
-    this.initialAccountHolder,
-  });
-
-  @override
-  State<_BankEditDialog> createState() => _BankEditDialogState();
-}
-
-class _BankEditDialogState extends State<_BankEditDialog> {
-  late String? _localBank;
-  final _customBankCtrl = TextEditingController();
-  late final TextEditingController _accountNumberCtrl;
-  // [V3 FOREIGN HOLDER] 외국인용 예금주명 컨트롤러
-  late final TextEditingController _accountHolderCtrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _localBank = widget.initialBank;
-    _accountNumberCtrl = TextEditingController(text: widget.initialAccountNumber);
-    _accountHolderCtrl = TextEditingController(text: widget.initialAccountHolder ?? '');
-  }
-
-  @override
-  void dispose() {
-    _customBankCtrl.dispose();
-    _accountNumberCtrl.dispose();
-    _accountHolderCtrl.dispose();
-    super.dispose();
-  }
-
-  String get _effectiveBankName => _localBank == '기타 (직접 입력)'
-      ? _customBankCtrl.text.trim()
-      : (_localBank ?? '');
-
-  bool get _isSaveEnabled {
-    final baseOk = _effectiveBankName.isNotEmpty &&
-        _accountNumberCtrl.text.trim().isNotEmpty;
-    if (!widget.isForeign) return baseOk;
-    // 외국인: 예금주명 필수
-    return baseOk && _accountHolderCtrl.text.trim().isNotEmpty;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return StyledDialog(
-      title: '급여정보 입력',
-      subtitle: '급여 수령에 사용할 계좌 정보를 입력하세요',
-      icon: Icons.account_balance_wallet,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppSelectField<String>(
-            value: _localBank,
-            hintText: '은행 / 증권사를 선택하세요',
-            sheetTitle: '금융기관 선택',
-            searchHint: '은행명을 검색해주세요',
-            labelOf: (b) => b,
-            prefixIcon: Icons.account_balance,
-            // Dialog 안에서 바텀시트를 열 때 루트 Navigator 사용 — Focus/Overlay 중첩 크래시 방지
-            useRootNavigator: true,
-            groups: const [
-              AppSelectGroup(
-                header: '주요 은행',
-                items: ['KB국민은행', '신한은행', 'NH농협은행', '우리은행', '하나은행', 'IBK기업은행'],
-              ),
-              AppSelectGroup(
-                header: '인터넷 은행',
-                items: ['카카오뱅크', '토스뱅크', '케이뱅크'],
-              ),
-              AppSelectGroup(
-                header: '기타 금융기관',
-                items: [
-                  'SC제일은행', '씨티은행', 'KDB산업은행', '수협은행',
-                  '경남은행', '광주은행', '대구은행', '부산은행', '전북은행', '제주은행',
-                  '새마을금고', '신협', '저축은행', '우체국',
-                  '미래에셋증권', '삼성증권', 'NH투자증권', 'KB증권', '한국투자증권',
-                  '키움증권', '신한투자증권', '대신증권', '메리츠증권', '하나증권',
-                  '교보증권', '현대차증권', '유안타증권',
-                  '기타 (직접 입력)',
-                ],
-              ),
-            ],
-            onChanged: (value) => setState(() {
-              _localBank = value;
-              if (value != '기타 (직접 입력)') _customBankCtrl.clear();
-            }),
-          ),
-          // '기타' 선택 시 직접 입력 필드 표시
-          if (_localBank == '기타 (직접 입력)') ...[
-            SizedBox(height: ResponsiveHelper.spacing(context, 12)),
-            CommonWidgets.textField(
-              context: context,
-              controller: _customBankCtrl,
-              label: '금융기관명 직접 입력',
-              hint: '예: OO저축은행, OO캐피탈',
-              icon: Icons.edit_outlined,
-              onChanged: (_) => setState(() {}),
-            ),
-          ],
-          SizedBox(height: ResponsiveHelper.spacing(context, 16)),
-          CommonWidgets.textField(
-            context: context,
-            controller: _accountNumberCtrl,
-            label: '계좌번호',
-            hint: '- 없이 숫자만 입력',
-            icon: Icons.credit_card,
-            keyboardType: TextInputType.number,
-            onChanged: (_) => setState(() {}),
-          ),
-          // [V3 FOREIGN HOLDER] 외국인만 예금주명 입력 필드 표시
-          // 내국인은 CF가 users.name으로 자동 설정
-          if (widget.isForeign) ...[
-            SizedBox(height: ResponsiveHelper.spacing(context, 16)),
-            CommonWidgets.textField(
-              context: context,
-              controller: _accountHolderCtrl,
-              label: '예금주명',
-              hint: '통장에 표시된 예금주명을 입력해주세요',
-              icon: Icons.person_outline,
-              onChanged: (_) => setState(() {}),
-            ),
-          ],
-        ],
-      ),
-      actions: [
-        StyledDialogButton.cancel(
-          onPressed: () => Navigator.pop(context),
-        ),
-        StyledDialogButton.primary(
-          text: '저장',
-          // 은행 선택 + 계좌번호 미입력 시 null → 자동 disabled (grey)
-          // 외국인: 예금주명도 필수 (_isSaveEnabled에서 검증)
-          onPressed: _isSaveEnabled
-              ? () => Navigator.pop(
-                    context,
-                    _BankEditResult(
-                      bankName: _effectiveBankName,
-                      accountNumber: _accountNumberCtrl.text.trim(),
-                      // 외국인만 accountHolder 전달 — 내국인은 null (CF가 name으로 자동)
-                      accountHolder: widget.isForeign
-                          ? _accountHolderCtrl.text.trim()
-                          : null,
-                    ),
-                  )
-              : null,
-        ),
-      ],
-    );
-  }
-}
-
-// ══════════════════════════════════════════════════════════════
-// [PII-B4-R1.4] 세무정보 입력 시트
-//
-//   여기가 전체번호를 손에 쥐는 **유일한 순간**이다. 그래서 신분증
-//   대조도 여기서 한다 — 등록이 끝나면 앱은 그 번호를 다시 알 수 없다.
-//
-//   제출 후에는 컨트롤러를 비우고 시트를 닫는다(§29).
-// ══════════════════════════════════════════════════════════════
-/// [FULL13-REEVAL.2] 위젯 시험용 주입 지점 — Storage·ML Kit·callable 대신 합성 함수를 넣는다.
-///   운영 코드는 이 값을 설정하지 않는다(null 이면 실제 구현).
-@visibleForTesting
-class TaxIdentitySheetHooks {
-  static Future<File?> Function(String storagePath)? download;
-  static Future<Map<String, dynamic>> Function(
-      String imagePath, String expectedName, String expected, bool isForeign)? ocr;
-  static Future<String?> Function(String kind, String value,
-      DocFieldOutcome match, TaxIdDocumentEvidence? evidence)? submit;
-  static Future<ForeignIdOcrResult> Function(String imagePath)? foreignOcr;
-
-  static void reset() {
-    download = null;
-    ocr = null;
-    submit = null;
-    foreignOcr = null;
-  }
-}
-
-/// [FULL13-REEVAL.2] 위젯 시험에서 시트를 직접 띄운다.
-@visibleForTesting
-Widget debugTaxIdentitySheet({
-  required UserModel user,
-  bool isUpdate = false,
-  bool isForeignRecovery = false,
-}) =>
-    _TaxIdentitySheet(
-        user: user, isUpdate: isUpdate, isForeignRecovery: isForeignRecovery);
-
-class _TaxIdentitySheet extends StatefulWidget {
-  const _TaxIdentitySheet({
-    required this.user,
-    required this.isUpdate,
-    this.isForeignRecovery = false,
-  });
-
-  final UserModel user;
-  final bool isUpdate;
-
-  /// [R1.4.1] 수집이 꺼져 있을 때 가입한 외국인의 1회 복구인가.
-  ///   서버가 입력값을 가입 때 만든 신원 지문과 대조한다(번호 확인).
-  ///   [FULL13-REEVAL.2] 그와 별개로, 올라간 등록증이 있으면 그 사진을 다시
-  ///   읽어 문서 대조 근거를 보낸다(대조 버튼·안내 문구는 붙이지 않는다).
-  ///   이름은 독립 근거가 없어 UNASSESSED 로 보낸다.
-  final bool isForeignRecovery;
-
-  @override
-  State<_TaxIdentitySheet> createState() => _TaxIdentitySheetState();
-}
-
-class _TaxIdentitySheetState extends State<_TaxIdentitySheet> {
-  final _frontCtrl = TextEditingController();
-  final _backCtrl = TextEditingController();
-  final _backFocus = FocusNode();
-
-  /// [FULL13-REEVAL.3] 외국인 복구에서만 — 등록증 기재대로 직접 입력하는 영문 이름.
-  ///   비교에만 쓰고 저장하지 않는다.
-  final _legalNameCtrl = TextEditingController();
-
-  bool _busy = false;
-  String? _error;
-
-  /// 신분증 대조 결과 — 하지 않았으면 UNASSESSED다.
-  ///
-  ///   이 값은 **등록 가부를 정하지 않는다**. 서버가 형식·본인인증 정보·
-  ///   검증부호로 판단하고, 이건 "확인이 필요한가"를 말할 뿐이다(§20).
-  DocFieldOutcome _match = DocFieldOutcome.unassessed;
-  bool _checking = false;
-
-  /// [FULL13-REEVAL] 현재 업로드 신분증을 다시 읽은 근거 — 서버가 판정한다.
-  ///   입력이 바뀌면 버린다(그 값에 대한 근거가 아니다).
-  TaxIdDocumentEvidence? _evidence;
-
-  bool get _hasUploadedIdCard =>
-      (widget.user.idCardImagePath?.isNotEmpty ?? false) &&
-      (widget.user.idDocumentVersion ?? 0) > 0;
-
-  /// 본인 Storage 경로의 현재 신분증을 임시 파일로 받는다(호출자가 삭제).
-  ///   쓰기 도중 실패하면 반쯤 쓴 파일을 여기서 지운다.
-  Future<File?> _downloadUploadedIdCard() async {
-    final path = widget.user.idCardImagePath!;
-    final hook = TaxIdentitySheetHooks.download;
-    if (hook != null) return hook(path);
-    final bytes =
-        await FirebaseStorage.instance.ref(path).getData(10 * 1024 * 1024);
-    if (bytes == null) return null;
-    final dir = await getTemporaryDirectory();
-    final file = File(
-        '${dir.path}/tax_idcheck_${DateTime.now().millisecondsSinceEpoch}.jpg');
-    try {
-      await file.writeAsBytes(bytes, flush: true);
-    } catch (_) {
-      try {
-        await file.delete();
-      } catch (_) {/* 없으면 무시 */}
-      rethrow;
-    }
-    return file;
-  }
-
-  Future<Map<String, dynamic>> _ocr(String imagePath) async {
-    if (widget.isForeignRecovery) {
-      // [FULL13-REEVAL.3] 외국인 복구: 가입 때와 같은 등록증 OCR 로 읽고,
-      //   이번에 직접 입력한 영문 이름과 비교한다(저장된 legalName 은 OCR 로 채워졌을
-      //   수 있어 기준으로 쓰지 않는다). 번호는 후보로만 — 판정은 서버가 한다.
-      final fHook = TaxIdentitySheetHooks.foreignOcr;
-      final r = fHook != null
-          ? await fHook(imagePath)
-          : await ForeignIdOcrService.recognizeFromPath(imagePath);
-      final raw = (r.foreignIdRaw ?? '').replaceAll(RegExp(r'\D'), '');
-      return {
-        'identifierOutcome': raw.length == 13
-            ? (raw == _entered ? DocFieldOutcome.matched : DocFieldOutcome.mismatch)
-            : DocFieldOutcome.unreadable,
-        'nameOutcome':
-            ForeignIdOcrService.compareTypedLegalName(_legalNameCtrl.text, r),
-        'identifierCandidates': raw.length == 13 ? <String>[raw] : const <String>[],
-      };
-    }
-    final name = widget.user.name;
-    final hook = TaxIdentitySheetHooks.ocr;
-    if (hook != null) return hook(imagePath, name, _entered, false);
-    return OcrVerificationHelper.verifyIdCardName(
-      imagePath,
-      name,
-      expectedResidentNumber: _entered,
-    );
-  }
-
-  @override
-  void dispose() {
-    _frontCtrl.dispose();
-    _backCtrl.dispose();
-    _backFocus.dispose();
-    _legalNameCtrl.dispose();
-    super.dispose();
-  }
-
-  String get _entered =>
-      '${_frontCtrl.text.trim()}${_backCtrl.text.trim()}'
-          .replaceAll(RegExp(r'\D'), '');
-
-  bool get _canSubmit => _entered.length == 13 && !_busy;
-
-  /// 신분증 사진과 대조. 선택 사항이며, 실패해도 등록을 막지 않는다.
-  ///
-  ///   [FULL13-REEVAL] 신분증이 이미 올라가 있으면 **그 사진**을 다시 읽는다 —
-  ///   새로 찍은 사진은 서버의 현재 문서가 아니다. 그 근거([_evidence])를
-  ///   등록과 함께 보내면 서버가 입력 13자리와 대조해 자동 대조를 다시 적는다.
-  Future<void> _compareWithIdCard() async {
-    if (_entered.length != 13) return;
-    setState(() => _checking = true);
-    File? image;
-    try {
-      final uploaded = _hasUploadedIdCard;
-      image = uploaded
-          ? await _downloadUploadedIdCard()
-          : await ImageHelper.pickAndCompressImage(
-              context,
-              type: ImageType.document,
-              useBottomSheet: true,
-            );
-      if (image == null || !mounted) return;
-      final result = await _ocr(image.path).timeout(
-          const Duration(seconds: 30),
-          onTimeout: () => <String, dynamic>{});
-      if (!mounted) return;
-      // 시간 초과·인식 오류는 "못 읽었다"가 아니라 "판정 안 함"이다 — 근거를 보내지 않는다.
-      final assessed = result.containsKey('identifierOutcome');
-      setState(() {
-        _match = result['identifierOutcome'] as DocFieldOutcome? ??
-            DocFieldOutcome.unassessed;
-        _evidence = (uploaded && assessed)
-            ? TaxIdDocumentEvidence(
-                idDocumentVersion: widget.user.idDocumentVersion!,
-                name: result['nameOutcome'] as DocFieldOutcome? ??
-                    DocFieldOutcome.unassessed,
-                identifierCandidates:
-                    (result['identifierCandidates'] as List<String>?) ??
-                        const <String>[],
-              )
-            : null;
-      });
-    } catch (e) {
-      // 대조 실패는 불일치가 아니다 — 모르는 상태로 둔다(§16·§37).
-      //   [FULL13-REEVAL.2] 다운로드·OCR 실패면 근거도 보내지 않는다.
-      if (mounted) {
-        setState(() {
-          _match = DocFieldOutcome.unassessed;
-          _evidence = null;
-        });
-      }
-    } finally {
-      // 대조용 임시 파일은 업로드하지 않는다 — 여기서 끝난다.
-      try {
-        await image?.delete();
-      } catch (_) {/* 이미 지워졌으면 무시 */}
-      if (mounted) setState(() => _checking = false);
-    }
-  }
-
-  Future<void> _submit() async {
-    if (!_canSubmit) return;
-    FocusScope.of(context).unfocus();
-    // [FULL13-REEVAL] 올라간 신분증이 있는데 아직 대조하지 않았으면 먼저 한다 —
-    //   정상 신청자가 버튼을 몰라서 수동 확인으로 떨어지지 않게. 실패해도 등록은 계속한다.
-    //   [FULL13-REEVAL.2] 외국인 복구도 같다 — 지금 등록증 사진을 다시 읽는다.
-    if (_hasUploadedIdCard && _evidence == null) {
-      await _compareWithIdCard();
-      if (!mounted) return;
-    }
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    final value = _entered;
-    final evidence = _evidence;
-    final kind = widget.isForeignRecovery
-        ? 'recoverForeign'
-        : (widget.isUpdate ? 'update' : 'register');
-    final hook = TaxIdentitySheetHooks.submit;
-    final err = hook != null
-        ? await hook(kind, value, _match, evidence)
-        : widget.isForeignRecovery
-            ? await TaxIdentityService.recoverForeign(value,
-                documentEvidence: evidence)
-            : widget.isUpdate
-                ? await TaxIdentityService.update(value,
-                    documentMatch: _match, documentEvidence: evidence)
-                : await TaxIdentityService.register(value,
-                    documentMatch: _match, documentEvidence: evidence);
-    if (!mounted) return;
-    if (err != null) {
-      setState(() {
-        _busy = false;
-        _error = err;
-      });
-      return;
-    }
-    // [§29] 제출 즉시 입력값을 지운다 — 뒤로 가도 남아 있지 않게.
-    _frontCtrl.clear();
-    _backCtrl.clear();
-    _evidence = null;
-    if (!mounted) return;
-    Navigator.pop(context, true);
-  }
-
-  ({String text, Color color})? get _matchHint => switch (_match) {
-        DocFieldOutcome.matched =>
-          (text: '신분증의 번호와 같습니다', color: AppColors.successDark),
-        // [DU281 TX3] errorFaded(#EF5350 3.49) → errorDark, grey600 → 보조색
-        DocFieldOutcome.mismatch => (
-            text: '신분증의 번호와 다릅니다. 입력값을 확인해주세요',
-            color: AppColors.errorDark
-          ),
-        DocFieldOutcome.unreadable => (
-            text: '신분증에서 번호를 읽지 못했습니다. 등록은 계속할 수 있어요',
-            color: AppColors.textSecondary
-          ),
-        DocFieldOutcome.unassessed => null,
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    final hint = _matchHint;
-    // [DU281 TX7] 320·2.0 에서 내용이 아래로 305px(키보드가 뜨면 585px) 넘쳐 입력칸·'등록하기'에 닿지 못했다 —
-    //   내용을 스크롤 안에 둔다(키보드 높이만큼 아래 여백은 그대로).
-    return SingleChildScrollView(
-      child: Padding(
-      padding: EdgeInsets.only(
-        left: ResponsiveHelper.spacing(context, 20),
-        right: ResponsiveHelper.spacing(context, 20),
-        top: ResponsiveHelper.spacing(context, 20),
-        bottom: MediaQuery.of(context).viewInsets.bottom +
-            ResponsiveHelper.spacing(context, 20),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // [DU281 TX1] 기본 grey700 15 → 시트 제목(subtitle bold 본문색, O057 과 같다). 낱말 단위.
-          Text(TextLayout.keepWords(widget.isUpdate ? '세무정보 수정' : '세무정보 등록'),
-              semanticsLabel: widget.isUpdate ? '세무정보 수정' : '세무정보 등록',
-              style: ResponsiveHelper.subtitleStyle(context)
-                  .copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
-          SizedBox(height: ResponsiveHelper.spacing(context, 6)),
-          // [DU281 r1] 낱말 단위(B320 '쓰이/는'·'다/시')
-          Text(
-            TextLayout.keepWords(widget.isForeignRecovery
-                ? '가입할 때 확인한 외국인등록번호를 한 번 더 입력해주세요.\n'
-                    '가입 정보와 같은 번호일 때만 등록됩니다.'
-                : '소득신고·원천징수에 쓰이는 주민등록번호입니다.\n'
-                    '등록한 번호는 화면에 다시 표시되지 않습니다.'),
-            // [DU281 TX2] grey600(4.61) → 보조색
-            style:
-                ResponsiveHelper.smallStyle(context, color: AppColors.textSecondary),
-          ),
-          SizedBox(height: ResponsiveHelper.spacing(context, 12)),
-          // [RELEASE-CORRECTION-PRIVACY-INLINE-DISCLOSURE]
-          //   번호를 입력받기 **전에** 민감정보라는 점과, 사업장 관리자가
-          //   어떤 조건에서 열 수 있는지를 말한다. 동의 게이트가 아니라 고지다.
-          const PrivacyInlineNotice(
-            disclosure: PrivacyDisclosure.taxIdentity,
-            icon: Icons.lock_outline,
-          ),
-          SizedBox(height: ResponsiveHelper.spacing(context, 16)),
-          // [DU282 DF1] 큰 글자: 두 칸을 나란히 두면 '앞 6자리' 값이 칸보다 넓어 앞이 잘려 보였다
-          //   (320·2.0 칸 89.1 < 글자 109.6, '00101'). 위아래로 둔다 — 입력 순서·포커스 이동·가림은 같다.
-          //   기본 배율은 기존 가로 배치 그대로(DU274·DU276 과 같은 큰 글자 전환 기준).
-          if (MediaQuery.textScalerOf(context).scale(10) >= 13)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _digitField(_frontCtrl, 6, '앞 6자리',
-                    autofocus: true,
-                    onFilled: () => _backFocus.requestFocus()),
-                SizedBox(height: ResponsiveHelper.spacing(context, 12)),
-                _digitField(_backCtrl, 7, '뒤 7자리',
-                    focusNode: _backFocus, obscure: true),
-              ],
-            )
-          else
-          Row(
-            children: [
-              Expanded(
-                flex: 6,
-                child: _digitField(_frontCtrl, 6, '앞 6자리',
-                    autofocus: true,
-                    onFilled: () => _backFocus.requestFocus()),
-              ),
-              Padding(
-                padding: EdgeInsets.symmetric(
-                    horizontal: ResponsiveHelper.spacing(context, 8)),
-                child: const Text('-'),
-              ),
-              Expanded(
-                flex: 7,
-                child: _digitField(_backCtrl, 7, '뒤 7자리',
-                    focusNode: _backFocus, obscure: true),
-              ),
-            ],
-          ),
-          // [FULL13-REEVAL.3] 외국인 복구 — 영문 이름을 등록증 기재대로 한 번 입력한다.
-          //   지금 올라간 등록증의 이름과 비교하는 데만 쓰고 저장하지 않는다.
-          if (widget.isForeignRecovery) ...[
-            SizedBox(height: ResponsiveHelper.spacing(context, 12)),
-            TextField(
-              controller: _legalNameCtrl,
-              textCapitalization: TextCapitalization.characters,
-              decoration: const InputDecoration(
-                labelText: '영문 이름 (등록증 기재대로)',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-              onChanged: (_) => setState(() => _evidence = null),
-            ),
-          ],
-          if (hint != null) ...[
-            SizedBox(height: ResponsiveHelper.spacing(context, 10)),
-            // [DU281 r2] 낱말 단위(B320 '다릅니/다'). 읽기 이름은 원문.
-            Text(TextLayout.keepWords(hint.text),
-                semanticsLabel: hint.text,
-                style: ResponsiveHelper.smallStyle(context, color: hint.color)), // [DU281 TX3] tiny → small
-          ],
-          if (_error != null) ...[
-            SizedBox(height: ResponsiveHelper.spacing(context, 10)),
-            Text(TextLayout.keepWords(_error!),
-                semanticsLabel: _error,
-                // [DU281 TX4] tiny errorFaded(3.49) → small errorDark · [r2] 낱말 단위
-                style: ResponsiveHelper.smallStyle(context,
-                    color: AppColors.errorDark)),
-          ],
-          SizedBox(height: ResponsiveHelper.spacing(context, 14)),
-          // 대조는 선택이다. 건너뛰어도 등록은 된다 — 확인은 나중에
-          // 관리자가 신분증 원본과 직접 한다(§37).
-          //
-          // [R1.4.1] 외국인 복구에는 붙이지 않는다. 서버가 가입 때 만든
-          //   신원 지문과 직접 대조하므로 OCR보다 확실하다.
-          if (!widget.isForeignRecovery) TextButton.icon(
-            onPressed: (_entered.length == 13 && !_checking && !_busy)
-                ? _compareWithIdCard
-                : null,
-            icon: _checking
-                ? const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.badge_outlined, size: 16),
-            label: Text(_checking ? '확인 중…' : '신분증 사진으로 확인 (선택)'),
-            // [DU281 TX5] padding 0(터치 48 미만)·글자색 직접 지정(누를 수 없을 때도 같은 색) →
-            //   대표색 글자 버튼 48, 스타일은 textStyle 로(비활성은 테마 비활성색)
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.brand,
-              minimumSize: const Size(48, 48),
-              padding: EdgeInsets.symmetric(horizontal: ResponsiveHelper.spacing(context, 4)),
-              textStyle: ResponsiveHelper.smallStyle(context, fontWeight: FontWeight.w600),
-            ),
-          ),
-          SizedBox(height: ResponsiveHelper.spacing(context, 14)),
-          SafeArea(
-            top: false,
-            child: SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _canSubmit ? _submit : null,
-                // [DU281 TX6] 대표색 52, 비활성 grey200 위 보조색(DU280 과 같다)
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.brand,
-                  foregroundColor: Colors.white,
-                  disabledBackgroundColor: AppColors.grey200,
-                  disabledForegroundColor: AppColors.textSecondary,
-                  elevation: 0,
-                  minimumSize: const Size.fromHeight(52),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                child: _busy
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white))
-                    : Text(widget.isUpdate ? '수정하기' : '등록하기'),
-              ),
-            ),
-          ),
-        ],
-      ),
-      ),
-    );
-  }
-
-  Widget _digitField(
-    TextEditingController ctrl,
-    int len,
-    String label, {
-    bool autofocus = false,
-    bool obscure = false,
-    FocusNode? focusNode,
-    VoidCallback? onFilled,
-  }) =>
-      TextField(
-        controller: ctrl,
-        focusNode: focusNode,
-        autofocus: autofocus,
-        obscureText: obscure,
-        keyboardType: TextInputType.number,
-        maxLength: len,
-        // [§29] 복사·붙여넣기 메뉴를 열지 않는다.
-        enableInteractiveSelection: false,
-        decoration: InputDecoration(
-          labelText: label,
-          counterText: '',
-          border: const OutlineInputBorder(),
-          isDense: true,
-        ),
-        onChanged: (v) {
-          // 입력이 바뀌면 이전 대조 결과는 더 이상 이 값에 대한 것이 아니다.
-          setState(() {
-            _match = DocFieldOutcome.unassessed;
-            _evidence = null;
-          });
-          if (v.length == len) onFilled?.call();
-        },
-      );
+  /// part 파일(extension)에서 화면을 다시 그릴 때 쓰는 통로 — setState 와 같다(R2-T2 분할).
+  void _rebuild(VoidCallback fn) => setState(fn);
 }

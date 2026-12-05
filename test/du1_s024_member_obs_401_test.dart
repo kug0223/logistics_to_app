@@ -439,7 +439,10 @@ void main() {
             'b1': [_invite('b1', _longBiz, 'i1', '이도윤', phone: '010-9876-5432'), _invite('b1', _longBiz, 'i2', _longInvite)],
           });
           await open(r);
-          must('목록 첫 화면 도달 — 긴 사업장명 머리 · FAB 1', _vis(_longBiz).evaluate().isNotEmpty && find.byType(FloatingActionButton).evaluate().length == 1);
+          // [F2 · 감사48 — 단일 사업장 초대 입구가 FAB → 사업장 머리 옆 '+ 멤버 초대' 글자 행동(_buildSingleBizHeader). 같은 뜻: 초대 입구 1]
+          must('목록 첫 화면 도달 — 긴 사업장명 머리 · 초대 입구 1(FAB 0)', _vis(_longBiz).evaluate().isNotEmpty &&
+              find.byType(FloatingActionButton).evaluate().isEmpty &&
+              find.ancestor(of: find.text('멤버 초대'), matching: find.byWidgetPredicate((w) => w is TextButton)).evaluate().length == 1);
           must('읽기 = 사업장 1 · 멤버 1 · 초대 1', r.counts == '1/1/1', r.counts);
           observe('top');
           await shot('1top', '한 사업장 목록 첫 화면');
@@ -490,7 +493,7 @@ void main() {
           readsStr = r.counts;
           await close();
         } else if (st.key == 'ERROR') {
-          const errTitle = '멤버 목록을 불러오지 못했습니다';
+          const errTitle = '멤버 목록을 불러오지 못했어요'; // [F2 · 해요체 교정(member_management_screen.dart 오류 본문)]
           for (final sub in const [
             (id: 'members', ids: ['b1'], failM: {'b1'}, failI: <String>{}, want: '1/1/1', state: '멤버 조회 실패(한 사업장)'),
             (id: 'invites', ids: ['b1'], failM: <String>{}, failI: {'b1'}, want: '1/1/1', state: '초대 조회 실패(한 사업장)'),

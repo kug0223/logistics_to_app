@@ -6,6 +6,7 @@ import '../../services/contract_service.dart';
 import '../../services/monthly_review_service.dart';
 import '../../services/firestore_service.dart';
 import '../../services/tax_identity_service.dart';
+import '../../services/to_lookup.dart';
 
 /// [R7-P2-2 후속 P22-M] 내 지원 목록이 **화면을 만들 때** 나가는 읽기 경계.
 ///
@@ -22,6 +23,7 @@ class MyApplicationsReads {
     required this.monthlyAttendances,
     required this.reviewById,
     required this.taxStatus,
+    this.toLookup,
   });
 
   /// `{items, lastDocId, hasMore}` 모양 그대로.
@@ -32,6 +34,11 @@ class MyApplicationsReads {
   }) myApplicationsPaged;
 
   final Future<({TOModel? to, bool failed})> Function(String toId) toOrFailure;
+
+  /// 같은 공고 읽기 — 못 읽은 **이유**(권한 거절 / 일시 실패)까지.
+  ///   production 은 `FirestoreService.getTOLookup`. null 이면(예전 모양만 준 시험 대역) [toOrFailure] 결과를
+  ///   [TOLookup.fromLegacy] 로 읽는다 — 못 읽음 = 일시 실패(예전 화면 의미 그대로).
+  final Future<TOLookup> Function(String toId)? toLookup;
 
   final Future<List<EmploymentContractModel>> Function(String uid)
       contractsByWorker;
@@ -89,10 +96,12 @@ class MyApplicationsReads {
           svc.getMyApplicationsPaged(
               uid: uid, pageSize: pageSize, startAfterDocId: startAfterDocId),
       toOrFailure: svc.getTOOrFailure,
+      toLookup: svc.getTOLookup,
       contractsByWorker: cs.getByWorker,
       autoExpirePending: (uid) => svc.autoExpirePendingApplications(uid),
       monthlyAttendances: svc.getMyMonthlyAttendances,
-      reviewById: (key) => MonthlyReviewService().getReviewById(key),
+      // [R6 J14] 실패는 던진다(null = 리뷰 없음만) — 화면이 그 행만 '리뷰 확인 불가'로 둔다.
+      reviewById: (key) async => (await MonthlyReviewService().loadReviewById(key)).valueOrThrow(),
       taxStatus: TaxIdentityService.loadStatus,
     );
   }

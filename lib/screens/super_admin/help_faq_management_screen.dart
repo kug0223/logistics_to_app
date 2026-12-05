@@ -1,17 +1,11 @@
 // lib/screens/super_admin/help_faq_management_screen.dart
-// [R7-P1-7 P17-A] GradientScaffold → AppPageScaffold(D0 flat admin shell).
-//   이 화면은 헤더에 TabBar 가 있고 라벨·인디케이터가 흰색이었다 — 파란 그라디언트
-//   위에서만 읽히는 색이다. 밝은 app bar 에 그대로 두면 라벨이 보이지 않으므로
-//   같은 전환에서 **대비까지 함께** 옮긴다(계약 관리 화면이 쓰는 flat TabBar 계약).
-//
 // 슈퍼관리자 도움말 FAQ 관리 화면
 // - 지원자/관리자 탭 분리
 // - 항목 추가·수정·삭제·활성화·순서 변경
 
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import '../../models/core/help_faq_model.dart';
-import '../../providers/user_provider.dart';
+import '../../permissions/admin_permissions.dart';
 import '../../services/help_faq_service.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/dialog_helper.dart';
@@ -52,7 +46,7 @@ class _HelpFaqManagementScreenState extends State<HelpFaqManagementScreen>
     _tabController = TabController(length: 2, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (!context.read<UserProvider>().isSuperAdmin) {
+      if (AdminPermissions.of(context, listen: false).role != AdminRole.superAdmin) {
         Navigator.pop(context);
         return;
       }
@@ -462,7 +456,7 @@ class _FaqRowItem extends StatelessWidget {
       decoration: BoxDecoration(
         color: isHeader
             ? theme.primaryColor.withValues(alpha: 0.06)
-            : (item.isActive ? Colors.white : AppColors.grey50),
+            : (item.isActive ? AppColors.surface : AppColors.grey50),
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: isHeader
@@ -731,7 +725,7 @@ class _EditSheetState extends State<_EditSheet> {
                             cat,
                             style: ResponsiveHelper.smallStyle(context,
                                 color: selected
-                                    ? Colors.white
+                                    ? AppColors.textOnDark
                                     : AppColors.grey700),
                           ),
                         ),
@@ -795,7 +789,7 @@ class _EditSheetState extends State<_EditSheet> {
                     onPressed: _submit,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: theme.primaryColor,
-                      foregroundColor: Colors.white,
+                      foregroundColor: AppColors.textOnDark,
                       padding: EdgeInsets.symmetric(vertical: sp * 14),
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10)),
@@ -803,7 +797,7 @@ class _EditSheetState extends State<_EditSheet> {
                     child: Text(
                       widget.item == null ? '추가' : '저장',
                       style: ResponsiveHelper.bodyStyle(context,
-                          color: Colors.white,
+                          color: AppColors.textOnDark,
                           fontWeight: FontWeight.w600),
                     ),
                   ),

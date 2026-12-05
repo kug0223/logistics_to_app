@@ -53,6 +53,7 @@ class CapacityLoadState {
   bool get failed => _failed;
   bool get loading => _loading;
 
+  // J42 유지(R6-B): 시험 관측 입구 — isPending(살아 있는 '갱신 중' 표시)의 출처 구분을 보는 창 · 로직 아님.
   /// 지금 값이 canonical 조회에서 나왔는가.
   bool get isCanonical => _isCanonical;
 

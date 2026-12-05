@@ -46,6 +46,7 @@ import 'package:ALfit/screens/business_admin/dialogs/attendance_reads.dart';
 import 'package:ALfit/screens/business_admin/dialogs/day_applicants_dialog.dart';
 import 'package:ALfit/screens/business_admin/dialogs/day_applicants_reads.dart';
 import 'package:ALfit/utils/format_helper.dart';
+import 'support/perm_facts_double.dart'; // [R6-T1b] 권한 사실 대역
 import 'support/visible_text.dart'; // [impl_21] TextLayout 문구는 보이는 글자로 찾는다
 
 class _FakeApp extends Fake
@@ -74,24 +75,19 @@ class _FakeCore extends FirebasePlatform with MockPlatformInterfaceMixin {
 /// 초대 조회는 `canManageTo` 가 있어야 **호출 자체가 일어난다**
 /// (NO_PERMISSION != ERROR). 테스트에서 그 분기를 타려면 권한이 필요한데
 /// `UserProvider` 에 사용자를 주입하는 seam 이 없다 — 권한 판정만 연다.
-class _PermissiveProvider extends UserProvider {
+/// [R6-T1b J20·J25] 권한은 AdminPermissions 사실 입구로 준다 — 이 사업장(_biz)의 사장 = 모든 권한 허용.
+class _PermissiveProvider extends UserProvider with PermFactsDouble {
   @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(
-          String businessId, bool Function(MemberPermissions p) check) =>
-      true;
+  UserModel? get factUser => ownerFactUser(const [_biz]);
 }
 
-/// `canManageTo` 만 없는 관리자 — 초대 게이트가 닫힌 상태.
-class _NoInviteProvider extends UserProvider {
+/// `canManageTo` 만 없는 관리자 — 초대 게이트가 닫힌 상태(서브관리자 · 근무자 권한만 확인된 허용).
+class _NoInviteProvider extends UserProvider with PermFactsDouble {
   @override
-  bool can(bool Function(MemberPermissions p) check) =>
-      check(MemberPermissions.fromMap(const {'canManageWorkers': true}));
+  UserModel? get factUser => subAdminFactUser(const [_biz]);
   @override
-  bool canForBusiness(
-          String businessId, bool Function(MemberPermissions p) check) =>
-      check(MemberPermissions.fromMap(const {'canManageWorkers': true}));
+  MemberPermissions? factPermsFor(String businessId) =>
+      MemberPermissions.fromMap(const {'canManageWorkers': true});
 }
 
 const _biz = 'biz1';

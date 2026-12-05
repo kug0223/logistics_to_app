@@ -414,7 +414,9 @@ void main() {
 
     test('Home과 Dialog가 같은 로더를 쓴다', () {
       expect(home.contains('_reads.workDetailTimes(allConfirmed)'), isTrue);
-      expect(home.contains('workDetailTimes: WorkDetailTimeService.load'), isTrue);
+      // [BUNDLE1] 경계는 묶음 원자료(loadFromRaw)든 직접 읽기(load)든 같은 서비스의 같은 맵 규칙을 쓴다.
+      expect(home.contains('direct: () => WorkDetailTimeService.load(workers)'), isTrue);
+      expect(home.contains('WorkDetailTimeService.loadFromRaw(workers'), isTrue);
       expect(dialog.contains('WorkDetailTimeService.load('), isTrue);
     });
 
@@ -467,6 +469,6 @@ void main() {
       expect(t.contains('case 0: return needsReview;'), isTrue);
       expect(t.contains('attendance?.status == AttendanceModel.statusAbsent'),
           isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
   });
 }

@@ -11,7 +11,7 @@ import '../../utils/responsive_helper.dart';
 
 /// 서명 대기 계약서 배너 — 근로자 전 화면 공용.
 ///
-/// [PREDEVICE-CONTRACT-CONTEXT] 이 배너는 원래 두 곳(UserRootScreen,
+/// 이 배너는 원래 두 곳(UserRootScreen,
 /// GradientScaffold)에 각각 구현돼 있었고 문구·이동 경로가 따로 놀 수 있었다.
 /// 계약 안내는 근로자가 가장 자주 마주치는 문장이므로 한 곳에서만 만든다.
 ///

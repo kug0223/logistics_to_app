@@ -15,13 +15,16 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../models/core/legal_terms_model.dart';
+import '../../permissions/admin_permissions.dart';
 import '../../providers/user_provider.dart';
+import '../../time/time.dart';
 import '../../services/legal_terms_service.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/dialog_helper.dart';
 import '../../utils/responsive_helper.dart';
 import '../../utils/text_layout.dart';
 import '../../utils/toast_helper.dart';
+import '../../utils/server_reject_codes.dart' show serverOutcomeUnknownCodes;
 import '../../widgets/common/app_page_scaffold.dart';
 import '../../widgets/common/loading_widget.dart';
 import '../../widgets/common/common_widgets.dart';
@@ -52,7 +55,7 @@ class _LegalTermsManagementScreenState
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (!context.read<UserProvider>().isSuperAdmin) {
+      if (AdminPermissions.of(context, listen: false).role != AdminRole.superAdmin) {
         Navigator.pop(context);
         return;
       }
@@ -168,8 +171,7 @@ class _LegalTermsManagementScreenState
     final earliest = details is Map ? details['earliestEffectiveAtMs'] : null;
     String whenEarliest() {
       if (earliest is! int) return '';
-      final d = DateTime.fromMillisecondsSinceEpoch(earliest)
-          .add(const Duration(hours: 9));
+      final d = Kst.wall(DateTime.fromMillisecondsSinceEpoch(earliest));
       return '${d.year}년 ${d.month}월 ${d.day}일';
     }
 
@@ -438,18 +440,20 @@ class _LegalTermsManagementScreenState
 }
 
 /// [.55] 응답을 받지 못해 저장 여부를 모르는 오류 코드.
-const _uncertainCodes = {'deadline-exceeded', 'unavailable', 'internal', 'unknown', 'cancelled'};
+///   [R6-C2 · J16] 화면별 집합 0 — 표준 결과 모름 집합(serverOutcomeUnknownCodes · aborted 포함).
+const _uncertainCodes = serverOutcomeUnknownCodes;
 
 /// [.55] KST 날짜 — 시행일은 KST 자정 instant 다(`kstMidnightOfDate`). 기기 시간대로 바꾸지 않는다.
 String _kstDateLabel(DateTime instant) {
-  final k = instant.toUtc().add(const Duration(hours: 9));
+  final k = Kst.wall(instant);
   return '${k.year}년 ${k.month}월 ${k.day}일';
 }
 
 /// [.54] 시행 예정 판 한 줄 — 목록과 편집 화면이 같은 문장을 쓴다.
 String _upcomingLabel(UpcomingLegalRevision up) {
   // 시행일은 KST 자정이다 — 기기 시간대로 바꾸면 GMT 기기에서 하루 앞 날짜로 보인다(기기 확인).
-  final at = up.effectiveAt?.toUtc().add(const Duration(hours: 9));
+  final effectiveAt = up.effectiveAt;
+  final at = effectiveAt == null ? null : Kst.wall(effectiveAt);
   final when = at == null ? '' : ' · ${at.year}.${at.month}.${at.day} 시행';
   return '시행 예정 v${up.version}$when';
 }
@@ -533,17 +537,17 @@ class _TermsEditScreenState extends State<_TermsEditScreen> {
   }
 
   Future<void> _pickEffectiveDate() async {
-    final now = DateTime.now();
+    final today = Kst.today();
     final picked = await showDatePicker(
       context: context,
-      initialDate: _effectiveDate ?? now,
-      firstDate: DateTime(now.year - 1),
-      lastDate: DateTime(now.year + 3),
+      initialDate: _effectiveDate ?? today,
+      firstDate: Kst.dayOfYmd(today.year - 1, 1, 1)!,
+      lastDate: Kst.dayOfYmd(today.year + 3, 1, 1)!,
       helpText: '시행일 선택',
     );
     if (picked == null || !mounted) return;
     setState(() {
-      _effectiveDate = DateTime(picked.year, picked.month, picked.day);
+      _effectiveDate = Kst.dayOfCivil(picked);
       _hasChanges = true;
     });
   }
@@ -642,7 +646,7 @@ class _TermsEditScreenState extends State<_TermsEditScreen> {
             },
             child: Text('발행',
                 style: ResponsiveHelper.bodyStyle(context,
-                    color: Colors.white, fontWeight: FontWeight.bold)),
+                    color: AppColors.textOnDark, fontWeight: FontWeight.bold)),
           ),
       ],
       body: ListView(

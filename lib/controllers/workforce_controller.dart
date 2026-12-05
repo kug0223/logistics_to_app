@@ -7,9 +7,13 @@ import '../models/core/to_model.dart';
 import '../models/core/user_model.dart';
 import '../models/core/work_detail_data.dart';
 import '../providers/user_provider.dart';
+import '../permissions/admin_permissions.dart';
 import '../services/firestore_service.dart';
+import '../services/read_bundle_hub.dart'; // [F317-INVALIDATION]
+import '../services/to_lookup.dart'; // [bundle7] 공고 단건 — 권한 거절 / 일시 실패 구분
 import '../utils/close_state_utils.dart';
 import '../utils/format_helper.dart';
+import '../time/time.dart';
 
 /// [POSTING-V2-02B.2] mutation이 일어난 화면.
 ///
@@ -30,6 +34,10 @@ enum TOGroupRefreshOutcome {
 
   /// 읽지 못했다 — 기존 목록을 그대로 둔다 (ERROR ≠ EMPTY)
   failed,
+
+  /// 읽기 권한 거절 — 기존 목록을 그대로 둔다(failed 와 같은 행동).
+  ///   호출부는 '다시 하면 된다'를 약속하지 않고 지금 볼 수 없다는 사실만 말한다.
+  denied,
 
   /// 더 최신 갱신이 이미 돌았다 — 이 결과는 버린다
   superseded,
@@ -66,6 +74,7 @@ class WorkforceController extends ChangeNotifier {
   ///   주지 않으면 기존과 똑같이 [FirestoreService] 를 쓴다.
   WorkforceController({
     Future<({TOModel? to, bool failed})> Function(String toId)? loadTO,
+    Future<TOLookup> Function(String toId)? loadTOLookup,
     Future<FlexSlotLoad> Function(String toId, {TOModel? masterTO})? loadSlots,
     Future<Map<String, dynamic>> Function(
       TOModel to, {
@@ -73,11 +82,15 @@ class WorkforceController extends ChangeNotifier {
       List<WorkDetailData>? slotWorkDetails,
     })? loadWorkDetailStats,
   })  : _loadTOOverride = loadTO,
+        _loadTOLookupOverride = loadTOLookup,
         _loadSlotsOverride = loadSlots,
         _loadWorkDetailStatsOverride = loadWorkDetailStats;
 
   final Future<({TOModel? to, bool failed})> Function(String toId)?
       _loadTOOverride;
+
+  /// [bundle7] 이유까지 주는 읽기 대역(권한 거절 검증용). 주면 [_loadTOOverride] 보다 먼저 쓴다.
+  final Future<TOLookup> Function(String toId)? _loadTOLookupOverride;
   final Future<FlexSlotLoad> Function(String toId, {TOModel? masterTO})?
       _loadSlotsOverride;
 
@@ -92,8 +105,14 @@ class WorkforceController extends ChangeNotifier {
   FirestoreService? _serviceOrNull;
   FirestoreService get _service => _serviceOrNull ??= FirestoreService();
 
-  Future<({TOModel? to, bool failed})> _readTO(String toId) =>
-      _loadTOOverride?.call(toId) ?? _service.getTOOrFailure(toId);
+  /// [bundle7] 못 읽은 이유(권한 거절 / 일시 실패)까지. 주입 대역(예전 모양)은 '못 읽음 = 일시 실패'.
+  Future<TOLookup> _readTO(String toId) {
+    final l = _loadTOLookupOverride;
+    if (l != null) return l(toId);
+    final o = _loadTOOverride;
+    if (o != null) return o(toId).then(TOLookup.fromLegacy);
+    return _service.getTOLookup(toId);
+  }
 
   Future<FlexSlotLoad> _readSlots(String toId, {TOModel? masterTO}) =>
       _loadSlotsOverride?.call(toId, masterTO: masterTO) ??
@@ -103,6 +122,16 @@ class WorkforceController extends ChangeNotifier {
   @visibleForTesting
   void seedItemsForTest(List<TOGroupItem> items) {
     _items = List<TOGroupItem>.of(items);
+  }
+
+  /// [U304b-D] 테스트에서 '한 번 성공적으로 읽은' 목록을 세운다(선택적으로 마지막 읽기 실패 표시).
+  ///   production 경로가 아니다 — 홈 공고 현황의 성공·빈·실패·이전 값 상태를 위젯으로 검증한다.
+  @visibleForTesting
+  void seedLoadedForTest(List<TOGroupItem> items, {Object? loadError}) {
+    _items = List<TOGroupItem>.of(items);
+    _hasLoadedOnce = true;
+    _loadError = loadError;
+    notifyListeners();
   }
 
   List<TOGroupItem> _items = [];
@@ -194,11 +223,20 @@ class WorkforceController extends ChangeNotifier {
   /// 바꾸지 않으므로 Posting local refresh만 하고 이 신호를 보내지 않는다)
   static void notifyDataChanged({required AdminMutationOrigin origin}) {
     _lastMutationOrigin = origin;
+    // [F317-INVALIDATION] 변경 전에 출발한 관리자 읽기 묶음(명단 · 근태 · 회차 · 공고 · 급여 집계)은 쓰지 않는다 —
+    //   아래 신호로 다시 읽는 화면이 변경 전 응답을 꺼내지 않게 **신호보다 먼저** 버린다.
+    ReadBundleHub.instance.invalidate(adminMutationReadFns);
     dataRevision.value = ++_globalReloadCounter;
   }
 
+  /// [F317-INVALIDATION] 관리자 business mutation 이 바꿀 수 있는 읽기 묶음 항목(이름 = 기존 callable).
+  static const List<String> adminMutationReadFns = [
+    'callableGetApplicationsByBiz', 'callableGetAdminAttendances', 'callableGetDayStaffingDetail',
+    'callableGetAdminTOs', 'callableGetPayrollSummaries', 'callableGetPayrollMonthLedgerCounts',
+  ];
+
   // 사업장 이름 캐시 — items가 0건이어도 마지막 성공 로드의 이름 유지 (scope chip용)
-  /// [P4.2-SETUP-03] 마지막 조회에서 볼 수 있는 사업장이 0개였는가.
+  /// 마지막 조회에서 볼 수 있는 사업장이 0개였는가.
   ///
   ///   `_scopeOf` 가 내린 판정을 그대로 보관한다. 화면이 "공고가 0개" 와
   ///   "아직 공고를 만들 수 있는 상태가 아님" 을 가르는 데 쓴다 —
@@ -249,7 +287,7 @@ class WorkforceController extends ChangeNotifier {
 
   // ── 필터 상태 ─────────────────────────────────────────────────
   DateTimeRange? _selectedDateRange;
-  // [PATCH-IDENTITY] business filter semantic = businessId (not businessName).
+  // business filter semantic = businessId (not businessName).
   // 동명 사업장 충돌 방지: businessId로 비교해야 canonical identity 보장.
   String? _selectedBusinessId;
   String? _selectedTOType;
@@ -273,6 +311,33 @@ class WorkforceController extends ChangeNotifier {
     if (_selectedTOType != null) count++;
     if (_selectedPublishStatus != null) count++;
     return count;
+  }
+
+  /// [BUNDLE1 · 다중 사업장] 적용 중인 필터를 사람이 읽는 말로 — 필터 버튼 배지 숫자만으로는 무엇이 걸렸는지 몰랐다.
+  ///   이름은 필터 시트와 같은 말(공개중·미공개·예약공개 · 단기·장기). 사업장은 이미 읽은 목록의 이름(모르면 '선택한 사업장').
+  List<String> activeFilterLabels() {
+    final out = <String>[];
+    final biz = _selectedBusinessId;
+    if (biz != null) {
+      final hit = _items.where((g) => g.businessId == biz);
+      out.add(hit.isNotEmpty && hit.first.businessName.isNotEmpty ? hit.first.businessName : '선택한 사업장');
+    }
+    switch (_selectedPublishStatus) {
+      case 'published':
+        out.add('공개중');
+      case 'unpublished':
+        out.add('미공개');
+      case 'pending':
+        out.add('예약공개');
+    }
+    if (_selectedTOType == TOType.flex) out.add('단기');
+    if (_selectedTOType == TOType.contract) out.add('장기');
+    final r = _selectedDateRange;
+    if (r != null) {
+      String d(DateTime x) => '${x.month}/${x.day}';
+      out.add(r.start == r.end ? d(r.start) : '${d(r.start)}~${d(r.end)}');
+    }
+    return out;
   }
 
   /// business filter setter — value는 businessId (businessName 아님).
@@ -309,6 +374,27 @@ class WorkforceController extends ChangeNotifier {
     _selectedTOType = null;
     _selectedPublishStatus = null;
     notifyListeners();
+  }
+
+  /// [U304b-D] 관리자 홈 `공고 현황` → 공고 탭 착지 의도.
+  ///
+  ///   홈이 센 집합과 같은 목록이 보이도록 네 필터를 **명시적으로** 덮어쓴다:
+  ///   날짜·유형은 지우고(이전 방문 필터 잔존 0), 사업장은 [businessId] 그대로(null = 전체 —
+  ///   기존 날짜 intent 처럼 '유지'로 읽지 않는다), 게시 상태는 [publishStatus]
+  ///   (`published` | `pending` | `unpublished`). 알림 한 번으로 묶는다.
+  ///   진행중 탭으로 맞추는 것은 목록이 등록한 콜백이 한다(아직 그려지기 전이면 목록의
+  ///   첫 탭이 진행중이다). 세대 값은 시험·진단용으로 올린다.
+  int _homePostingIntentGeneration = 0;
+  int get homePostingIntentGeneration => _homePostingIntentGeneration;
+
+  void applyHomePostingIntent({String? businessId, required String publishStatus}) {
+    _selectedDateRange = null;
+    _selectedTOType = null;
+    _selectedBusinessId = businessId;
+    _selectedPublishStatus = publishStatus;
+    _homePostingIntentGeneration++;
+    notifyListeners();
+    _showActiveTabCallback?.call();
   }
 
   // ── 필터 다이얼로그 콜백 (WorkforceListView에서 등록) ──────────
@@ -355,15 +441,20 @@ class WorkforceController extends ChangeNotifier {
   ///   A=허용·B=불허인 순간 A 공고까지 못 본다. 서버 규칙은 그대로 두고,
   ///   서버가 허용할 사업장만 묻는다. 확인하지 못한 사업장은 [unresolved]로
   ///   따로 돌려준다(거부로 읽어 조용히 빼지 않는다).
+  /// [BUNDLE1] 공고 목록 READ scope 의 id 목록 — [_scopeOf] 와 같은 값(관리자 홈 묶음이 같은 범위로 미리 읽는다).
+  static List<String>? postingReadScopeIds(UserModel user, UserProvider up) =>
+      _scopeOfStatic(user, up).ids;
+
   ({List<String>? ids, List<String> unresolved}) _scopeOf(
+          UserModel user, UserProvider up) =>
+      _scopeOfStatic(user, up);
+
+  static ({List<String>? ids, List<String> unresolved}) _scopeOfStatic(
       UserModel user, UserProvider up) {
-    // 서버가 전체를 조회한다
-    if (user.isSuperAdmin) return (ids: null, unresolved: const <String>[]);
-    if (user.isSubAdmin) {
-      final s = up.subAdminBusinessesFor((p) => p.canManageTo);
-      return (ids: s.allowed, unresolved: s.unresolved);
-    }
-    return (ids: user.managedBusinessIds, unresolved: const <String>[]);
+    // [R6 J24] 판정은 AdminPermissions.scope 하나 — 슈퍼관리자 = 전체(null · 서버가 전체를 조회) ·
+    //   사장 = 관리 목록(앱 힌트) · 서브관리자 = 공고 권한이 확인된 배정 + 확인하지 못한 배정(unresolved · 거부 아님).
+    final s = AdminPermissions.fromUserProvider(up).scope(Perm.manageTo);
+    return (ids: s.ids, unresolved: s.unresolved);
   }
 
   /// [SUBADMIN-SCOPE.40] 범위가 0곳일 때 그 이유를 기록한다.
@@ -487,14 +578,25 @@ class WorkforceController extends ChangeNotifier {
   Future<void>? _loadCycle;
   bool _pendingLoad = false;
 
+  /// [J17 · R6-C2] 마지막 회차가 세션 변경([ReadBundleSessionChanged])으로 끝났는가 — 마감 쓰기 차단용.
+  bool _sessionDropped = false;
+
   /// [context]는 동기적으로 UserProvider를 꺼내는 데만 쓴다.
   /// pending follow-up은 async gap 뒤에 돌므로 context를 들고 가지 않는다.
-  Future<void> load(BuildContext context) {
+  ///
+  /// [U304b-D] [cascadeClose] = false 는 **읽기만** 하는 요청이다(관리자 홈의 공고 현황).
+  ///   만료 공고 자동 마감(write)은 공고·근무 탭이 읽을 때만 돈다 — 홈 진입이 새 쓰기를
+  ///   만들지 않게. 같은 사이클에 하나라도 true 요청이 섞이면 그 사이클 끝에 돈다.
+  Future<void> load(BuildContext context, {bool cascadeClose = true}) {
     final userProvider = Provider.of<UserProvider>(context, listen: false);
-    return _requestLoad(userProvider);
+    return _requestLoad(userProvider, cascadeClose: cascadeClose);
   }
 
-  Future<void> _requestLoad(UserProvider userProvider) {
+  /// 이번 사이클에 마감 후처리(write)를 원한 요청이 있었는가.
+  bool _cascadeRequested = false;
+
+  Future<void> _requestLoad(UserProvider userProvider, {bool cascadeClose = true}) {
+    if (cascadeClose) _cascadeRequested = true;
     final cycle = _loadCycle;
     if (cycle != null) {
       // 버리지 않는다 — 현재 사이클이 끝나면 최신 상태로 한 번 더 돈다.
@@ -526,9 +628,16 @@ class WorkforceController extends ChangeNotifier {
       }
     }
 
+    // [U304b-D] 읽기만 원한 사이클(홈 공고 현황)이면 마감 write 를 하지 않는다.
+    final wantCascade = _cascadeRequested;
+    _cascadeRequested = false;
+    if (!wantCascade) return;
+
     // [POSTING-V2-01B] 실패한 로드의 stale items로 후처리를 돌리지 않는다.
     // 특히 cascade close는 write이므로 신뢰할 수 없는 상태에서 실행하지 않는다.
     if (_loadError != null) return;
+    // [J17 · R6-C2] 세션이 바뀌어 끝난 회차의 목록으로 마감 쓰기를 하지 않는다.
+    if (_sessionDropped) return;
 
     // [POSTING-V2-02D.1] 모든 슬롯이 만료됐는데 TO가 ACTIVE면 Firestore cascade close.
     //   write이므로 load 전체가 성공한 뒤에만 실행한다(01B: 신뢰할 수 없는
@@ -550,6 +659,7 @@ class WorkforceController extends ChangeNotifier {
     // [POSTING-V2-01B] 새 시도 시작 — 이전 실패 상태를 먼저 지운다.
     // 성공으로 끝나면 그대로 null, 실패하면 catch에서 다시 채워진다.
     _loadError = null;
+    _sessionDropped = false;
     notifyListeners();
 
     try {
@@ -579,7 +689,7 @@ class WorkforceController extends ChangeNotifier {
         }
         _items = [];
         _requestedScope = businessIds;
-        // [P4.2-SETUP-03] 볼 수 있는 사업장이 **하나도 없다.**
+        // 볼 수 있는 사업장이 **하나도 없다.**
         //   이미 `_scopeOf` 가 내린 판정을 그대로 들고 갈 뿐이다 —
         //   새 파생 상태를 만들어 canonical 을 복제하지 않는다.
         //   화면은 이걸로 "공고 0개" 와 "아직 공고를 만들 수 없음" 을 가른다.
@@ -654,6 +764,17 @@ class WorkforceController extends ChangeNotifier {
           .where((g) => g.masterTO.isFlexType && !g.masterTO.isManualClosed)
           .toList();
       if (flexGroups.isNotEmpty) {
+        // [J10 · R6-C2] 공고별 직접 읽기 전에 사업장별 flexSlotsView 를 읽기 묶음 1회로 미리 받는다.
+        //   서버가 ok 로 읽은 공고만 담긴다 — 빠진 공고(공고별 실패 · 구 서버 · 묶음 실패)는 아래가 기존 직접 읽기로.
+        //   주입 대역(loadSlots)이 있으면 묶음을 부르지 않는다(시험 경로 불변).
+        var prefetchedSlots = const <String, List<({String id, Map<String, dynamic> data})>>{};
+        if (_loadSlotsOverride == null) {
+          final byBiz = <String, List<String>>{};
+          for (final g in flexGroups) {
+            (byBiz[g.businessId] ??= <String>[]).add(g.id);
+          }
+          prefetchedSlots = await _service.prefetchFlexSlotsView(byBiz);
+        }
         await Future.wait(flexGroups.map((group) async {
           try {
             // [SIM-ADJ-3] 테스트가 주입한 슬롯 읽기(loadSlots)가 있으면 그것을 쓴다 —
@@ -661,7 +782,8 @@ class WorkforceController extends ChangeNotifier {
             final override = _loadSlotsOverride;
             final loaded = override != null
                 ? await override(group.id, masterTO: group.masterTO)
-                : await _service.loadFlexSlots(group.id, masterTO: group.masterTO);
+                : await _service.loadFlexSlots(group.id,
+                    masterTO: group.masterTO, prefetched: prefetchedSlots[group.id]);
             group.setGroupTOs(loaded.groupTOs);
             // setGroupTOs 뒤에 둔다 — 최종 _slotDates는 raw snapshot 기준이어야
             // 모델 파싱에 실패한 슬롯의 날짜도 살아남는다.
@@ -684,6 +806,11 @@ class WorkforceController extends ChangeNotifier {
       _hasLoadedOnce = true;
       _lastSuccessfulWasEmpty = _items.isEmpty;
       _lastLoadFailed = false;
+    } on ReadBundleSessionChanged catch (e) {
+      // [J17 · R6-C2] 읽는 사이 세션이 바뀌었다(계정 전환 · 로그아웃 · 같은 계정 새 세션) — 옛 회차는 여기서 끝난다.
+      //   실패 화면·토스트 0(_loadError 를 세우지 않는다) · 이 회차 뒤 마감 쓰기 0 · 새 세션은 새로 읽는다.
+      debugPrint('ℹ️ WorkforceController.load — 세션 바뀜, 옛 회차 종료: $e');
+      _sessionDropped = true;
     } catch (e) {
       debugPrint('❌ WorkforceController.load 실패: $e');
       // [POSTING-V2-01B] _items = [] 금지.
@@ -765,7 +892,7 @@ class WorkforceController extends ChangeNotifier {
 
       // 3. 최후 fallback. drift 가능한 값이므로 여기까지 온 경우에만 쓴다.
       //
-      // [BACKLOG-FLEX-RANGE-DRIFT] FLEX의 rangeStart/rangeEnd는 생성 시점에
+      // FLEX의 rangeStart/rangeEnd는 생성 시점에
       //   min/max(dates)로 한 번 기록되고(to_firestore.createTO) 이후 슬롯
       //   추가(totalSlots increment)·삭제(totalSlots 재계산) 어디에서도
       //   갱신되지 않는다. 즉 이미 없는 날짜를 가리킬 수 있다. 이 Phase는
@@ -789,7 +916,7 @@ class WorkforceController extends ChangeNotifier {
     _items = sortForOperations(
       _items,
       detailErrorIds: _groupDetailErrorIds,
-      now: DateTime.now(),
+      now: AppClock.now(),
     );
   }
 
@@ -846,7 +973,7 @@ class WorkforceController extends ChangeNotifier {
     if (to.status == TOStatus.scheduled) return; // 미공개 예약 TO — 건드리지 않음
     if (toItems.isEmpty) return;
 
-    final now = DateTime.now();
+    final now = AppClock.now();
     final allExpired = toItems.every(
       (toItem) => CloseStateUtils.isToItemClosed(toItem, to, now),
     );
@@ -939,6 +1066,7 @@ class WorkforceController extends ChangeNotifier {
     try {
       final result = await _readTO(toId);
       if (_disposed || stale()) return TOGroupRefreshOutcome.superseded;
+      if (result.kind == TOLookupKind.denied) return TOGroupRefreshOutcome.denied;
       if (result.failed) return TOGroupRefreshOutcome.failed;
 
       final fresh = result.to;
@@ -959,7 +1087,7 @@ class WorkforceController extends ChangeNotifier {
         if (_disposed || stale()) return TOGroupRefreshOutcome.superseded;
         rebuilt.setGroupTOs(loaded.groupTOs);
         rebuilt.setSlotDates(loaded.slotDates);
-        rebuilt.setOperationalDate(priorityDateOf(rebuilt, DateTime.now(),
+        rebuilt.setOperationalDate(priorityDateOf(rebuilt, AppClock.now(),
             detailErrorIds: _groupDetailErrorIds));
       }
 
@@ -1009,7 +1137,7 @@ class WorkforceController extends ChangeNotifier {
       group.setSlotDates(loaded.slotDates);
       // [POSTING-V2-03R.1] 슬롯이 새로 들어왔으니 날짜도 다시 확정한다.
       //   목록 순서는 다음 load에서 맞춰지지만, 카드는 지금 이 값을 보여준다.
-      group.setOperationalDate(priorityDateOf(group, DateTime.now(),
+      group.setOperationalDate(priorityDateOf(group, AppClock.now(),
           detailErrorIds: _groupDetailErrorIds));
     } catch (e) {
       debugPrint('❌ WorkforceController.loadGroupDetails 실패: $e');
@@ -1057,7 +1185,7 @@ class WorkforceController extends ChangeNotifier {
     if (!slot.needsWorkDetailLoad && !slot.workDetailStatsFailed) return;
     if (slot.workDetailStatsFailed) {
       slot.resetWorkDetailLoad();
-      // [DU1 구현61 · 감사61 F60-1] 실패한 조회가 남긴 seed 0 은 **집계가 아니다.**
+      // 실패한 조회가 남긴 seed 0 은 **집계가 아니다.**
       //   실패 flag 만 지우면 다시 읽는 동안 `hasLoadedStats` 가 그 seed 를 성공 집계로
       //   승격해 resolveStats 가 counter(예: 충원 1) 대신 0 을 말했다. 다시 읽는 동안은
       //   모름이므로 seed 를 버려 counter 폴백으로 둔다. 성공 응답이 오면 setWorkDetails 가 채운다.

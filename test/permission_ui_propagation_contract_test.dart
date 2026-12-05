@@ -23,11 +23,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readAppSource(p);
 }
 
 String _codeOf(String b) =>
@@ -41,10 +42,11 @@ void main() {
         _src('lib/screens/business_admin/business_admin_home_screen.dart')));
 
     test('Selector가 네 권한을 함께 지켜본다', () {
-      expect(home.contains('canManageTo: p.can((x) => x.canManageTo),'), true);
-      expect(home.contains('canManageWorkers: p.can((x) => x.canManageWorkers),'), true);
-      expect(home.contains('canManageContract: p.can((x) => x.canManageContract),'), true);
-      expect(home.contains('canManageWage: p.can((x) => x.canManageWage),'), true);
+      // [R6-T1b J20] bool 이 아니라 네 상태(PermissionCheck)를 구독 — 신선도 전이도 다시 그린다.
+      expect(home.contains('canManageTo: _focusCheck(p, Perm.manageTo),'), true);
+      expect(home.contains('canManageWorkers: _focusCheck(p, Perm.manageWorkers),'), true);
+      expect(home.contains('canManageContract: _focusCheck(p, Perm.manageContract),'), true);
+      expect(home.contains('canManageWage: _focusCheck(p, Perm.manageWage),'), true);
     });
 
     test('이름만 보던 구독이 아니다', () {
@@ -56,8 +58,8 @@ void main() {
       // [CROSS-DOMAIN-R5.1F.1] scope 판정 값이 더해졌다 — 개수를 못 박지 않고
       //   "권한이 구독 대상 안에 있다"는 성질만 고정한다.
       expect(home.contains('typedef _AdminHomeData = ({ String userName, '
-          'bool canManageTo, bool canManageWorkers, '
-          'bool canManageContract, bool canManageWage,'), true);
+          'PermissionCheck canManageTo, PermissionCheck canManageWorkers, '
+          'PermissionCheck canManageContract, PermissionCheck canManageWage,'), true);
     });
   });
 
@@ -66,14 +68,15 @@ void main() {
         'lib/screens/business_admin/dialogs/fixed_worker_management_dialog.dart')));
 
     test('권한이 없으면 호출하지 않는다', () {
-      expect(d.contains('final canSeeScheduleReq = context .read<UserProvider>() '
-          '.canForBusiness(businessId, (p) => p.canManageWorkers);'), true);
+      // [R6-T1b J20·J21] 대상 사업장 네 상태 중 확인된 허용만 호출한다.
+      expect(d.contains('final canSeeScheduleReq = (AdminPermissions.fromUserProvider(context '
+          '.read<UserProvider>()).check(Perm.manageWorkers, businessId) == PermissionCheck.allowed);'), true);
       expect(d.contains('final scheduleRequestsFuture = (_isDateMode && canSeeScheduleReq)'),
           true, reason: '거절을 받아 빈 목록으로 바꾸면 "요청 없음"과 같아진다');
     });
 
     test('대상 사업장 기준으로 판정한다', () {
-      expect(d.contains('.canForBusiness(businessId,'), true,
+      expect(d.contains('.check(Perm.manageWorkers, businessId)'), true,
           reason: '선택 사업장이 이 화면의 사업장과 다를 수 있다');
     });
 
@@ -92,7 +95,8 @@ void main() {
     test('처리 action은 같은 권한을 요구한다', () {
       // [CROSS-DOMAIN-R5.1F.2] 읽기는 대상 사업장, action은 선택 사업장이라
       //   A의 권한으로 B의 action이 열렸다. 둘 다 대상 사업장 기준으로 맞췄다.
-      expect(d.contains('if (!_canForThisBiz((p) => p.canManageWorkers)) {'), true);
+      expect(d.contains('if (!_canForThisBiz(Perm.manageWorkers)) {'), true);
+      expect(d.contains('AdminPermissions.of(context, listen: false).check(perm, _selectedBusinessId) == PermissionCheck.allowed;'), true);
       expect(d.contains('context.read<UserProvider>().can((p) => p.canManageWorkers)'),
           false, reason: '선택 사업장 권한을 대상 사업장 화면에 재사용하지 않는다');
     });
@@ -102,15 +106,21 @@ void main() {
     final up = _flat(_codeOf(_src('lib/providers/user_provider.dart')));
 
     test('대상 사업장을 명시하는 계약이 있다', () {
-      expect(up.contains('bool canForBusiness( String businessId,'), true);
-      expect(up.contains('final perms = _subAdminPermissionsByBusinessView[businessId]; '
-          'if (perms == null) return false;'), true,
-          reason: '그 사업장 권한을 모르면 거부다 — 전역 값으로 대신하지 않는다');
+      // [R6-C2 · 사실 교정 5] 옛 provider canForBusiness 삭제 — 대상 사업장 판정은 AdminPermissions.check(perm, businessId).
+      final ap = _flat(_codeOf(_src('lib/permissions/admin_permissions.dart')));
+      expect(up.contains('bool canForBusiness('), false);
+      expect(ap.contains('PermissionCheck check(Perm perm, String? businessId) => _check(businessId, perm.allowedBy);'), true);
+      expect(ap.contains('final p = facts.byBusiness[businessId] ??'), true,
+          reason: '그 사업장 권한 값으로 판정한다 — 전역 값으로 대신하지 않는다');
+      expect(ap.contains('if (!facts.assignedIds.contains(businessId)) return PermissionCheck.denied;'), true,
+          reason: '배정 밖은 거부(fail-closed)');
     });
 
     test('can()은 선택된 사업장 기준임이 문서화돼 있다', () {
+      // [R6-C2] 옛 provider can()(선택 사업장 암묵) 삭제 — bool 질문은 장치에서 사업장을 명시한다.
       final raw = _src('lib/providers/user_provider.dart');
-      expect(raw.contains('can()은 **선택된 사업장** 기준이고'), true);
+      expect(raw.contains('bool can(bool Function(MemberPermissions p) check)'), false);
+      expect(_src('lib/permissions/admin_permissions.dart').contains('bool can(Perm perm, String? businessId)'), true);
     });
 
     test('권한 변경은 listener로 들어온다', () {

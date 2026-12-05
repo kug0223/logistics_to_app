@@ -22,20 +22,24 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/application_model.dart';
 import 'package:ALfit/models/ui/pending_termination_surface.dart';
+import 'support/server_source.dart';
 
 const _cfPath = 'functions/src/index.ts';
 // [R7-APPLICATION-LIFECYCLE.1C.1] 장기 약속 날짜 규칙의 canonical 위치.
 //   식은 이 모듈 하나에만 있고, index.ts 는 그것을 부른다.
 const _cdPath = 'functions/src/commitment_dates.ts';
 
-String _src(String p) {
+String _src(String p) =>
+    p == _userHomeMain ? _userHomeFiles.map(_srcOne).join('\n') : _srcOne(p);
+
+String _srcOne(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
   // [R7-FS-1 E1] 여러 줄을 이어 붙여 대조하는 앵커가 있어서, 내용이 같아도
   //   작업트리가 CRLF 로 체크아웃되면 앵커의 \n 이 \r\n 과 어긋나 실패한다.
   //   읽는 자리에서 정규화한다 — 제품 수정이 아니라 **대조 방식**의 문제다
   //   (renewal_decision_surface_test.dart 의 선례와 같은 처리).
-  return f.readAsStringSync().replaceAll('\r\n', '\n');
+  return readRepoSource(p).replaceAll('\r\n', '\n');
 }
 
 /// 주석 줄을 지운 본문. 앵커는 주석이 아니라 **코드**여야 한다.
@@ -358,8 +362,12 @@ void main() {
             .split('\n')
             .where((l) => l.contains('collection("members")'))
             .toList();
-        expect(refs.length, 1);
-        expect(refs.single.contains('doc(callerUid).get()'), isTrue);
+        // [R4-T2] 호출자 권한 조회는 공용 장치 authorizeBusiness 안으로 옮겨졌다(writer 본문 members 접근 0 · 장치는 호출자 문서만 읽는다).
+        expect(refs.length, lessThanOrEqualTo(1));
+        for (final r in refs) {
+          expect(r.contains('doc(callerUid).get()'), isTrue);
+        }
+        expect(w.contains('await authorizeBusiness(callerUid, '), isTrue);
       }
     });
 
@@ -439,8 +447,12 @@ void main() {
 
     test('P2-16 §14·§15 capability 게이트는 멤버 문서에 그대로 의존한다', () {
       // 멤버 문서가 남으므로 canManage* 판정 경로도 그대로다.
-      expect(cf.contains('memberPerms.canManageWage'), isTrue);
-      expect(cf.contains('atPerms.canManageWorkers'), isTrue);
+      // [R6-T2 J01] 급여·종료 writer 의 capability 게이트 = 공용 장치(그 사업장 멤버 문서 permissions 를 읽는다).
+      expect(cf.contains('{perm: "canManageWage"}'), isTrue);
+      expect(cf.contains('{perm: "canManageWorkers"}'), isTrue);
+      final g = File('functions/src/common/guard.ts').readAsStringSync();
+      expect(g.contains('bizRef.collection("members").doc(callerUid).get(),'), isTrue);
+      expect(g.contains('const flags = (docs.memberData?.permissions as Record<string, boolean> | undefined) ?? {};'), isTrue);
     });
   });
 
@@ -712,7 +724,8 @@ void main() {
     test('T-48 FixedWorker 가 날짜 모드에서는 그 날짜로 판정한다', () {
       final fw = _codeOf(_src(
           'lib/screens/business_admin/dialogs/fixed_worker_management_dialog.dart'));
-      expect(fw.contains('_isDateMode ? widget.focusDate! : DateTime.now()'), isTrue);
+      // [R1-T1 이전 · R1-T2 시험 갱신] 오늘 = A6 시계 장치 AppClock.now()(기본 DateTime.now).
+      expect(fw.contains('_isDateMode ? widget.focusDate! : AppClock.now()'), isTrue);
     });
 
     test('T-49 §40 연장 판정은 승인 기준 그대로 (회귀)', () {
@@ -842,3 +855,15 @@ void main() {
     });
   });
 }
+
+// [R1-T2 · 근로자 홈 분할] user_home_screen.dart 는 part 5개(머리·약속·카드·추천·배치)로 나뉘었다 —
+//   같은 화면(같은 라이브러리) 원문으로 이어 읽어 기존 대조의 뜻을 그대로 유지한다.
+const _userHomeMain = 'lib/screens/user/user_home_screen.dart';
+const _userHomeFiles = [
+  _userHomeMain,
+  'lib/screens/user/user_home_header.dart',
+  'lib/screens/user/user_home_hero.dart',
+  'lib/screens/user/user_home_cards.dart',
+  'lib/screens/user/user_home_recommend.dart',
+  'lib/screens/user/user_home_layout.dart',
+];

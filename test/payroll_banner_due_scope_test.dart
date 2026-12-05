@@ -9,6 +9,7 @@
 //   같은 가짜 서버에 붙여, 연체·오늘·미래·지급예정일 없음·0원·이체완료를 섞어 비교한다.
 //   쓰기 버튼(이체처리·일괄)은 누르지 않는다.
 import 'support/visible_text.dart';
+import 'support/perm_facts_double.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -25,6 +26,7 @@ import 'package:ALfit/models/core/attendance_model.dart';
 import 'package:ALfit/models/core/business_model.dart';
 import 'package:ALfit/screens/business_admin/payroll/payroll_overview_reads.dart';
 import 'package:ALfit/screens/business_admin/payroll/payroll_overview_screen.dart';
+import 'package:ALfit/screens/business_admin/payroll/payroll_payment_dashboard_reads.dart';
 import 'package:ALfit/models/core/business_member_model.dart' show MemberPermissions;
 import 'package:ALfit/models/core/user_model.dart';
 import 'package:ALfit/providers/notification_provider.dart';
@@ -33,6 +35,7 @@ import 'package:ALfit/screens/business_admin/payroll/payroll_payment_dashboard_s
 import 'package:ALfit/services/payroll_payment_service.dart';
 import 'package:ALfit/utils/format_helper.dart';
 import 'package:ALfit/utils/payroll_due_scope.dart';
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake
     with MockPlatformInterfaceMixin
@@ -64,14 +67,7 @@ class _AdminP extends UserProvider {
   bool get isBusinessAdmin => true;
   @override
   bool get isSubAdmin => false;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => true;
-  @override
-  PermissionCheck checkForBusiness(
-          String businessId, bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
+  // [F2 · R6 에서 UserProvider 의 옛 can/canForBusiness/checkForBusiness/checkCurrentBusiness 가 삭제됐다 — 이 대역의 같은 이름 메서드는 아무것도 재정의하지 않고 호출 0(죽은 코드)이라 지웠다]
 }
 
 const _ch = 'dev.flutter.pigeon.cloud_functions_platform_interface.CloudFunctionsHostApi.call';
@@ -188,7 +184,8 @@ Future<int?> _bannerCount(WidgetTester? t, List<_Rec> rows, DateTime now, {_Srv?
 }
 
 Future<void> _mountList(WidgetTester t, List<_Rec> rows,
-    {required bool dueByToday, _Srv? srv, UserProvider Function()? provider}) async {
+    {required bool dueByToday, _Srv? srv, UserProvider Function()? provider,
+    PayrollPaymentDashboardReads? reads}) async {
   t.view.physicalSize = const Size(1080, 4000);
   t.view.devicePixelRatio = 1.0;
   addTearDown(t.view.reset);
@@ -203,6 +200,7 @@ Future<void> _mountList(WidgetTester t, List<_Rec> rows,
       home: PayrollPaymentDashboardScreen(
         businessId: _biz, businessName: 'QA 사업장', year: 2026, month: 10,
         showAllOutstanding: true, outstandingDueByToday: dueByToday,
+        reads: reads,
       ),
     ),
   ));
@@ -239,11 +237,14 @@ Map<String, dynamic> _hydrate(Map<String, dynamic> m) => m.map((k, v) {
 VoidCallback? _onPressedOf(ButtonStyleButton b) => b.onPressed;
 
 /// 급여 권한이 거부된 관리자(멤버십 상실·권한 회수).
-class _DeniedP extends _AdminP {
+/// [PB-V7 · R6 C1] 급여 권한이 **확인된 거부**인 서브관리자(사실 입구 · J20/J23). 사장은 J25 로 거부될 수 없다
+///   (관리 목록 밖 = 모름)라 '거부' 뜻은 서브관리자 사실로만 만든다. 구독(지금)은 BIZ 에서 급여 없음 · verified.
+class _SubWageRevokedP extends UserProvider with PermFactsDouble {
   @override
-  PermissionCheck checkForBusiness(
-          String businessId, bool Function(MemberPermissions p) check) =>
-      PermissionCheck.denied;
+  UserModel? get factUser => subAdminFactUser(const [_biz]);
+  @override
+  MemberPermissions? factPermsFor(String businessId) =>
+      businessId == _biz ? perms({'canManageTo': true, 'canManageWorkers': true}) : null;
 }
 
 const _unknownBannerText = '송금 대상을 끝까지 확인하지 못했어요 · 눌러서 다시 시도';
@@ -258,15 +259,7 @@ class _WageAdmin extends UserProvider {
   bool get isSubAdmin => false;
   @override
   String? get effectiveBusinessId => null;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
-  @override
-  PermissionCheck checkForBusiness(
-          String businessId, bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
+  // [F2 · R6 에서 UserProvider 의 옛 can/canForBusiness/checkForBusiness/checkCurrentBusiness 가 삭제됐다 — 이 대역의 같은 이름 메서드는 아무것도 재정의하지 않고 호출 0(죽은 코드)이라 지웠다]
 }
 
 Future<void> _pumpOverview(WidgetTester t, Future<int?> Function() todayCount) async {
@@ -652,16 +645,14 @@ void main() {
 
   group('PB-N 배너 이동', () {
     test('PB-N1 배너 탭이 전체 미이체 + 오늘까지 지급 예정으로 연다', () {
-      final src = File('lib/screens/business_admin/payroll/payroll_overview_screen.dart')
-          .readAsStringSync();
+      final src = readAppSource('lib/screens/business_admin/payroll/payroll_overview_screen.dart');
       final i = src.indexOf('_TodayPaymentBanner(');
       final body = src.substring(i, src.indexOf('_loadTodayCount();', i));
       expect(body.contains('showAllOutstanding: true,'), isTrue);
       expect(body.contains('outstandingDueByToday: true,'), isTrue);
     });
     test('PB-N2 홈 이체 대기 진입은 배너 필터를 쓰지 않는다', () {
-      final src = File('lib/screens/business_admin/business_admin_home_screen.dart')
-          .readAsStringSync();
+      final src = readAppSource('lib/screens/business_admin/business_admin_home_screen.dart');
       expect(src.contains('outstandingDueByToday'), isFalse);
     });
   });
@@ -899,7 +890,16 @@ void main() {
 
     testWidgets('PB-V7 [P8] 급여 권한이 거부되면 목록·쓰기 입구 없음 — 조회 상태와 무관', (t) async {
       PayrollDueScope.debugNow = () => noon20;
-      await _mountList(t, three(), dueByToday: true, srv: srv, provider: _DeniedP.new);
+      // [R6 C1 · 같은 뜻] 예전 대역(_DeniedP: 사장 + checkForBusiness 거부)은 J25 뒤 화면이 묻는 사실 입구가 아니다.
+      //   같은 뜻 = 진입 때 읽은 대상 멤버 문서는 급여 허용(목록·조회 진행) · 머무는 동안 구독 사실은 급여 거부.
+      //   진입 읽기는 새 경계(PayrollPaymentDashboardReads)로 주입한다 — Firestore 직접 읽기 0.
+      final entryReads = <String>[];
+      await _mountList(t, three(), dueByToday: true, srv: srv, provider: _SubWageRevokedP.new,
+          reads: PayrollPaymentDashboardReads(memberPermissions: (b, u) async {
+            entryReads.add('$b/$u');
+            return MemberPermissions.all();
+          }));
+      expect(entryReads, ['$_biz/sub-1'], reason: '진입 권한은 대상 사업장(BIZ)으로 한 번 읽는다(J21)');
       expect(findVisibleText('접근 권한이 없습니다'), findsOneWidget);
       for (final l in ['이체처리', '지급정보 갱신', '통장사본 보기', '통장사본 확인']) {
         expect(findVisibleText(l), findsNothing);
@@ -953,8 +953,7 @@ void main() {
     });
 
     test('PB-M3 월 상세 `지급 현황` 버튼만 월 범위로 연다', () {
-      final src = File('lib/screens/business_admin/payroll/payroll_overview_screen.dart')
-          .readAsStringSync().replaceAll('\r\n', '\n');
+      final src = readAppSource('lib/screens/business_admin/payroll/payroll_overview_screen.dart').replaceAll('\r\n', '\n');
       expect('pendingWholeMonth: true,'.allMatches(src).length, 1);
       final i = src.indexOf('pendingWholeMonth: true,');
       expect(src.substring(i - 260, i).contains('month: widget.summary.month,'), isTrue);

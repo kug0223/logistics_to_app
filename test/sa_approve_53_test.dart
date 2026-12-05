@@ -22,7 +22,7 @@ void main() {
   });
 
   test('BA53-3 이미 승인·검토 후 변경을 구별하고, 실패 뒤 목록을 다시 읽는다(예외 원문 접두 없음)', () {
-    expect(approve.contains("res.data['alreadyApproved'] == true"), isTrue);
+    expect(approve.contains("res['alreadyApproved'] == true"), isTrue); // [R1-T1] AlfitApi 응답 = Map(.data 없음)
     expect(approve.contains("'처리 실패: \${e.message}'"), isFalse);
     expect(approve.contains('unawaited(_loadAllBusinesses());'), isTrue);
     expect(approve.contains('사업자번호 \${item.business.formattedBusinessNumber}'), isTrue, reason: '확인 창의 대상이 분명해야 한다(목록과 같은 표기)');

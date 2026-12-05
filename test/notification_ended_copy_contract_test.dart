@@ -12,6 +12,7 @@
 
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _codeOf(String src) => src
     .split('\n')
@@ -30,7 +31,7 @@ void main() {
   late String ended;
 
   setUpAll(() {
-    cf = _codeOf(File('functions/src/index.ts').readAsStringSync());
+    cf = _codeOf(readRepoSource('functions/src/index.ts'));
     ended = _after(cf, 'async function srvNotifyWorkerContractEnded(', 3400);
   });
 
@@ -134,23 +135,20 @@ void main() {
 
     test('H2 제안 화면은 payload 가 아니라 현재 상태를 읽는다', () {
       final screen = _codeOf(
-          File('lib/screens/user/renewal_proposal_screen.dart')
-              .readAsStringSync());
+          readRepoSource('lib/screens/user/renewal_proposal_screen.dart'));
       expect(screen.contains('_svc.getMyRenewalProposals()'), isTrue);
       expect(screen.contains('isActionableAt(now)'), isTrue);
     });
 
     test('I 알림은 할 일이 아니다 — 홈 카드는 제안 문서가 근거다', () {
-      final home = File('lib/screens/user/user_home_screen.dart')
-          .readAsStringSync();
+      final home = _userHomeFiles.map(readRepoSource).join('\n');
       expect(home.contains('[RENEWAL-PROPOSAL-COMMITMENT] 연장 제안 할 일 카드'),
           isTrue);
       expect(home.contains('source 는 알림이 아니라 제안 문서다'), isTrue);
     });
 
     test('J type 이 screen 보다 우선한다 (prior 계약)', () {
-      final n = _codeOf(File('lib/screens/common/notification_screen.dart')
-          .readAsStringSync());
+      final n = _codeOf(readRepoSource('lib/screens/common/notification_screen.dart'));
       expect(
         n.contains("(payload['type'] ?? payload['screen'])?.toString()"),
         isTrue,
@@ -177,3 +175,15 @@ void main() {
     });
   });
 }
+
+// [R1-T2 · 근로자 홈 분할] user_home_screen.dart 는 part 5개(머리·약속·카드·추천·배치)로 나뉘었다 —
+//   같은 화면(같은 라이브러리) 원문으로 이어 읽어 기존 대조의 뜻을 그대로 유지한다.
+const _userHomeMain = 'lib/screens/user/user_home_screen.dart';
+const _userHomeFiles = [
+  _userHomeMain,
+  'lib/screens/user/user_home_header.dart',
+  'lib/screens/user/user_home_hero.dart',
+  'lib/screens/user/user_home_cards.dart',
+  'lib/screens/user/user_home_recommend.dart',
+  'lib/screens/user/user_home_layout.dart',
+];

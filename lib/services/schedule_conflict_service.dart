@@ -2,11 +2,12 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+import '../api/alfit_api.dart';
 import '../models/core/application_model.dart';
 import '../models/core/work_detail_model.dart';
 import '../utils/format_helper.dart';
 import '../widgets/dialogs/apply/commitment_conflict.dart';
+import '../time/time.dart';
 
 // CF Timestamp 역직렬화 헬퍼 — serializeFirestoreData(_seconds/_nanoseconds) 복원
 Map<String, dynamic> _cfHydrate(Map<String, dynamic> m) {
@@ -70,74 +71,9 @@ class ScheduleConflictService {
 
   final Future<List<ApplicationModel>> Function()? _commitmentsSource;
 
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-
   // ═══════════════════════════════════════════════════════════
   // 메인 충돌 체크
   // ═══════════════════════════════════════════════════════════
-
-  /// 특정 날짜/시간대에 대해 충돌 체크
-  ///
-  /// [workDate] 근무 날짜
-  /// [startTime] 시작 시간 (예: "09:00")
-  /// [endTime] 종료 시간 (예: "14:00")
-  ///
-  /// 반환: ConflictInfo (충돌 레벨 + 상세 정보)
-  Future<ConflictInfo> checkConflict({
-    required DateTime workDate,
-    required String startTime,
-    required String endTime,
-  }) async {
-    try {
-      // 1. 해당 날짜의 확정된 근무 조회
-      final confirmedSchedules = await _getConfirmedSchedules(
-        workDate: workDate,
-      );
-
-      if (confirmedSchedules.isEmpty) {
-        return ConflictInfo.ok;
-      }
-
-      // 2. 각 확정된 근무와 비교 — worstConflict 패턴으로 BLOCKED 우선
-      ConflictInfo? worstConflict;
-      for (final schedule in confirmedSchedules) {
-        final conflictLevel = _checkTimeConflict(
-          existingStart: schedule.startTime,
-          existingEnd: schedule.endTime,
-          newStart: startTime,
-          newEnd: endTime,
-        );
-
-        if (conflictLevel == ConflictLevel.blocked) {
-          worstConflict = ConflictInfo(
-            level: ConflictLevel.blocked,
-            businessName: schedule.businessName,
-            conflictTime: '${schedule.startTime}~${schedule.endTime}',
-            message: '${schedule.startTime}~${schedule.endTime} 확정 근무 (${schedule.businessName})와 시간 충돌',
-          );
-          break; // BLOCKED는 최악 — 이후 스케줄 확인 불필요
-        }
-
-        if (conflictLevel == ConflictLevel.warning && worstConflict == null) {
-          worstConflict = ConflictInfo(
-            level: ConflictLevel.warning,
-            businessName: schedule.businessName,
-            conflictTime: '${schedule.startTime}~${schedule.endTime}',
-            message: '이전 근무(~${schedule.endTime}) 종료 직후입니다. 이동 시간을 고려하세요.',
-          );
-        }
-      }
-
-      return worstConflict ?? ConflictInfo.ok;
-    } catch (e) {
-      debugPrint('❌ 충돌 체크 실패: $e');
-      // 에러 시 경고 반환 (ok 반환 시 실제 충돌을 묵인할 수 있음)
-      return ConflictInfo(
-        level: ConflictLevel.warning,
-        message: '충돌 여부를 확인할 수 없습니다. 관리자에게 문의하세요.',
-      );
-    }
-  }
 
   /// 여러 업무에 대해 한번에 충돌 체크
   ///
@@ -249,14 +185,15 @@ class ScheduleConflictService {
   /// [L19] 같은 조회를 화면이 한 번 받아 여러 날짜 판정에 나눠 쓸 수 있게 공개한다
   ///   (`commitmentsSource` 로 넘긴다). 조회 내용·인자는 그대로다.
   static Future<List<ApplicationModel>> fetchMyCommitments() async {
-    final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable('callableGetMyApplications',
-            options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
-    final result = await callable.call<Map<String, dynamic>>({
-      'statuses': AppStatus.confirmedStatuses,
-      'limit': 200,
-    });
-    return (result.data['applications'] as List? ?? [])
+    final data = await ApiTransport.instance.call(
+        ApiFns.callableGetMyApplications,
+        {
+          'statuses': AppStatus.confirmedStatuses,
+          'limit': 200,
+        },
+        timeout: const Duration(seconds: 20),
+        viaBundle: false);
+    return (data['applications'] as List? ?? [])
         .whereType<Map>()
         .map((m) {
           final raw = _cfHydrate(Map<String, dynamic>.from(m));
@@ -333,35 +270,6 @@ class ScheduleConflictService {
   // 사용자 이용 제한 체크
   // ═══════════════════════════════════════════════════════════
 
-  /// 노쇼 횟수로 이용 제한 여부 확인
-  /// 
-  /// 반환: null이면 제한 없음, DateTime이면 제한 해제일
-  Future<DateTime?> checkUserRestriction(String uid) async {
-    try {
-      final userDoc = await _firestore.collection('users').doc(uid).get();
-      
-      if (!userDoc.exists) return null;
-      final data = userDoc.data();
-      if (data == null) return null;
-      final restrictedUntil = data['restrictedUntil'] as Timestamp?;
-
-      // 이미 제한 중인지 확인
-      if (restrictedUntil != null) {
-        final restrictDate = restrictedUntil.toDate().toLocal();
-        if (DateTime.now().isBefore(restrictDate)) {
-          return restrictDate;
-        }
-      }
-
-      // 노쇼 3회 이상이면 제한 필요 (실제 제한 적용은 다른 곳에서)
-      // 여기서는 체크만
-      return null;
-    } catch (e) {
-      debugPrint('❌ 사용자 제한 체크 실패: $e');
-      rethrow; // null 반환 시 이용 제한 우회 가능 → 에러 전파
-    }
-  }
-
   /// [E1-CUTOFF] 이 취소가 **노쇼 상당**인가 — 서버와 같은 식.
   ///
   ///   canonical 은 `callableCancelConfirmedApplication` 이다:
@@ -389,7 +297,7 @@ class ScheduleConflictService {
     if (start == null) return null;
     final cutoff = start.subtract(const Duration(minutes: 5));
     // 서버 연산자와 같다: `>=`
-    return !(now ?? DateTime.now()).isBefore(cutoff);
+    return !(now ?? AppClock.now()).isBefore(cutoff);
   }
 
   /// 확정 취소 시 패널티 여부 확인
@@ -402,23 +310,11 @@ class ScheduleConflictService {
   ///   없을 때의 fallback 으로만 쓴다. 정확한 판정은
   ///   [isNoShowEquivalentCancel] 이다.
   bool shouldApplyPenalty(DateTime workDate) {
-    final today = FormatHelper.toKstDate(DateTime.now());
+    final today = FormatHelper.toKstDate(AppClock.now());
     final workDay = FormatHelper.toKstDate(workDate);
 
     // 당일이면 패널티
     return workDay.isAtSameMomentAs(today) || workDay.isBefore(today);
   }
 
-  /// 취소 가능 여부 + 메시지
-  /// 
-  /// 반환: (canCancel, penaltyMessage)
-  (bool, String) getCancelInfo(DateTime workDate) {
-    final hasPenalty = shouldApplyPenalty(workDate);
-
-    if (hasPenalty) {
-      return (true, '근무 시작 5분 전부터 취소하면 노쇼 1회로 기록됩니다.\n노쇼 3회 누적 시 1일 지원이 제한됩니다.');
-    } else {
-      return (true, '근무 시작 5분 전까지 취소하면 패널티가 없습니다.');
-    }
-  }
 }

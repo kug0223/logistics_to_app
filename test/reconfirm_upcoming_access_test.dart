@@ -225,7 +225,7 @@ void main() {
         expect(findVisibleText('오늘 확정된 근무가 없습니다'), findsOneWidget);
       });
 
-      testWidgets('RA-5 10/20 00:05 — 오늘 근무로 한 번, 출근 버튼은 09:30 전 닫힘', (t) async {
+      testWidgets('RA-5 10/20 00:05 — 오늘 근무로 한 번, [N8] 근무일 당일이라 출근 버튼 열림', (t) async {
         final apps = [_app(d, id: 'zdn7', biz: '골든패스 사업장', day: 20, reconfirm: 'pending')];
         await _pump(t, AttendanceCheckScreen(
             reads: _reads(() => apps), clock: () => _dev(_kst(2026, 10, 20, 0, 5), d),
@@ -233,8 +233,9 @@ void main() {
         expect(findVisibleText('네, 출근합니다'), findsOneWidget, reason: '두 목록에 중복으로 들어가지 않는다');
         final btns = _checkInButtons(t).toList();
         expect(btns.length, 1);
-        expect(btns.single.onPressed, isNull, reason: '기존 허용 시각(시작 − 30분) 전에는 열리지 않는다');
-        expect(findVisibleTextContaining('09:30부터 출근할 수 있어요'), findsOneWidget);
+        // [N8 · 판정302] 서버 하한 = min(근무일 0시, 시작 − earlyWindow) — 근무일 당일 00:05 는 받는다(예전: 09:30 전 닫힘).
+        expect(btns.single.onPressed, isNotNull, reason: '근무일 당일 이른 출근은 막지 않는다');
+        expect(findVisibleTextContaining('부터 출근할 수 있어요'), findsNothing);
       });
 
       // [SIM-RECONFIRM-DECLINE-ALIGN] '출근 불가'는 기존 확정취소와 같은 확인창·같은 시각 기준.

@@ -45,6 +45,7 @@ import 'package:ALfit/screens/user/my_applications_screen.dart';
 import 'package:ALfit/services/tax_identity_service.dart';
 import 'package:ALfit/utils/format_helper.dart';
 import 'package:ALfit/widgets/dialogs/apply/document_access_consent.dart';
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake
     with MockPlatformInterfaceMixin
@@ -525,8 +526,12 @@ void main() {
     test('PC-19 초대 수락 경로 두 곳(내 지원·공고 상세)은 초대 문구·초대 버전을 보낸다', () {
       for (final p in ['lib/screens/user/my_applications_screen.dart',
         'lib/screens/common/job_posting_screen.dart']) {
-        final s = File(p).readAsStringSync();
-        final i = s.indexOf("httpsCallable('callableAcceptTOInvitation')");
+        final s = readAppSource(p);
+        // [R2-T1] 공고 상세는 서버 호출 창구(AlfitApi)로 옮겼다 — 같은 writer(callableAcceptTOInvitation).
+        final legacy = s.indexOf("httpsCallable('callableAcceptTOInvitation')");
+        // R4-T1: 내 지원 화면도 창구(ApiTransport.callRaw)로 옮겼다 — 같은 writer.
+        final api = s.indexOf('.application.acceptTOInvitation(');
+        final i = legacy >= 0 ? legacy : (api >= 0 ? api : s.indexOf('callRaw(ApiFns.callableAcceptTOInvitation'));
         expect(i, greaterThan(0), reason: p);
         final around = s.substring(i, i + 700);
         expect(around.contains('DocumentAccessConsent.inviteVersion'), isTrue, reason: p);

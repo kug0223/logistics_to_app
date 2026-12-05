@@ -30,6 +30,7 @@ import 'package:ALfit/theme/app_colors.dart';
 import 'package:ALfit/utils/id_card_helper.dart';
 import 'package:ALfit/widgets/admin/applicant_row_surface.dart';
 import 'package:ALfit/widgets/dialogs/styled_dialog.dart';
+import 'support/app_source.dart';
 
 /// 실제 행에 있는 요소들. 문자열은 production formatter 가 만드는 모양이다
 /// (`지원 4일 전` = DEVICE.1H, `계약 종료` = DEVICE.1E.1).
@@ -439,15 +440,13 @@ void main() {
         'lib/screens/business_admin/dialogs/day_applicants_dialog.dart',
         'lib/screens/business_admin/dialogs/work_applicants_dialog.dart',
       ]) {
-        final src = File(p).readAsStringSync();
+        final src = readAppSource(p);
         expect(src.contains('ApplicantRowSurface('), isTrue, reason: p);
       }
     });
 
     test('ARS-C2 홈 일자별이 추출한 색 규칙을 쓴다', () {
-      final src = File(
-              'lib/screens/business_admin/dialogs/day_applicants_dialog.dart')
-          .readAsStringSync();
+      final src = readAppSource('lib/screens/business_admin/dialogs/day_applicants_dialog.dart');
       expect(src.contains('dayApplicantRowColors('), isTrue);
       // 인라인 데코레이션 복사본이 남아 있지 않다.
       expect(src.contains('border: Border.all(color: cardBorder'), isFalse);

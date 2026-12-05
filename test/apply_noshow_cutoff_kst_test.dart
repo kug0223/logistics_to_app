@@ -29,6 +29,7 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 'package:ALfit/services/schedule_conflict_service.dart';
 import 'package:ALfit/utils/format_helper.dart';
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake
     with MockPlatformInterfaceMixin
@@ -193,8 +194,7 @@ void main() {
 
   group('[NC-F] 소스 계약', () {
     test('NC-15 화면이 서버와 같은 식 하나를 호출한다', () {
-      final src = File('lib/widgets/dialogs/apply/apply_work_dialog.dart')
-          .readAsStringSync()
+      final src = readAppSource('lib/widgets/dialogs/apply/apply_work_dialog.dart')
           .replaceAll('\r\n', '\n');
       final code = src
           .split('\n')
@@ -210,8 +210,7 @@ void main() {
     test('NC-17 취소 확인창도 같은 식을 쓴다', () {
       // 사용자가 **취소 전에** 경고를 보는 지점이다. 여기가 9시간 늦으면
       //   노쇼가 기록되는 줄 모른 채 결정하게 된다.
-      final src = File('lib/widgets/dialogs/apply/confirm_cancel_dialog.dart')
-          .readAsStringSync()
+      final src = readAppSource('lib/widgets/dialogs/apply/confirm_cancel_dialog.dart')
           .replaceAll('\r\n', '\n');
       final code = src
           .split('\n')
@@ -226,8 +225,7 @@ void main() {
     });
 
     test('NC-16 서버 정책·writer 는 건드리지 않았다', () {
-      final svc = File('lib/services/schedule_conflict_service.dart')
-          .readAsStringSync();
+      final svc = readAppSource('lib/services/schedule_conflict_service.dart');
       // 이 서비스는 제재 상태를 **읽기만** 한다(restrictedUntil 조회).
       //   쓰기·정책 값 생성은 서버 몫이다.
       for (final banned in [

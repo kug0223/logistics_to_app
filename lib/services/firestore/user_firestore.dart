@@ -6,57 +6,38 @@
 
 extension UserFirestore on FirestoreService {
   
-  /// 사용자 정보 저장
-  Future<void> saveUser(UserModel user) async {
-    try {
-      // [SEC-UF01] _protectedUserFields 전체 제거 — role 포함 모든 서버 전용 필드를
-      //   클라이언트 기본값으로 덮어쓰지 않도록 방어 (merge:true여도 기존 값 덮어씀).
-      //   Firestore rules가 1차 차단, 코드에서 2차 차단. rules denylist와 반드시 동기화.
-      //   회원가입(신규 문서) 시 trustScore 등 초기값은 CF(callableRegister)가 별도 설정.
-      final data = user.toMap()..removeWhere((k, _) => _protectedUserFields.contains(k));
-      await _firestore.collection('users').doc(user.uid).set(data, SetOptions(merge: true));
-      _userCache.remove(user.uid);
-      _userCacheTimestamps.remove(user.uid);
-    } catch (e) {
-      debugPrint('❌ 사용자 저장 실패: $e');
-      rethrow;
-    }
-  }
-
   /// 사용자 정보 조회 (캐싱 적용!)
+  ///
+  /// [R6 J14] null 은 **문서가 없을 때만**이다. 읽기 실패는 그대로 던진다 — 호출부(급여 명세 이름 칸)가
+  ///   선택 필드로 잡아 그 칸만 생략한다(없음과 못 읽음을 같은 null 로 접지 않는다).
   Future<UserModel?> getUser(String uid, {bool forceRefresh = false}) async {
-    try {
-      if (kDebugMode) debugPrint('🔍 getUser 호출: $uid, forceRefresh=$forceRefresh');
+    if (kDebugMode) debugPrint('🔍 getUser 호출: $uid, forceRefresh=$forceRefresh');
 
-      // 🔥 강제 새로고침이 아닐 때만 캐시 확인
-      if (!forceRefresh && _userCache.containsKey(uid)) {
-        final cacheTime = _userCacheTimestamps[uid];
-        if (cacheTime != null && DateTime.now().difference(cacheTime) < FirestoreService._userCacheTTL) {
-          if (kDebugMode) debugPrint('📦 User 캐시 사용: $uid');
-          return _userCache[uid];
-        }
+    // 🔥 강제 새로고침이 아닐 때만 캐시 확인
+    if (!forceRefresh && _userCache.containsKey(uid)) {
+      final cacheTime = _userCacheTimestamps[uid];
+      if (cacheTime != null && DateTime.now().difference(cacheTime) < FirestoreService._userCacheTTL) {
+        if (kDebugMode) debugPrint('📦 User 캐시 사용: $uid');
+        return _userCache[uid];
       }
+    }
 
-      if (kDebugMode) debugPrint('🔄 User Firestore 조회: $uid');
-      final doc = await _firestore.collection('users').doc(uid).get();
+    if (kDebugMode) debugPrint('🔄 User Firestore 조회: $uid');
+    final doc = await _firestore.collection('users').doc(uid).get();
 
-      if (!doc.exists) {
-        if (kDebugMode) debugPrint('❌ 사용자를 찾을 수 없습니다: $uid');
-        return null;
-      }
-
-      final user = UserModel.fromMap(doc.data()!, doc.id);
-
-      // ✅ 캐시 저장
-      _userCache[uid] = user;
-      _userCacheTimestamps[uid] = DateTime.now();
-
-      if (kDebugMode) debugPrint('✅ User 조회 완료: uid=$uid');
-      return user;
-    } catch (e) {
-      debugPrint('❌ 사용자 조회 실패: $e');
+    if (!doc.exists) {
+      if (kDebugMode) debugPrint('❌ 사용자를 찾을 수 없습니다: $uid');
       return null;
     }
+
+    final user = UserModel.fromMap(doc.data()!, doc.id);
+
+    // ✅ 캐시 저장
+    _userCache[uid] = user;
+    _userCacheTimestamps[uid] = AppClock.now();
+
+    if (kDebugMode) debugPrint('✅ User 조회 완료: uid=$uid');
+    return user;
   }
 
   /// 마지막 로그인 시간 업데이트
@@ -72,7 +53,7 @@ extension UserFirestore on FirestoreService {
 
   // CF/보안 규칙이 차단해야 하는 민감 필드 목록 (코드 레벨 2차 방어)
   // Firestore rules owner-update denylist와 반드시 동기화 유지.
-  // [SEC-UF02] 2차 방어 원칙:
+  // 2차 방어 원칙:
   //   - Firestore rules가 PRIMARY security boundary (1차 차단)
   //   - _protectedUserFields는 client accidental-write 방지용 2차 방어
   //   - rules denylist에 추가된 필드는 여기에도 반드시 추가 (역방향도 동일)
@@ -98,12 +79,11 @@ extension UserFirestore on FirestoreService {
     'passwordHistory', 'badges',
     'termsConsentAt', 'termsConsent',
     'isIdVerified', 'idCardVerifiedAt',
-    'isDummy', // [RULE-FIX-H2] 계정 영구 삭제 유도 방지
-    // [BATCH-1A 동기화] CF 전용 필드 — rules denylist와 동일 목록
-    //   authPhone/phoneVerificationLevel: CF callableVerifyAndUpdatePhone/signUp 전용
-    //   contactPhone: CF callableVerifyAndUpdatePhone 전용 (OTP 검증 완료 후만 업데이트)
+    'isDummy', // 계정 영구 삭제 유도 방지
+    // CF 전용 필드 — rules denylist와 동일 목록
+    //   authPhone/phoneVerificationLevel: CF 전용(클라이언트 쓰기 금지)
+    //   contactPhone: CF 전용(클라이언트 쓰기 금지 · 옛 갱신 CF 는 A0 에서 삭제)
     //   bankVerificationStatus/bankbookUploadedAt: CF callableMarkBankbookVerified 전용
-    // [BATCH-1B 추가]
     //   bankVerifiedAt/bankVerifiedBy: CF callableSuperAdminVerifyBankAccount 전용 (SUPER_ADMIN 계좌 승인)
     //   bankReviewedBy/bankReviewedAt: CF callableSuperAdminMarkBankMismatch 전용 (명의 불일치 처리)
     'authPhone', 'phoneVerificationLevel', 'contactPhone',

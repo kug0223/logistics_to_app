@@ -19,11 +19,11 @@
 //   이 된다. 산술은 맞지만 "결국 못 구했고 지금도 부족하다" 로 읽힌다.
 //   끝난 공고가 묻는 질문은 다르다.
 
-import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/utils/posting_presentation_mode.dart';
+import 'support/app_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readAppSource(p);
 
 String _codeOf(String dart) => dart
     .split('\n')
@@ -215,7 +215,7 @@ void main() {
     // [R7-5 §7] 단건·장기 폴백 분기가 공통 projection 안으로 옮겼다.
     test('PSP-A4 카드 요약이 같은 resolver 를 거친다', () {
       final proj = _slice(
-          File('lib/models/ui/group_header_totals.dart').readAsStringSync(),
+          readAppSource('lib/models/ui/group_header_totals.dart'),
           'if (targetTOs.isEmpty) {', '  var c = 0');
       expect(proj, contains('single.resolveStats()'));
       expect(proj, isNot(contains('totalConfirmed')),

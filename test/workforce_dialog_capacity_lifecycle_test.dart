@@ -34,6 +34,7 @@ import 'package:ALfit/models/core/work_detail_data.dart';
 import 'package:ALfit/models/ui/admin_to_list_ui_models.dart';
 import 'package:ALfit/models/ui/invite_capacity_state.dart';
 import 'package:ALfit/utils/posting_presentation_mode.dart';
+import 'support/app_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // fixture — DEV 실측값 그대로 (alfit-89567 / zqaJEjUVPA6O1FWajlTX)
@@ -132,7 +133,7 @@ ApplicationModel _endedFixture() => _app(
       workEndDate: _kst(2026, 9, 22),
     );
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readAppSource(p);
 String _codeOf(String dart) => dart
     .split('\n')
     .where((l) => !l.trimLeft().startsWith('//'))
@@ -525,7 +526,7 @@ void main() {
       expect(dlg, contains('DateTime _workApplicantsNow() => StaffingClock.now();'),
           reason: '창의 판정은 한 시계를 쓴다');
       expect(_codeOf(_read('lib/utils/staffing_clock.dart')),
-          contains('debugOverride?.call() ?? DateTime.now()'),
+          contains('debugOverride?.call() ?? AppClock.now()'),
           reason: 'production 의 지금은 현재 시각이다');
     });
 

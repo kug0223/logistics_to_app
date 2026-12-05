@@ -30,6 +30,7 @@ import 'package:ALfit/utils/format_helper.dart';
 import 'package:ALfit/widgets/common/loading_widget.dart';
 import 'package:ALfit/widgets/dialogs/apply/apply_work_dialog.dart';
 import 'package:ALfit/widgets/dialogs/apply/apply_work_reads.dart';
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake
     with MockPlatformInterfaceMixin
@@ -266,7 +267,7 @@ void main() {
     // 줄바꿈(CRLF/LF)에 걸리지 않게 공백을 눌러 비교한다.
     String flat(String s) => s.replaceAll(RegExp(r'\s+'), ' ');
     final src = flat(
-        File('lib/widgets/dialogs/apply/apply_work_reads.dart').readAsStringSync());
+        readAppSource('lib/widgets/dialogs/apply/apply_work_reads.dart'));
     // 세 자리가 각각 실제 메서드 이름에 붙어 있다.
     expect(src.contains('svc.getApplicationsForTO(toId: toId, uid: uid)'), isTrue);
     expect(src.contains('svc.getConfirmedSchedules(uid: uid, workDate: workDate)'),
@@ -277,8 +278,7 @@ void main() {
       expect(src.contains(w), isFalse, reason: w);
     }
 
-    final dlg = flat(File('lib/widgets/dialogs/apply/apply_work_dialog.dart')
-        .readAsStringSync());
+    final dlg = flat(readAppSource('lib/widgets/dialogs/apply/apply_work_dialog.dart'));
     // 화면 기본값이 그 경계다 — production 은 reads: null.
     expect(
         dlg.contains(
@@ -575,7 +575,7 @@ void main() {
 
   test('[ARR-12] 제목 Text 가 Row 의 폭을 소유한다 — 구조 고정', () {
     final src =
-        File('lib/widgets/dialogs/apply/apply_work_dialog.dart').readAsStringSync();
+        readAppSource('lib/widgets/dialogs/apply/apply_work_dialog.dart');
     final start = src.indexOf('Widget _buildMyScheduleWarning(');
     expect(start, greaterThan(-1));
     final end = src.indexOf('확정된 근무가 있습니다', start);
@@ -729,7 +729,7 @@ void main() {
 
   test('[AWC-6] 시간 Text 가 Row 의 폭을 소유한다 — 구조 고정', () {
     final src =
-        File('lib/widgets/dialogs/apply/apply_work_dialog.dart').readAsStringSync();
+        readAppSource('lib/widgets/dialogs/apply/apply_work_dialog.dart');
     final start = src.indexOf('Widget _buildSingleDateInfo(');
     expect(start, greaterThan(-1));
     final end = src.indexOf('Widget _buildConflictWarningBox(', start);
@@ -819,8 +819,7 @@ void main() {
   });
 
   test('[CCR-5] 단기 카드가 그 날짜의 업무별 판정을 쓴다 — 구조 고정', () {
-    final src = File('lib/widgets/dialogs/apply/apply_work_dialog.dart')
-        .readAsStringSync();
+    final src = readAppSource('lib/widgets/dialogs/apply/apply_work_dialog.dart');
     expect(
         src.contains(
             '_conflictCache[_dateKey(widget.mainTO.date)]?[work.id]'),

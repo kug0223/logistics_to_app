@@ -38,11 +38,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/users_create_rule.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String src) => src
@@ -148,12 +149,10 @@ void main() {
     });
 
     test('TAIL-W-04 클라이언트 롤백 삭제는 rules 가 막는다 — 실효 writer 아님', () {
-      // 내국인 가입 롤백이 user 문서를 직접 지우려 한다. 그러나 삭제
-      //   권한은 SUPER_ADMIN 전용이라 본인 호출은 항상 거부되고, 코드는
-      //   그 실패를 로그로만 남긴다(orphan 가능성을 스스로 적어 두었다).
-      expect(authService, contains(
-          "await _firestore.collection('users').doc(uid).delete();"));
-      expect(authService, contains('Firestore 롤백 실패 (orphan 문서 가능)'));
+      // [L1 · 12-04] 내국인 가입 롤백(_rollbackNativeAccount · 닫힌 finalizeRegistration 뒤에서만 불림)은 지웠다 —
+      //   앱에 user 문서를 직접 지우는 코드가 아예 없다. 삭제 권한은 여전히 SUPER_ADMIN 전용이다.
+      expect(authService.contains(".collection('users').doc(uid).delete()"), isFalse);
+      expect(authService.contains('_rollbackNativeAccount'), isFalse);
       // [판정281 갱신] 서버 fence: 쓰기 규칙 바깥에 `callerNotDeleting() && (` 감싸기만 붙었다 — 안쪽 조건 단언은 그대로.
       expect(rulesFlat, contains('allow delete: if callerNotDeleting() && (isSuperAdmin() &&'));
     });
@@ -348,7 +347,9 @@ void main() {
     });
 
     test('TAIL-SEC-03 uid 는 호출자 자신이다', () {
-      expect(_flat(finalFn), contains('const uid = request.auth.uid;'));
+      // [R2-T2] 인증 확인은 공용 장치 requireAuth(request) — 돌려주는 값이 request.auth.uid 다(common/guard.ts).
+      expect(_flat(finalFn), contains('const uid = requireAuth(request);'));
+      expect(File('functions/src/common/guard.ts').readAsStringSync(), contains('return request.auth.uid;'));
       expect(finalFn, isNot(contains('request.data')));
     });
   });

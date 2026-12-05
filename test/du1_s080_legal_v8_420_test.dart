@@ -124,12 +124,6 @@ class _Admin extends UserProvider {
   bool get subAdminPermissionsLoaded => true;
   @override
   PermissionWatchState get currentBusinessPermissionHealth => PermissionWatchState.verified;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForAnyBusiness(bool Function(MemberPermissions p) check, {required bool whenUnknown}) => true;
 }
 
 class _Template extends Fake implements ContractTemplateModel {
@@ -211,7 +205,7 @@ AdminHomeReads _adminReads(LegalReadiness legal) => AdminHomeReads(
             available: true,
             partial: false,
             failedBusinessCount: 0,
-            publishedPostingCount: 1,
+           
             days: [
               StaffingDayData.fromMap({
                 'date': _todayStr,
@@ -319,7 +313,10 @@ void main() {
   ];
   for (final v in views) {
     for (final st in states) {
-      testWidgets('S080LV-${v.id}-${st.key} ${st.title}', (t) async {
+      // [F2 · E] 관리자 사례(ADMIN*)는 strict 에서 TA manifest(DUL_MANIFEST)를 읽는다 — DU 캡처 전용, env 없으면 건너뜀
+      //   (before 관측 모드 · env 있을 때 동작 그대로). 앞 사례 실패 연쇄(F64-2)도 함께 사라진다.
+      testWidgets('S080LV-${v.id}-${st.key} ${st.title}',
+          skip: st.key.startsWith('ADMIN') && !_before && _manifest == '(unset)', (t) async {
         if (_anyFail) fail('앞 사례 실패 — 이 사례 본문 실행 0 · 캡처 0(F64-2)');
         try {
         final tok = 'S080LV-${v.id}-${st.key}';
@@ -615,7 +612,8 @@ void main() {
           }
         } else {
           // ─────────────── V8 날짜 숫자 상자 ───────────────
-          final group = find.byWidgetPredicate((w) => w is Semantics && w.properties.label == '일할 날짜 선택', skipOffstage: false);
+          // [F2 · 판정286 — 날짜 띠 묶음 의미 이름 '일할 날짜 선택' → '날짜별 일정과 일자리'(user_home_hero.dart 날짜 영역). 칸·상자 구조는 그대로]
+          final group = find.byWidgetPredicate((w) => w is Semantics && w.properties.label == '날짜별 일정과 일자리', skipOffstage: false);
           must('날짜 탐색 묶음 1', group.evaluate().length == 1, '${group.evaluate().length}');
           Finder cellF(DateTime d) => find.descendant(
               of: group,

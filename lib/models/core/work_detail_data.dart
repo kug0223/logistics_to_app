@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../utils/firestore_helper.dart';
 import '../../utils/format_helper.dart';
 import 'insurance_rate_model.dart';
+import '../../time/time.dart';
 
 /// TO 문서 내 배열로 저장되는 업무 상세 데이터 (경량 모델)
 ///
@@ -416,14 +417,14 @@ class WorkDetailData {
 
   /// 마감시간(applicationDeadline) 초과 여부
   bool get isTimeExpired =>
-      applicationDeadline != null && DateTime.now().isAfter(applicationDeadline!);
+      applicationDeadline != null && AppClock.now().isAfter(applicationDeadline!);
 
   /// 슬롯 날짜를 포함한 실질적 마감/만료 여부
   /// - isClosed / isTimeExpired 포함
   /// - 슬롯 날짜가 오늘 이전이면 항상 true
   bool isEffectivelyClosed(DateTime slotDate) {
     if (isClosed || isTimeExpired) return true;
-    final today = DateTime.now();
+    final today = AppClock.now();
     return FormatHelper.toKstDate(slotDate).isBefore(FormatHelper.toKstDate(today));
   }
 
@@ -436,16 +437,9 @@ class WorkDetailData {
   /// 대기 인원 — 구 아키텍처 제거됨, 항상 0
   int get pendingCount => 0;
 
-  /// 인원 정보 표시 — 구 아키텍처: "확정/필요" (지금은 "0/$requiredCount")
-  String get countInfo => '0/$requiredCount';
-
   String get wageTypeLabel => FormatHelper.getWageTypeLabel(wageType);
 
   String get formattedWage => FormatHelper.formatWage(wage);
-
-  /// WorkDetailModel(구 서브컬렉션 모델)에서 변환 — 마이그레이션용
-  static WorkDetailData fromLegacyMap(Map<String, dynamic> map) =>
-      WorkDetailData.fromMap(map);
 
   static WorkDetailData? tryFromMap(Map<String, dynamic> map, [String? id]) {
     try { return WorkDetailData.fromMap(map, id); } catch (_) { return null; }
@@ -485,7 +479,7 @@ class WorkDetailData {
     }).toList();
   }
 
-  /// [impl_21 · Q25] 마감·긴급 모집 **상태 필드**(편집 폼이 바꾸지 않는 값)만 [source] 의 것으로 바꾼 사본.
+  /// 마감·긴급 모집 **상태 필드**(편집 폼이 바꾸지 않는 값)만 [source] 의 것으로 바꾼 사본.
   ///   업무 정의(시간·금액·인원 등)는 그대로다. 상태가 없던 쪽이면 지운다(모름이 아니라 '없음'이 사실).
   WorkDetailData withStatusOf(WorkDetailData source) =>
       copyWith(clearClosedAt: true, clearEmergency: true).copyWith(
@@ -500,7 +494,7 @@ class WorkDetailData {
   ///   wdId 부여 규칙과 같다: composite 가 같으면 기존 wdId, 다르면 새 wdId).
   static String identityOf(WorkDetailData d) => '${d.workType}_${d.startTime}_${d.endTime}';
 
-  /// [impl_21 · Q25 → impl_29 · J3] 편집본 [edited] 의 각 업무 상태 필드를 [current](그 문서의 현재 배열 · 폼 원본)에서 정한다(순수 함수).
+  /// 편집본 [edited] 의 각 업무 상태 필드를 [current](그 문서의 현재 배열 · 폼 원본)에서 정한다(순수 함수).
   ///   - 짝 = **업무 정체(composite)만**. impl_21 은 wdId 를 먼저 봤는데, 시간을 바꾼 업무는 wdId 가 같아도 서버가
   ///     **새 업무(새 wdId)** 로 저장한다 — 클라 짝과 서버 정체가 어긋났다. 이제 서버와 같은 규칙 하나만 쓴다.
   ///   - 짝이 있으면(기존 정체) 그 업무의 **현재** 마감·긴급 상태를 입힌다(폼의 옛 사본이 다른 관리자의 변경을 덮지 않게).

@@ -1,11 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'insurance_rate_model.dart';
 import '../../utils/firestore_helper.dart';
+import '../../presentation/money_format.dart';
 
 /// 급여 상세 모델
 /// AttendanceModel에 임베디드되어 급여 계산 정보를 저장
 class WageDetailModel {
-  static final _commaRe = RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))');
   // ── 기본 정보 ──
   final String wageType;           // 'hourly' | 'daily'
   final int baseWage;              // 시급/일급 단가
@@ -22,7 +22,6 @@ class WageDetailModel {
   final int? appliedScheduledBreakMinutes;
   /// 계약 기본 휴게 외 추가 적용 무급휴게 (석식·야식 등)
   final int? additionalBreakMinutes;
-  // [LEGACY MIXED SEMANTIC — Phase 6]
   // HOURLY: 8시간 초과 유급 시간 (8h 기준)
   // DAILY: 계약 유급 초과 시간 (scheduledWork 기준)
   // → canonical breakdown은 contractExcessMinutes / premiumOvertimeMinutes 사용
@@ -454,10 +453,7 @@ class WageDetailModel {
   /// 포맷팅된 실수령액
   String get formattedNetWage {
     final n = effectiveNetWage;
-    return '${n.toString().replaceAllMapped(
-      _commaRe,
-      (Match m) => '${m[1]},',
-    )}원';
+    return Money.won(n);
   }
 
   /// 공제 방식 라벨
@@ -465,10 +461,7 @@ class WageDetailModel {
 
   /// 포맷팅된 총액 (예: "59,045원")
   String get formattedTotal {
-    return '${totalAmount.toString().replaceAllMapped(
-      _commaRe,
-      (Match m) => '${m[1]},',
-    )}원';
+    return Money.won(totalAmount);
   }
 
   // Phase 6: canonical extra-work breakdown getters

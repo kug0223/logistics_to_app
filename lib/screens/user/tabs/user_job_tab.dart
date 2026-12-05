@@ -11,12 +11,15 @@ import '../../../models/core/slot_model.dart';
 import '../../../services/firestore_service.dart';
 import '../../../providers/user_provider.dart';
 import '../../../widgets/common/loading_widget.dart';
+import '../../../widgets/common/api_error_view.dart' show ApiErrorCopy;
+import '../../../api/api_result.dart' show ApiError;
 import '../../../widgets/common/skeleton_widget.dart';
 import '../../../widgets/user/cards/user_to_card.dart';
 import '../../../utils/toast_helper.dart';
 import '../../../utils/responsive_helper.dart';
 import '../../../utils/dialog_helper.dart';
 import '../../../utils/format_helper.dart';
+import '../../../utils/perf_log.dart';
 import '../../../widgets/inputs/region_picker_sheet.dart';
 import '../../../services/algolia_service.dart';
 import '../../../widgets/pickers/date_picker_bottom_sheet.dart';
@@ -26,6 +29,9 @@ import '../../../theme/app_colors.dart';
 import '../my_applications_screen.dart';
 import '../tab_revisit_watch.dart';
 import '../user_tab_scope.dart';
+import '../../../time/time.dart';
+
+part 'user_job_tab_filter_sheet.dart';
 
 /// 일자리 탭 — 일자리 찾기 + 내 지원 탭 구조 (Phase 2)
 ///
@@ -41,7 +47,7 @@ class UserJobTab extends StatefulWidget {
   /// [R7-P2-2 P22-L] 목록을 만들 때의 읽기 경계. production 은 null.
   final UserJobTabReads? reads;
 
-  /// [PERF-L18·P9] "지금"의 출처(자동 이어읽기 시간 상한·재방문 신선도). production 은 null → `DateTime.now`.
+  /// "지금"의 출처(자동 이어읽기 시간 상한·재방문 신선도). production 은 null → `DateTime.now`.
   final DateTime Function()? clock;
 
   @override
@@ -81,7 +87,7 @@ class _UserJobTabState extends State<UserJobTab>
   bool _isLoading = true;
   bool _fetchInProgress = false;
 
-  /// [JOBS-LOST-REFRESH] 진행 중에 들어온 재조회 요청(검색·필터 변경 등). 버리지 않고
+  /// 진행 중에 들어온 재조회 요청(검색·필터 변경 등). 버리지 않고
   ///   진행 중 로드가 **성공으로** 끝난 직후 한 번만 다시 돈다(지원 내역도 새로 읽는다).
   ///   여러 번 들어와도 플래그 하나라 마지막 필터로 한 번 수렴한다.
   bool _reloadPending = false;
@@ -93,7 +99,7 @@ class _UserJobTabState extends State<UserJobTab>
   /// 정상이라고 믿은 채 지원 기회를 놓친다.
   bool _loadFailed = false;
 
-  /// [DU209 J15] 마지막 **전체조회가 성공으로 확정**됐다 — 필터 시트가 수·'없음'을
+  /// 마지막 **전체조회가 성공으로 확정**됐다 — 필터 시트가 수·'없음'을
   ///   말해도 되는 모집단인가. 전체조회 시작에 false, 성공 commit 에서 보류 재조회가
   ///   없을 때만 true, 실패는 false 그대로다. `_loadFailed`(본문·머리말: 비어 있는데
   ///   못 읽음)와 다르다 — 이전 목록이 남아 있으면 실패해도 `_loadFailed` 는 false 다.
@@ -101,9 +107,9 @@ class _UserJobTabState extends State<UserJobTab>
   bool _populationSucceeded = false;
   bool _myApplicationsLoaded = false;
 
-  DateTime _now() => (widget.clock ?? DateTime.now)();
+  DateTime _now() => (widget.clock ?? AppClock.now)();
 
-  // ── [PERF-L18 · 판정291 §1] 빈 결과 자동 이어읽기 예산 ─────────────────────
+  // ── 빈 결과 자동 이어읽기 예산 ─────────────────────
   //   화면이 비고 hasMore 면 다음 페이지를 이어 읽는데(날짜 같은 로컬 조건), 예전에는 상한이 없어
   //   끝까지 직렬로 읽었다. **페이지 수·경과 시간** 두 상한 중 먼저 닿으면 새 자동 요청을 시작하지 않고,
   //   "여기까지 확인했어요 · 더 찾아보기" 로 사용자가 다음 묶음을 고르게 한다. 정상 0 은 서버가
@@ -141,7 +147,7 @@ class _UserJobTabState extends State<UserJobTab>
     _loadMoreTOs();
   }
 
-  // ── [PERF-P9 · 판정291 §8] 재방문 신선도 ─────────────────────────────────
+  // ── 재방문 신선도 ─────────────────────────────────
   //   다시 보이거나(다른 탭·상세에서 돌아옴) 보이는 채로 앱이 복귀하면 데이터별로 본다.
   //   · 지원 내역: 무효화 세대가 바뀌었거나(지원·취소·확정 등) 1분(서비스 TTL)이 지났으면 다시 읽는다.
   //   · 공고 목록: 3분이 지났거나 KST 날짜가 바뀌었고, **첫 페이지만** 보고 있을 때 화면을 비우지 않고 다시 읽는다.
@@ -194,9 +200,15 @@ class _UserJobTabState extends State<UserJobTab>
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
     _revisit.attach();
+    // 일자리 탭 첫 진입 — 공고 첫 페이지 + 내 지원(같은 왕복).
+    final perf = PerfScreen.begin('PERF_TAB', 'jobsFind');
+    // 첫 조회의 단계 표식(ALFIT_PERF 빌드에서만 · 꺼진 빌드는 null — 동작 변경 0).
+    _perfFirstLoad = perf;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      perf?.stage('firstFrame');
       if (!mounted) return;
-      _loadAllTOs();
+      final f = _loadAllTOs();
+      if (perf != null) f.whenComplete(() => perf.done(n: _displayList.length)).ignore();
     });
     _scrollController.addListener(_onScroll);
     _searchController.addListener(_onSearchChanged);
@@ -212,6 +224,9 @@ class _UserJobTabState extends State<UserJobTab>
   /// 기존 _filter 상태를 그대로 유지한다.
   /// [PERF-L5] 첫 didChangeDependencies 를 지났는가 — 첫 생성(= 지연 생성 뒤 첫 방문)과 기방문을 가른다.
   bool _depsInitialized = false;
+
+  /// 첫 조회 단계 표식 대상(첫 데이터 그리기 뒤 null). 꺼진 빌드에서는 처음부터 null.
+  PerfScreen? _perfFirstLoad;
 
   @override
   void didChangeDependencies() {
@@ -281,7 +296,7 @@ class _UserJobTabState extends State<UserJobTab>
 
   // ── 데이터 로딩 ──────────────────────────────────────────────────
 
-  /// [quiet] — [PERF-P9] 재방문 재검증. 보이는 목록을 비우거나 뼈대로 바꾸지 않고 다시 읽어 성공하면 바꾼다.
+  /// [quiet] — 재방문 재검증. 보이는 목록을 비우거나 뼈대로 바꾸지 않고 다시 읽어 성공하면 바꾼다.
   ///   실패는 일반 조회와 같다(DU210 — 첫 페이지를 못 읽으면 목록을 지우고 실패 화면).
   Future<void> _loadAllTOs({bool forceRefresh = false, bool quiet = false}) async {
     if (_fetchInProgress) {
@@ -290,7 +305,10 @@ class _UserJobTabState extends State<UserJobTab>
     }
     _fetchInProgress = true;
     _generation++;
-    _resetAutoChainBudget(); // [PERF-L18] 새 조회 = 새 예산
+    _resetAutoChainBudget(); // 새 조회 = 새 예산
+    final perfStages = _perfFirstLoad; // 첫 조회만(꺼진 빌드 null) — 실패해도 다음 조회에는 찍지 않는다
+    _perfFirstLoad = null;
+    perfStages?.stage('fetchStart');
     if (quiet) {
       if (forceRefresh) _myApplicationsLoaded = false;
     } else {
@@ -313,7 +331,7 @@ class _UserJobTabState extends State<UserJobTab>
       final fetchApps = uid != null && !_myApplicationsLoaded;
       final appsRevAtStart = fetchApps ? _appsRevision(uid) : null;
       final appsFuture = fetchApps
-          ? _reads.myApplications(uid)
+          ? PerfLog.timed('PERF_TAB.call', 'jobsFind/myApplications', () => _reads.myApplications(uid))
           : Future.value(_myApplications);
 
       List<TOModel> toList;
@@ -336,20 +354,21 @@ class _UserJobTabState extends State<UserJobTab>
         lastToId = null;
         hasMore = false;
       } else {
-        final tosResult =
-            await _reads.publishedTOsPaged(filter: _filter);
+        final tosResult = await PerfLog.timed('PERF_TAB.call', 'jobsFind/publishedTOs',
+            () => _reads.publishedTOsPaged(filter: _filter));
         toList = tosResult['items'] as List<TOModel>;
         lastToId = tosResult['lastToId'] as String?;
         hasMore = tosResult['hasMore'] as bool;
       }
 
       final myApps = await appsFuture;
+      perfStages?.stage('fetchEnd', n: toList.length);
       if (!mounted) return;
 
       final regionResult = _computeRegionOptions(toList);
       final displayList = _computeDisplayList(toList);
       _fetchInProgress = false;
-      // [PERF-P9] 신선도 기준점 — 이 조회가 성공한 시각·계정·지원 내역 세대.
+      // 신선도 기준점 — 이 조회가 성공한 시각·계정·지원 내역 세대.
       final loadedAt = _now();
       _listLoadedAt = loadedAt;
       _loadedUid = uid;
@@ -371,9 +390,14 @@ class _UserJobTabState extends State<UserJobTab>
         _displayList = displayList;
         _isLoading = false;
         _loadFailed = false;
-        // [DU209 J15] 보류 재조회가 걸려 있으면 이 응답은 현재 조건의 성공이 아니다.
+        // 보류 재조회가 걸려 있으면 이 응답은 현재 조건의 성공이 아니다.
         _populationSucceeded = !_reloadPending;
       });
+      if (perfStages != null) {
+        // setState 반환 = 다음 프레임 예약 · 그 프레임 뒤 콜백 = 첫 데이터가 그려진 프레임(UI 스레드 기준).
+        perfStages.stage('setState', n: displayList.length);
+        WidgetsBinding.instance.addPostFrameCallback((_) => perfStages.stage('firstDataPaint', n: displayList.length));
+      }
       // [R7-P2-2 P22-L] 기준은 **화면에 남은 것**이다. 서버 페이지가 비지
       //   않았어도 날짜 같은 클라이언트 조건이 전부 걸러 냈으면 화면은
       //   비어 있고, 그때도 남은 페이지를 이어 읽어야 한다.
@@ -389,7 +413,7 @@ class _UserJobTabState extends State<UserJobTab>
       }
       if (displayList.isEmpty && hasMore) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _autoLoadMore(); // [PERF-L18] 예산 안에서만
+          if (mounted) _autoLoadMore(); // 예산 안에서만
         });
       }
     } catch (e) {
@@ -409,7 +433,7 @@ class _UserJobTabState extends State<UserJobTab>
         _displayList = [];
         _hasMoreData = false;
         _loadFailed = true;
-        // [PERF-P9] 조용한 재검증이 실패해도 같다 — 이전 목록을 현재 조건의 성공으로 남기지 않는다.
+        // 조용한 재검증이 실패해도 같다 — 이전 목록을 현재 조건의 성공으로 남기지 않는다.
         _allTOList = [];
         _lastToId = null;
         _populationSucceeded = false;
@@ -441,7 +465,7 @@ class _UserJobTabState extends State<UserJobTab>
         return;
       }
       if (toList.isEmpty) {
-        // [PERF-L18 · 판정291 §1] 빈 페이지를 "끝"으로 단정하지 않는다 — 서버가 끝이라고 할 때만 끝이다.
+        // 빈 페이지를 "끝"으로 단정하지 않는다 — 서버가 끝이라고 할 때만 끝이다.
         //   서버가 더 있다고 하면 자동 연쇄만 멈추고 hasMore 는 그대로 둔다(정상 0 인증 0 · 사용자가 더 찾아볼 수 있다).
         setState(() {
           if (serverHasMore && nextCursor != null && nextCursor != _lastToId) {
@@ -456,7 +480,7 @@ class _UserJobTabState extends State<UserJobTab>
         });
         return;
       }
-      // [PERF-L18] 같은 커서를 다시 받으면(진행 없음) 자동 연쇄를 멈춘다 — 무한 반복 방지 · hasMore 는 서버 값 그대로.
+      // 같은 커서를 다시 받으면(진행 없음) 자동 연쇄를 멈춘다 — 무한 반복 방지 · hasMore 는 서버 값 그대로.
       final cursorStalled = serverHasMore && nextCursor == _lastToId;
       // 이미 받은 공고가 다시 오면 겹쳐 그리지 않는다.
       final seen = {for (final t in _allTOList) t.id};
@@ -486,7 +510,7 @@ class _UserJobTabState extends State<UserJobTab>
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _displayList.isEmpty && _hasMoreData && !_isLoadingMore) {
-          _autoLoadMore(); // [PERF-L18] 예산 안에서만
+          _autoLoadMore(); // 예산 안에서만
         }
       });
     } catch (e) {
@@ -529,8 +553,8 @@ class _UserJobTabState extends State<UserJobTab>
   List<TOModel> _computeDisplayList(List<TOModel> toList,
       {TOFilterState? withFilter}) {
     final f = withFilter ?? _filter;
-    final now = DateTime.now();
-    // [TZ-FIX] device-local DateTime(y,m,d)는 UTC+12에서 하루 밀림 → KST 고정 calendar date 사용
+    final now = AppClock.now();
+    // device-local DateTime(y,m,d)는 UTC+12에서 하루 밀림 → KST 고정 calendar date 사용
     final today = FormatHelper.toKstDate(now);
     final dr = f.dateRange;
     final rangeStart = dr != null
@@ -630,7 +654,7 @@ class _UserJobTabState extends State<UserJobTab>
       setState(() {
         _filter = newFilter;
         _displayList = _computeDisplayList(_allTOList);
-        _resetAutoChainBudget(); // [PERF-L18] 새 조건 = 새 예산
+        _resetAutoChainBudget(); // 새 조건 = 새 예산
       });
       // [R7-P2-2 P22-L] 서버에 다시 묻지 않는 조건(날짜 등)이라도, 그 조건이
       //   **이미 받아 온 페이지**를 모두 걸러 냈다면 남은 페이지를 이어 읽는다.
@@ -651,18 +675,21 @@ class _UserJobTabState extends State<UserJobTab>
         final rev = _appsRevision(uid);
         final myApps = await _reads.myApplications(uid);
         if (mounted) {
-          _appsLoadedAt = _now(); // [PERF-P9] 신선도 기준점
+          _appsLoadedAt = _now(); // 신선도 기준점
           _appsRevAtLoad = rev;
           setState(() => _myApplications = myApps);
         }
       }
-    } catch (e) {
+    } catch (e) { // err-ok: J14 옛 지원 내역 유지(신선도 기준점 미갱신 → 다음 진입에 다시 읽음) + 못 읽었다는 안내 — 공고 목록 본문은 그대로 · 지원 판정은 서버
       debugPrint('❌ 지원 내역 새로고침 실패: $e');
+      if (!mounted) return;
+      final err = ApiError.from(e);
+      if (!err.isSessionChanged) ToastHelper.showWarning(ApiErrorCopy.title(err, subject: '내 지원 내역'));
     }
   }
 
   void _showAllFilters() {
-    // [DU209 J15] 시트를 여는 순간의 모집단·서버조건·성공/로딩·hasMore 를 함께 고정한다.
+    // 시트를 여는 순간의 모집단·서버조건·성공/로딩·hasMore 를 함께 고정한다.
     //   미리보기 수는 이 같은 자료에 로컬 선택만 적용한다(live 목록과 개방 시 hasMore 를
     //   섞지 않는다). 모르는 결과는 null → 시트는 '적용하기'(활성)로 말한다.
     final population = List<TOModel>.unmodifiable(_allTOList);
@@ -692,7 +719,7 @@ class _UserJobTabState extends State<UserJobTab>
     );
   }
 
-  /// [DU209 J15] 서버 재조회 조건 — `_onFilterChanged` 의 needsServerFetch 와 같은 집합
+  /// 서버 재조회 조건 — `_onFilterChanged` 의 needsServerFetch 와 같은 집합
   ///   (type·city·district·keyword·showFavoritesOnly). dateRange·sortBy 는 로컬 조건이다.
   bool _sameServerCondition(TOFilterState a, TOFilterState b) =>
       a.type == b.type &&
@@ -701,7 +728,7 @@ class _UserJobTabState extends State<UserJobTab>
       a.keyword == b.keyword &&
       a.showFavoritesOnly == b.showFavoritesOnly;
 
-  /// [DU209 J15] 시트 적용 — 마지막 전체조회가 성공으로 확정되지 않았고(실패·보류)
+  /// 시트 적용 — 마지막 전체조회가 성공으로 확정되지 않았고(실패·보류)
   ///   지금 읽는 중이 아니면, 고른 조건으로 첫 페이지부터 다시 읽는다(같은 조건의 초기
   ///   실패도 포함). 그 밖에는 기존 `_onFilterChanged` 그대로다 — 진행 중 조회의
   ///   보류/수렴, 같은 성공 조건의 재조회 0, 부분 0 의 이어읽기를 바꾸지 않는다.
@@ -715,7 +742,7 @@ class _UserJobTabState extends State<UserJobTab>
   }
 
   Future<void> _pickDateRange() async {
-    final now = DateTime.now();
+    final now = AppClock.now();
     final picked = await DateRangePickerBottomSheet.show(
       context: context,
       initialStart: _filter.dateRange?.start,
@@ -731,7 +758,7 @@ class _UserJobTabState extends State<UserJobTab>
 
   // ── Build ─────────────────────────────────────────────────────────
 
-  /// [DU310 J13] 머리 제목 스타일(표시·높이 측정 공용).
+  /// 머리 제목 스타일(표시·높이 측정 공용).
   static const TextStyle _titleStyle = TextStyle(
     fontSize: 20,
     fontWeight: FontWeight.w800,
@@ -739,14 +766,14 @@ class _UserJobTabState extends State<UserJobTab>
     letterSpacing: -0.5,
   );
 
-  /// [DU310 r1 J13] AppBar 가 제목 위에 까는 바탕 글자 스타일 — SDK app_bar.dart:958–961 의
+  /// AppBar 가 제목 위에 까는 바탕 글자 스타일 — SDK app_bar.dart:958–961 의
   ///   `widget.titleTextStyle ?? appBarTheme.titleTextStyle ?? defaults.titleTextStyle`(M3 기본 = textTheme.titleLarge)과
   ///   같은 순서다. 이 AppBar 는 titleTextStyle 을 지정하지 않으므로 앞 항은 없다. 앱 통합 테마는
   ///   appBarTheme.titleTextStyle(role_theme.dart:55, NotoSansKR 20 bold)을 준다. :969 의 색 투명도는 높이와 무관하다.
   TextStyle _titleBaseStyle(ThemeData theme) =>
       theme.appBarTheme.titleTextStyle ?? theme.textTheme.titleLarge ?? const TextStyle();
 
-  /// [DU310 r1 J13] 머리 높이 — 1.0 기준 44 는 그대로 두고, 실제 제목 한 줄(아래 Text 와 같은 유효 스타일·
+  /// 머리 높이 — 1.0 기준 44 는 그대로 두고, 실제 제목 한 줄(아래 Text 와 같은 유효 스타일·
   ///   사용자 글자 배율·굵게·locale·줄 높이 동작)이 44 안에 들어가지 않으면 줄 높이 + 위아래 4 로 늘린다.
   ///   [scaler] 는 AppBar 바깥(build)의 실제 배율 — AppBar 가 제목에 거는 1.34 상한(app_bar.dart:45·:1073)을
   ///   제목 Text 에 직접 넘겨 벗어나므로 측정도 같은 값을 쓴다(글자를 줄이거나 자르지 않는다).
@@ -773,12 +800,12 @@ class _UserJobTabState extends State<UserJobTab>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // [DU310 r1 J13] AppBar 바깥의 실제 사용자 배율(1.34 상한 적용 전).
+    // AppBar 바깥의 실제 사용자 배율(1.34 상한 적용 전).
     final titleScaler = MediaQuery.textScalerOf(context);
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         toolbarHeight: _titleBarHeight(context, titleScaler),
@@ -788,7 +815,7 @@ class _UserJobTabState extends State<UserJobTab>
           child: Text(
             '일자리',
             style: _titleStyle,
-            // [DU310 r1 J13] AppBar 의 제목 배율 상한(1.34)을 벗어나 사용자 배율 그대로 그린다(SDK 주석의 opt-out 경로:
+            // AppBar 의 제목 배율 상한(1.34)을 벗어나 사용자 배율 그대로 그린다(SDK 주석의 opt-out 경로:
             //   Text.textScaler 가 MediaQuery 보다 우선). 높이는 위 _titleBarHeight 가 같은 값으로 확보한다.
             textScaler: titleScaler,
           ),
@@ -800,7 +827,7 @@ class _UserJobTabState extends State<UserJobTab>
               TabBar(
                 controller: _tabController,
                 labelColor: theme.primaryColor,
-                // [DU310 J10] 미선택 탭 글자 grey500(흰 바탕 2.68:1) → textSecondary(5.92:1). 선택 brand·굵기 위계는 그대로.
+                // 미선택 탭 글자 grey500(흰 바탕 2.68:1) → textSecondary(5.92:1). 선택 brand·굵기 위계는 그대로.
                 unselectedLabelColor: AppColors.textSecondary,
                 labelStyle: const TextStyle(
                   fontSize: 14,
@@ -846,7 +873,7 @@ class _UserJobTabState extends State<UserJobTab>
         // 검색바 + 빠른필터 — 스크롤 고정
         _buildSearchHeader(context),
         // 결과 요약 라인 — 로딩 완료 후 표시.
-        //   [PERF-P11] 자리는 처음부터 잡아 둔다 — 응답 뒤 한 줄이 끼어들며 목록이 밀리던 흔들림 0.
+        //   자리는 처음부터 잡아 둔다 — 응답 뒤 한 줄이 끼어들며 목록이 밀리던 흔들림 0.
         //   로딩 중에는 보이지 않고(이전·0 숫자를 말하지 않는다) 읽기 보조에도 나오지 않는다.
         Visibility(
           visible: !_isLoading,
@@ -935,11 +962,11 @@ class _UserJobTabState extends State<UserJobTab>
 
   Widget _buildSearchHeader(BuildContext context) {
     return Container(
-      color: Colors.white,
+      color: AppColors.surface,
       child: Column(
         children: [
           // 검색바 행
-          // [DU310 J11] 아래 칩 줄의 receiver 가 48 로 커지면서 생기는 위아래 여유가 보이는 간격을 일부 대신한다 — 아래 8 → 4.
+          // 아래 칩 줄의 receiver 가 48 로 커지면서 생기는 위아래 여유가 보이는 간격을 일부 대신한다 — 아래 8 → 4.
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 12, 4),
             child: Row(
@@ -987,7 +1014,7 @@ class _UserJobTabState extends State<UserJobTab>
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      // [DU310 J11] 칩 receiver 48 의 아래 여유가 간격을 대신한다 — 아래 10 → 6.
+      // 칩 receiver 48 의 아래 여유가 간격을 대신한다 — 아래 10 → 6.
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
       child: Row(
         children: [
@@ -1050,7 +1077,7 @@ class _UserJobTabState extends State<UserJobTab>
     );
   }
 
-  /// [DU310 J11·J12] 칩 누름 영역 — 보이는 칩 모양·크기는 그대로 두고 receiver 만 최소 48×48
+  /// 칩 누름 영역 — 보이는 칩 모양·크기는 그대로 두고 receiver 만 최소 48×48
   ///   (글자 확대로 칩이 더 크면 칩 크기). 버튼·선택 의미는 이 노드가 말한다(칩 글자는 그대로 읽힌다).
   Widget _chipReceiver({
     required Widget chip,
@@ -1074,7 +1101,7 @@ class _UserJobTabState extends State<UserJobTab>
 
   /// 즐겨찾기 칩 — 하트 아이콘 + "즐겨찾기" 텍스트
   /// 기본: Neutral 테두리, 비활성 아이콘
-  /// 활성: [DU310 Standards §9.1·사용자 기준 "선택은 대표색"] 다른 빠른 칩(단기·장기)과 같은 brand 채움 + 흰 글자·채운 하트.
+  /// 활성: 다른 빠른 칩(단기·장기)과 같은 brand 채움 + 흰 글자·채운 하트.
   ///   이전 Red 테두리/글자/옅은 Red 바탕은 선택 상태를 위험색으로 칠했다.
   Widget _favoriteIconChip(BuildContext context, ThemeData theme) {
     final active = _filter.showFavoritesOnly;
@@ -1086,7 +1113,7 @@ class _UserJobTabState extends State<UserJobTab>
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: active ? theme.primaryColor : Colors.white,
+          color: active ? theme.primaryColor : AppColors.surface,
           border: Border.all(
             color: active ? theme.primaryColor : AppColors.grey300,
             width: active ? 1.2 : 1,
@@ -1100,7 +1127,7 @@ class _UserJobTabState extends State<UserJobTab>
               active ? Icons.favorite_rounded : Icons.favorite_border_rounded,
               size: 13,
               // [DU310] 비활성 하트 grey400(1.88:1) → textSecondary
-              color: active ? Colors.white : AppColors.textSecondary,
+              color: active ? AppColors.textOnDark : AppColors.textSecondary,
             ),
             const SizedBox(width: 4),
             Text(
@@ -1108,7 +1135,7 @@ class _UserJobTabState extends State<UserJobTab>
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: active ? FontWeight.w600 : FontWeight.normal,
-                color: active ? Colors.white : AppColors.grey700,
+                color: active ? AppColors.textOnDark : AppColors.grey700,
               ),
             ),
           ],
@@ -1124,7 +1151,7 @@ class _UserJobTabState extends State<UserJobTab>
     required String label,
     required VoidCallback onClear,
   }) {
-    // [DU310 J12] 해제 X 의 receiver 가 아이콘 14 뿐이었다 — 이 칩의 유일한 행동이 해제이므로 칩 전체(최소 48)를
+    // 해제 X 의 receiver 가 아이콘 14 뿐이었다 — 이 칩의 유일한 행동이 해제이므로 칩 전체(최소 48)를
     //   같은 onClear 로 누른다. 보이는 X·값·색은 그대로다.
     return _chipReceiver(
       selected: true,
@@ -1185,7 +1212,7 @@ class _UserJobTabState extends State<UserJobTab>
     required VoidCallback onTap,
     IconData? icon,
   }) {
-    // [DU310 J11] 보이는 칩은 그대로, receiver 만 최소 48×48(_chipReceiver).
+    // 보이는 칩은 그대로, receiver 만 최소 48×48(_chipReceiver).
     return _chipReceiver(
       selected: active,
       onTap: onTap,
@@ -1194,7 +1221,7 @@ class _UserJobTabState extends State<UserJobTab>
         padding:
             const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
         decoration: BoxDecoration(
-          color: active ? theme.primaryColor : Colors.white,
+          color: active ? theme.primaryColor : AppColors.surface,
           border: Border.all(
             color: active ? theme.primaryColor : AppColors.grey300,
             width: active ? 1.2 : 1,
@@ -1209,7 +1236,7 @@ class _UserJobTabState extends State<UserJobTab>
                 icon,
                 size: 12,
                 // [DU310] 비활성 칩 아이콘 grey500(2.68:1) → textSecondary
-                color: active ? Colors.white : AppColors.textSecondary,
+                color: active ? AppColors.textOnDark : AppColors.textSecondary,
               ),
               const SizedBox(width: 4),
             ],
@@ -1219,7 +1246,7 @@ class _UserJobTabState extends State<UserJobTab>
                 fontSize: 13,
                 fontWeight:
                     active ? FontWeight.w600 : FontWeight.normal,
-                color: active ? Colors.white : AppColors.grey700,
+                color: active ? AppColors.textOnDark : AppColors.grey700,
               ),
             ),
           ],
@@ -1242,7 +1269,7 @@ class _UserJobTabState extends State<UserJobTab>
           child: InkWell(
             onTap: _showAllFilters,
             borderRadius: BorderRadius.circular(10),
-            // [DU310 J11] 버튼 42×42 → 최소 48×48(옆 검색창 높이 48 과 같은 줄). 아이콘 22·색은 그대로.
+            // 버튼 42×42 → 최소 48×48(옆 검색창 높이 48 과 같은 줄). 아이콘 22·색은 그대로.
             child: ConstrainedBox(
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               child: Center(
@@ -1250,7 +1277,7 @@ class _UserJobTabState extends State<UserJobTab>
                 heightFactor: 1,
                 child: Icon(
                   Icons.tune,
-                  color: hasActive ? Colors.white : AppColors.grey600,
+                  color: hasActive ? AppColors.textOnDark : AppColors.grey600,
                   size: 22,
                 ),
               ),
@@ -1261,9 +1288,9 @@ class _UserJobTabState extends State<UserJobTab>
           Positioned(
             top: -5,
             right: -5,
-            // [DU310 §12.2] 적용 개수는 오류가 아니다 — 빨간 원(error) 대신 흰 바탕·brand 테두리/숫자.
+            // 적용 개수는 오류가 아니다 — 빨간 원(error) 대신 흰 바탕·brand 테두리/숫자.
             //   크기는 고정 17×17 대신 최소 17·숫자 자연 크기(큰 글씨에서 숫자가 원 밖으로 잘리지 않게).
-            // [DU310 r1] 장식 배지는 누름을 받지 않는다 — Stack 은 마지막 자식부터 hit 를 시험해 멈추므로(SDK stack.dart:693,
+            // 장식 배지는 누름을 받지 않는다 — Stack 은 마지막 자식부터 hit 를 시험해 멈추므로(SDK stack.dart:693,
             //   box.dart:3336) 버튼과 겹친 배지 아래 지점의 누름이 InkWell 에 가지 못했다(원본에도 있던 경로).
             //   IgnorePointer 로 그 지점의 누름도 필터 버튼 하나로 간다. 버튼 밖으로 나온 배지 부분은 receiver 가 아니다.
             child: IgnorePointer(
@@ -1271,7 +1298,7 @@ class _UserJobTabState extends State<UserJobTab>
               constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
               padding: const EdgeInsets.symmetric(horizontal: 4),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: AppColors.surface,
                 border: Border.all(color: theme.primaryColor, width: 1.5),
                 borderRadius: BorderRadius.circular(9),
               ),
@@ -1330,7 +1357,7 @@ class _UserJobTabState extends State<UserJobTab>
                   icon: const Icon(Icons.expand_more, size: 18),
                   label: const Text('더 많은 공고 보기'),
                   style: OutlinedButton.styleFrom(
-                    // [DU310 J17] 최소 높이 44 → 48(실 receiver 기준). 테두리·색·문구는 그대로.
+                    // 최소 높이 44 → 48(실 receiver 기준). 테두리·색·문구는 그대로.
                     minimumSize: const Size(double.infinity, 48),
                     side: const BorderSide(color: AppColors.grey300),
                     foregroundColor: AppColors.grey600,
@@ -1350,9 +1377,11 @@ class _UserJobTabState extends State<UserJobTab>
             child: UserTOCard(
               to: to,
               compact: true,
+              // [IMG1 · 판정302 §6] 왼쪽 정사각 사업장 대표사진(서버 썸네일 · 없으면 업무유형 아이콘).
+              showBusinessImage: true,
               myApplications: _myApplications,
               onApplySuccess: _refreshMyApplications,
-              // [R7-P2-2 P22-N] 목록에서 하루를 고른 채로 상세에 들어가면
+              // 목록에서 하루를 고른 채로 상세에 들어가면
               //   그 날짜가 상세에서도 선택돼 있어야 한다. 범위 선택은
               //   가리키는 하루가 없으므로 넘기지 않는다.
               selectedDate: _singleSelectedDate,
@@ -1401,7 +1430,7 @@ class _UserJobTabState extends State<UserJobTab>
     //   `N개 이상` 이라고 말하는데 본문은 없다고 말하는 상태였다.
     //   읽을 것이 남아 있는 동안에는 **찾는 중**이라고 말하고 길을 연다.
     if (_hasMoreData) {
-      // [PERF-L18 · 판정291 §1] 자동 이어읽기 예산이 다 됐으면 "여기까지 확인했다"고 말하고 다음 묶음을 사용자에게 맡긴다.
+      // 자동 이어읽기 예산이 다 됐으면 "여기까지 확인했다"고 말하고 다음 묶음을 사용자에게 맡긴다.
       //   "없다"·"0개"라고 하지 않는다(서버가 끝이라고 하지 않았다). 읽는 중이 아니면 스피너를 두지 않는다.
       final stopped = _autoChainStopped && !_isLoadingMore;
       return AppEmptyState(
@@ -1442,446 +1471,4 @@ class _UserJobTabState extends State<UserJobTab>
             ),
     );
   }
-}
-
-// ── 통합 필터 바텀시트 ────────────────────────────────────────────────
-
-class _JobFilterSheet extends StatefulWidget {
-  const _JobFilterSheet({
-    required this.initialFilter,
-    required this.onApply,
-    required this.availableCities,
-    required this.districtMap,
-    this.countOf,
-    this.hasMore = false,
-  });
-
-  final TOFilterState initialFilter;
-  final ValueChanged<TOFilterState> onApply;
-  final List<String> availableCities;
-  final Map<String, List<String>> districtMap;
-
-  /// 시트를 연 순간 고정한 모집단 기준 예상 결과 수 (필터 변경 시 실시간 업데이트)
-  /// null이면 "적용하기" 텍스트 사용 — [DU209 J15] 모르는 결과(로딩·성공 미확정·
-  /// 서버조건 변경·읽을 페이지가 남은 0)도 null 이다. 0 은 알려진 '없음'뿐이다.
-  final int? Function(TOFilterState)? countOf;
-
-  /// 서버에 아직 로드 안 된 데이터가 있을 때 true → 카운트에 "이상" 표시
-  final bool hasMore;
-
-  @override
-  State<_JobFilterSheet> createState() => _JobFilterSheetState();
-}
-
-class _JobFilterSheetState extends State<_JobFilterSheet> {
-  late TOFilterState _local;
-
-  @override
-  void initState() {
-    super.initState();
-    _local = widget.initialFilter;
-  }
-
-  Future<void> _pickRegion() async {
-    final result = await RegionPickerSheet.show(
-      context: context,
-      cities: widget.availableCities,
-      districtOf: (city) => widget.districtMap[city] ?? [],
-      selectedCity: _local.city,
-      selectedDistrict: _local.district,
-    );
-    if (result != null && mounted) {
-      setState(() => _local =
-          _local.copyWith(city: result.city, district: result.district));
-    }
-  }
-
-  Future<void> _pickDateRange() async {
-    final now = DateTime.now();
-    final picked = await DateRangePickerBottomSheet.show(
-      context: context,
-      initialStart: _local.dateRange?.start,
-      initialEnd: _local.dateRange?.end,
-      title: '날짜 범위 선택',
-      minDate: now,
-      maxDate: now.add(const Duration(days: 365)),
-    );
-    if (picked != null && mounted) {
-      setState(() => _local = _local.copyWith(dateRange: picked));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      padding: EdgeInsets.fromLTRB(
-        ResponsiveHelper.spacing(context, 20),
-        ResponsiveHelper.spacing(context, 16),
-        ResponsiveHelper.spacing(context, 20),
-        ResponsiveHelper.spacing(context, 16),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 드래그 핸들
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              margin: EdgeInsets.only(
-                  bottom: ResponsiveHelper.spacing(context, 12)),
-              decoration: BoxDecoration(
-                  color: AppColors.grey300,
-                  borderRadius: BorderRadius.circular(2)),
-            ),
-          ),
-          // 타이틀 + 초기화
-          Row(
-            children: [
-              Text('필터',
-                  style: ResponsiveHelper.titleStyle(context)
-                      .copyWith(fontWeight: FontWeight.bold)),
-              const Spacer(),
-              TextButton(
-                onPressed: () =>
-                    setState(() => _local = const TOFilterState()),
-                style: TextButton.styleFrom(
-                  padding: EdgeInsets.symmetric(
-                      horizontal: ResponsiveHelper.spacing(context, 8)),
-                ),
-                // [DU289 FS3] 초기화 글 grey500(2.68) → 보조색
-                child: Text('초기화',
-                    style: ResponsiveHelper.smallStyle(context,
-                        color: AppColors.textSecondary)),
-              ),
-            ],
-          ),
-          SizedBox(height: ResponsiveHelper.spacing(context, 12)),
-
-          // [DU289 FS6] 가운데 구역만 스크롤한다 — 큰 글자(320·2.0)에서 시트가 화면보다 길어 아래로 128px 넘치고
-          //   적용 버튼이 화면 밖으로 나갔다. 손잡이·제목·초기화와 적용 버튼은 고정이다.
-          Flexible(
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // ─ 즐겨찾기
-                  _sectionLabel(context, '즐겨찾기'),
-                  SizedBox(height: ResponsiveHelper.spacing(context, 8)),
-                  _toggleItem(
-                    context, theme,
-                    label: '♥ 즐겨찾기만 보기',
-                    isSelected: _local.showFavoritesOnly,
-                    onTap: () => setState(() => _local = _local.copyWith(
-                        showFavoritesOnly: !_local.showFavoritesOnly)),
-                  ),
-                  SizedBox(height: ResponsiveHelper.spacing(context, 16)),
-
-                  // ─ 근무 유형
-                  _sectionLabel(context, '근무 유형'),
-                  SizedBox(height: ResponsiveHelper.spacing(context, 8)),
-                  Row(children: [
-                    _typeChip(context, theme, null, '전체'),
-                    SizedBox(width: ResponsiveHelper.spacing(context, 8)),
-                    _typeChip(context, theme, 'flex', '단기'),
-                    SizedBox(width: ResponsiveHelper.spacing(context, 8)),
-                    _typeChip(context, theme, 'contract', '장기'),
-                  ]),
-                  SizedBox(height: ResponsiveHelper.spacing(context, 16)),
-
-                  // ─ 지역
-                  _sectionLabel(context, '지역'),
-                  SizedBox(height: ResponsiveHelper.spacing(context, 8)),
-                  _rowSelector(
-                    context, theme,
-                    label: _local.city != null
-                        ? (_local.district != null
-                            ? '${_local.city} ${_local.district}'
-                            : _local.city!)
-                        : '전체 지역',
-                    isSet: _local.city != null,
-                    onTap: _pickRegion,
-                    onClear: _local.city != null
-                        ? () => setState(() => _local = _local.clearRegion())
-                        : null,
-                  ),
-                  SizedBox(height: ResponsiveHelper.spacing(context, 16)),
-
-                  // ─ 날짜 범위
-                  _sectionLabel(context, '날짜 범위'),
-                  SizedBox(height: ResponsiveHelper.spacing(context, 8)),
-                  _rowSelector(
-                    context, theme,
-                    label: _local.dateRange != null
-                        ? '${_fmt(_local.dateRange!.start)} ~ ${_fmt(_local.dateRange!.end)}'
-                        : '전체 날짜',
-                    isSet: _local.dateRange != null,
-                    onTap: _pickDateRange,
-                    onClear: _local.dateRange != null
-                        ? () => setState(
-                            () => _local = _local.copyWith(clearDateRange: true))
-                        : null,
-                  ),
-                  SizedBox(height: ResponsiveHelper.spacing(context, 16)),
-
-                  // ─ 정렬
-                  _sectionLabel(context, '정렬'),
-                  SizedBox(height: ResponsiveHelper.spacing(context, 8)),
-                  Row(children: [
-                    _sortChip(context, theme, 'createdAt', '최신순'),
-                    SizedBox(width: ResponsiveHelper.spacing(context, 8)),
-                    _sortChip(context, theme, 'date', '마감임박순'),
-                  ]),
-                ],
-              ),
-            ),
-          ),
-          SizedBox(height: ResponsiveHelper.spacing(context, 20)),
-
-          // ─ 적용 — 로컬 목록 기준 결과 수 실시간 표시
-          // countOf가 있으면 "N개 일자리 보기", 없으면 "적용하기"
-          // hasMore=true(미로드 페이지 있음)이면 "N개 이상" 표시
-          () {
-            final count = widget.countOf?.call(_local);
-            final String label;
-            if (count == null) {
-              label = '적용하기';
-            } else if (count == 0) {
-              label = '조건에 맞는 공고 없음';
-            } else if (widget.hasMore) {
-              label = '$count개 이상의 일자리 보기';
-            } else {
-              label = '$count개 일자리 보기';
-            }
-            return SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: count == 0
-                    ? null
-                    : () {
-                        Navigator.pop(context);
-                        widget.onApply(_local);
-                      },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: theme.primaryColor,
-                  foregroundColor: Colors.white,
-                  disabledBackgroundColor: AppColors.grey200,
-                  // [DU289 FS5] 비활성 글 grey500(#EEEEEE 위 2.31) → 보조색, 주 버튼 높이 52
-                  disabledForegroundColor: AppColors.textSecondary,
-                  minimumSize: const Size.fromHeight(52),
-                  padding: EdgeInsets.symmetric(
-                      vertical: ResponsiveHelper.spacing(context, 14)),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                  elevation: 0,
-                ),
-                child: Text(
-                  label,
-                  style: ResponsiveHelper.bodyStyle(context).copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: count == 0 ? AppColors.textSecondary : Colors.white,
-                  ),
-                ),
-              ),
-            );
-          }(),
-        ],
-      ),
-    );
-  }
-
-  // [DU289 FS1] 구역 제목 — 다른 시트(DU268·269·272)와 같은 16 bold 본문색(글자만).
-  Widget _sectionLabel(BuildContext context, String label) => Text(
-        label,
-        style: ResponsiveHelper.bodyStyle(context).copyWith(
-          fontSize: 16,
-          fontWeight: FontWeight.bold,
-          color: AppColors.textPrimary,
-        ),
-      );
-
-  Widget _toggleItem(
-    BuildContext context,
-    ThemeData theme, {
-    required String label,
-    required bool isSelected,
-    required VoidCallback onTap,
-  }) =>
-      GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          // [DU289 FS2] 터치 48(글은 세로 가운데), 비선택 글 grey600 → 보조색. 선택 모양(대표색 채움·흰 글)은 그대로.
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: EdgeInsets.symmetric(
-            horizontal: ResponsiveHelper.spacing(context, 16),
-            vertical: ResponsiveHelper.spacing(context, 9),
-          ),
-          decoration: BoxDecoration(
-            color: isSelected ? theme.primaryColor : Colors.transparent,
-            border: Border.all(
-                color: isSelected ? theme.primaryColor : AppColors.grey300),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Flexible(
-                child: Text(
-                  label,
-                  style: ResponsiveHelper.smallStyle(context).copyWith(
-                    color: isSelected ? Colors.white : AppColors.textSecondary,
-                    fontWeight:
-                        isSelected ? FontWeight.w600 : FontWeight.normal,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-
-  Widget _typeChip(
-      BuildContext context, ThemeData theme, String? value, String label) {
-    final isSelected = _local.type == value;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() =>
-            _local = _local.copyWith(type: value, clearType: value == null)),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          // [DU289 FS2] 터치 48(글은 가운데), 비선택 글 grey600 → 보조색. 선택 모양은 그대로.
-          constraints: const BoxConstraints(minHeight: 48),
-          alignment: Alignment.center,
-          padding: EdgeInsets.symmetric(
-              vertical: ResponsiveHelper.spacing(context, 10)),
-          decoration: BoxDecoration(
-            color: isSelected ? theme.primaryColor : Colors.transparent,
-            border: Border.all(
-                color:
-                    isSelected ? theme.primaryColor : AppColors.grey300),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: ResponsiveHelper.smallStyle(context).copyWith(
-              color: isSelected ? Colors.white : AppColors.textSecondary,
-              fontWeight:
-                  isSelected ? FontWeight.w600 : FontWeight.normal,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _sortChip(
-      BuildContext context, ThemeData theme, String value, String label) {
-    final isSelected = _local.sortBy == value;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () =>
-            setState(() => _local = _local.copyWith(sortBy: value)),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          // [DU289 FS2] 터치 48(글은 가운데), 비선택 글 grey600 → 보조색. 선택 모양은 그대로.
-          constraints: const BoxConstraints(minHeight: 48),
-          alignment: Alignment.center,
-          padding: EdgeInsets.symmetric(
-              vertical: ResponsiveHelper.spacing(context, 10)),
-          decoration: BoxDecoration(
-            color: isSelected ? theme.primaryColor : Colors.transparent,
-            border: Border.all(
-                color:
-                    isSelected ? theme.primaryColor : AppColors.grey300),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: ResponsiveHelper.smallStyle(context).copyWith(
-              color: isSelected ? Colors.white : AppColors.textSecondary,
-              fontWeight:
-                  isSelected ? FontWeight.w600 : FontWeight.normal,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _rowSelector(
-    BuildContext context,
-    ThemeData theme, {
-    required String label,
-    required bool isSet,
-    required VoidCallback onTap,
-    VoidCallback? onClear,
-  }) =>
-      InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        // [DU289 FS4] 행 최소 52. 빈 행 글 grey600(4.41) → 보조색, 꺾쇠 grey400(1.80) → textTertiary,
-        //   지우기 '×' 16×16 → 48×48 누름(IconButton, 보조색). 지우기는 행(선택기 열기)과 따로 눌린다.
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 52),
-          padding: EdgeInsets.only(
-            left: ResponsiveHelper.spacing(context, 14),
-            right: ResponsiveHelper.spacing(context, onClear != null ? 2 : 14),
-          ),
-          decoration: BoxDecoration(
-            color: isSet
-                ? theme.primaryColor.withValues(alpha: 0.06)
-                : AppColors.grey50,
-            border: Border.all(
-              color: isSet
-                  ? theme.primaryColor.withValues(alpha: 0.4)
-                  : AppColors.grey200,
-            ),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                      vertical: ResponsiveHelper.spacing(context, 12)),
-                  child: Text(
-                    label,
-                    style: ResponsiveHelper.bodyStyle(context).copyWith(
-                      color: isSet ? theme.primaryColor : AppColors.textSecondary,
-                      fontWeight:
-                          isSet ? FontWeight.w600 : FontWeight.normal,
-                    ),
-                  ),
-                ),
-              ),
-              if (onClear != null)
-                IconButton(
-                  onPressed: onClear,
-                  tooltip: '지우기',
-                  padding: EdgeInsets.zero,
-                  constraints:
-                      const BoxConstraints(minWidth: 48, minHeight: 48),
-                  icon: const Icon(Icons.close,
-                      size: 18, color: AppColors.textSecondary),
-                )
-              else
-                const Icon(Icons.chevron_right,
-                    size: 18, color: AppColors.textTertiary),
-            ],
-          ),
-        ),
-      );
-
-  String _fmt(DateTime dt) => '${dt.month}/${dt.day}';
 }

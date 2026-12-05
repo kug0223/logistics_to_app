@@ -4,7 +4,7 @@
  *   실행:  npm --prefix functions run build && node --test --test-concurrency=1 test/auth_kakao_b280.test.js
  *
  *   fixture 는 auth_kakao_signup_callables.test.js 의 실행기 앞부분(가짜 Firestore·Auth·카카오·PortOne,
- *   lib/auth_kakao.js 원문 주입, 외부 호출 차단)을 **그대로** 읽어 쓴다 — 감사 server_repro.js 와 같은 방식.
+ *   lib/auth/auth_kakao.js 원문 주입, 외부 호출 차단)을 **그대로** 읽어 쓴다 — 감사 server_repro.js 와 같은 방식.
  *   감사 반례 3개는 같은 조작을 하고 **반대 결과**(교정 후 기대)를 단언한다. 모의 · PENDING VERIFICATION.
  *
  *   B1-*  B280-01 삭제 역할 잔존 링크 소유 대조 정리
@@ -131,7 +131,7 @@ cell('B2-3 unlink 범위 — 같은 카카오 생존 역할이 있으면 KEEP_OT
 });
 
 cell('B2-4 Final 배선 — unlink 범위를 Auth 삭제 전(링크 존재 시점)에 계산해 성공 응답에 싣는다', async () => {
-  const src = require('fs').readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+  const src = require('./support/server_source').readServerSource();
   const i = src.indexOf('export const callableDeleteAccountFinal');
   const body = src.slice(i, src.indexOf('\nexport const ', i + 10));
   const scope = body.indexOf('const providerUnlink = await authKakaoSvc.providerUnlinkScope(uid);');

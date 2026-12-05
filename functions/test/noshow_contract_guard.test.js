@@ -10,6 +10,7 @@
 //   (require 가로채기)·메모리 Firestore·가짜 Storage 로 실행한다.
 //   거절 사례는 Firestore 쓰기(계약·지원서·공고·슬롯·사용자·알림 전부)를 직접 센다.
 'use strict';
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -411,7 +412,7 @@ async function t(id, name, fn) {
   _log('\n[NC-F] 소스');
   await t('NC-20', '판정 한 벌: 목록·홈은 srvNeedsContractIssue, 발행은 PREAUTH + 트랜잭션', async () => {
     if (!fs.existsSync(SRC)) { _log('       (src 없음 — 건너뜀)'); return; }
-    const src = fs.readFileSync(SRC, 'utf8');
+    const src = readServerSource();
     const n = (re) => (src.match(re) || []).length;
     assert.strictEqual(n(/srvContractBlockedByAttendance\(/g), 1 + 3, '정의 1 + 사용 3');
     const a = src.indexOf('export const callableFinalizeEmployerSignature = onCall(');

@@ -9,6 +9,7 @@ import '../../models/core/to_model.dart';
 import '../../services/contract_service.dart';
 import '../../services/firestore_service.dart';
 import '../../services/payroll_correction_service.dart';
+import '../../utils/perf_log.dart';
 import '../../models/core/legal_readiness.dart';
 
 /// [R7-P2-1 P21-E] 지원자 홈의 **원시 외부 읽기 경계**.
@@ -50,6 +51,7 @@ class UserHomeReads {
     required String generation,
     required List<({int year, int month})> months,
     bool includeLegal,
+    bool includeRenewal,
   })? homeBundle;
 
   final Future<List<ApplicationModel>> Function(String uid) myApplications;
@@ -100,12 +102,23 @@ class UserHomeReads {
       publishedTOs: svc.getPublishedTOs,
       pendingIdCardRequests: svc.getPendingIdCardRequestsForUser,
       myRenewalProposals: svc.getMyRenewalProposals,
-      businessById: svc.getBusinessById,
+      businessById: svc.getBusinessByIdOrThrow, // [R6 J14] 실패는 던짐 — 홈은 사업장별로 그 카드 정보만 생략
       invalidatePublishedTOsCache: svc.invalidatePublishedTOsCache,
       // 같은 정적 호출을 그대로 쓴다 — uid·시점·캐시 계약을 바꾸지 않는다.
-      documentCorrections: PayrollCorrectionService.loadMine,
+      documentCorrections: () => PerfLog.timed('PERF_WHOME.call', 'documentCorrections',
+          PayrollCorrectionService.loadMine),
       myContracts: (uid) => ContractService().getByWorker(uid),
-      homeBundle: svc.getWorkerHomeBundle, // [PERF-L9 · impl_15]
+      // [PERF-L9 · impl_15] · [PERF_WHOME · BUNDLE1] 묶음 호출 소요 한 줄(ALFIT_PERF 빌드에서만).
+      homeBundle: ({
+        required String uid,
+        required String generation,
+        required List<({int year, int month})> months,
+        bool includeLegal = false,
+        bool includeRenewal = false,
+      }) =>
+          PerfLog.timed('PERF_WHOME.call', 'workerHomeBundle', () => svc.getWorkerHomeBundle(
+              uid: uid, generation: generation, months: months,
+              includeLegal: includeLegal, includeRenewal: includeRenewal)),
     );
   }
 }

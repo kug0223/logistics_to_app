@@ -21,15 +21,21 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
-String _codeOf(String b) =>
-    b.split('\n').where((l) => !l.trimLeft().startsWith('//')).join('\n');
+// [R3-T2] 줄 끝 정리 표식(presentation-ok · judgment-pending · clock-ok)은 코드가 아니다 — 빼고 비교한다.
+final _markTail = RegExp(r'\s*//\s*(?:presentation-ok|judgment-pending|clock-ok):[^\r\n]*');
+String _codeOf(String b) => b
+    .split('\n')
+    .where((l) => !l.trimLeft().startsWith('//'))
+    .map((l) => l.replaceFirst(_markTail, ''))
+    .join('\n');
 
 String _flat(String b) => b.replaceAll(RegExp(r'\s+'), ' ');
 
@@ -219,10 +225,13 @@ void main() {
 
     test('근무일 기준으로 본다 — 공고 작성 시점이 아니다', () {
       // 최저임금은 해마다 바뀐다. 작년 공고가 올해 근무일에는 미달일 수 있다.
-      expect(apply.contains('const applyKstYear = new Date( workDate.toMillis() + '
-          '9 * 60 * 60 * 1000).getUTCFullYear();'), true);
-      expect(invite.contains('new Date(new Date(workDate).getTime() + '
-          '9 * 60 * 60 * 1000) .getUTCFullYear());'), true);
+      // [R4-T2] 근무일 KST 연도는 KST 장치 kstWall(+9h 벽시계)의 year 로 읽는다(인라인 +9h 식 수렴 · 값 같음).
+      expect(apply.contains('const applyKstYear = kstWall(workDate).year;'), true);
+      expect(invite.contains('srvLoadMinimumWage(kstWall(new Date(workDate).getTime()).year)'), true);
+      final kst = File('functions/src/common/kst.ts').readAsStringSync();
+      expect(kst.contains('const k = new Date(srvInstantMs(t) + SRV_KST_MS);'), true,
+          reason: 'kstWall 이 KST(+9h) 벽시계가 아니다');
+      expect(kst.contains('year: k.getUTCFullYear()'), true);
     });
 
     test('커밋 전에 본다', () {

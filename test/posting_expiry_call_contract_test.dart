@@ -6,6 +6,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _fn(String src, String head) {
   final a = src.indexOf(head);
@@ -14,7 +15,7 @@ String _fn(String src, String head) {
 }
 
 void main() {
-  final src = File('functions/src/index.ts').readAsStringSync();
+  final src = readRepoSource('functions/src/index.ts');
 
   test('PEC-01 processTOExpiry 는 두 부분을 순서대로 부르고, 게시 만료는 앞 부분 결과와 무관하게 돈다', () {
     final f = _fn(src, 'async function processTOExpiry(');

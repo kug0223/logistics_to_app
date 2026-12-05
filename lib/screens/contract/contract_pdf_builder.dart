@@ -12,7 +12,7 @@ import '../../utils/pdf_font_cache.dart';
 
 /// PDF 빌드 — 쌍방 서명 완료 시 호출
 class ContractPdfBuilder {
-  /// [PERF-L41 · 판정291 §4] [offMain] — 폰트 해석·글꼴 부분집합·저장(가장 무거운 CPU)을 **다른 isolate** 에서 한다.
+  /// [offMain] — 폰트 해석·글꼴 부분집합·저장(가장 무거운 CPU)을 **다른 isolate** 에서 한다.
   ///   서명 버튼을 누른 뒤 화면(스피너)이 멈칫하지 않게 하려는 것이다. 같은 입력이면 같은 문서다 —
   ///   같은 함수가 같은 인자로 돈다(시험이 비교한다). isolate 를 쓸 수 없거나 실패·시간 초과면 **이 isolate 에서**
   ///   예전과 똑같이 만든다(결과가 사라지지 않는다). 기본값 false — 다른 호출자·시험의 동작은 그대로다.
@@ -117,7 +117,7 @@ class ContractPdfBuilder {
 
     // 한글 폰트 로드 (번들 에셋 — 오프라인 가능)
     // [L30] 세션 공용 캐시 — 계약서를 만들 때마다 두 폰트(각 약 6.2MB)를 다시 해석하지 않는다.
-    //   [PERF-L41] 별도 isolate 에서는 넘겨받은 바이트를 그 자리에서 해석한다(캐시는 isolate 마다 따로라 쓰지 않는다).
+    //   별도 isolate 에서는 넘겨받은 바이트를 그 자리에서 해석한다(캐시는 isolate 마다 따로라 쓰지 않는다).
     final fonts = fontBytes != null
         ? [pw.Font.ttf(fontBytes.regular), pw.Font.ttf(fontBytes.bold)]
         : await Future.wait([PdfFontCache.regular(), PdfFontCache.bold()]);

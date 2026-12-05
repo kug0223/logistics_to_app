@@ -144,17 +144,6 @@ class _Admin extends UserProvider {
   PermissionWatchState get currentBusinessPermissionHealth =>
       !owner && mode == _Mode.unknown ? PermissionWatchState.unknown : PermissionWatchState.verified;
   @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => owner
-      ? PermissionCheck.allowed
-      : mode == _Mode.unknown
-          ? PermissionCheck.unknown
-          : (check(perms) ? PermissionCheck.allowed : PermissionCheck.denied);
-  @override
-  bool can(bool Function(MemberPermissions p) check) => owner || (mode != _Mode.unknown && check(perms));
-  @override
-  bool canForAnyBusiness(bool Function(MemberPermissions p) check, {required bool whenUnknown}) =>
-      owner || (mode == _Mode.unknown ? whenUnknown : check(perms));
-  @override
   VoidCallback watchBusinessPermissions(String businessId) => () {};
 }
 
@@ -225,6 +214,9 @@ String _kstToday() {
   return '${k.year}-${p(k.month)}-${p(k.day)}';
 }
 
+// [F2 · E] DU 캡처 전용 env(DU1_VQ_PHASE=before|after|c1|c2) — 없으면 사례를 건너뜀.
+final bool _f2NoPhase = !const {'before', 'after', 'c1', 'c2'}.contains(vqPhase);
+
 void main() {
   final phase = vqPhase ?? '';
   final env = Platform.environment;
@@ -234,7 +226,8 @@ void main() {
   final c2 = phase == 'c2';
   final c1 = phase == 'c1' || c2;
   final after = phase == 'after' || c1;
-  test('CP02 실행 조건', () {
+  // [F2 · E] DU 캡처 전용 — DU1_VQ_PHASE(before|after|c1|c2) 없으면 이 파일의 사례를 건너뜀(env 있을 때 동작 그대로)
+  test('CP02 실행 조건', skip: _f2NoPhase ? '[F2] DU 캡처 전용 — DU1_VQ_PHASE 없으면 건너뜀' : null, () {
     expect(phase == 'before' || phase == 'after' || phase == 'c1' || phase == 'c2', isTrue, reason: 'DU1_VQ_PHASE=before|after|c1|c2');
     if (c1 && !c2) expect((env['DU1_VQ_OUT'] ?? '').contains('followup/c1'), isTrue, reason: 'C1 산출 폴더');
     if (c2) expect((env['DU1_VQ_OUT'] ?? '').contains('followup/c2'), isTrue, reason: 'C2 산출 폴더');
@@ -611,7 +604,7 @@ void main() {
 
   for (final v in const [_w, _b]) {
     // ① 지원자 4탭 — 전 탭 전환·재탭 root·back·배너 on/off·하단 inset 34 · PNG
-    testWidgets('CP02 ① 지원자 4탭 ${v.id}', (t) async {
+    testWidgets('CP02 ① 지원자 4탭 ${v.id}', skip: _f2NoPhase, (t) async {
       _cases.add('worker-${v.id}');
       _stubChannels(t);
       await collecting(t, (errs) async {
@@ -659,7 +652,7 @@ void main() {
     });
 
     // ② 전체 관리자 5탭 — 전 탭 전환(지연 mount)·재탭 root·back·전환기 · PNG
-    testWidgets('CP02 ② 전체 관리자 5탭 ${v.id}', (t) async {
+    testWidgets('CP02 ② 전체 관리자 5탭 ${v.id}', skip: _f2NoPhase, (t) async {
       _cases.add('admin-${v.id}');
       _stubChannels(t);
       await collecting(t, (errs) async {
@@ -713,7 +706,7 @@ void main() {
         await close(t);
         judgeErrors('restricted-${v.id}', errs);
       });
-    }, skip: c1); // [C1] 원 TA 승계(셸·매핑 미변경)
+    }, skip: c1 || _f2NoPhase); // [F2 · E] // [C1] 원 TA 승계(셸·매핑 미변경)
 
     // ④ 권한 미확인 — 근무·급여 유지(hidesAffordance=denied 만), 공고 숨김(canManagePostingAnywhere → can=false) · PNG
     testWidgets('CP02 ④ 권한 미확인 ${v.id}', (t) async {
@@ -738,7 +731,7 @@ void main() {
         await close(t);
         judgeErrors('unknown-${v.id}', errs);
       });
-    }, skip: c1); // [C1] 원 TA 승계(셸·매핑 미변경)
+    }, skip: c1 || _f2NoPhase); // [F2 · E] // [C1] 원 TA 승계(셸·매핑 미변경)
 
     // ⑤ 현재 탭 권한 회수 → 홈 (raw 단언만, PNG 없음)
     testWidgets('CP02 ⑤ 현재 탭 권한 회수 ${v.id}', (t) async {
@@ -759,7 +752,7 @@ void main() {
         await close(t);
         judgeErrors('revoke-${v.id}', errs);
       });
-    }, skip: c1); // [C1] 원 TA 승계(셸·매핑 미변경)
+    }, skip: c1 || _f2NoPhase); // [F2 · E] // [C1] 원 TA 승계(셸·매핑 미변경)
   }
 
   tearDownAll(() {

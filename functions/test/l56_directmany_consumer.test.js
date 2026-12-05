@@ -5,6 +5,7 @@
  *   A index.ts 원문 폐포 + 가짜 저장소. 작업 문서는 시험이 직접 만든다(이 판에는 작업을 만드는 producer 가 없다).
  *   DM_EXPECT_OLD=1 이면 이전 원문(be3108c0 사본)에서 '구 실행기가 모르는 kind 를 done 으로 닫는다' 반례만 확인한다.
  */
+const {readServerSource} = require('./support/server_source');
 const {test} = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
@@ -31,7 +32,7 @@ const Ts = F.Ts;
 const ROOTS = OLD ? ['srvRunNotificationJob'] : ['srvRunNotificationJob', 'srvRunNotificationJobMany',
   'onNotificationJobManyCreated', 'notificationJobSweeper', 'srvSweepNotificationJobs', 'onNotificationJobCreated'];
 const {exports: X} = loadIndexClosure(ROOTS, F, {HttpsError, console: QCON, Date: FakeDate});
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+const SRC = readServerSource();
 
 const pl = (uid, i) => ({userId: uid, type: 'workCanceled', title: '근무 취소', body: `공고가 취소되어 근무가 취소되었습니다 ${i}`,
   isRead: false, fcmSent: false});

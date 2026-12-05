@@ -1,11 +1,12 @@
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/app_source.dart';
+
 /// [impl_55 · AUD-4 H4] 사업장 조회 실패를 '사업장 없음'(급여 관리 시작 전 · 승인 필요 · 등록된 사업장이 없습니다)으로 말하지 않는다.
 ///   세 경로가 OrThrow 변형을 쓰고, 실패는 각 화면의 실패 안내로 간다(원문 핀 — 서비스 OrThrow 의 던짐은 기존 시험 몫).
-String _code(String p) => File(p)
-    .readAsStringSync()
+// [R2-T1] 공고 등록 화면은 part 로 나뉘었다 — 본 파일 + part 를 한 덩어리로 읽는다.
+String _code(String p) => readAppSource(p)
     .replaceAll('\r\n', '\n')
     .split('\n')
     .where((l) => !l.trimLeft().startsWith('//'))

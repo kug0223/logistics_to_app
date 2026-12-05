@@ -73,9 +73,6 @@ class _Provider extends UserProvider {
   @override
   String? get effectiveBusinessId => bizId;
   // 관리자 메뉴의 '공고 등록' 표시 조건(소유자 = 허용)을 그대로 보이게 한다
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) =>
-      subAdmin ? PermissionCheck.denied : PermissionCheck.allowed;
 }
 
 BusinessModel _biz(String id, String name,

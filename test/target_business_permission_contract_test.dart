@@ -23,11 +23,13 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/perm_source.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -116,7 +118,8 @@ void main() {
     test('계약 관리 — widget.businessId', () {
       final s = _load(_contract);
       expect(
-          s.contains('_releasePermsWatch = up.watchBusinessPermissions(widget.businessId);'),
+          // [R6 J24] 첫 답을 기다리는 진입·복귀 두 자리에서 같은 구독을 한 번만 연다(??=).
+          s.contains('_releasePermsWatch ??= up.watchBusinessPermissions(widget.businessId);'),
           true);
       expect(s.contains('_releasePermsWatch?.call();'), true, reason: 'dispose 해제');
     });
@@ -154,11 +157,13 @@ void main() {
     final s = _load(_fixedDlg);
 
     test('이 다이얼로그는 보고 있는 사업장 기준으로 판정한다', () {
+      // [R6-T1 J20] 보고 있는 사업장(_selectedBusinessId)으로 AdminPermissions.check — 사업장 없음 = 모름(허용 아님).
       expect(
-          s.contains('bool _canForThisBiz(bool Function(MemberPermissions p) check) { '
-              'final bizId = _selectedBusinessId; if (bizId == null) return false; '
-              'return context.read<UserProvider>().canForBusiness(bizId, check); }'),
+          s.contains('bool _canForThisBiz(Perm perm) => '
+              'AdminPermissions.of(context, listen: false).check(perm, _selectedBusinessId) == PermissionCheck.allowed;'),
           true);
+      expect(File('lib/permissions/admin_permissions.dart').readAsStringSync()
+          .contains('if (businessId == null || businessId.isEmpty) return PermissionCheck.unknown;'), true);
     });
 
     test('action guard에 선택-사업장 can()이 남아 있지 않다', () {
@@ -179,28 +184,33 @@ void main() {
   group('확정은 어디서 눌러도 canManageTo다', () {
     test('업무별 지원자 — 단건·일괄 모두 canManageTo', () {
       final s = _load(_workDlg);
-      expect(s.contains('bool _canManageTo() => _permissionFor((p) => p.canManageTo);'),
+      // [R6-T1 J20] 람다 → Perm · 판정 = 대상 사업장(widget.toItem.to.businessId) AdminPermissions.check.
+      expect(s.contains('bool _canManageTo() => _permissionFor(Perm.manageTo);'),
           true);
       expect(s.contains('if (!_canManageTo()) {'), true);
       expect(
-          s.contains('return up.canForBusiness(widget.toItem.to.businessId, check);'),
+          s.contains('final r = perms.check(perm, widget.toItem.to.businessId);'),
           true,
           reason: '알림·deep-link 진입은 selected와 다른 사업장이다');
+      expect(permAllowedByField('manageTo'), 'canManageTo');
     });
 
     test('날짜별 지원자 — 대상 사업장 기준 canManageTo', () {
       final s = _load(_dayDlg);
-      expect(s.contains('final canManageTo = _canForSelectedBiz((p) => p.canManageTo);'),
+      // [R6-T1 J20] 람다 → Perm · 판정 = 보고 있는 사업장(_selectedBusinessId) AdminPermissions.check.
+      expect(s.contains('final canManageTo = _canForSelectedBiz(Perm.manageTo);'),
           true);
-      expect(s.contains('return up.canForBusiness(bizId, check);'), true);
+      expect(s.contains('AdminPermissions.of(context, listen: false).check(perm, _selectedBusinessId) == PermissionCheck.allowed;'), true);
     });
 
     test('Home 지원 검토 Task — canManageTo', () {
       final s = _load('lib/screens/business_admin/business_admin_home_screen.dart');
       // [CROSS-DOMAIN-R5.1F.5] 같은 capability를 더 좁게 본다 —
       //   확인된 허용에서만 Task가 열린다.
-      expect(s.contains('if (_verified(up, (p) => p.canManageTo)) { '
+      // [R6 J20] 람다 → Perm(같은 플래그 확인).
+      expect(s.contains('if (_verified(up, Perm.manageTo)) { '
           'final approval = cs?.actions.approval;'), true);
+      expect(permAllowedByField('manageTo'), 'canManageTo');
       expect(s.contains('chk(permitted: canTo, available: a.approval.available);'), true);
     });
 
@@ -209,9 +219,9 @@ void main() {
       // [CROSS-DOMAIN-R5.1F.3] bool → 4상태로 올라갔다. 판정 대상(행의 사업장,
       //   canManageTo)은 그대로이고, 거부와 확인불가를 더 구분한다.
       expect(
+          // [R6-T1 J20] 행의 사업장(app.businessId) 기준 AdminPermissions.check(Perm.manageTo) — 네 상태 그대로.
           s.contains('PermissionCheck _actCheck(ApplicationModel app) => '
-              'context.read<UserProvider>().checkForBusiness( app.businessId, '
-              '(p) => p.canManageTo, );'),
+              'AdminPermissions.fromUserProvider(context.read<UserProvider>()).check(Perm.manageTo, app.businessId);'),
           true);
       expect(
           s.contains('bool _canActOn(ApplicationModel app) => '
@@ -252,10 +262,9 @@ void main() {
     final cf = _codeOf(_src(_cf));
 
     test('callableConfirmApplication — canManageTo', () {
-      expect(
-          _flat(cf).contains("if (prePerms?.canManageTo !== true) { "
-              'throw new HttpsError( "permission-denied", "TO 관리 권한이 없습니다."); }'),
-          true);
+      // [R4-T2] 공용 장치 authorizeBusiness(canManageTo) — 하위 관리자 플래그가 true 아니면 'TO 관리 권한이 없습니다.'.
+      expect(cf.contains('await authorizeBusiness(callerUid, claimedBusinessId, {perm: "canManageTo"});'), true);
+      expect(File('functions/src/common/guard.ts').readAsStringSync().contains('canManageTo: "TO 관리 권한이 없습니다."'), true);
     });
 
     test('businessId는 여전히 필수다 (R5.1D)', () {
@@ -267,8 +276,11 @@ void main() {
     });
 
     test('승인·거절도 canManageTo다', () {
-      expect(cf.contains('if (!rejectPerms.canManageTo) throw new HttpsError('
-          '"permission-denied", "TO 관리 권한이 없습니다.");'), true);
+      // [R4-T2] 거절도 공용 장치 authorizeBusiness(canManageTo)(표지 [SUBADMIN-PERM-REJECT] 바로 아래).
+      final raw = _src(_cf);
+      final r = raw.indexOf('[SUBADMIN-PERM-REJECT]');
+      expect(r, greaterThan(-1));
+      expect(raw.substring(r, r + 300).contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageTo"});'), true);
     });
 
     test('근태 일괄 확정은 확정이 아니라 근로자 도메인이다', () {

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-/// [PERF-L12 · analysis_1 §6 #14 · 판정289 §1] App Check 첫 토큰을 **공유 future** 로 둔다.
+/// App Check 첫 토큰을 **공유 future** 로 둔다.
 ///
 ///   예전에는 `main()` 이 `await FirebaseAppCheck.instance.getToken()` 으로 runApp 을 막았다.
 ///   목적은 "앱 시작 때 여러 요청이 동시에 토큰을 달라고 해 SDK 가 `Too many attempts` 를 내고
@@ -20,7 +20,7 @@ class AppCheckReady {
   AppCheckReady._();
 
   /// 진행 중인 첫 토큰 받기(끝나면 비운다). 완료 결과는 [_done] **값**으로만 남긴다.
-  ///   [L30 PZ-2 같은 뿌리] 완료된 static Future 를 영구 보관해 돌려주면, 그 Future 가 만들어진 zone 과
+  ///   완료된 static Future 를 영구 보관해 돌려주면, 그 Future 가 만들어진 zone 과
   ///   다른 zone(FakeAsync 시험 · 핫 리스타트 뒤 등)에서 await 할 때 리스너가 원래 zone 의 microtask 로
   ///   예약돼 멈출 수 있다 → 완료 뒤에는 호출자 zone 에서 새 Future 를 만든다.
   static Future<void>? _inFlight;

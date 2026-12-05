@@ -23,6 +23,13 @@ import 'providers/theme_provider.dart';
 import 'providers/notification_provider.dart';
 import 'providers/network_provider.dart';
 import 'providers/badge_provider.dart';
+import 'business_scope/business_scope.dart';
+import 'permissions/admin_permissions.dart';
+import 'api/alfit_api.dart';
+// [A6 TIME] 시계·KST 공통 장치 — ③ 에서 호출부가 'time/time.dart' 를 import 한다(그 전까지 시작점 도달용 export · 동작 변경 0).
+export 'time/time.dart';
+// [A7 표시 공통] 상태 표시 표 · 금액·번호 표기 — ③ 에서 호출부가 'presentation/presentation.dart' 를 import 한다(그 전까지 시작점 도달용 export · 동작 변경 0).
+export 'presentation/presentation.dart';
 import 'models/core/user_model.dart';
 import 'screens/auth/auth_start_screen.dart';
 import 'services/auth/kakao_auth_service.dart';
@@ -70,7 +77,7 @@ void main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
   FlutterNativeSplash.preserve(widgetsBinding: binding);
 
-  // [PERF-P3] 로컬 저장소를 Firebase 초기화와 **겹쳐서** 미리 연다(기다리지 않는다).
+  // 로컬 저장소를 Firebase 초기화와 **겹쳐서** 미리 연다(기다리지 않는다).
   //   AuthWrapper 가 uid 확정 뒤 온보딩 여부를 같은 프레임에 읽어, 흰 스피너 프레임을 없앤다.
   unawaited(PrefsPreload.start());
 
@@ -127,7 +134,7 @@ void main() async {
     );
 
     // (Firestore settings 는 첫 사용 전에만 바꿀 수 있다 — 그래서 settings 바로 뒤다.)
-    // [PERF-L1 안전판 · 판정289 §3] 복원된 세션이 있으면 사용자 문서 **읽기만** 버전 판정과 겹쳐 출발시킨다.
+    // 복원된 세션이 있으면 사용자 문서 **읽기만** 버전 판정과 겹쳐 출발시킨다.
     //   부수효과 0(구독·FCM·쓰기·callable 없음). 판정 뒤 UserProvider 가 uid·시효를 보고 1회 소비하고,
     //   기존 세대 검사·계정 판정을 그대로 지난다. 실패하면 소비자가 평소처럼 다시 읽는다.
     final restoredUid = FirebaseAuth.instance.currentUser?.uid;
@@ -154,7 +161,7 @@ void main() async {
       return _AppErrorWidget(details: details);
     };
 
-    // [AUD-10 M2 · impl_70] 이전 실행이 남긴 플러그인 공유 사본(cache/share_plus · cache/share) 정리 —
+    // 이전 실행이 남긴 플러그인 공유 사본(cache/share_plus · cache/share) 정리 —
     //   첫 화면과 겹치지 않게 늦게 한 번(기다리지 않는다 · 실패 무시).
     SensitiveCacheCleanup.onAppStart();
 
@@ -181,7 +188,7 @@ void main() async {
   //   로그인은 FCMService.initialize 에서 이 폐기를 다시 기다린다 — 여기서 앱 시작을 막지 않는다.
   unawaited(FCMService().settlePendingRevoke());
 
-  // [VERSION-GATE §6] 백그라운드 복귀 시 최소 버전 재확인.
+  // 백그라운드 복귀 시 최소 버전 재확인.
   //   확인 주기(30분)를 지켰을 때만 실제로 받고, **차단 판정일 때만**
   //   라우트를 대체한다. 그래야 쓰던 화면으로 돌아갈 수 없다.
   AppVersionService.startResumeWatch((result) {
@@ -242,6 +249,14 @@ class MyApp extends StatelessWidget {
             return userProvider!;
           },
         ),
+        // [A1 BIZ] 지금 보는 사업장 단일 출처 — UserProvider 범위·서브관리자 선택을 그대로 따른다(처음 읽힐 때 생성).
+        ChangeNotifierProxyProvider<UserProvider, AdminBusinessContext>(
+          create: (_) => AdminBusinessContext(),
+          update: (_, up, ctx) => ctx!..attachUserProvider(up),
+        ),
+        // [A5 PERM] 권한 판정 하나 — UserProvider 기존 구독 값만 읽는다(처음 읽힐 때 생성 · ③ 에서 화면이 읽는다).
+        ProxyProvider<UserProvider, AdminPermissions>(update: (_, up, __) => AdminPermissions.fromUserProvider(up)),
+        Provider<AlfitApi>.value(value: AlfitApi.instance), // [A2 CALL] 서버 호출 창구(③ 에서 화면이 읽는다)
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider(create: (_) => NetworkProvider()),
         ChangeNotifierProvider(create: (_) => BadgeProvider()),
@@ -393,7 +408,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
           return const SplashLoadingScreen();
         }
 
-        // [R7-P4.4E.11C.0C §14·§24·§25·§36] 삭제가 끝나지 않은 계정은
+        // 삭제가 끝나지 않은 계정은
         //   **어떤 일반 화면보다 먼저** 재개 화면으로 간다.
         //
         //   S2(user 문서 + accountStatus=deleting)와 S3(user 문서 없음 +
@@ -456,7 +471,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
 
         // 🆕 온보딩 체크
         if (kDebugMode) debugPrint('📚 _isOnboardingCompleted = $_isOnboardingCompleted');
-        // [PERF-P3] main 이 미리 연 저장소가 있으면 **이 프레임에** 판정한다 — uid 가 정해진
+        // main 이 미리 연 저장소가 있으면 **이 프레임에** 판정한다 — uid 가 정해진
         //   지금(위 user != null) 그 uid 의 키를 읽는다. 기다릴 것이 없으니 흰 스피너도 없다.
         //   build 안 대입이지만 이 build 가 곧바로 그 값을 쓰고, 로그아웃 분기의 기존 리셋(null)은 그대로다.
         if (_isOnboardingCompleted == null && !_checkingOnboarding) {
@@ -474,11 +489,11 @@ class _AuthWrapperState extends State<AuthWrapper> {
               if (mounted) _checkOnboarding();
             });
           }
-          // [PERF-P3] 저장소가 아직 열리지 않은 예외 경로 — 흰 스피너 대신 스플래시와 같은 배경.
+          // 저장소가 아직 열리지 않은 예외 경로 — 흰 스피너 대신 스플래시와 같은 배경.
           return const SplashLoadingScreen();
         }
 
-        if (_isOnboardingCompleted == false && !user.isSuperAdmin) {
+        if (_isOnboardingCompleted == false && PermissionFacts.roleOf(user) != AdminRole.superAdmin) {
           debugPrint('📚 온보딩 미완료 → OnboardingScreen');
           return OnboardingScreen(
             role: user.roleString,
@@ -517,7 +532,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
           debugPrint('스택: $stackTrace');
           
           // 에러 화면 표시
-          // [DU-S094] 예외 원문은 화면에 두지 않는다 — 위 debugPrint 가 남긴다.
+          // 예외 원문은 화면에 두지 않는다 — 위 debugPrint 가 남긴다.
           //   사용자에게는 고정 안내만 보인다. 안전 영역 · 좌우 여백 · 큰 글자 스크롤 ·
           //   낱말 단위 줄바꿈(화면 읽기는 원문). 로그아웃 버튼 문구와 동작은 그대로다.
           const routeErrorTitle = '화면을 불러오지 못했어요';
@@ -594,7 +609,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
 // 저장 성공 → refreshCurrentUser() → AuthWrapper 리빌드 → UserRootScreen으로 이동.
 // ─────────────────────────────────────────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────────────────────
-// [R7-P4.4E.11C.0C §14·§39·§40·§51] 탈퇴 재개 화면.
+// 탈퇴 재개 화면.
 //
 //   삭제가 마지막 Auth 단계에서 멈춘 계정이 들어온다. 일반 Home 을 보여
 //   주지도, "계정이 없습니다"로 끝내지도, 완료로 오표시하지도 않는다.
@@ -623,7 +638,7 @@ class _DeletionRecoveryScreenState extends State<_DeletionRecoveryScreen> {
   bool _busy = false;
   String? _message;
 
-  // [ALFIT-AUTH-KAKAO-ONBOARDING.1 · 판정280 B280-02] 재확인 방식 — 서버 reauthMethod 가 권위다.
+  // 재확인 방식 — 서버 reauthMethod 가 권위다.
   //   비밀번호가 없는 계정(Auth 이메일 없음 = custom token 카카오 계정)에는 처음부터 비밀번호를 묻지 않는다.
   //   서버가 'kakao_kg' 라고 하면 KG 재확인 화면으로, 'password' 면 아래 기존 비밀번호 재개 그대로.
   bool _kakaoKg = AuthService().currentUser?.email == null;
@@ -851,7 +866,7 @@ class _HomeRegionRecoveryScreenState extends State<_HomeRegionRecoveryScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // [DU-S085] 표시만 바꾼다 — 지역 선택 · 저장 · 로그아웃의 호출과 활성 조건은 그대로다.
+    // 표시만 바꾼다 — 지역 선택 · 저장 · 로그아웃의 호출과 활성 조건은 그대로다.
     const regionTitle = '주로 일할 지역을 알려주세요';
     const regionBody = '맞춤 일자리 추천에 활용됩니다.\n나중에 MY에서 언제든지 변경할 수 있어요.';
     return Scaffold(
@@ -904,7 +919,7 @@ class _HomeRegionRecoveryScreenState extends State<_HomeRegionRecoveryScreen> {
               ),
               const SizedBox(height: 32),
               // 지역 선택 카드
-              // [DU-S085] 눌림 피드백(InkWell)과 버튼 의미를 명시한다. 탭하면 늘 _pickRegion 이다.
+              // 눌림 피드백(InkWell)과 버튼 의미를 명시한다. 탭하면 늘 _pickRegion 이다.
               //   안내 글자 · 아이콘은 읽히는 색으로 — 이전 grey400(#BDBDBD)은 흰 카드 위 1.9:1.
               Semantics(
                 button: true,
@@ -969,7 +984,7 @@ class _HomeRegionRecoveryScreenState extends State<_HomeRegionRecoveryScreen> {
               ),
               const SizedBox(height: 24),
               // 저장 버튼
-              // [DU-S085] 높이 고정 52 대신 최소 52 — 글자를 키우면 버튼도 함께 커진다.
+              // 높이 고정 52 대신 최소 52 — 글자를 키우면 버튼도 함께 커진다.
               //   비활성 글자색은 공용 주 버튼(CommonWidgets.primaryButton)과 같은 grey500.
               SizedBox(
                 width: double.infinity,
@@ -977,7 +992,7 @@ class _HomeRegionRecoveryScreenState extends State<_HomeRegionRecoveryScreen> {
                   onPressed: (_selected == null || _isLoading) ? null : _save,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: theme.primaryColor,
-                    foregroundColor: Colors.white,
+                    foregroundColor: AppColors.textOnDark,
                     minimumSize: const Size.fromHeight(52),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12)),
@@ -988,7 +1003,7 @@ class _HomeRegionRecoveryScreenState extends State<_HomeRegionRecoveryScreen> {
                       ? const SizedBox(
                           width: 22, height: 22,
                           child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white))
+                              strokeWidth: 2, color: AppColors.textOnDark))
                       // [DU424] 큰 글자에서 '시작하 / 기'로 끊기지 않게 낱말 단위 줄바꿈(문구 · 화면 읽기 원문 그대로).
                       : Text(TextLayout.keepWords(widget.pushed ? '저장하기' : '저장하고 시작하기'),
                           semanticsLabel: widget.pushed ? '저장하기' : '저장하고 시작하기',
@@ -1007,7 +1022,7 @@ class _HomeRegionRecoveryScreenState extends State<_HomeRegionRecoveryScreen> {
                 onPressed: (_isLoading || _isSigningOut) ? null : _signOut,
                 style: TextButton.styleFrom(
                   foregroundColor: AppColors.textSecondary,
-                  // [DU-S085] 터치 최소 48(이전 44).
+                  // 터치 최소 48(이전 44).
                   minimumSize: const Size.fromHeight(48),
                 ),
                 child: _isSigningOut
@@ -1035,7 +1050,7 @@ class _AppErrorWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(32),
@@ -1069,7 +1084,7 @@ class _AppErrorWidget extends StatelessWidget {
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.brand,
-                    foregroundColor: Colors.white,
+                    foregroundColor: AppColors.textOnDark,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),

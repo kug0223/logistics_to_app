@@ -1,0 +1,31 @@
+# [R0-T2] 서버 엄격 범위 — 트랙 T2 · 한 줄에 functions/src 기준 경로 접두 하나 (SRV-COMMON-06)
+# 이 범위에 server_common.txt 행이 생기면 실패(표식 행은 허용). 회차 끝(PHASE3_TRACKS §5-2)에 그 회차 도메인 폴더를 추가한다.
+# [R1-T2 · 2026-12-04] auth·business·read_bundle·stats 정리 끝. auth/auth_kakao.ts · auth/signup_core.ts 는 순수 모듈 남은 행(R5 넘김)이라 파일 단위로만.
+business/
+read_bundle/
+stats/
+# [R2-T2 · 2026-12-04] posting·profile·notification 정리 끝.
+posting/
+profile/
+notification/
+# [R3-T2 · 2026-12-04] attendance·wage 정리 끝. 루트 wage_day_projection.ts 는 순수 모듈 KST 3 행(R5 넘김)이라 넣지 않는다.
+attendance/
+wage/
+# [R4-T2 · 2026-12-04] application·contract 정리 끝. 루트 순수 모듈 commitment_dates·contract_period·resign_agg 는 KST 행(R5 넘김)이라 넣지 않는다.
+application/
+contract/
+# [R5-T2 · 2026-12-04] 공용 마감 — common/(authz·time 흡수) · auth/ 전체(순수 모듈 포함) · 루트 순수 모듈 · index.ts. 서버 src 전체 엄격(기준선 빈 파일).
+auth/
+common/
+activation_generation.ts
+business_image_thumb.ts
+commitment_dates.ts
+consent_r4.ts
+contract_period.ts
+index.ts
+kst_core.ts
+legal_publication.ts
+legal_readiness.ts
+resign_agg.ts
+terms_consent_payload.ts
+wage_day_projection.ts

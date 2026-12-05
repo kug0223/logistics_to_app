@@ -10,9 +10,10 @@
 //
 //   영향 범위가 공고 하나로 확정된 경로만 그 공고를 다시 읽게 바꿨다.
 //   값은 서버에서 다시 읽는다 — 보낸 payload로 화면을 지어내지 않는다.
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/app_source.dart';
 import 'package:ALfit/controllers/workforce_controller.dart';
 import 'package:ALfit/models/ui/admin_to_list_ui_models.dart';
 
@@ -21,7 +22,8 @@ const _listPath =
     'lib/screens/business_admin/workforce_management/workforce_list_view.dart';
 const _cardPath = 'lib/widgets/admin/cards/admin_to_group_card.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+// [R2-T1] 공고 카드는 part 로 나뉘었다 — 본 파일 + part 를 한 덩어리로 읽는다.
+String _read(String p) => readAppSource(p);
 
 /// 주석으로 시작하는 줄(`//`·`///`)을 지운다 — 표지는 코드에서만 찾는다.
 String _codeOf(String raw) => raw
@@ -102,7 +104,9 @@ void main() {
       expect(refreshGroup.contains('_readTO(toId)'), true);
       expect(refreshGroup.contains('_readSlots(toId, masterTO: fresh)'), true);
       final f = _flat(ctrl);
-      expect(f.contains('_loadTOOverride?.call(toId) ?? _service.getTOOrFailure(toId)'),
+      // [bundle7 · F318] TO 읽기가 이유를 보존하는 `getTOLookup`(getTOOrFailure 가 감싸는 같은 단건 문서 읽기)으로 바뀌었다.
+      //   주입(옛 loadTO 는 fromLegacy 로 변환) → 없으면 그 공고 문서 하나만 읽는다.
+      expect(f.contains('if (o != null) return o(toId).then(TOLookup.fromLegacy); return _service.getTOLookup(toId);'),
           true);
       expect(
           f.contains('_loadSlotsOverride?.call(toId, masterTO: masterTO) ?? '
@@ -213,9 +217,13 @@ void main() {
       // [R7-4 §3C] 읽기 지점이 주입 가능한 `_readTO` 로 바뀌었다. 폴백은 그대로
       //   `getTOOrFailure` 이고, 실패와 부재를 가르는 계약은 변하지 않았다.
       expect(refreshGroup.contains('_readTO(toId)'), true);
-      expect(_flat(ctrl).contains(
-          'Future<({TOModel? to, bool failed})> _readTO(String toId) => '
-          '_loadTOOverride?.call(toId) ?? _service.getTOOrFailure(toId);'), true);
+      // [bundle7 · F318] reader 가 `getTOLookup` 으로 바뀌어 실패·부재에 권한 거절(denied)까지 구분한다
+      //   (getTOOrFailure 는 이 reader 를 감싼다). 부재 → missing · 거절 → denied · 그 밖 실패 → failed.
+      final f = _flat(ctrl);
+      expect(f.contains('Future<TOLookup> _readTO(String toId) {'), true);
+      expect(f.contains('return _service.getTOLookup(toId);'), true);
+      expect(refreshGroup.contains('if (result.kind == TOLookupKind.denied) return TOGroupRefreshOutcome.denied;'), true);
+      expect(refreshGroup.contains('if (result.failed) return TOGroupRefreshOutcome.failed;'), true);
     });
   });
 

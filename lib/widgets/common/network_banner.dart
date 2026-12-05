@@ -84,13 +84,13 @@ class _NetworkBar extends StatelessWidget {
         children: [
           Icon(
             isOnline ? Icons.wifi : Icons.wifi_off,
-            color: Colors.white,
+            color: AppColors.textOnDark,
             size: 16,
           ),
           const SizedBox(width: 6),
           Text(
             isOnline ? '인터넷 연결이 복구되었습니다' : '인터넷 연결이 없습니다',
-            style: ResponsiveHelper.smallStyle(context, color: Colors.white).copyWith(fontWeight: FontWeight.w500),
+            style: ResponsiveHelper.smallStyle(context, color: AppColors.textOnDark).copyWith(fontWeight: FontWeight.w500),
           ),
         ],
       ),

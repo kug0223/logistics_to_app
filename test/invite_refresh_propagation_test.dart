@@ -16,12 +16,12 @@
 //   IRP-B  두 다이얼로그가 그 식을 쓰고, 성공에서만 상위로 전파한다
 //   IRP-C  상위(공고 카드·업무 행·홈·알림)가 그 신호를 받는다
 //   IRP-D  재조회 실패를 "대기 0"이나 "저장 실패"로 바꾸지 않는다
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/models/ui/invite_refresh_outcome.dart';
+import 'support/app_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readAppSource(p);
 
 const _day = 'lib/screens/business_admin/dialogs/day_applicants_dialog.dart';
 const _work = 'lib/screens/business_admin/dialogs/work_applicants_dialog.dart';

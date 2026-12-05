@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // AH-V2-05B.3 OVERDUE-WAGE-PRIORITY
@@ -14,7 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 const _homePath = 'lib/screens/business_admin/business_admin_home_screen.dart';
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readRepoSource(p);
 String _codeOf(String b) =>
     b.split('\n').where((l) => !l.trimLeft().startsWith('//')).join('\n');
 
@@ -347,9 +348,10 @@ void main() {
         rows.contains('final wageTotal = (wage?.count ?? 0) + (wage?.missingDueDateCount ?? 0);'),
         isTrue,
       );
-      expect(rows.contains(r"wageParts.add('연체 ${wage!.overdueCount}건')"), isTrue);
+      // [F1 · CP04] 보조줄이 문자열에서 _TaskSub(글 · tone)로 바뀌었다 — 글·원천 필드는 그대로(연체 = urgent 색만 추가).
+      expect(rows.contains(r"wageParts.add(_TaskSub('연체 ${wage!.overdueCount}건', tone: _SubTone.urgent))"), isTrue);
       expect(
-        rows.contains(r"wageParts.add('지급일 확인 필요 ${wage!.missingDueDateCount}건')"),
+        rows.contains(r"wageParts.add(_TaskSub('지급일 확인 필요 ${wage!.missingDueDateCount}건'))"),
         isTrue,
       );
       expect(rows.contains('icon: Icons.account_balance_wallet_outlined'), isTrue);
@@ -398,7 +400,7 @@ void main() {
       expect(seg.contains('sort'), isFalse);
       expect(seg.contains('_showTaskSection(hero, hasRows, hasHealthNotice)'),
           isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('§9 다른 8행의 source·destination 불변', () {
       for (final sec in [
@@ -435,7 +437,7 @@ void main() {
         '_loadApprovedBusinessStatus', '_loadCanonicalSummary',
         '_loadPostingReadiness', '_loadStaffingReadiness', '_loadTodayAttendance',
       });
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('AH-V2-05A dead loader 재도입 없음', () {
       for (final sym in [
@@ -450,7 +452,7 @@ void main() {
       expect(home.contains(r"'근태 확인 $needsAttention건'"), isTrue);
       expect(home.contains('AttendanceReviewHelper.requiresReviewNow('), isTrue);
       expect(home.contains('_isMultiBusinessScope'), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     // [AH-V2-05C 갱신] Home의 elevation은 05C에서 전부 제거됐다.
     test('visual 미변경 — Home은 flat surface', () {

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/core/contract_template_model.dart';
+import '../time/time.dart';
 
 class ContractTemplateService {
   final _db = FirebaseFirestore.instance;
@@ -15,7 +16,7 @@ class ContractTemplateService {
       {int limit = 100}) async {
     try {
       debugPrint('🔍 [getTemplates] businessId=$businessId');
-      // [UX-P2-02] 최신순 — 방금 만든 템플릿이 목록 최상단에 오도록 한다.
+      // 최신순 — 방금 만든 템플릿이 목록 최상단에 오도록 한다.
       //   계약 발송 도중 템플릿을 새로 만들고 Selector로 돌아왔을 때
       //   스크롤 없이 바로 찾을 수 있어야 한다. (자동 선택은 하지 않음)
       final snap = await _col(businessId)
@@ -47,7 +48,7 @@ class ContractTemplateService {
       name: name,
       templateType: templateType,
       articles: articles,
-      createdAt: DateTime.now(),
+      createdAt: AppClock.now(),
     );
     await ref.set(template.toMap()..['createdAt'] = FieldValue.serverTimestamp());
     return template;
@@ -88,7 +89,7 @@ class ContractTemplateService {
       articles: source.articles
           .map((a) => ContractArticle(title: a.title, content: a.content))
           .toList(),
-      createdAt: DateTime.now(),
+      createdAt: AppClock.now(),
     );
     await ref.set(copy.toMap()..['createdAt'] = FieldValue.serverTimestamp());
     return copy;
@@ -121,7 +122,7 @@ class ContractTemplateService {
       articles: source.articles
           .map((a) => ContractArticle(title: a.title, content: a.content))
           .toList(),
-      createdAt: DateTime.now(),
+      createdAt: AppClock.now(),
       // updatedAt: 복사 금지 (source 날짜 미전달)
     );
     await ref.set(copy.toMap()..['createdAt'] = FieldValue.serverTimestamp());

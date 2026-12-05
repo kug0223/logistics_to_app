@@ -21,6 +21,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 const _homePath = 'lib/screens/user/user_home_screen.dart';
 const _appFsPath = 'lib/services/firestore/application_firestore.dart';
@@ -28,7 +29,7 @@ const _appFsPath = 'lib/services/firestore/application_firestore.dart';
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readAppSource(p);
 }
 
 String _codeOf(String b) =>

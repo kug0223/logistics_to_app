@@ -1,15 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
-import '../models/core/application_model.dart';
-import '../utils/format_helper.dart';
+import '../api/alfit_api.dart';
 import '../models/core/monthly_review_model.dart';
 import '../models/core/review_request_model.dart';
 import '../models/settings/trust_settings_model.dart';
-import '../utils/firestore_helper.dart';
+import '../time/time.dart';
 import '../utils/network_checker.dart';
-// [R8-P7.1] fetchApplicationsByBizPaged — 지원서 조회가 cap 에서 조용히 잘리지 않게 한다.
-import 'firestore_service.dart';
 
 /// 리뷰 커서 기반 페이지네이션 결과
 ///
@@ -22,6 +18,9 @@ class ReviewPage<T> {
   const ReviewPage({required this.records, this.cursor, required this.hasMore});
 }
 
+/// [J15] Rules 거부 뒤 자격 보류 진단 결과 — 확인 못 함(unknown)을 '보류 아님'으로 접지 않는다.
+enum ReviewSuspensionCheck { suspended, notSuspended, unknown }
+
 /// 월별 리뷰 서비스 (재설계 v2)
 ///
 /// 핵심 변경사항:
@@ -30,11 +29,9 @@ class ReviewPage<T> {
 ///   - 통계는 isPublished=true 리뷰만 반영 (C-1)
 ///   - USER_TO_BUSINESS 리뷰에 reviewerId 미저장 (C-4)
 ///   - review_requests 페어를 통한 양방향 동시 공개
-///   - getReviewableWorkers: 장기 근로자 포함 + N+1 쿼리 제거 (H-1, H-2)
 ///   - 리뷰 작성 기한 14일 검증 (H-3)
 class MonthlyReviewService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
-  static final _fn = FirebaseFunctions.instanceFor(region: 'asia-northeast3');
 
   static const int _reviewWindowDays = 14;
 
@@ -51,59 +48,89 @@ class MonthlyReviewService {
   // 리뷰 요청 (review_requests)
   // ═══════════════════════════════════════════════════════════
 
-  /// requestKey로 단일 review_request 조회
-  Future<ReviewRequestModel?> getReviewRequest(String requestKey) async {
-    try {
-      final doc = await _db.collection('review_requests').doc(requestKey).get();
-      if (!doc.exists) return null;
-      return ReviewRequestModel.fromFirestore(doc);
-    } catch (e) {
-      debugPrint('❌ 리뷰 요청 조회 실패: $e');
-      return null;
-    }
-  }
+  // [R6 J14] 읽기 실패도 null('요청 없음')로 접던 getReviewRequest 는 지웠다 — 호출부 4곳이 결과형으로 옮겼다(호출 0).
 
-  /// [R7-RER.2 §5] 해당 리뷰 요청이 자격 보류 상태인지 확인.
+  /// [J14] 단일 review_request — 성공 null = 정말 없음 · 읽기 실패 = [ApiFailure](없음과 다르다).
+  Future<ApiResult<ReviewRequestModel?>> loadReviewRequest(String requestKey) =>
+      ApiResult.guard(() async {
+        final doc = await _db.collection('review_requests').doc(requestKey).get();
+        if (!doc.exists) return null;
+        return ReviewRequestModel.fromFirestore(doc);
+      });
+
+  /// [R7-RER.2 §5 · J15] Rules 거부 뒤 원인 진단 — 그 요청이 자격 보류인가.
   ///
-  /// 읽기 실패와 "보류가 아니다"를 구별한다 — 읽지 못했다는 이유로
-  /// 보류라고 단정하지 않는다(false 반환 → 일반 실패 문구 유지).
-  Future<bool> _isEligibilitySuspended(String? requestId) async {
-    if (requestId == null) return false;
+  /// 세 결과를 나눈다: 보류(suspended) · 보류 아님(notSuspended · 요청 없음 포함) · 확인 못 함(unknown).
+  /// 읽기 실패를 '보류 아님'으로 접지 않는다(그러면 일반 실패로 보여 다시 쓰게 된다) —
+  /// 그렇다고 보류로 위조하지도 않는다. 쓰기는 이미 거절됐으므로 어느 쪽이든 reviewId 는 null 이다.
+  @visibleForTesting
+  static Future<ReviewSuspensionCheck> checkEligibilitySuspension(
+      Future<Map<String, dynamic>?> Function() readRequest) async {
     try {
-      final doc =
-          await _db.collection('review_requests').doc(requestId).get();
-      if (!doc.exists) return false;
-      final data = doc.data() as Map<String, dynamic>? ?? {};
-      return data['eligibilitySuspendedAt'] != null;
+      final data = await readRequest();
+      if (data == null) return ReviewSuspensionCheck.notSuspended;
+      return data['eligibilitySuspendedAt'] != null
+          ? ReviewSuspensionCheck.suspended
+          : ReviewSuspensionCheck.notSuspended;
     } catch (e) {
       debugPrint('⚠️ 리뷰 자격 보류 확인 실패: $e');
-      return false;
+      return ReviewSuspensionCheck.unknown;
     }
   }
 
-  /// 특정 workerId의 미작성 리뷰 요청 조회 (지원자용)
-  /// [CF 이전 2026-07-15] callableGetMyReviewRequests — workerId 서버 검증 강제
-  Future<List<ReviewRequestModel>> getPendingRequestsForWorker(
-      String workerId) async {
-    try {
-      final result = await _fn
-          .httpsCallable('callableGetMyReviewRequests',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 15)))
-          .call({});
-      return (result.data['reviewRequests'] as List? ?? [])
-          .whereType<Map>()
-          .map((m) {
-            final d = Map<String, dynamic>.from(m);
-            final id = d.remove('id') as String? ?? '';
-            return ReviewRequestModel.tryFromMap(d, id);
-          })
-          .whereType<ReviewRequestModel>()
-          .toList();
-    } catch (e) {
-      debugPrint('❌ worker 리뷰 요청 조회 실패: $e');
-      rethrow; // 빈 목록 반환 시 미작성 리뷰가 없는 것으로 오인
-    }
+  Future<ReviewSuspensionCheck> _isEligibilitySuspended(String? requestId) async {
+    if (requestId == null) return ReviewSuspensionCheck.notSuspended;
+    return checkEligibilitySuspension(() async {
+      final doc = await _db.collection('review_requests').doc(requestId).get();
+      if (!doc.exists) return null;
+      return doc.data() ?? const <String, dynamic>{};
+    });
   }
+
+  /// [J15·J16·J18] 리뷰 저장이 Firestore 에서 거절됐을 때의 안내(두 작성 경로 공통).
+  ///   [requestExpiredInTx] = 거래 안에서 우리가 던진 명시 기한 사유('review_request_expired').
+  ///   그 밖의 deadline-exceeded 는 전송 시간 초과 — 저장됐는지 모른다(결과 모름 · 자동 재시도 없음).
+  ///   permission-denied 만 자격 보류 진단을 돌린다 — unauthenticated 는 인증 안내(진단 확장 0).
+  @visibleForTesting
+  static Future<String> rejectedWriteMessage(
+    FirebaseException e,
+    Future<ReviewSuspensionCheck> Function() diagnose,
+  ) async {
+    if (e.code == ApiCode.deadlineExceeded) {
+      return e.message == 'review_request_expired'
+          ? '리뷰 작성 기한이 지났습니다.'
+          : reviewOutcomeUnknownMessage;
+    }
+    if (e.code == ApiCode.failedPrecondition ||
+        e.message == 'review_eligibility_suspended') {
+      return eligibilitySuspendedMessage;
+    }
+    if (e.code == ApiCode.unauthenticated) return reviewLoginRequiredMessage;
+    if (e.code == ApiCode.permissionDenied) {
+      switch (await diagnose()) {
+        case ReviewSuspensionCheck.suspended:
+          return eligibilitySuspendedMessage;
+        case ReviewSuspensionCheck.unknown:
+          return reviewDeniedUncheckedMessage;
+        case ReviewSuspensionCheck.notSuspended:
+          break;
+      }
+    }
+    if (ApiError.from(e).outcomeUnknown) return reviewOutcomeUnknownMessage;
+    return '리뷰 작성에 실패했습니다.';
+  }
+
+  /// 저장 결과를 모를 때(시간 초과·연결 끊김) — 다시 누르게 하지 않고 목록에서 확인하게 한다.
+  static const String reviewOutcomeUnknownMessage =
+      '리뷰 저장 결과를 확인하지 못했어요. 리뷰 목록에서 작성 여부를 확인해 주세요.';
+
+  /// 거절 원인(자격 보류 여부)을 확인하지 못했을 때 — 보류라고 단정하지 않는다.
+  static const String reviewDeniedUncheckedMessage =
+      '리뷰를 저장하지 못했어요. 작성 가능 여부를 확인하지 못했으니 잠시 뒤 다시 확인해 주세요.';
+
+  /// 로그인 세션 문제 — 권한 없음·자격 보류와 구분한다.
+  static const String reviewLoginRequiredMessage =
+      '로그인 정보를 확인하지 못해 리뷰를 저장하지 못했어요. 다시 로그인한 뒤 작성해 주세요.';
 
   /// 특정 businessId의 미작성 리뷰 요청 조회 (관리자용)
   ///
@@ -111,10 +138,10 @@ class MonthlyReviewService {
   Future<List<ReviewRequestModel>> getPendingRequestsForBusiness(
       String businessId) async {
     try {
-      final res = await _fn
-          .httpsCallable('callableGetReviewRequestsByBiz')
-          .call({'businessId': businessId, 'adminStatus': 'pending', 'limit': 200});
-      final raw = (res.data['reviewRequests'] as List? ?? []).whereType<Map>().toList();
+      final res = await AlfitApi.instance.stats.getReviewRequestsByBiz(
+          {'businessId': businessId, 'adminStatus': 'pending', 'limit': 200},
+          const ApiCallOptions(timeout: Duration(seconds: 60)));
+      final raw = (res['reviewRequests'] as List? ?? []).whereType<Map>().toList();
       return raw
           .map((e) {
             final m = Map<String, dynamic>.from(e);
@@ -136,10 +163,10 @@ class MonthlyReviewService {
   Future<List<ReviewRequestModel>> getAllNonPublishedRequestsForBusiness(
       String businessId) async {
     try {
-      final res = await _fn
-          .httpsCallable('callableGetReviewRequestsByBiz')
-          .call({'businessId': businessId, 'isPublished': false, 'limit': 500});
-      final raw = (res.data['reviewRequests'] as List? ?? []).whereType<Map>().toList();
+      final res = await AlfitApi.instance.stats.getReviewRequestsByBiz(
+          {'businessId': businessId, 'isPublished': false, 'limit': 500},
+          const ApiCallOptions(timeout: Duration(seconds: 60)));
+      final raw = (res['reviewRequests'] as List? ?? []).whereType<Map>().toList();
       return raw
           .map((e) {
             final m = Map<String, dynamic>.from(e);
@@ -226,7 +253,7 @@ class MonthlyReviewService {
         improvementTags: improvementTags,
         comment: comment,
         requestId: requestId,
-        createdAt: DateTime.now(),
+        createdAt: AppClock.now(),
       );
 
       // 트랜잭션으로 중복 제출 방지 + review_requests 원자 갱신 (BUG-G-01)
@@ -270,7 +297,7 @@ class MonthlyReviewService {
           }
           final deadline =
               (reqData['deadline'] as Timestamp?)?.toDate();
-          if (deadline != null && DateTime.now().isAfter(deadline)) {
+          if (deadline != null && AppClock.now().isAfter(deadline)) {
             throw FirebaseException(
                 plugin: 'firestore', code: 'deadline-exceeded',
                 message: 'review_request_expired');
@@ -297,35 +324,30 @@ class MonthlyReviewService {
       if (kDebugMode) debugPrint('✅ 리뷰 작성 완료: $reviewKey');
       return (reviewId: reviewKey, error: null);
     } on FirebaseException catch (e) {
-      if (e.code == 'already-exists') {
+      if (e.code == ApiCode.alreadyExists) {
         if (e.message == 'review_request_already_submitted') {
           return (reviewId: null, error: '이미 작성된 리뷰 요청입니다.');
         }
         return (reviewId: null, error: '이번 달 리뷰는 이미 작성되었습니다.');
       }
-      if (e.code == 'not-found') {
+      if (ApiError.from(e).isNotFound) {
         return (reviewId: null, error: '리뷰 요청을 찾을 수 없습니다.');
       }
-      if (e.code == 'invalid-argument') {
+      if (e.code == ApiCode.invalidArgument) {
         return (reviewId: null, error: '리뷰 대상이나 사업장 정보가 일치하지 않습니다.');
       }
-      if (e.code == 'deadline-exceeded') {
-        return (reviewId: null, error: '리뷰 작성 기한이 지났습니다.');
-      }
-      if (e.code == 'failed-precondition' ||
-          e.message == 'review_eligibility_suspended') {
-        return (reviewId: null, error: eligibilitySuspendedMessage);
-      }
-      // [R7-RER.2 §4·§5] 지원자 경로와 같은 이유 — Rules 거부의 원인을 확인한다.
-      if (e.code == 'permission-denied' &&
-          await _isEligibilitySuspended(requestId)) {
-        return (reviewId: null, error: eligibilitySuspendedMessage);
-      }
+      // [R7-RER.2 §4·§5 · J15·J16·J18] 기한·보류·인증·Rules 거부 원인을 공통 판정으로 나눈다.
       debugPrint('❌ 리뷰 작성 실패: $e');
-      return (reviewId: null, error: '리뷰 작성에 실패했습니다.');
+      return (
+        reviewId: null,
+        error: await rejectedWriteMessage(e, () => _isEligibilitySuspended(requestId)),
+      );
     } catch (e) {
       debugPrint('❌ 리뷰 작성 실패: $e');
-      return (reviewId: null, error: '리뷰 작성에 실패했습니다.');
+      return (
+        reviewId: null,
+        error: ApiError.from(e).outcomeUnknown ? reviewOutcomeUnknownMessage : '리뷰 작성에 실패했습니다.',
+      );
     }
   }
 
@@ -379,7 +401,7 @@ class MonthlyReviewService {
         improvementTags: improvementTags,
         comment: comment,
         requestId: requestId,
-        createdAt: DateTime.now(),
+        createdAt: AppClock.now(),
       );
 
       // 트랜잭션으로 중복 제출 방지 + review_requests 원자 갱신 (BUG-G-02)
@@ -423,26 +445,24 @@ class MonthlyReviewService {
       if (kDebugMode) debugPrint('✅ 사업장 리뷰 작성 완료: $reviewKey');
       return (reviewId: reviewKey, error: null);
     } on FirebaseException catch (e) {
-      if (e.code == 'already-exists') {
+      if (e.code == ApiCode.alreadyExists) {
         return (reviewId: null, error: '이번 달 리뷰는 이미 작성되었습니다.');
       }
-      if (e.code == 'failed-precondition' ||
-          e.message == 'review_eligibility_suspended') {
-        return (reviewId: null, error: eligibilitySuspendedMessage);
-      }
-      // [R7-RER.2 §4·§5] Rules 가 막은 것이 자격 보류인지 확인한다.
+      // [R7-RER.2 §4·§5 · J15·J16·J18] Rules 가 막은 것이 자격 보류인지 확인한다.
       //   보류 쓰기와 Rules 평가가 겹치면 TX 내 선행 읽기는 통과하고
       //   Rules 에서 거부될 수 있다. 그 경우 "실패했습니다"가 아니라
-      //   복구 경로를 말해야 한다.
-      if (e.code == 'permission-denied' &&
-          await _isEligibilitySuspended(requestId)) {
-        return (reviewId: null, error: eligibilitySuspendedMessage);
-      }
+      //   복구 경로를 말해야 한다(관리자 경로와 같은 공통 판정).
       debugPrint('❌ 사업장 리뷰 작성 실패: $e');
-      return (reviewId: null, error: '리뷰 작성에 실패했습니다.');
+      return (
+        reviewId: null,
+        error: await rejectedWriteMessage(e, () => _isEligibilitySuspended(requestId)),
+      );
     } catch (e) {
       debugPrint('❌ 사업장 리뷰 작성 실패: $e');
-      return (reviewId: null, error: '리뷰 작성에 실패했습니다.');
+      return (
+        reviewId: null,
+        error: ApiError.from(e).outcomeUnknown ? reviewOutcomeUnknownMessage : '리뷰 작성에 실패했습니다.',
+      );
     }
   }
 
@@ -470,34 +490,6 @@ class MonthlyReviewService {
   // 리뷰 조회
   // ═══════════════════════════════════════════════════════════
 
-  /// 사업장이 작성한 리뷰 (관리자 → 지원자)
-  ///
-  /// ⚠️ G-020: UI에서 limit(100) 호출 — 100건 초과 시 오래된 리뷰 누락. 향후 페이지네이션 필요.
-  ///
-  /// [CF 전환] businessId + reviewType 복합 equality 필터 → PERMISSION_DENIED 우회.
-  Future<List<MonthlyReviewModel>> getReviewsByBusiness({
-    required String businessId,
-    int limit = 50,
-  }) async {
-    try {
-      final res = await _fn
-          .httpsCallable('callableGetMonthlyReviewsByBiz')
-          .call({'businessId': businessId, 'reviewType': ReviewType.ADMIN_TO_USER.name, 'limit': limit});
-      final raw = (res.data['reviews'] as List? ?? []).whereType<Map>().toList();
-      return raw
-          .map((e) {
-            final m = Map<String, dynamic>.from(e);
-            final id = m.remove('id') as String? ?? '';
-            return MonthlyReviewModel.tryFromMap(m, id);
-          })
-          .whereType<MonthlyReviewModel>()
-          .toList();
-    } catch (e) {
-      debugPrint('❌ 사업장 작성 리뷰 조회 실패: $e');
-      return [];
-    }
-  }
-
   /// 사용자가 받은 공개 리뷰 (지원자 본인 + 관리자용)
   /// [CF 이전 2026-07-15] callableGetReviewsForUser
   /// USER 본인이면 전체, 타인(관리자 등)이면 공개 리뷰만 반환 (서버 강제)
@@ -506,16 +498,13 @@ class MonthlyReviewService {
     int limit = 20,
   }) async {
     try {
-      final result = await _fn
-          .httpsCallable('callableGetReviewsForUser',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 15)))
-          .call({
+      final result = await AlfitApi.instance.stats.getReviewsForUser({
             'targetUserId': targetUserId,
             'isPublishedOnly': true,
             'reviewType': ReviewType.ADMIN_TO_USER.name,
             'limit': limit,
-          });
-      return ((result.data['reviews'] as List? ?? [])
+          }, const ApiCallOptions(timeout: Duration(seconds: 15)));
+      return ((result['reviews'] as List? ?? [])
           .whereType<Map>()
           .map((m) {
             final d = Map<String, dynamic>.from(m);
@@ -533,249 +522,9 @@ class MonthlyReviewService {
     }
   }
 
-  /// 사용자가 받은 모든 리뷰 (관리자 전용 — 미공개 포함)
-  /// [CF 이전 2026-07-15] callableGetReviewsForUser
-  Future<List<MonthlyReviewModel>> getAllReviewsForUser({
-    required String targetUserId,
-    int limit = 20,
-  }) async {
-    try {
-      final result = await _fn
-          .httpsCallable('callableGetReviewsForUser',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 15)))
-          .call({
-            'targetUserId': targetUserId,
-            'isPublishedOnly': false,
-            'reviewType': ReviewType.ADMIN_TO_USER.name,
-            'limit': limit,
-          });
-      return ((result.data['reviews'] as List? ?? [])
-          .whereType<Map>()
-          .map((m) {
-            final d = Map<String, dynamic>.from(m);
-            final id = d.remove('id') as String? ?? '';
-            return MonthlyReviewModel.tryFromMap(d, id);
-          })
-          .whereType<MonthlyReviewModel>()
-          .toList()
-        ..sort((a, b) => b.createdAt.compareTo(a.createdAt)));
-    } catch (e) {
-      debugPrint('❌ 사용자 리뷰 조회 실패: $e');
-      return [];
-    }
-  }
-
-  /// 사업장이 받은 공개 리뷰 (지원자 → 사업장)
-  ///
-  /// [CF 전환] businessId + reviewType + isPublished 복합 equality 필터 → PERMISSION_DENIED 우회.
-  Future<List<MonthlyReviewModel>> getPublishedReviewsForBusiness({
-    required String businessId,
-    int limit = 20,
-  }) async {
-    try {
-      final res = await _fn
-          .httpsCallable('callableGetMonthlyReviewsByBiz')
-          .call({
-            'businessId': businessId,
-            'reviewType': ReviewType.USER_TO_BUSINESS.name,
-            'isPublished': true,
-            'limit': limit,
-          });
-      final raw = (res.data['reviews'] as List? ?? []).whereType<Map>().toList();
-      return raw
-          .map((e) {
-            final m = Map<String, dynamic>.from(e);
-            final id = m.remove('id') as String? ?? '';
-            return MonthlyReviewModel.tryFromMap(m, id);
-          })
-          .whereType<MonthlyReviewModel>()
-          .toList();
-    } catch (e) {
-      debugPrint('❌ 사업장 리뷰 조회 실패: $e');
-      return [];
-    }
-  }
-
   // ═══════════════════════════════════════════════════════════
   // 리뷰 대상자 조회 (H-1 장기 근로자 포함, H-2 N+1 제거)
   // ═══════════════════════════════════════════════════════════
-
-  /// 해당 월 근무자 목록 (단기 + 장기 통합, 이미 리뷰한 근무자 제외)
-  ///
-  /// wageConfirmed 이후에만 리뷰를 허용하는 강제 조건이 없다 — 의도된 설계.
-  /// 리뷰는 급여 확정과 무관하게 해당 월 근무(confirmed/contractPending) 기준으로 작성 가능.
-  ///
-  /// [CF 전환] businessId + status 복합 equality 필터 → PERMISSION_DENIED 우회.
-  ///   - applications: CF 호출 후 Dart에서 날짜 필터링 (CF 날짜 파라미터는 Timestamp 비교 불가)
-  ///   - monthly_reviews: CF 호출 (businessId + reviewType + year + month 복합 필터)
-  /// ⚠️ G-045: CF limit(500) — 초대형 사업장에서 status당 500명 초과 시 일부 누락. 현실적 위험 낮음.
-  Future<List<Map<String, dynamic>>> getReviewableWorkers({
-    required String businessId,
-    required int year,
-    required int month,
-  }) async {
-    try {
-      final monthStart = DateTime(year, month, 1);
-      final monthEndExclusive = DateTime(year, month + 1, 1);
-
-      // 3종 CF 병렬 호출
-      // [R8-P7.1] 지원서 조회는 페이징 헬퍼 경유 — limit 500 에서 잘린 것을
-      //   전부로 보면 월간 리뷰 대상자가 말없이 빠진다.
-      final appsFuture = Future.wait([
-        fetchApplicationsByBizPaged(
-            {'businessId': businessId, 'status': AppStatus.confirmed, 'limit': 500}),
-        fetchApplicationsByBizPaged(
-            {'businessId': businessId, 'status': AppStatus.contractPending, 'limit': 500}),
-      ]);
-      final reviewFuture = _fn.httpsCallable('callableGetMonthlyReviewsByBiz')
-          .call({
-            'businessId': businessId,
-            'reviewType': ReviewType.ADMIN_TO_USER.name,
-            'reviewYear': year,
-            'reviewMonth': month,
-          });
-      final appPages = await appsFuture;
-      final reviewResult = await reviewFuture;
-
-      // 지원서 원시 맵 파싱 (parseTimestampNullable로 {_seconds,_nanoseconds} 처리)
-      final List<Map<String, dynamic>> allAppMaps = [];
-      for (final res in appPages) {
-        final list = res.whereType<Map>();
-        allAppMaps.addAll(list.map((e) => Map<String, dynamic>.from(e)));
-      }
-
-      // 이미 리뷰된 targetUserId 집합
-      final rawReviews = (reviewResult.data['reviews'] as List? ?? []).whereType<Map>().toList();
-      final reviewedUserIds = rawReviews
-          .map((d) => d['targetUserId'] as String?)
-          .whereType<String>()
-          .toSet();
-
-      // 장기 지원서 ID 집합: workDays 있거나 workDate != workEndDate
-      final Set<String> longTermIds = {};
-      for (final data in allAppMaps) {
-        final docId = data['id'] as String? ?? '';
-        if (docId.isEmpty) continue;
-        final workDaysList = data['workDays'] as List?;
-        if (workDaysList != null && workDaysList.isNotEmpty) {
-          longTermIds.add(docId);
-          continue;
-        }
-        final workDate = parseTimestampNullable(data['workDate']);
-        final workEndDate = parseTimestampNullable(data['workEndDate']);
-        if (workDate != null && workEndDate != null) {
-          final sameDay = workDate.year == workEndDate.year &&
-              workDate.month == workEndDate.month &&
-              workDate.day == workEndDate.day;
-          if (!sameDay) longTermIds.add(docId);
-        }
-      }
-
-      final Map<String, Map<String, dynamic>> workerMap = {};
-
-      // 단기 근무자 집계
-      for (final data in allAppMaps) {
-        final docId = data['id'] as String? ?? '';
-        if (longTermIds.contains(docId)) continue;
-        final workDate = parseTimestampNullable(data['workDate']);
-        if (workDate == null) continue;
-        if (workDate.isBefore(monthStart) || !workDate.isBefore(monthEndExclusive)) continue;
-        final uid = data['uid'] as String? ?? '';
-        if (uid.isEmpty || reviewedUserIds.contains(uid)) continue;
-        workerMap.putIfAbsent(uid, () => {
-          'uid': uid,
-          'name': data['applicantName'] ?? '',
-          'workDays': 0,
-          'normalDays': 0,
-          'lateDays': 0,
-        });
-        workerMap[uid]!['workDays'] = (workerMap[uid]!['workDays'] as int) + 1;
-      }
-
-      // 장기 근무자 집계 (해당 월에 실제 근무한 날 수 계산)
-      for (final data in allAppMaps) {
-        final docId = data['id'] as String? ?? '';
-        if (!longTermIds.contains(docId)) continue;
-        final uid = data['uid'] as String? ?? '';
-        final workDaysList = data['workDays'] as List?;
-        // [R8-P9D] workDays 가 비었다고 버리지 않는다.
-        //
-        //   위 분류(581-597)는 "workDays 가 없어도 workDate != workEndDate 면
-        //   장기"라고 판정한다. 그런데 여기서는 "workDays 가 있어야 장기"를
-        //   요구했다. 두 정의가 어긋나는 만큼이 통째로 사라진다 —
-        //   단기 집계(602행)는 이미 longTermIds 를 건너뛰었으므로
-        //   그 지원서는 어느 쪽에서도 세어지지 않았다.
-        //
-        //   빈 workDays 는 "요일 제한이 없다"는 뜻이다. 이 저장소의 다른
-        //   집계(user_home_screen 의 contract 날짜 집계·칩 필터)가 이미
-        //   같은 관례를 쓴다. 아래 _countWorkingDaysInMonth 가 그대로 받는다.
-        if (uid.isEmpty) continue;
-        if (reviewedUserIds.contains(uid)) continue;
-
-        final workDate = parseTimestampNullable(data['workDate']);
-        if (workDate == null) continue;
-        final workEndDate = parseTimestampNullable(data['workEndDate']);
-        // workEndDate==null이면 진행중인 개방형 계약 → 제외하지 않음
-        if (workEndDate != null && workEndDate.isBefore(monthStart)) continue;
-
-        final daysInMonth = _countWorkingDaysInMonth(
-          (workDaysList ?? const []).whereType<String>().toList(),
-          year,
-          month,
-          workDate,
-          workEndDate ?? DateTime(year, month + 1, 0),
-        );
-        if (daysInMonth == 0) continue;
-
-        workerMap.putIfAbsent(uid, () => {
-          'uid': uid,
-          'name': data['applicantName'] ?? '',
-          'workDays': 0,
-          'normalDays': 0,
-          'lateDays': 0,
-        });
-        workerMap[uid]!['workDays'] = (workerMap[uid]!['workDays'] as int) + daysInMonth;
-      }
-
-      return workerMap.values.toList();
-    } catch (e) {
-      debugPrint('❌ 리뷰 대상자 조회 실패: $e');
-      rethrow; // 빈 목록 반환 시 리뷰 대상자 없는 것으로 오인
-    }
-  }
-
-  /// 해당 월의 특정 요일 근무 일수 계산
-  int _countWorkingDaysInMonth(
-    List<String> workDayNames,
-    int year,
-    int month,
-    DateTime contractStart,
-    DateTime contractEnd,
-  ) {
-    final monthStart = DateTime(year, month, 1);
-    final monthEnd = DateTime(year, month + 1, 0);
-
-    final effectiveStart =
-        contractStart.isAfter(monthStart) ? contractStart : monthStart;
-    final effectiveEnd =
-        contractEnd.isBefore(monthEnd) ? contractEnd : monthEnd;
-
-    if (effectiveStart.isAfter(effectiveEnd)) return 0;
-
-    int count = 0;
-    DateTime cursor = effectiveStart;
-    while (!cursor.isAfter(effectiveEnd)) {
-      // [R8-P9D] 요일 목록이 비면 "요일 제한 없음" — 기간 안의 모든 날을 센다.
-      //   빈 목록을 "해당 요일 0개"로 읽으면 기간이 통째로 0일이 되고,
-      //   그 근로자는 리뷰 대상에서 사라진다.
-      if (workDayNames.isEmpty ||
-          workDayNames.contains(FormatHelper.weekday(cursor))) {
-        count++;
-      }
-      cursor = cursor.add(const Duration(days: 1));
-    }
-    return count;
-  }
 
   // ═══════════════════════════════════════════════════════════
   // 작성 기한 검증 (H-3)
@@ -786,67 +535,29 @@ class MonthlyReviewService {
   ///
   /// ⚠️ G-013: 기기 클라이언트 시간 기준 — 기기 시간 조작 시 기한 우회 가능.
   /// UX 제어 목적으로 의도된 설계. 엄격한 강제가 필요하면 CF에서 serverTimestamp 재검증 필요.
-  bool _isWithinReviewWindow(int year, int month) {
-    // 해당 월 마지막 날 + 14일의 '끝'(= 다음 날 자정)을 deadline으로 사용.
-    // DateTime(year, month+1, 0)은 말일 00:00:00이므로 그대로 +14일 하면
-    // 14일 당일 자정이 deadline이 되어 14일 하루 전체가 기한 초과로 처리됨(BUG).
-    // +15일(다음 날 자정)을 사용하면 말일 기준 정확히 14일 23:59:59까지 허용.
-    final monthEnd = DateTime(year, month + 1, 0); // 해당 월 마지막 날 00:00:00
-    final deadline = monthEnd.add(const Duration(days: _reviewWindowDays + 1));
-    return DateTime.now().isBefore(deadline);
-  }
+  bool _isWithinReviewWindow(int year, int month) =>
+      AppClock.now().isBefore(reviewWindowDeadline(year, month));
 
-  /// 외부에서 기한 확인용
-  bool canWriteReview(int year, int month) =>
-      _isWithinReviewWindow(year, month);
+  /// [J27 D10] 리뷰 작성 기한 = 그 달 말일(KST) + 14일의 끝 = 말일+15일 KST 자정(instant).
+  ///   말일 00:00 에 +14일 하면 14일째 하루가 통째로 빠진다 — 다음 날 자정을 쓴다.
+  ///   기기 시간대와 무관하다(DateTime.utc(y, m+1, 15) = 말일+15일 · 일 넘침은 달 넘김으로 정규화).
+  @visibleForTesting
+  static DateTime reviewWindowDeadline(int year, int month) =>
+      Kst.midnightOf(year, month + 1, _reviewWindowDays + 1);
 
   // ═══════════════════════════════════════════════════════════
   // 중복 확인 (review_requests 기반)
   // ═══════════════════════════════════════════════════════════
 
-  /// reviewId(= reviewKey)로 기작성 리뷰 단건 조회
-  Future<MonthlyReviewModel?> getReviewById(String reviewId) async {
-    try {
-      final doc = await _db.collection('monthly_reviews').doc(reviewId).get();
-      if (!doc.exists) return null;
-      return MonthlyReviewModel.fromFirestore(doc);
-    } catch (e) {
-      debugPrint('❌ 리뷰 조회 실패: $e');
-      return null;
-    }
-  }
+  // [R6 J14] 읽기 실패도 null('리뷰 없음')로 접던 getReviewById 는 지웠다 — 호출부가 결과형으로 옮겼다(호출 0).
 
-  Future<bool> hasAdminReviewThisMonth({
-    required String businessId,
-    required String targetUserId,
-    required int year,
-    required int month,
-  }) async {
-    final key = MonthlyReviewModel.generateKeyForUser(
-      businessId: businessId,
-      targetUserId: targetUserId,
-      year: year,
-      month: month,
-    );
-    final doc = await _db.collection('monthly_reviews').doc(key).get();
-    return doc.exists;
-  }
-
-  Future<bool> hasWorkerReviewThisMonth({
-    required String businessId,
-    required String reviewerId,
-    required int year,
-    required int month,
-  }) async {
-    final key = MonthlyReviewModel.generateKeyForBusiness(
-      businessId: businessId,
-      reviewerId: reviewerId,
-      year: year,
-      month: month,
-    );
-    final doc = await _db.collection('monthly_reviews').doc(key).get();
-    return doc.exists;
-  }
+  /// [J14] 기작성 리뷰 단건 — 성공 null = 정말 없음 · 읽기 실패 = [ApiFailure].
+  Future<ApiResult<MonthlyReviewModel?>> loadReviewById(String reviewId) =>
+      ApiResult.guard(() async {
+        final doc = await _db.collection('monthly_reviews').doc(reviewId).get();
+        if (!doc.exists) return null;
+        return MonthlyReviewModel.fromFirestore(doc);
+      });
 
   // ═══════════════════════════════════════════════════════════
   // 설정 조회
@@ -881,19 +592,6 @@ class MonthlyReviewService {
     return ReviewTagsModel.fromFirestore(doc);
   }
 
-  Future<TrustSettingsModel> getTrustSettings() async {
-    try {
-      final doc =
-          await _db.collection('settings').doc('trust_rules').get();
-      // 동일 이유: 문서 미존재 시 기본값 반환 (클라이언트 set() 금지)
-      if (!doc.exists) return TrustSettingsModel.defaults();
-      return TrustSettingsModel.fromFirestore(doc);
-    } catch (e) {
-      debugPrint('❌ 신뢰도 규칙 조회 실패: $e');
-      return TrustSettingsModel.defaults();
-    }
-  }
-
   // ═══════════════════════════════════════════════════════════
   // 커서 기반 페이지네이션 (pageSize+1 패턴으로 hasMore 정확도 보장)
   // ═══════════════════════════════════════════════════════════
@@ -908,15 +606,13 @@ class MonthlyReviewService {
     int pageSize = 50,
   }) async {
     try {
-      final res = await _fn
-          .httpsCallable('callableGetMonthlyReviewsByBiz')
-          .call({
+      final res = await AlfitApi.instance.stats.getMonthlyReviewsByBiz({
             'businessId': businessId,
             'reviewType': ReviewType.ADMIN_TO_USER.name,
             'limit': pageSize + 1,
             if (startAfterId != null) 'startAfterId': startAfterId,
-          });
-      final raw = (res.data['reviews'] as List? ?? []).whereType<Map>().toList();
+          }, const ApiCallOptions(timeout: Duration(seconds: 60)));
+      final raw = (res['reviews'] as List? ?? []).whereType<Map>().toList();
       final hasMore = raw.length > pageSize;
       final page = hasMore ? raw.sublist(0, pageSize) : raw;
       final records = page
@@ -947,16 +643,14 @@ class MonthlyReviewService {
     int pageSize = 50,
   }) async {
     try {
-      final res = await _fn
-          .httpsCallable('callableGetMonthlyReviewsByBiz')
-          .call({
+      final res = await AlfitApi.instance.stats.getMonthlyReviewsByBiz({
             'businessId': businessId,
             'reviewType': ReviewType.USER_TO_BUSINESS.name,
             'isPublished': true,
             'limit': pageSize + 1,
             if (startAfterId != null) 'startAfterId': startAfterId,
-          });
-      final raw = (res.data['reviews'] as List? ?? []).whereType<Map>().toList();
+          }, const ApiCallOptions(timeout: Duration(seconds: 60)));
+      final raw = (res['reviews'] as List? ?? []).whereType<Map>().toList();
       final hasMore = raw.length > pageSize;
       final page = hasMore ? raw.sublist(0, pageSize) : raw;
       final records = page
@@ -977,49 +671,6 @@ class MonthlyReviewService {
     }
   }
 
-  /// 근무자가 받은 공개 리뷰 (ADMIN_TO_USER) — 페이지네이션
-  ///
-  /// targetUserId 단일 equality 필터 — 보안 규칙 버그 없이 직접 Firestore 사용 가능.
-  /// startAfterId: DocumentSnapshot 대신 문서 ID 문자열 사용 (ReviewPage.cursor 타입 통일).
-  /// [CF 이전 2026-07-15] callableGetReviewsForUser (isPublishedOnly: true)
-  Future<ReviewPage<MonthlyReviewModel>> getPublishedReviewsForUserPaged({
-    required String targetUserId,
-    String? startAfterId,
-    int pageSize = 30,
-  }) async {
-    try {
-      final result = await _fn
-          .httpsCallable('callableGetReviewsForUser',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 15)))
-          .call({
-            'targetUserId': targetUserId,
-            'isPublishedOnly': true,
-            'reviewType': ReviewType.ADMIN_TO_USER.name,
-            'limit': pageSize,
-            if (startAfterId != null) 'startAfterId': startAfterId,
-          });
-      final reviews = (result.data['reviews'] as List? ?? [])
-          .whereType<Map>()
-          .map((m) {
-            final d = Map<String, dynamic>.from(m);
-            final id = d.remove('id') as String? ?? '';
-            return MonthlyReviewModel.tryFromMap(d, id);
-          })
-          .whereType<MonthlyReviewModel>()
-          .toList()
-        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-      return ReviewPage(
-        records: reviews,
-        cursor: result.data['lastDocId'] as String?,
-        hasMore: result.data['hasMore'] as bool? ?? false,
-      );
-    } catch (e) {
-      // [AUD-4 M1 같은 꼴 · impl_60] 실패를 빈 페이지(hasMore=false)로 접지 않는다 — 화면이 '평가 없음' 과 실패를 구분한다.
-      debugPrint('❌ 근무자 리뷰 페이지 조회 실패: $e');
-      rethrow;
-    }
-  }
-
   /// [CF 이전 2026-07-15] callableGetReviewsForUser (본인은 미공개 포함 가능)
   Future<ReviewPage<MonthlyReviewModel>> getAllReviewsForUserPaged({
     required String targetUserId,
@@ -1027,17 +678,14 @@ class MonthlyReviewService {
     int pageSize = 30,
   }) async {
     try {
-      final result = await _fn
-          .httpsCallable('callableGetReviewsForUser',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 15)))
-          .call({
+      final result = await AlfitApi.instance.stats.getReviewsForUser({
             'targetUserId': targetUserId,
             'isPublishedOnly': false,
             'reviewType': ReviewType.ADMIN_TO_USER.name,
             'limit': pageSize,
             if (startAfterId != null) 'startAfterId': startAfterId,
-          });
-      final reviews = (result.data['reviews'] as List? ?? [])
+          }, const ApiCallOptions(timeout: Duration(seconds: 15)));
+      final reviews = (result['reviews'] as List? ?? [])
           .whereType<Map>()
           .map((m) {
             final d = Map<String, dynamic>.from(m);
@@ -1049,8 +697,8 @@ class MonthlyReviewService {
         ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return ReviewPage(
         records: reviews,
-        cursor: result.data['lastDocId'] as String?,
-        hasMore: result.data['hasMore'] as bool? ?? false,
+        cursor: result['lastDocId'] as String?,
+        hasMore: result['hasMore'] as bool? ?? false,
       );
     } catch (e) {
       // [AUD-4 M1 · impl_60] 실패를 빈 페이지로 접지 않는다 — 내 근무 평가 화면은 던져진 실패로 '리뷰를 불러오지 못했습니다 ·

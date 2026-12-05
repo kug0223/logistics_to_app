@@ -372,20 +372,32 @@ void main() {
   //   before: J 교정 전 현재 동작(208 관측)을 guard 로 확인하고 P1–P4 를 캡처한다.
   //   after : K1 6그룹 결과 단언 + 같은 P1–P4 캡처. 208 관측용 블록은 이것으로
   //           바뀌었다(208 판 원본은 E209/baseline/T.before.dart 사본).
-  testWidgets('K1-209-before P1–P4 현재 동작 guard·캡처', (tester) async {
+  // [F2 · D] before = 교정 전 동작 guard. K1(DU209) 교정이 들어가 성립할 수 없다(예: 알려진 0 시트가 '적용하기'
+  //   가 아니라 '조건에 맞는 공고 없음'). 같은 의도의 현행 단언 = K1-209-after · du1_o100_job_filter_sheet_289.
+  testWidgets('K1-209-before P1–P4 현재 동작 guard·캡처', skip: true, // [F2] 교정 전 guard — 교정 후 성립 불가(대응: K1-209-after)
+      (tester) async {
     await _k1Before(tester);
   });
-  testWidgets('K1-209-after K1 6그룹 결과 단언·P1–P4 캡처', (tester) async {
+  // [F2 · E] 캡처 단계마다 PNG 를 쓰므로 K1_209_OUT 이 있어야 돈다 — env 가 있을 때 동작은 그대로.
+  testWidgets('K1-209-after K1 6그룹 결과 단언·P1–P4 캡처',
+      // [F2] DU 캡처 전용 — K1_209_OUT 없으면 건너뜀 (testWidgets 의 skip 은 bool 이라 사유는 이 주석)
+      skip: (Platform.environment['K1_209_OUT'] ?? '').isEmpty, (tester) async {
     await _k1After(tester);
   });
 
   // [DU210 C209-1] S077 본문 첫 페이지 재조회 실패 진실성 — 감사209·후속210.
   //   before: J 교정 전 현재 동작(이전 목록·이전 수 요약 유지)을 guard 로 확인, F1·F2 캡처.
   //   after : F1 조건 변경 실패 / F2 같은 조건 새로고침 실패 / F3 추가 페이지 실패 보존 단언.
-  testWidgets('C210-before F1·F2 현재 동작 guard·캡처', (tester) async {
+  // [F2 · D] before = 교정 전 동작(이전 목록·이전 수 요약 유지) guard. C209-1 교정 뒤 성립 불가
+  //   (실제: '일자리를 확인하지 못했어요'). 같은 의도의 현행 단언 = C210-after · UJT-4.
+  testWidgets('C210-before F1·F2 현재 동작 guard·캡처', skip: true, // [F2] 교정 전 guard — 교정 후 성립 불가(대응: C210-after · UJT-4)
+      (tester) async {
     await _c210Before(tester);
   });
-  testWidgets('C210-after F1–F3 결과 단언·F1·F2 캡처', (tester) async {
+  // [F2 · E] 캡처 단계마다 PNG 를 쓰므로 C210_OUT 이 있어야 돈다 — env 가 있을 때 동작은 그대로.
+  testWidgets('C210-after F1–F3 결과 단언·F1·F2 캡처',
+      // [F2] DU 캡처 전용 — C210_OUT 없으면 건너뜀 (testWidgets 의 skip 은 bool 이라 사유는 이 주석)
+      skip: (Platform.environment['C210_OUT'] ?? '').isEmpty, (tester) async {
     await _c210After(tester);
   });
 }

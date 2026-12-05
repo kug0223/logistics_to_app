@@ -89,16 +89,6 @@ class _Owner extends UserProvider {
   @override
   PermissionWatchState get currentBusinessPermissionHealth => PermissionWatchState.verified;
   @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForAnyBusiness(bool Function(MemberPermissions p) check, {required bool whenUnknown}) => true;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => true;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
   VoidCallback watchBusinessPermissions(String businessId) {
     watched.add(businessId);
     return () {};
@@ -129,7 +119,7 @@ Map<String, dynamic> _day(int req, int conf, int short, {int? pending, List<Map<
     };
 
 StaffingReadinessModel _staffing(Map<String, dynamic> d) =>
-    StaffingReadinessModel(available: true, publishedPostingCount: 1, days: [StaffingDayData.fromMap(d)]);
+    StaffingReadinessModel(available: true, days: [StaffingDayData.fromMap(d)]);
 
 class _Template extends Fake implements ContractTemplateModel {
   @override

@@ -38,14 +38,6 @@ class UserRegion {
   };
 
   // ── 비교 헬퍼 ────────────────────────────────────────────────────
-  /// 같은 시/군/구
-  bool isSameCity(UserRegion other) => city == other.city;
-
-  /// 같은 동/읍/면 (city 포함)
-  bool isSameDistrict(UserRegion other) =>
-      city == other.city &&
-      district != null &&
-      district == other.district;
 
   /// 주소 문자열로 요약 표시 (null 파트 제외)
   @override

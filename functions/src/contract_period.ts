@@ -30,9 +30,9 @@
  * 관례이고, Dart 쪽 `contractPeriodEndInstant` 와 같은 값이다).
  */
 
-export const CONTRACT_PERIOD_RULE_VERSION = "v2-kst-civil-160";
+import {kstYmdParts, kstYmdToMs, utcYmdParts} from "./kst_core";
 
-const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+export const CONTRACT_PERIOD_RULE_VERSION = "v2-kst-civil-160";
 
 const MONTHS_OF: Record<string, number> = {
   "1month": 1,
@@ -63,12 +63,7 @@ export interface KstDay {
  * @return {KstDay} 그 순간의 KST 달력일.
  */
 export function kstDayOfMs(ms: number): KstDay {
-  const shifted = new Date(ms + KST_OFFSET_MS);
-  return {
-    year: shifted.getUTCFullYear(),
-    month: shifted.getUTCMonth() + 1,
-    day: shifted.getUTCDate(),
-  };
+  return kstYmdParts(ms);
 }
 
 /**
@@ -78,7 +73,7 @@ export function kstDayOfMs(ms: number): KstDay {
  * @return {number} 그 날 KST 00:00 의 epoch ms.
  */
 export function kstDayToMs(d: KstDay): number {
-  return Date.UTC(d.year, d.month - 1, d.day) - KST_OFFSET_MS;
+  return kstYmdToMs(d.year, d.month, d.day);
 }
 
 /**
@@ -107,13 +102,7 @@ export function contractPeriodEndKstDay(
   const days = DAYS_OF[periodType];
   if (days !== undefined) {
     // 초일산입 — 시작일이 첫날이므로 마지막 날은 +(N-1).
-    const ms = Date.UTC(start.year, start.month - 1, start.day + days - 1);
-    const d = new Date(ms);
-    return {
-      year: d.getUTCFullYear(),
-      month: d.getUTCMonth() + 1,
-      day: d.getUTCDate(),
-    };
+    return utcYmdParts(Date.UTC(start.year, start.month - 1, start.day + days - 1));
   }
 
   const months = MONTHS_OF[periodType];
@@ -130,14 +119,7 @@ export function contractPeriodEndKstDay(
     return {year: targetYear, month: targetMonth, day: lastDay};
   }
   // ② 해당일의 전일.
-  const prev = new Date(
-    Date.UTC(targetYear, targetMonth - 1, start.day) - 24 * 60 * 60 * 1000
-  );
-  return {
-    year: prev.getUTCFullYear(),
-    month: prev.getUTCMonth() + 1,
-    day: prev.getUTCDate(),
-  };
+  return utcYmdParts(Date.UTC(targetYear, targetMonth - 1, start.day) - 24 * 60 * 60 * 1000);
 }
 
 /**

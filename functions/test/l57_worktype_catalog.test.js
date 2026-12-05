@@ -7,6 +7,7 @@
  *   A 와 B 의 결과(성공·코드·문구·세부 코드·찍힌 workTypeId)가 같고, B 의 업무유형 읽기가 A 보다 많지 않아야 한다.
  *   A 결과는 L57_OUT 에 남겨 이전 원문 사본(catalog 없는 판)의 A 와도 비교한다(L57_COMPARE).
  */
+const {readServerSource} = require('./support/server_source');
 const {test} = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
@@ -19,11 +20,11 @@ class HttpsError extends Error {
 const QCON = {};
 for (const k of ['log', 'info', 'warn', 'error', 'debug']) QCON[k] = () => {};
 const F = createFakeFirestore({now: () => Date.UTC(2026, 10, 26)});
-const SRC_HAS_CATALOG = fs.readFileSync(require.resolve('../src/index.ts'), 'utf8').includes('function srvWorkTypeCatalog(');
+const SRC_HAS_CATALOG = readServerSource().includes('function srvWorkTypeCatalog(');
 const roots = ['assertWorkTypesInBusiness', 'srvBindWorkTypeIds', 'evaluatePostingReadinessFirestore', 'dbReadinessReader']
   .concat(SRC_HAS_CATALOG ? ['srvWorkTypeCatalog'] : []);
 const SRC_HAS_READY_CATALOG = SRC_HAS_CATALOG &&
-  fs.readFileSync(require.resolve('../src/index.ts'), 'utf8').includes('opts: {existingPosting?: boolean; workTypeCatalog?: SrvWorkTypeCatalog} = {},');
+  readServerSource().includes('opts: {existingPosting?: boolean; workTypeCatalog?: SrvWorkTypeCatalog} = {},');
 const {exports: X} = loadIndexClosure(roots, F, {HttpsError, console: QCON});
 
 const WT = (id, name, isActive) => ({id, d: {name, isActive}});
@@ -109,7 +110,7 @@ if (SRC_HAS_CATALOG) {
     assert.strictEqual(F.W.reads.length, before);
   });
   test('WT-S 호출부: 거래 안 두 자리는 attempt 마다 새 목록 · UpdateTO 는 요청 하나', () => {
-    const s = fs.readFileSync(require.resolve('../src/index.ts'), 'utf8');
+    const s = readServerSource();
     const body = (name) => { const i = s.indexOf(`export const ${name} = onCall(`); return s.slice(i, s.indexOf('\n);\n', i)); };
     const slot = body('callableUpdateSlotWorkDetails');
     for (const v of ['singleWtCatalog', 'batchWtCatalog']) {

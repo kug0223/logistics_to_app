@@ -1,10 +1,14 @@
-import 'package:flutter/material.dart';
-import '../theme/app_colors.dart';
 import 'package:flutter/services.dart';
 
-/// 포맷팅 및 파싱 유틸리티 클래스
+import '../presentation/presentation.dart';
+import '../theme/app_colors.dart';
+import '../time/time.dart';
+
+/// 포맷팅 및 파싱 유틸리티 클래스.
+///
+///   KST 계산은 [Kst](lib/time/kst.dart) · 금액·번호는 [Money]·[DisplayFormat](lib/presentation/money_format.dart)
+///   에 위임한다(같은 결과 — test/presentation/r0_owner_delegation_test.dart). 새 코드는 그쪽을 직접 쓴다.
 class FormatHelper {
-  static final _commaRe = RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))');
   // ============================================================
   // 색상 관련
   // ============================================================
@@ -53,6 +57,7 @@ class FormatHelper {
   /// - 음수: time1이 time2보다 이전
   /// - 0: 같은 시간
   /// - 양수: time1이 time2보다 이후
+  // 판정 대기 J42(규칙 밖 · 표식 아님) — 시험에서만 쓰는 로직(앱 호출 0)
   static int compareTime(String time1, String time2) {
     try {
       final parts1 = time1.split(':');
@@ -93,12 +98,12 @@ class FormatHelper {
         '${two(kst.hour)}:${two(kst.minute)}';
   }
 
-  static const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
-  static const _kst = Duration(hours: 9);
-  static DateTime _toKst(DateTime dt) => dt.toUtc().add(_kst);
+  static const _weekdays = Kst.weekdaysKo;
+  static const _kst = Kst.offset;
+  static DateTime _toKst(DateTime dt) => dt.toUtc().add(_kst); // = Kst.wall
 
   /// 요일 한글 (월~일) — KST 기준
-  static String weekday(DateTime date) => _weekdays[_toKst(date).weekday - 1];
+  static String weekday(DateTime date) => Kst.weekdayKo(date);
 
   /// DateTime을 날짜만 포맷팅 (요일 포함)
   ///
@@ -121,12 +126,8 @@ class FormatHelper {
   /// DATE_ONLY 비교·필터용 KST calendar date — device timezone 무관.
   /// rangeStart/rangeEnd/slot.date 만료 체크 등에 사용.
   /// 예: FormatHelper.toKstDate(rangeEnd).isBefore(FormatHelper.toKstDate(DateTime.now()))
-  static DateTime toKstDate(DateTime dt) {
-    final kst = _toKst(dt);
-    // DateTime.utc: device timezone 무관한 KST calendar-date comparison key
-    // "실제 KST 자정 instant"가 아닌 정규화된 비교 키 목적
-    return DateTime.utc(kst.year, kst.month, kst.day);
-  }
+  ///   반환은 "실제 KST 자정 instant"가 아니라 정규화된 비교 키 `DateTime.utc(y, m, d)`.
+  static DateTime toKstDate(DateTime dt) => Kst.dayOf(dt);
 
   /// [R7-P2-1 최종] 기록이 **그 달력월(KST)** 에 속하는가.
   ///
@@ -148,12 +149,7 @@ class FormatHelper {
   ///
   /// 공고 문서의 `dates` 필드가 이 포맷이다. 같은 포맷끼리는 문자열 비교만으로
   /// 대소를 가릴 수 있어서, 날짜 판정에 DateTime 왕복을 만들지 않아도 된다.
-  static String toKstDateKey(DateTime dt) {
-    final d = toKstDate(dt);
-    return '${d.year.toString().padLeft(4, '0')}-'
-        '${d.month.toString().padLeft(2, '0')}-'
-        '${d.day.toString().padLeft(2, '0')}';
-  }
+  static String toKstDateKey(DateTime dt) => Kst.dayKey(dt);
 
   /// [R7-P1-3] **달력에서 고른 날짜**(연월일 성분)를 [toKstDate]와 같은 비교 키로.
   ///
@@ -164,21 +160,13 @@ class FormatHelper {
   /// 둘을 섞으면 KST 가 아닌 기기에서 하루가 밀린다:
   /// UTC+13 기기의 `DateTime(2026, 9, 28)` 은 실제로 `2026-09-27T11:00Z` 이므로
   /// [toKstDate] 를 통과하면 **9/27** 이 된다. 성분을 쓰면 9/28 그대로다.
-  static DateTime kstDayKeyOfCivil(DateTime civilDay) =>
-      DateTime.utc(civilDay.year, civilDay.month, civilDay.day);
+  static DateTime kstDayKeyOfCivil(DateTime civilDay) => Kst.dayOfCivil(civilDay);
 
   /// [R8-P9D] 'YYYY-MM-DD' → [toKstDate]와 같은 비교 키.
   ///
   /// 형식이 어긋나면 null — 한 건 때문에 전체 집계를 깨지 않는다.
-  static DateTime? parseKstDateKey(String key) {
-    if (key.length != 10) return null;
-    final y = int.tryParse(key.substring(0, 4));
-    final m = int.tryParse(key.substring(5, 7));
-    final d = int.tryParse(key.substring(8, 10));
-    if (y == null || m == null || d == null) return null;
-    if (m < 1 || m > 12 || d < 1 || d > 31) return null;
-    return DateTime.utc(y, m, d);
-  }
+  /// [R6 J28] 엄격 파서(Kst.parseDayKey)에 맡긴다 — 없는 날짜(2월 30일 · 13월)·비정규형은 null(다음 달로 굴리지 않는다).
+  static DateTime? parseKstDateKey(String key) => Kst.parseDayKey(key);
 
   /// [R1.2.1] KST 영업일(business day) 구간 — device timezone 무관.
   ///
@@ -192,8 +180,8 @@ class FormatHelper {
   /// `DateTime(d.year, d.month, d.day)`로 만든 기기 local 자정을 쓰면
   /// KST가 아닌 기기에서 창이 통째로 어긋나 그 날의 지원자가 0건이 된다.
   static (DateTime, DateTime) kstDayRange(DateTime dt) {
-    final start = toKstDate(dt).subtract(_kst);
-    return (start, start.add(const Duration(days: 1)));
+    final r = Kst.dayRange(dt);
+    return (r.start, r.end);
   }
 
   /// [CONTRACT-PERIOD-RULE] KST 달력일 키 → 그 날의 **KST 자정 instant**.
@@ -205,8 +193,7 @@ class FormatHelper {
   ///
   /// 입력은 [toKstDate] / [kstDayKeyOfCivil] 가 만든 `DateTime.utc(y, m, d)`
   /// 키다. 다른 instant 를 줘도 그 날의 KST 자정으로 정규화된다.
-  static DateTime kstMidnightOfKstDay(DateTime kstDayKey) =>
-      toKstDate(kstDayKey).subtract(_kst);
+  static DateTime kstMidnightOfKstDay(DateTime kstDayKey) => Kst.startOf(kstDayKey);
 
   /// [E1-TZ] KST 달력일 + `'HH:MM'`(KST 벽시계) → **절대 시각**.
   ///
@@ -224,16 +211,18 @@ class FormatHelper {
   /// 입력 `kstDayKey` 는 [toKstDate] / [kstDayKeyOfCivil] 가 만든 키다.
   /// 형식이 어긋나면 null — 한 건 때문에 화면을 깨지 않는다.
   /// `24:00` 같은 값도 null 이다(표기 관례를 여기서 늘리지 않는다).
-  static DateTime? kstWallClockInstant(DateTime kstDayKey, String hhmm) {
-    final parts = hhmm.split(':');
-    if (parts.length < 2) return null;
-    final h = int.tryParse(parts[0]);
-    final m = int.tryParse(parts[1]);
-    if (h == null || m == null) return null;
-    if (h < 0 || h > 23 || m < 0 || m > 59) return null;
-    return kstMidnightOfKstDay(kstDayKey)
-        .add(Duration(hours: h, minutes: m));
+  static DateTime? kstWallClockInstant(DateTime kstDayKey, String hhmm) => Kst.at(kstDayKey, legacyHm(hhmm));
+
+  /// [R6 J29] 시각 문자열 호환 입력층 — 레거시 `'HH:mm:ss'`(초 2자리)만 `'HH:mm'` 로 정규화한다.
+  ///   그 밖의 꼴은 그대로 넘겨 [Kst.parseMinutes] 가 거절하게 한다(시·분 초과를 여기서 보정하지 않는다).
+  static String? legacyHm(String? raw) {
+    if (raw == null) return null;
+    final t = raw.trim();
+    final m = _legacyHms.firstMatch(t);
+    return m == null ? t : m.group(1);
   }
+
+  static final RegExp _legacyHms = RegExp(r'^(\d{1,2}:\d{2}):\d{2}$');
 
   /// [ISG2] 절대 시각 → **KST 기준** `MM.dd HH:mm`.
   ///
@@ -276,11 +265,8 @@ class FormatHelper {
   /// 반환: `[그 달 1일 KST 00:00, 다음 달 1일 KST 00:00)`.
   /// 월 경계에서 KST 1일 근무가 전달로 빠지거나 다음 달 1일이 끼어드는 것을 막는다.
   static (DateTime, DateTime) kstMonthRange(DateTime dt) {
-    final d = toKstDate(dt);
-    return (
-      DateTime.utc(d.year, d.month, 1).subtract(_kst),
-      DateTime.utc(d.year, d.month + 1, 1).subtract(_kst),
-    );
+    final r = Kst.monthRange(dt);
+    return (r.start, r.end);
   }
 
   /// DateTime을 시간만 포맷팅
@@ -300,6 +286,7 @@ class FormatHelper {
 
   /// DateTime을 초 포함 시간으로 포맷팅 (출퇴근 기록용)
   /// 예시: '18:30:45'
+  // 판정 대기 J42(규칙 밖 · 표식 아님) — 시험에서만 쓰는 로직(앱 호출 0)
   static String formatTimeWithSeconds(DateTime dateTime) {
     final kst = _toKst(dateTime);
     return '${kst.hour.toString().padLeft(2, '0')}:'
@@ -311,6 +298,7 @@ class FormatHelper {
   ///
   /// 예시:
   /// - formatDateRange(start, end) → '11/1 ~ 11/30'
+  // 판정 대기 J42(규칙 밖 · 표식 아님) — 시험에서만 쓰는 로직(앱 호출 0)
   static String formatDateRange(DateTime start, DateTime end) {
     final kstS = _toKst(start);
     final kstE = _toKst(end);
@@ -326,69 +314,19 @@ class FormatHelper {
   /// 예시:
   /// - formatWage(10000) → '10,000원'
   /// - formatWage(1500000) → '1,500,000원'
-  static String formatWage(int wage) {
-    // 음수 입력 시 부호를 분리해 처리 — 정규식이 '-' 기호를 건너뛰어 콤마 포맷이 미적용되는 버그 방지
-    final abs = wage.abs().toString().replaceAllMapped(
-      _commaRe,
-      (Match m) => '${m[1]},',
-    );
-    return '${wage < 0 ? '-' : ''}$abs원';
-  }
+  static String formatWage(int wage) => Money.won(wage);
 
   /// 금액을 천단위 콤마 형식으로 포맷팅 (단위 없이)
   ///
   /// 예시:
   /// - formatNumber(10000) → '10,000'
   /// - formatNumber(1500000) → '1,500,000'
-  static String formatNumber(int number) {
-    final abs = number.abs().toString().replaceAllMapped(
-      _commaRe,
-      (Match m) => '${m[1]},',
-    );
-    return '${number < 0 ? '-' : ''}$abs';
-  }
+  static String formatNumber(int number) => Money.number(number);
 
   // ============================================================
   // Material 아이콘 관련
   // ============================================================
   
-  /// Material 아이콘 문자열을 IconData로 변환
-  /// 
-  /// 지원 형식:
-  /// - 'material:58718' → IconData(58718)
-  /// - 'work' → Icons.work
-  static IconData parseIcon(String iconString, {IconData defaultIcon = Icons.work}) {
-    // material:codePoint 형식
-    if (iconString.startsWith('material:')) {
-      try {
-        final codePoint = int.parse(iconString.substring(9));
-        return IconData(codePoint, fontFamily: 'MaterialIcons');
-      } catch (e) {
-        return defaultIcon;
-      }
-    }
-
-    // 아이콘 이름 매핑
-    const iconMap = {
-      'work': Icons.work,
-      'work_outline': Icons.work_outline,
-      'business': Icons.business,
-      'local_shipping': Icons.local_shipping,
-      'inventory': Icons.inventory,
-      'category': Icons.category,
-      'warehouse': Icons.warehouse,
-      'factory': Icons.factory,
-      'construction': Icons.construction,
-      'handyman': Icons.handyman,
-      'build': Icons.build,
-      'cleaning_services': Icons.cleaning_services,
-      'assignment': Icons.assignment,
-      'description': Icons.description,
-    };
-
-    return iconMap[iconString.toLowerCase()] ?? defaultIcon;
-  }
-
   // ============================================================
   // 이모지 관련
   // ============================================================
@@ -417,25 +355,7 @@ class FormatHelper {
   /// 예시:
   /// - formatPhone('01012345678') → '010-1234-5678'
   /// - formatPhone('0212345678') → '02-1234-5678'
-  static String formatPhone(String phone) {
-    final numbers = phone.replaceAll(RegExp(r'[^0-9]'), '');
-    
-    if (numbers.length == 11) {
-      // 010-1234-5678 (11자리)
-      return '${numbers.substring(0, 3)}-${numbers.substring(3, 7)}-${numbers.substring(7)}';
-    } else if (numbers.length == 10) {
-      // 010-123-4567 또는 02-1234-5678
-      if (numbers.startsWith('02')) {
-        return '${numbers.substring(0, 2)}-${numbers.substring(2, 6)}-${numbers.substring(6)}';
-      }
-      return '${numbers.substring(0, 3)}-${numbers.substring(3, 6)}-${numbers.substring(6)}';
-    } else if (numbers.length == 9) {
-      // 02-123-4567 (서울 지역번호)
-      return '${numbers.substring(0, 2)}-${numbers.substring(2, 5)}-${numbers.substring(5)}';
-    }
-    
-    return phone;
-  }
+  static String formatPhone(String phone) => DisplayFormat.phone(phone);
   // ============================================================
   // 사업자번호 포맷팅
   // ============================================================
@@ -444,19 +364,7 @@ class FormatHelper {
   /// 
   /// 예시:
   /// - formatBusinessNumber('1234567890') → '123-45-67890'
-  static String formatBusinessNumber(String number) {
-    final cleaned = number.replaceAll('-', '');
-    
-    if (cleaned.length >= 10) {
-      return '${cleaned.substring(0, 3)}-${cleaned.substring(3, 5)}-${cleaned.substring(5, 10)}';
-    } else if (cleaned.length >= 5) {
-      return '${cleaned.substring(0, 3)}-${cleaned.substring(3, 5)}-${cleaned.substring(5)}';
-    } else if (cleaned.length >= 3) {
-      return '${cleaned.substring(0, 3)}-${cleaned.substring(3)}';
-    }
-    
-    return cleaned;
-  }
+  static String formatBusinessNumber(String number) => DisplayFormat.businessNumber(number);
   // ============================================================
   // 공고 카드용 포맷팅 (2024.12.04 추가)
   // ============================================================
@@ -614,29 +522,15 @@ class FormatHelper {
   /// - formatWageWithType(11000, 'hourly') → '시급 11,000원'
   /// - formatWageWithType(110000, 'daily') → '일급 110,000원'
   /// - formatWageWithType(2500000, 'monthly') → '월급 2,500,000원'
-  static String formatWageWithType(int wage, String wageType) {
-    return '${getWageTypeLabel(wageType)} ${FormatHelper.formatNumber(wage)}원';
-  }
+  static String formatWageWithType(int wage, String wageType) => Money.withType(wage, wageType);
 
   /// 급여 범위 포맷팅
-  static String formatWageRange(int minWage, int maxWage, String wageType) {
-    final typeLabel = getWageTypeLabel(wageType);
-    if (minWage == maxWage) {
-      return '$typeLabel ${FormatHelper.formatNumber(minWage)}원';
-    }
-    return '$typeLabel ${FormatHelper.formatNumber(minWage)}~${FormatHelper.formatNumber(maxWage)}원';
-  }
+  // 판정 대기 J42(규칙 밖 · 표식 아님) — 시험에서만 쓰는 로직(앱 호출 0)
+  static String formatWageRange(int minWage, int maxWage, String wageType) =>
+      Money.range(minWage, maxWage, wageType);
 
   /// 급여 타입 라벨
-  static String getWageTypeLabel(String wageType) {
-    switch (wageType.toLowerCase()) {
-      case 'hourly':   return '시급';
-      case 'daily':    return '일급';
-      case 'monthly':  return '월급';
-      case 'per_case': return '건당';
-      default:         return '급여';
-    }
-  }
+  static String getWageTypeLabel(String wageType) => Money.wageTypeLabel(wageType);
 
   /// 주소에서 시/구 추출
   /// 
@@ -754,6 +648,7 @@ class FormatHelper {
   /// - ['토','일'] → '주말(토,일)'
   /// - ['월','화','수','목','금','토'] → '주6일(일 휴무)'
   /// - ['월','수','금'] → '주3일(월,수,금)'
+  // 판정 대기 J42(규칙 밖 · 표식 아님) — 시험에서만 쓰는 로직(앱 호출 0)
   static String formatWorkDays(List<String>? workDays) {
     if (workDays == null || workDays.isEmpty) return '';
     
@@ -877,4 +772,4 @@ class NumberInputFormatter extends TextInputFormatter {
     );
   }
   
-}
+}

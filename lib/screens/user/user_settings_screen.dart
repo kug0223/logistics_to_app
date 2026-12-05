@@ -1,6 +1,5 @@
 // lib/screens/user/user_settings_screen.dart
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -22,6 +21,8 @@ import '../../widgets/common/terms_read_only_screen.dart';
 import '../common/help_screen.dart';
 import '../common/deletion_reauth_screen.dart';
 import '../common/tour_screen.dart';
+import '../../permissions/admin_permissions.dart';
+import 'user_settings_reads.dart';
 
 /// 사용자 전용 설정 화면
 ///
@@ -73,12 +74,9 @@ class _UserSettingsScreenState extends State<UserSettingsScreen> {
     bool hasFcmToken = false;
     Map<String, bool>? savedPrefs;
     if (systemGranted) {
-      final doc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .get();
-      hasFcmToken = doc.data()?['fcmToken'] != null;
-      final raw = doc.data()?['notifPrefs'];
+      final data = await readMyUserDocForSettings(userId);
+      hasFcmToken = data?['fcmToken'] != null;
+      final raw = data?['notifPrefs'];
       if (raw is Map) {
         savedPrefs = Map<String, bool>.from(
           raw.map((k, v) => MapEntry(k.toString(), v == true)),
@@ -107,7 +105,11 @@ class _UserSettingsScreenState extends State<UserSettingsScreen> {
       if (userId == null) return;
 
       final isAdminForFcm =
-          userProvider.isSubAdmin ? userProvider.isAdminMode : userProvider.isAdmin;
+          userProvider.isSubAdmin
+              ? userProvider.isAdminMode
+              // 서브관리자가 아니면 옛 isAdmin = 슈퍼관리자 · 사장(역할 장치와 같은 답)
+              : const {AdminRole.superAdmin, AdminRole.owner}
+                  .contains(AdminPermissions.fromUserProvider(userProvider).role);
       if (value) {
         final permStatus = await Permission.notification.status;
         if (permStatus.isDenied) await Permission.notification.request();
@@ -149,10 +151,7 @@ class _UserSettingsScreenState extends State<UserSettingsScreen> {
       _isNotifPrefsLoading = true;
     });
     try {
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .update({'notifPrefs': _notifPrefs});
+      await writeMyNotifPrefs(userId, _notifPrefs);
     } catch (_) {
       if (mounted) {
         setState(() => _notifPrefs = {..._notifPrefs, key: !value});
@@ -318,7 +317,7 @@ class _UserSettingsScreenState extends State<UserSettingsScreen> {
             color: AppColors.textPrimary,
           ),
         ),
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         // 뒤로가기 버튼: 파란 Material 기본색 아닌 어두운 텍스트 색

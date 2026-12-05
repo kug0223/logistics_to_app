@@ -95,13 +95,7 @@ class _P extends UserProvider {
   @override
   String? get effectiveBusinessId => 'biz1';
 
-  @override
-  PermissionCheck checkCurrentBusiness(
-          bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
 
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
 }
 
 Future<void> _pump(WidgetTester t, UserProvider p) async {

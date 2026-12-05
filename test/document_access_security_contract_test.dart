@@ -11,6 +11,7 @@
 
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 /// 주석을 걷어낸 코드만 본다. 마커가 주석에만 있으면 계약이 아니다.
 String _codeOf(String src) => src
@@ -123,7 +124,7 @@ void main() {
   late String code;
 
   setUpAll(() {
-    raw = File('functions/src/index.ts').readAsStringSync();
+    raw = readRepoSource('functions/src/index.ts');
     code = _codeOf(raw);
   });
 
@@ -664,7 +665,7 @@ void main() {
   group('DOCS1A viewer · index', () {
     test('S1A-40 지원자 서류 viewer 가 disk cache 를 쓰지 않는다', () {
       final d = _codeOf(
-          File('lib/widgets/dialogs/worker_detail_dialog.dart').readAsStringSync());
+          readRepoSource('lib/widgets/dialogs/worker_detail_dialog.dart'));
       final i = d.indexOf('_viewApplicantDocument');
       expect(i, greaterThan(-1));
       final body = d.substring(i, i + 900);
@@ -674,7 +675,7 @@ void main() {
     });
 
     test('S1A-41 attendance 목적 쿼리 인덱스가 있다', () {
-      final idx = File('firestore.indexes.json').readAsStringSync();
+      final idx = readRepoSource('firestore.indexes.json');
       final hit = RegExp(
         r'"collectionGroup":\s*"attendance"[\s\S]{0,400}?'
         r'"businessId"[\s\S]{0,200}?"userId"[\s\S]{0,200}?"status"',

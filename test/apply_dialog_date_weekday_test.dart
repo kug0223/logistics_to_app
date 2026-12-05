@@ -26,16 +26,18 @@
 // wall-clock 시간 문자열, true instant(지원·확정 시각)는 건드리지 않는다.
 import 'dart:io';
 
+import 'package:ALfit/time/time.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/utils/format_helper.dart';
+import 'support/app_source.dart';
 
 const _dlg = 'lib/widgets/dialogs/apply/apply_work_dialog.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readAppSource(p); // 나눈 파일(part)까지 이어 읽는다(R4-T1)
 }
 
 /// 주석을 지운 코드만.
@@ -242,14 +244,16 @@ void main() {
     test('DW-KEEP-03 요일 사전과 문구를 바꾸지 않았다', () {
       final fh = _codeOf('lib/utils/format_helper.dart');
       expect(
-          fh.contains("static const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];"),
+          fh.contains('static const _weekdays = Kst.weekdaysKo;'),
           isTrue);
+      expect(Kst.weekdaysKo, ['월', '화', '수', '목', '금', '토', '일']);
     });
 
     test('DW-KEEP-04 DateTime 전역 치환을 하지 않았다 — 비교 키 구성 유지', () {
       final src = _codeOf(_dlg);
       // 장기 충돌 비교는 양쪽을 같은 방식으로 만든다(자기 일관) — 손대지 않았다.
-      expect(src.contains('final dateKey = DateTime(currentDate.year, currentDate.month, currentDate.day);'),
+      // [R6-B J27] 양쪽 키 = KST 근무일 키(Kst.dayOf) — 자기 일관은 그대로, 기기 local 성분 생성만 걷어냈다(일괄 toUtc 아님).
+      expect(src.contains('final dateKey = Kst.dayOf(currentDate);'),
           isTrue);
       expect(src.contains('confirmedDates.contains(dateKey)'), isTrue);
     });

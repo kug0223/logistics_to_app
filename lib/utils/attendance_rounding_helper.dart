@@ -1,6 +1,6 @@
-import 'package:flutter/foundation.dart';
 
 import '../models/core/business_model.dart';
+import '../time/time.dart';
 
 /// 출퇴근 펀치 유형
 enum RoundingType {
@@ -50,8 +50,11 @@ class RoundingResult {
 
 // ── 내부 유틸 ─────────────────────────────────────────────────
 
-String _fmt(DateTime dt) =>
-    '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+// [R6 J27] 시각 → KST 벽시계 성분으로 표시(기기 시간대 무관 · KST 기기에서는 옛 값과 같음).
+String _fmt(DateTime dt) {
+  final w = Kst.wall(dt);
+  return '${w.hour.toString().padLeft(2, '0')}:${w.minute.toString().padLeft(2, '0')}';
+}
 
 RoundingResult _make(
   DateTime referenceAt,
@@ -74,10 +77,10 @@ RoundingResult _make(
 /// [workDate] + "HH:mm" 문자열 → 계약 출근 DateTime
 DateTime contractStartAt(DateTime workDate, String startTimeHHmm) {
   final p = startTimeHHmm.split(':');
-  return DateTime(
-    workDate.year, workDate.month, workDate.day,
-    int.parse(p[0]), int.parse(p[1]),
-  );
+  // [R6 J27] 그 근무일의 KST 자정 + HH:mm = 계약 시각(instant). 근무일 입력은 저장 시각·근무일 키 모두 Kst.dayOf 로 같은 날.
+  //   표현은 출퇴근 기록(Timestamp.toDate)과 같은 local 표현 — 시각(instant)은 기기 시간대와 무관하다.
+  final at = Kst.atMinutes(workDate, int.parse(p[0]) * 60 + int.parse(p[1]));
+  return DateTime.fromMillisecondsSinceEpoch(at.millisecondsSinceEpoch);
 }
 
 /// [workDate] + start/end "HH:mm" → 계약 퇴근 DateTime
@@ -171,10 +174,6 @@ RoundingResult processCheckout({
       '조퇴 $earlyDiff분 전 → ${_fmt(referenceAt.add(Duration(minutes: rounded)))} 처리');
 }
 
-/// null 이면 [AttendanceRules.defaults()] 로 폴백
-AttendanceRules resolveRules(AttendanceRules? rules) =>
-    rules ?? AttendanceRules.defaults();
-
 /// [R7-PAYROLL-DISCLOSURE.1] 설정 화면 미리보기 네 줄.
 ///
 ///   관리자가 고른 숫자가 **실제로 무엇을 바꾸는가**를 보여준다.
@@ -190,8 +189,7 @@ List<String> attendancePolicyPreviewLines(
   required DateTime start,
   required DateTime end,
 }) {
-  String hhmm(DateTime t) =>
-      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  String hhmm(DateTime t) => _fmt(t);
   String inAt(int offset) => hhmm(processCheckin(
         offsetMinutes: offset,
         referenceAt: start,
@@ -243,15 +241,3 @@ int firstEarlyLeaveDeductionMinutes(AttendanceRules rules) => -processCheckout(
       referenceAt: _exampleRef,
       rules: rules,
     ).roundedOffset;
-
-/// 디버그 전용 — 규칙 적용 결과 로그
-void debugLogRounding({
-  required String label,
-  required DateTime punchAt,
-  required RoundingResult result,
-}) {
-  debugPrint(
-    '[AttendanceRounding] $label punch=${_fmt(punchAt)} '
-    '→ rounded=${result.rounded} (${result.type.name}) ${result.description}',
-  );
-}

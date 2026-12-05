@@ -29,8 +29,9 @@ import '../../widgets/common/common_widgets.dart';
 import '../../widgets/common/loading_widget.dart';
 import '../../widgets/common/notification_badge.dart';
 import '../common/notification_screen.dart';
-import 'dialogs/fixed_worker_management_dialog.dart';
+import '../../business_scope/business_scope.dart';
 import 'expiring_contracts_reads.dart';
+import '../../time/time.dart';
 
 class _ExpiringItem {
   final ApplicationModel application;
@@ -75,7 +76,7 @@ class _ExpiringContractsScreenState extends State<ExpiringContractsScreen> {
   // [CORRECTION-EXPIRED-UNDECIDED-RENEWAL-ACTION-SURFACE]
   //   창은 이제 renewal_decision_state 가 정한다 — Home·이 화면·고정근무자가
   //   각자 날짜 조건을 갖고 있으면 같은 사람을 두고 서로 다른 말을 한다.
-  //   ([PHASE 2D] 의 지역 상수 _daysWindow 는 그래서 사라졌다.)
+  //   (의 지역 상수 _daysWindow 는 그래서 사라졌다.)
 
   @override
   void initState() {
@@ -89,7 +90,7 @@ class _ExpiringContractsScreenState extends State<ExpiringContractsScreen> {
       _hasError = false;
     });
     try {
-      final today = DateTime.now();
+      final today = AppClock.now();
       final todayOnly = FormatHelper.toKstDate(today);
 
       final perBusiness = await Future.wait(
@@ -120,7 +121,7 @@ class _ExpiringContractsScreenState extends State<ExpiringContractsScreen> {
           if (inWindow.isEmpty) return <_ExpiringItem>[];
 
           final uids = inWindow.map((a) => a.uid).toSet().toList();
-          // [PII-DOC-R0.1 / INV-1] 계약 만료 화면 — 이름만 쓴다.
+          // 계약 만료 화면 — 이름만 쓴다.
           final userMap = await _reads.usersBatch(uids, businessId: bizId);
 
           BusinessModel? biz;
@@ -388,16 +389,14 @@ class _ExpiringContractsScreenState extends State<ExpiringContractsScreen> {
       key: ObjectKey(item.application),
       onTap: () async {
         final biz = item.business;
-        await showDialog<void>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => FixedWorkerManagementDialog(
-            businessIds: [item.application.businessId],
-            businesses: biz != null ? [biz] : widget.businesses,
-            initialBusinessId: item.application.businessId,
-            initialWorkerUid: item.application.uid,
-            onChanged: () {},
-          ),
+        // 대상 사업장(지원서 사업장)으로 연다 — 예전과 같은 인자(목록 = 그 사업장 하나).
+        await AdminScopedDialogs.openFixedWorkers(
+          context,
+          targetBusinessId: item.application.businessId,
+          businessIds: [item.application.businessId],
+          businesses: biz != null ? [biz] : widget.businesses,
+          workerUid: item.application.uid,
+          onChanged: () {},
         );
         // FixedWorkerManagement에서 계약 처리 후 목록 갱신
         if (mounted) _loadData();

@@ -6,11 +6,12 @@
  *   판정 함수 자체는 invite_preaccept_consent.test.js 가 실행으로 검증한다 — 여기서는 연결만 고정한다.
  */
 'use strict';
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+const SRC = readServerSource();
 function body(name) {
   const i = SRC.indexOf(`export const ${name} = onCall(`);
   assert.ok(i >= 0, `${name} 없음`);

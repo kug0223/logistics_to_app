@@ -1,11 +1,12 @@
 // lib/screens/super_admin/business_approval_settings_screen.dart
-// [R7-P1-6 P16-A] GradientScaffold(지원자 공통 레이아웃) → AppPageScaffold
+// GradientScaffold(지원자 공통 레이아웃) → AppPageScaffold
 //   (D0 관리자 표준 flat shell). 이 화면은 headerContent 를 쓰지 않고 헤더에
 //   TabBar 도 없으며 가로 스크롤 표도 없다 — 그래서 위젯 이름만 바뀐다.
 //   본문의 흰 카드는 flat 배경(grey100) 위에서 그대로 카드로 읽힌다.
 
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../permissions/admin_permissions.dart';
+import '../../services/business_approval_settings_service.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/responsive_helper.dart';
 import '../../utils/toast_helper.dart';
@@ -16,7 +17,6 @@ import '../../widgets/common/loading_widget.dart';
 import '../../providers/user_provider.dart';
 
 /// 사업장 승인 정책 설정 화면 (슈퍼관리자 전용)
-///
 /// settings/system.businessAutoApprove 값을 ON/OFF로 전환.
 /// ON(기본): 사업장 등록 즉시 CF가 자동 승인 → 관리자가 바로 공고 등록 가능.
 /// OFF: 슈퍼관리자가 직접 사업장 목록에서 승인해야 활성화됨.
@@ -30,8 +30,6 @@ class BusinessApprovalSettingsScreen extends StatefulWidget {
 
 class _BusinessApprovalSettingsScreenState
     extends State<BusinessApprovalSettingsScreen> with LoadingStateMixin {
-  final _firestore = FirebaseFirestore.instance;
-
   bool _autoApprove = true;
   bool _isSaving = false;
   bool _loadFailed = false;
@@ -41,7 +39,7 @@ class _BusinessApprovalSettingsScreenState
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (!context.read<UserProvider>().isSuperAdmin) {
+      if (AdminPermissions.fromUserProvider(context.read<UserProvider>()).role != AdminRole.superAdmin) {
         Navigator.pop(context);
         return;
       }
@@ -52,10 +50,9 @@ class _BusinessApprovalSettingsScreenState
   Future<void> _loadSettings() async {
     setLoading(true);
     try {
-      final doc = await _firestore.collection('settings').doc('system').get();
-      if (doc.exists) {
-        final data = doc.data()!;
-        if (mounted) setState(() => _autoApprove = (data['businessAutoApprove'] as bool?) ?? true);
+      final saved = await loadBusinessAutoApprove();
+      if (saved != null) {
+        if (mounted) setState(() => _autoApprove = saved);
       }
     } catch (e) {
       if (mounted) {
@@ -71,10 +68,7 @@ class _BusinessApprovalSettingsScreenState
     if (_isSaving) return;
     setState(() => _isSaving = true);
     try {
-      await _firestore.collection('settings').doc('system').set(
-        {'businessAutoApprove': _autoApprove},
-        SetOptions(merge: true),
-      );
+      await saveBusinessAutoApprove(_autoApprove);
       if (!mounted) return;
       ToastHelper.showSuccess(_autoApprove ? '자동 승인으로 변경되었습니다' : '수동 승인으로 변경되었습니다');
     } catch (e) {
@@ -141,7 +135,7 @@ class _BusinessApprovalSettingsScreenState
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
+            color: AppColors.shadow05,
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -232,7 +226,7 @@ class _BusinessApprovalSettingsScreenState
         width: double.infinity,
         height: 52,
         child: ElevatedButton(
-          // [approval-settings-01] 로드 실패 시 저장 차단 — 기본값(자동승인)으로 잘못 저장 방지
+          // 로드 실패 시 저장 차단 — 기본값(자동승인)으로 잘못 저장 방지
           onPressed: (_isSaving || _loadFailed) ? null : _saveSettings,
           style: ElevatedButton.styleFrom(
             backgroundColor: Theme.of(context).primaryColor,
@@ -246,13 +240,13 @@ class _BusinessApprovalSettingsScreenState
                   height: 20,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: Colors.white,
+                    color: AppColors.textOnDark,
                   ),
                 )
               : Text(
                   '저장',
                   style: ResponsiveHelper.bodyStyle(context).copyWith(
-                    color: Colors.white,
+                    color: AppColors.textOnDark,
                     fontWeight: FontWeight.bold,
                   ),
                 ),

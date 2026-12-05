@@ -3,7 +3,6 @@
 //   ②-2 퇴사 요청: 서비스가 실패 사유를 false 로 접지 않는다(호출자가 '이미 접수' · '결과 모름' 을 구분).
 //   ②-1 · ②-3 · ②-4 는 해당 흐름의 원문 보조(동작 재현은 보고서 참조).
 // ignore_for_file: depend_on_referenced_packages
-import 'dart:io';
 
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -11,6 +10,7 @@ import 'package:firebase_core_platform_interface/firebase_core_platform_interfac
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:provider/provider.dart';
@@ -25,6 +25,7 @@ import 'package:ALfit/screens/user/my_applications_reads.dart';
 import 'package:ALfit/screens/user/my_applications_screen.dart';
 import 'package:ALfit/services/firestore_service.dart';
 import 'package:ALfit/services/tax_identity_service.dart';
+import 'package:ALfit/utils/server_reject_codes.dart' show serverOutcomeUnknownCodes;
 
 class _FakeApp extends Fake with MockPlatformInterfaceMixin implements FirebaseAppPlatform {
   @override
@@ -60,7 +61,7 @@ class _NoUser extends UserProvider {
 
 const _cf = 'dev.flutter.pigeon.cloud_functions_platform_interface.CloudFunctionsHostApi.call';
 
-String _code(String p) => File(p).readAsStringSync().replaceAll('\r\n', '\n');
+String _code(String p) => readAppSource(p).replaceAll('\r\n', '\n');
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -158,7 +159,10 @@ void main() {
       final c = _code('lib/widgets/dialogs/long_term_work_management_dialog.dart');
       expect(c.contains("} on FirebaseFunctionsException catch (e) {"), isTrue);
       expect(c.contains("msg.contains('이미 진행 중인 퇴사 요청')"), isTrue);
-      expect(c.contains("'deadline-exceeded', 'unavailable', 'internal', 'unknown', 'cancelled'"), isTrue);
+      // [R6-C2 · J16] 화면별 코드 나열 → 표준 결과 모름 집합(serverOutcomeUnknownCodes · 같은 5 코드 + aborted)으로 옮겼다.
+      expect(c.contains('} else if (serverOutcomeUnknownCodes.contains(e.code)) {'), isTrue);
+      expect(serverOutcomeUnknownCodes.containsAll(
+          ['deadline-exceeded', 'unavailable', 'internal', 'unknown', 'cancelled']), isTrue);
     });
   });
 }

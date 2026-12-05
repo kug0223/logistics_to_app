@@ -3,10 +3,10 @@
 /// CF `callableGetAvailableWorkers` 응답 스키마.
 /// 개인정보 보호: 이름 마스킹, 연락처/계좌/생년월일/주소 비포함.
 ///
-/// [R3-C] Explainability facts (ranking 미영향):
+/// Explainability facts (ranking 미영향):
 /// - `workTypeCount`         : 해당 업무 근무 완료 횟수 (0 = 경험 없음 또는 신규)
 /// - `totalWorkDays`         : ALfit 전체 근무 완료 일수 (0 = 신규 근로자)
-/// - `weeklyBusinessCount`   : 이번 주 이 사업장 실제 근무 횟수 [R7.2A]
+/// - `weeklyBusinessCount`   : 이번 주 이 사업장 실제 근무 횟수
 ///
 /// Derived:
 /// - `isNewWorker`           : totalWorkDays == 0
@@ -23,13 +23,13 @@ class AvailableWorkerModel {
   final String city;
   final String? district;
 
-  /// [R3-C] 해당 업무 근무 완료 횟수. 서버 구버전 응답 시 0 default.
+  /// 해당 업무 근무 완료 횟수. 서버 구버전 응답 시 0 default.
   final int workTypeCount;
 
-  /// [R3-C] ALfit 전체 근무 완료 일수. 서버 구버전 응답 시 0 default.
+  /// ALfit 전체 근무 완료 일수. 서버 구버전 응답 시 0 default.
   final int totalWorkDays;
 
-  /// [R7.2A] 이번 주 이 사업장 실제 근무 횟수.
+  /// 이번 주 이 사업장 실제 근무 횟수.
   /// COUNT: present / late / early_leave status 기준 attendance document 단위.
   /// EXCLUDE: absent / NO_SHOW / 미래 confirmed.
   /// TARGET_BUSINESS_ONLY = YES. 서버 구버전 응답 시 0 default.
@@ -53,10 +53,7 @@ class AvailableWorkerModel {
     this.profile,
   });
 
-  /// [R3-C] 신규 근로자 여부 — totalWorkDays == 0 으로 derive (별도 필드 불필요)
-  bool get isNewWorker => totalWorkDays == 0;
-
-  /// [R3-C] 해당 업무 경험 여부 — workTypeCount > 0 으로 derive (별도 필드 불필요)
+  /// 해당 업무 경험 여부 — workTypeCount > 0 으로 derive (별도 필드 불필요)
   bool get hasSameWorkExperience => workTypeCount > 0;
 
   static AvailableWorkerModel? tryFromMap(Object? raw) {
@@ -70,10 +67,10 @@ class AvailableWorkerModel {
         maskedName: m['maskedName'] as String? ?? '○○○',
         city: m['city'] as String? ?? '',
         district: m['district'] as String?,
-        // [R3-C] backward-compatible: 구버전 서버 응답에 필드 없으면 0 default
+        // backward-compatible: 구버전 서버 응답에 필드 없으면 0 default
         workTypeCount: (m['workTypeCount'] as num?)?.toInt() ?? 0,
         totalWorkDays: (m['totalWorkDays'] as num?)?.toInt() ?? 0,
-        // [R7.2A] backward-compatible: 구버전 서버 응답에 필드 없으면 0 default
+        // backward-compatible: 구버전 서버 응답에 필드 없으면 0 default
         weeklyBusinessCount: (m['weeklyBusinessCount'] as num?)?.toInt() ?? 0,
         // [R2.2] 구버전 서버 응답이면 null — 상세를 열지 않는다.
         profile: m['profile'] is Map
@@ -93,7 +90,7 @@ class AvailableWorkerModel {
         .toList();
   }
 
-  /// [SYSTEM-INTEGRATION-R2.3 §19] 지역 표시 — **거주지가 아니라 초대 동의**다.
+  /// 지역 표시 — **거주지가 아니라 초대 동의**다.
   ///
   ///   `수원시`라고만 쓰면 관리자는 "수원에 사는 사람"으로 읽는다. 이제 후보
   ///   자격은 거주지가 아니라 "이 근무지역의 초대를 허용했다"는 사실이고,

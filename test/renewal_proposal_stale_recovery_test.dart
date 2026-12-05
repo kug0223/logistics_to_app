@@ -30,6 +30,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/models/core/application_model.dart';
 import 'package:ALfit/models/core/renewal_proposal_model.dart';
 import 'package:ALfit/utils/renewal_decision_state.dart';
+import 'support/server_source.dart';
 
 const _cfPath = 'functions/src/index.ts';
 const _fixedWorkerPath =
@@ -38,10 +39,13 @@ const _expiringPath = 'lib/screens/business_admin/expiring_contracts_screen.dart
 const _workerHomePath = 'lib/screens/user/user_home_screen.dart';
 const _workerScreenPath = 'lib/screens/user/renewal_proposal_screen.dart';
 
-String _src(String p) {
+String _src(String p) =>
+    p == _userHomeMain ? _userHomeFiles.map(_srcOne).join('\n') : _srcOne(p);
+
+String _srcOne(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// 주석 줄을 지운 본문. 앵커는 주석이 아니라 **코드**여야 한다.
@@ -251,9 +255,15 @@ void main() {
     test('02-c 어느 쪽도 device timezone 을 권위로 쓰지 않는다', () {
       final srv =
           _after(cf, 'function srvRenewalProposalEffectiveStatus(', 2400);
-      expect(srv, contains('SRV_KST_MS'));
+      // [R4-T2] 지금 시·분은 KST 장치 kstWall(+9h 벽시계 · SRV_KST_MS) 로 읽는다.
+      expect(srv, contains('const kstNow = kstWall(now.getTime());'));
+      expect(File('functions/src/common/kst.ts').readAsStringSync(),
+          contains('const k = new Date(srvInstantMs(t) + SRV_KST_MS);'));
       final model = _codeOf(_src('lib/models/core/renewal_proposal_model.dart'));
-      expect(model, contains("now.toUtc().add(const Duration(hours: 9))"));
+      // [R5-T2] 손 +9h 는 같은 식의 KST 장치 Kst.wall(= instant.toUtc().add(Kst.offset)) — T1 R5 이동.
+      expect(model, contains('Kst.wall(now)'));
+      expect(File('lib/time/kst.dart').readAsStringSync(),
+          contains('static DateTime wall(DateTime instant) => instant.toUtc().add(offset);'));
       expect(model, contains('FormatHelper.toKstDate('));
     });
   });
@@ -356,13 +366,11 @@ void main() {
 
     test('05-a 유효한 제안이면 할 일이 아니다', () {
       expect(needsManagerRenewalAction(app, today, {'old1'}), false);
-      expect(isWaitingWorkerRenewalResponse(app, today, {'old1'}), true);
     });
 
     test('05-b 만료된 제안이면 할 일로 돌아온다', () {
       // 만료 제안은 waiting 집합에 들어가지 않는다.
       expect(needsManagerRenewalAction(app, today, const {}), true);
-      expect(isWaitingWorkerRenewalResponse(app, today, const {}), false);
     });
 
     test('05-c 서버 Home 이 derived 판정으로 waiting 을 만든다', () {
@@ -383,7 +391,8 @@ void main() {
     });
 
     test('05-f 고정근무자도 같은 기준이다', () {
-      expect(fixedWorker, contains('p.isActionableAt(DateTime.now())'));
+      // [R1-T1 이전 · R1-T2 시험 갱신] 지금 = A6 시계 장치 AppClock.now()(기본 DateTime.now).
+      expect(fixedWorker, contains('p.isActionableAt(AppClock.now())'));
       expect(fixedWorker, contains('needsManagerRenewalAction('));
     });
 
@@ -443,11 +452,8 @@ void main() {
           '        db.collection("renewal_proposals")'));
     });
 
-    test('07-d 철회도 유효한 제안에만 적용된다', () {
-      final cancel =
-          _after(cf, 'export const callableCancelRenewalProposal', 2400);
-      expect(cancel,
-          contains('(p.status as string) !== RENEWAL_PROPOSAL_PENDING'));
+    test('07-d [R6-T2 · J40] 철회 endpoint 는 삭제됐다(앱·스크립트 호출 0)', () {
+      expect(cf.contains('export const callableCancelRenewalProposal'), false);
     });
   });
 
@@ -539,3 +545,15 @@ void main() {
     });
   });
 }
+
+// [R1-T2 · 근로자 홈 분할] user_home_screen.dart 는 part 5개(머리·약속·카드·추천·배치)로 나뉘었다 —
+//   같은 화면(같은 라이브러리) 원문으로 이어 읽어 기존 대조의 뜻을 그대로 유지한다.
+const _userHomeMain = 'lib/screens/user/user_home_screen.dart';
+const _userHomeFiles = [
+  _userHomeMain,
+  'lib/screens/user/user_home_header.dart',
+  'lib/screens/user/user_home_hero.dart',
+  'lib/screens/user/user_home_cards.dart',
+  'lib/screens/user/user_home_recommend.dart',
+  'lib/screens/user/user_home_layout.dart',
+];

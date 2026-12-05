@@ -206,7 +206,7 @@ void main() {
     // 카드는 사업장·공고 제목·날짜·임금·상태로 그 건을 말한다.
     expect(find.text('단기 모집'), findsWidgets);
     expect(find.text('12,000원'), findsWidgets);
-    expect(find.text('지원 검토 중'), findsWidgets);
+    expect(find.text('대기 중'), findsWidgets); // [R6-B J31 · A7 §5] 상태 이름 = 상태 표(의도된 기대 변경) — '지원 검토 중' → 표 '대기 중'(A7 §5-1)
   });
 
   testWidgets('MAS-2 자동취소는 **사유별 문구**로 말한다 — generic 으로 뭉개지 않는다',

@@ -5,10 +5,12 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/app_source.dart';
+
 String _read(String p) => File(p).readAsStringSync();
 
 void main() {
-  final provider = _read('lib/providers/user_provider.dart');
+  final provider = readAppSource('lib/providers/user_provider.dart');
   final fcm = _read('lib/services/fcm_service.dart');
   final main = _read('lib/main.dart');
 

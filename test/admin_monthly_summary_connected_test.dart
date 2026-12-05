@@ -23,6 +23,8 @@ import 'package:firebase_core_platform_interface/firebase_core_platform_interfac
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 'package:ALfit/services/admin_stats_service.dart';
+import 'package:ALfit/services/firestore_service.dart';
+import 'package:ALfit/services/read_bundle_hub.dart';
 
 class _FakeApp extends Fake with MockPlatformInterfaceMixin implements FirebaseAppPlatform {
   @override
@@ -96,6 +98,16 @@ void main() {
     respond = null;
     calls.clear();
     _install();
+    // [R6 C1 · MS-1/2] 호출자 uid 는 시험 대역으로 준다. 실제 FirebaseAuth.instance 를 이 시험 환경(인증 플러그인
+    //   채널 없음)에서 처음 만들면 플러그인이 비동기로 리스너 등록 채널 오류를 던져, 그때 돌던 시험(MS-1·MS-2)이
+    //   '끝난 뒤 실패'가 된다. 제품 코드는 동기 예외·로그아웃(null)을 이미 안전하게 다룬다(read_bundle_hub._currentUid ·
+    //   firestore_service._callerUid). 로그인 uid 없음(null) = 묶음 없이 원래 개별 호출 — 이 시험이 녹음한 경로 그대로.
+    ReadBundleHub.instance.debugUid = () => null;
+    FirestoreService.debugCallerUid = () => null;
+  });
+  tearDown(() {
+    ReadBundleHub.instance.debugUid = null;
+    FirestoreService.debugCallerUid = null;
   });
 
   group('M1·M2 10월 월 상세 = writer 원장', () {

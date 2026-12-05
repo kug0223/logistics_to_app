@@ -23,14 +23,15 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/services/business_posting_readiness.dart';
 import 'package:ALfit/utils/posting_readiness_reason.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), isTrue, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync().replaceAll('\r\n', '\n');
+  return readRepoSource(p).replaceAll('\r\n', '\n');
 }
 
-String _fns() => File('functions/src/index.ts').readAsStringSync();
+String _fns() => readRepoSource('functions/src/index.ts');
 
 /// [R7-P4.4C.1] gate 판정은 **두 조각**으로 나뉘었다 — 등록증(Storage 호출)은
 /// `assertBusinessPostingReady` 에, 나머지 네 축은 transaction 안에서도 쓸 수
@@ -132,7 +133,7 @@ void main() {
       // [R7-P4.4E.3B] 날인 판정을 `employerSealPresent` 로 **추출**했다 —
       //   읽기 전용 callable 과 이 gate 가 같은 코드를 쓰게 하기 위해서다.
       //   동작은 그대로다: ownerId 를 모르면 false → NO_EMPLOYER_SEAL.
-      final cf = File('functions/src/index.ts').readAsStringSync();
+      final cf = readRepoSource('functions/src/index.ts');
       final i = cf.indexOf('async function employerSealPresent(');
       expect(i, greaterThan(-1), reason: '날인 판정 helper 가 사라졌다');
       expect(cf.substring(i, i + 700).contains('if (!ownerId) return false;'),

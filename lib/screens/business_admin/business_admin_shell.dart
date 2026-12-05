@@ -10,7 +10,7 @@
 //   3: 급여   (PayrollOverviewScreen)    — 사업장별 급여 관리
 //   4: 관리   (SettingsScreen)           — 사업장·계약·분석·계정 설정
 //
-// [Controller 소유권] — [POSTING-V2-03O.1]
+// — [POSTING-V2-03O.1]
 //   WorkforceController는 **Shell이 하나만** 만들어 두 Root에 내려준다.
 //   이전에는 Root마다 전용 인스턴스를 만들었는데, IndexedStack이 두 Root를
 //   동시에 mount하므로 최초 진입·FCM·앱 복귀·Home mutation마다
@@ -21,7 +21,7 @@
 //   lifecycle(초기 load·FCM·resume·revision) owner는 JobsRootScreen 하나다.
 //   dispose도 Shell이 한 번만 한다 — Root는 dispose하지 않는다.
 //
-// [FCM 딥링크]
+//
 //   FCMService는 MaterialApp.navigatorKey (루트 Navigator) 로 push.
 //   탭 서브 Navigator와 독립 — 기존 FCM 경로 미변경.
 //
@@ -29,7 +29,7 @@
 //   AppBottomTabBar가 아래 inset(MediaQuery.padding.bottom)을 한 번만 처리(SafeArea top:false).
 //   고정 pixel padding 없음.
 //
-// [Back stack]
+//
 //   PopScope(canPop: false) — 현재 탭 서브 Navigator에서 먼저 pop.
 //   루트이면 SystemNavigator.pop() → system back 허용 (앱 종료/홈).
 
@@ -41,6 +41,7 @@ import 'package:provider/provider.dart';
 
 import '../../controllers/workforce_controller.dart';
 import '../../providers/user_provider.dart';
+import '../../permissions/admin_permissions.dart';
 import '../../services/fcm_service.dart';
 import '../../utils/perf_log.dart';
 import '../../widgets/common/app_bottom_tab_bar.dart';
@@ -84,9 +85,9 @@ class _BusinessAdminShellState extends State<BusinessAdminShell> {
     _visitedTabs.add(_currentIndex);
     // [P2-B] FCMService가 Shell 탭 전환을 호출할 수 있도록 콜백 등록
     AdminTabSwitcher.instance.register(switchToTab);
-    // [NAV-POLICY-N1] Home Task deep-link용 tab normalize + push 콜백 등록
+    // Home Task deep-link용 tab normalize + push 콜백 등록
     AdminTabSwitcher.instance.registerSwitchAndPush(_switchAndPush);
-    // [Phase 9D] cold-start pending payload 소비
+    // cold-start pending payload 소비
     PerfLog.mark('root.admin.init');
     // [PERF-L2 · 판정289 §2] 홈은 FCM 초기화를 기다리지 않고 열린다 — payload 가 아직 저장 전일 수 있다.
     //   준비(cold-start ready) 완료 뒤 mounted·현재 uid·세션·버전을 다시 보고 1회 소비한다.
@@ -119,8 +120,8 @@ class _BusinessAdminShellState extends State<BusinessAdminShell> {
 
   /// 탭 전환 — 이미 선택된 탭을 다시 탭하면 해당 탭 루트로 복귀
   /// PD-02: 권한 없는 탭은 BottomNav에서 숨김 처리 (Toast 차단 제거)
-  /// [AUDIT.2R1-M001] AdminTabSwitcher 경로 포함 — 비가시 탭 전환 차단
-  /// [PATCH-NAV] ADMIN.NAV.HIDDEN-TAB-SWITCH-01
+  /// AdminTabSwitcher 경로 포함 — 비가시 탭 전환 차단
+  /// ADMIN.NAV.HIDDEN-TAB-SWITCH-01
   /// validation order: mounted → bounds → visible → same-index → different-index
   /// [return] true = accept; false = Shell unmounted·invalid·hidden
   bool switchToTab(int index) {
@@ -135,11 +136,13 @@ class _BusinessAdminShellState extends State<BusinessAdminShell> {
     }
     // [R8-P1A] 여기서 처음 방문 처리한다 — 이 탭의 loader는 지금부터 돈다.
     final from = _currentIndex;
+    // 탭 진입 시각(ALFIT_PERF 빌드에서만) — 첫 방문이면 이 프레임부터 그 탭 loader 가 돈다.
+    PerfLog.mark('PERF_TAB.enter', () => {'role': 'admin', 'tab': index, 'first': !_visitedTabs.contains(index)});
     setState(() {
       _visitedTabs.add(index);
       _currentIndex = index;
     });
-    // [P4.2C-READY-01] Home이 다시 앞으로 나왔다.
+    // Home이 다시 앞으로 나왔다.
     //   IndexedStack은 Home을 계속 살려 두므로 Home 스스로는 이 순간을 알 수
     //   없다. push/pop이었다면 `await`가 알려 줬을 자리다. 어디서 왔는지를
     //   같이 넘겨서, 받는 쪽이 필요한 전이에서만 반응하게 한다.
@@ -149,7 +152,7 @@ class _BusinessAdminShellState extends State<BusinessAdminShell> {
     return true;
   }
 
-  /// [NAV-POLICY-N1] Home Task deep-link — target tab을 root normalize 후 route push.
+  /// Home Task deep-link — target tab을 root normalize 후 route push.
   /// 1. mounted / index bounds / 권한 확인 → fail closed
   /// 2. tab selected (bottom nav = target)
   /// 3. target Navigator popTabToRoot — stale stack 제거(화면 PopScope 존중)
@@ -196,24 +199,26 @@ class _BusinessAdminShellState extends State<BusinessAdminShell> {
   }
 
   /// 권한 기반 표시 탭 인덱스 목록 — 홈(0)·MY(4)는 항상 포함
-  List<int> _visibleTabIndices(UserProvider up) => [
+  List<int> _visibleTabIndices(UserProvider up) {
+    // [R6 J22] 판정은 AdminPermissions 하나 — 사용자 불러오기 전·하이드레이션 전 = 모름 → 자리 유지(hidesAffordance).
+    final perms = AdminPermissions.fromUserProvider(up);
+    return [
         0, // 홈 — 항상 표시
         // [POSTING-V2-02G.1] 공고 탭은 "지금 선택한 사업장에서 관리할 수 있는가"가
         //   아니라 "관리할 수 있는 배정 사업장이 하나라도 있는가"다. 선택 사업장
         //   기준이던 때는 A에 권한이 있어도 B를 고르면 탭이 사라지고 홈으로 튕겼다.
-        if (up.canManagePostingAnywhere) 1,       // 공고
+        if (!perms.checkAny(Perm.manageTo).hidesAffordance) 1, // 공고
         // [R5-G] 탭을 지우는 것은 **확인된 거부**일 때뿐이다.
         //   bool can() 은 "모른다"와 "확인 실패"도 false 로 돌려준다. 그러면
         //   구독이 한 번 끊긴 순간 탭이 사라지고, 그 탭에 있던 관리자는
         //   아래 로직에 걸려 홈으로 튕긴다 — 권한을 잃은 것도 아닌데.
         //   모르는 동안에는 자리를 지킨다. 실제 실행은 각 화면의 gate 가
         //   다시 판정하고 서버가 한 번 더 막는다.
-        if (!up.checkCurrentBusiness((p) => p.canManageWorkers)
-            .hidesAffordance) 2, // 인력
-        if (!up.checkCurrentBusiness((p) => p.canManageWage)
-            .hidesAffordance) 3, // 정산
+        if (!perms.checkFocus(Perm.manageWorkers).hidesAffordance) 2, // 인력
+        if (!perms.checkFocus(Perm.manageWage).hidesAffordance) 3, // 정산
         4, // MY — 항상 표시
       ];
+  }
 
   BottomNavigationBarItem _navItemAt(int index) {
     switch (index) {
@@ -298,7 +303,9 @@ class _BusinessAdminShellState extends State<BusinessAdminShell> {
         body: IndexedStack(
           index: _currentIndex,
           children: [
-            _lazyTab(0, () => const BusinessAdminHomeScreen()),
+            // [U304b-D] 홈 `공고 현황` 은 공고 탭과 **같은 controller** 의 목록을 센다 —
+            //   같은 공고 단위·마감 판정·범위이고, 탭에 들어갈 때 목록을 다시 미리 읽지 않는다.
+            _lazyTab(0, () => BusinessAdminHomeScreen(postingController: _postingController)),
             // [POSTING-V2-03O.1] 같은 controller 인스턴스를 두 Root가 공유한다.
             _lazyTab(
                 1, () => JobsRootScreen(postingController: _postingController)),

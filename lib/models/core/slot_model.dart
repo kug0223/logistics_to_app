@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'work_detail_data.dart';
 import '../../utils/format_helper.dart';
+import '../../time/time.dart';
 
 /// 슬롯 내 업무유형별 지원 현황 (key: workType)
 class SlotWorkTypeCount {
@@ -131,7 +132,7 @@ class SlotModel {
     return SlotModel(
       id: documentId,
       toId: toId,
-      date: (data['date'] as Timestamp?)?.toDate().toLocal() ??
+      date: (data['date'] as Timestamp?)?.toDate() ??
           (throw ArgumentError('SlotModel: date is required')),
       workDetails: workDetails,
       workDetailCounts: workDetailCounts,
@@ -139,18 +140,18 @@ class SlotModel {
       confirmedCount: (data['confirmedCount'] as num?)?.toInt() ?? 0,
       pendingCount: (data['pendingCount'] as num?)?.toInt() ?? 0,
       applicationDeadline:
-          (data['applicationDeadline'] as Timestamp?)?.toDate().toLocal(),
-      visibleFrom: (data['visibleFrom'] as Timestamp?)?.toDate().toLocal(),
+          (data['applicationDeadline'] as Timestamp?)?.toDate(),
+      visibleFrom: (data['visibleFrom'] as Timestamp?)?.toDate(),
       title: data['title'] as String?,
       isManualClosed: data['isManualClosed'] as bool? ?? false,
-      closedAt: (data['closedAt'] as Timestamp?)?.toDate().toLocal(),
+      closedAt: (data['closedAt'] as Timestamp?)?.toDate(),
       closedBy: data['closedBy'] as String?,
-      reopenedAt: (data['reopenedAt'] as Timestamp?)?.toDate().toLocal(),
+      reopenedAt: (data['reopenedAt'] as Timestamp?)?.toDate(),
       reopenedBy: data['reopenedBy'] as String?,
       editRevision: (data['editRevision'] as num?)?.toInt() ?? 0,
       // [POSTING-V2-03D.1] 결측을 파싱 실패로 삼지 않는다 — 필드 설명 참조.
       // LEGACY != MALFORMED. 슬롯을 무효로 만드는 것은 date뿐이다.
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate().toLocal(),
+      createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
     );
   }
 
@@ -233,7 +234,7 @@ class SlotModel {
 
   /// 슬롯 날짜(date)가 오늘 이전인지 여부
   bool get isDatePast {
-    final today = DateTime.now();
+    final today = AppClock.now();
     return FormatHelper.toKstDate(date).isBefore(FormatHelper.toKstDate(today));
   }
 
@@ -251,7 +252,7 @@ class SlotModel {
 
   bool get isDeadlinePassed {
     if (applicationDeadline == null) return false;
-    return DateTime.now().isAfter(applicationDeadline!);
+    return AppClock.now().isAfter(applicationDeadline!);
   }
 
   /// 전체 필요 인원 (workDetails.requiredCount 합계)

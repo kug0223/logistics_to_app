@@ -17,6 +17,7 @@ import 'package:ALfit/screens/business_admin/admin_month_detail_screen.dart';
 import 'package:ALfit/screens/business_admin/admin_stats_screen.dart';
 import 'package:ALfit/screens/business_admin/stats_attendance_list_screen.dart';
 import 'package:ALfit/services/admin_stats_service.dart';
+import 'support/perm_facts_double.dart'; // [R6-T1b] 권한 사실 대역
 import 'support/visible_text.dart'; // [impl_21] TextLayout 문구는 보이는 글자로 찾는다
 
 /// [STATS-TO-ATTENDANCE.27] 통계 숫자 → 그 숫자를 만든 **바로 그 근태 문서** → 기존 근태 화면.
@@ -40,28 +41,29 @@ class _FakeCore extends FirebasePlatform with MockPlatformInterfaceMixin {
   List<FirebaseAppPlatform> get apps => [_FakeApp()];
 }
 
-class _Provider extends UserProvider {
+// [R6-T1b J20·J21·J25] 권한은 AdminPermissions 사실 입구로 준다. 사장은 J25 로 자기 사업장 전부 허용이라
+//   '근태만 거부'를 말할 수 없다 → 같은 뜻의 대역 = biz1 서브관리자(급여 허용 · 근무자 = [workers]).
+//   통계는 canManageWage, 근태 화면은 canManageWorkers — 서로 다른 판정이다.
+//   [workers] 는 바꿀 수 있다(통계가 열린 뒤 근태 권한이 거부·모름이 된 순간의 탭 판정 시험).
+class _Provider extends UserProvider with PermFactsDouble {
   _Provider({this.workers = PermissionCheck.allowed});
-  final PermissionCheck workers;
+  PermissionCheck workers;
   @override
-  UserModel? get currentUser => UserModel(uid: 'admin1', username: 'admin1', name: '김관리', email: 'a@alfit.local',
-      role: UserRole.BUSINESS_ADMIN, managedBusinessIds: const ['biz1']);
+  UserModel? get factUser => UserModel(uid: 'admin1', username: 'admin1', name: '김관리', email: 'a@alfit.local',
+      role: UserRole.USER, subAdminBusinessIds: const ['biz1']);
   @override
-  bool get isBusinessAdmin => true;
+  MemberPermissions? factPermsFor(String businessId) => workers == PermissionCheck.unknown
+      ? null
+      : MemberPermissions(canManageTo: true, canManageWage: true, canManageContract: true,
+          canManageWorkers: workers == PermissionCheck.allowed);
   @override
-  bool get isSubAdmin => false;
+  PermissionWatchState factWatchFor(String businessId) => watchOfCheck(workers);
   @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
+  bool get factHydrated => workers != PermissionCheck.unknown;
   @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) {
-    // 통계는 canManageWage, 근태 화면은 canManageWorkers — 서로 다른 판정이다.
-    final asksWage = check(const MemberPermissions(canManageWage: true));
-    final asksWorkers = check(const MemberPermissions(canManageWorkers: true));
-    if (asksWorkers && !asksWage) return workers;
-    return PermissionCheck.allowed;
-  }
+  bool get isBusinessAdmin => false;
   @override
-  bool can(bool Function(MemberPermissions p) check) => true;
+  bool get isSubAdmin => true;
 }
 
 DateTime _kst(int d) => DateTime.utc(2026, 10, d).subtract(const Duration(hours: 9));
@@ -273,9 +275,11 @@ void main() {
   testWidgets('SA-5 근태 권한 $p — 통계가 보여도 근태 화면을 열지 않는다', (tester) async {
       final svc = _FakeStats(List.of(_rows));
       final opened = <AttendanceModel>[];
-      await _pump(tester, _detailScreen(svc, opened), provider: _Provider(workers: p));
+      final prov = _Provider();
+      await _pump(tester, _detailScreen(svc, opened), provider: prov);
       await tester.tap(find.byKey(const ValueKey('att-stat-unconfirmed')));
       await _settle(tester);
+      prov.workers = p; // 통계는 이미 보인다 — 근태 권한만 거부·모름이 된 순간 탭(판정은 탭 시점 사실)
       await tester.tap(find.byKey(const ValueKey('att-row-u1')));
       await _settle(tester);
       expect(opened, isEmpty, reason: '$p');

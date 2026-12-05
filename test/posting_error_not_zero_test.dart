@@ -1,6 +1,6 @@
-﻿import 'dart:io';
-
+﻿
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // POSTING-V2-01B ERROR != ZERO
@@ -26,7 +26,7 @@ const _modelPath = 'lib/models/ui/admin_to_list_ui_models.dart';
 const _dialogPath =
     'lib/screens/business_admin/dialogs/invite_worker_dialog.dart';
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readAppSource(p);
 
 /// `//` 주석 줄 제거 — 주석 문자열이 코드로 오탐되는 것을 막는다.
 String _codeOf(String b) =>
@@ -185,7 +185,8 @@ void main() {
       expect(body.substring(catchIdx).contains('return {};'), isFalse,
           reason: '옛 getFlexTOSlotDates의 ERROR==EMPTY 의미가 되살아났다');
       // 슬롯이 실제로 0건인 경우는 여전히 빈 결과
-      expect(body.contains('if (snap.docs.isEmpty) return empty;'), isTrue,
+      // [F2 · BUNDLE1 — loadFlexSlots 가 snapshot(snap) 대신 회차/직접 읽기 원자료 목록(docs: {id,data})을 쓴다. 같은 검사를 새 이름으로]
+      expect(body.contains('if (docs.isEmpty) return empty;'), isTrue,
           reason: '슬롯 0건이라는 진짜 empty는 보존돼야 한다');
     });
 

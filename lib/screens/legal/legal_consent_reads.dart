@@ -6,9 +6,9 @@
 //   실행으로 확인돼야 하므로 읽기·기록을 한 겹 분리한다(1A 와 같은 이유).
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../api/alfit_api.dart';
 import '../../models/core/legal_readiness.dart';
 import '../../models/core/legal_terms_model.dart';
 import '../../services/legal_terms_service.dart';
@@ -35,15 +35,10 @@ class LegalConsentReads {
   final Future<void> Function(Map<String, dynamic> consentRecord) recordConsent;
 
   factory LegalConsentReads.of() {
-    final fns = FirebaseFunctions.instanceFor(region: 'asia-northeast3');
     return LegalConsentReads(
       readiness: () async {
-        final res = await fns
-            .httpsCallable('callableGetLegalReadiness',
-                options:
-                    HttpsCallableOptions(timeout: const Duration(seconds: 15)))
-            .call<Map<dynamic, dynamic>>();
-        return LegalReadiness.fromServer(res.data);
+        final raw = await ApiTransport.instance.callRaw(ApiFns.callableGetLegalReadiness, null);
+        return LegalReadiness.fromServer(raw as Map<dynamic, dynamic>);
       },
       terms: LegalTermsService().fetchEffectiveTerms,
       storedConsent: () async {
@@ -55,11 +50,7 @@ class LegalConsentReads {
         return raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
       },
       recordConsent: (record) async {
-        await fns
-            .httpsCallable('callableRecordTermsConsent',
-                options:
-                    HttpsCallableOptions(timeout: const Duration(seconds: 15)))
-            .call({'consentRecord': record, 'source': 'reconsent'});
+        await AlfitApi.instance.auth.recordTermsConsent({'consentRecord': record, 'source': 'reconsent'});
       },
     );
   }

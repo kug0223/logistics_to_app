@@ -1,14 +1,12 @@
 // lib/screens/business_admin/unclosed_action_queue_screen.dart
 // ADMIN REDESIGN — PHASE 2B
 // 마감 필요 Action Queue — business×workDate 미마감 항목 전체 목록
-//
 // 설계 원칙:
 //   - canonical unit: business × workDate
 //   - close 판정: callableGetUnclosedActionQueue (= srvHomeUnclosed 동일 로직)
 //   - 기존 AttendanceStatusDialog 재사용 — 새 처리 로직 생성 금지
 //   - oldest first 정렬 (서버 수행)
 //   - error state ≠ empty state (available:false 시 별도 표시)
-//
 // KNOWN LIMITATIONS:
 //   - V1: 전체 fetch (페이지네이션 미구현, 서버 cap 500건)
 //   - 처리 후 전체 reload (개별 row 갱신 미구현)
@@ -18,11 +16,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/user_provider.dart';
+import '../../permissions/admin_permissions.dart';
+import '../../business_scope/admin_scoped_dialogs.dart';
 import '../../services/unclosed_action_queue_service.dart';
+import '../../time/time.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/loading_state_mixin.dart';
 import '../../utils/navigation_helper.dart';
@@ -32,47 +32,25 @@ import '../../widgets/common/app_page_scaffold.dart';
 import '../../widgets/common/loading_widget.dart';
 import '../../widgets/common/notification_badge.dart';
 import '../common/notification_screen.dart';
-import 'dialogs/attendance_status_dialog.dart';
 
 // ─── 날짜 포맷 ────────────────────────────────────────────────────────────────
 
-// [R7-P1-2 DEVICE.1H.1] **이 화면의 workDate 는 instant 가 아니다.**
-//
-//   `UnclosedQueueItem.tryFromMap` 은 CF 의 `workDateStr`('YYYY-MM-DD',
-//   이미 KST 달력일)을 `DateTime(y, m, d)` 로 만든다. 즉 **성분 자체가 KST
-//   달력값인 로컬 DateTime** 이다 — Firestore Timestamp 를 그대로 받은
-//   instant 와 다르다.
-//
-//   그래서 성분을 읽는 쪽이 옳다.
-//     `DateFormat(...).format(workDate)` → 그 성분을 그대로 찍는다 → 모든 기기에서 정확
-//     `DateTime(workDate.year, .month, .day)` → 같은 이유로 정확
-//
-//   DEVICE.1H 는 이것을 DEVICE.1F 와 같은 결함으로 보고 `toKstDate` 로
-//   바꿨다. **그 판단이 틀렸다.** `toKstDate` 는 `toUtc().add(9h)` 이므로
-//   로컬 성분 값에 적용하면 KST 보다 동쪽 기기(예: UTC+13)에서 하루 앞으로
-//   밀린다 — 없던 결함을 만드는 변경이었다. 원래 식으로 되돌린다.
-//
-//   함수만 테스트 가능하게 남겨 둔다(`@visibleForTesting`). 이 형태를
-//   다시 "고치려는" 다음 사람을 위해서다.
-//
-//   instant 를 쓰는 화면은 반대다 — `to_list_dialogs` 의 `to.date` 는
-//   `rangeStart ?? ... ?? createdAt`(전부 Timestamp)이므로 그쪽은 KST helper 로
-//   고쳤다(DEVICE.1H).
+// [R6 J27 D8 · 2026-12-04] 이 화면의 workDate 는 **KST 근무일 키**(`DateTime.utc(y, m, d)`)다.
+//   `UnclosedQueueItem.tryFromMap` 이 CF 의 `workDateStr`('YYYY-MM-DD', 이미 KST 달력일)을
+//   `Kst.parseDayKey` 로 읽는다(옛 식 = 기기 local `DateTime(y, m, d)` 성분 값).
+//   키는 기기 시간대와 무관하다 — 표시 `Kst.format` · 경과 일수 `Kst.daysBetween` 모두 같은 날을 본다.
+//   (DEVICE.1H.1 의 경고 — local 성분 값에 toKstDate 를 쓰면 동쪽 TZ 에서 하루 밀린다 — 는 입력이
+//   local 값일 때의 이야기다. 입력을 키로 바꿔 그 함정 자체가 없다.)
 
-final _dateFmt = DateFormat('M월 d일 EEEE', 'ko_KR');
-
-/// `9월 25일 목요일`. [workDate] 는 성분이 KST 달력일인 로컬 DateTime 이다.
+/// `9월 25일 목요일`. [workDate] 는 KST 근무일 키(UnclosedQueueItem — [R6 J27 D8]) · 시각을 줘도 그 KST 날.
 @visibleForTesting
-String formatUnclosedWorkDate(DateTime workDate) => _dateFmt.format(workDate);
+String formatUnclosedWorkDate(DateTime workDate) => Kst.format(workDate, 'M월 d일 EEEE', 'ko_KR');
 
 /// 오늘로부터 며칠 지났는가. 양쪽 모두 로컬 성분으로 자정을 만든다.
 @visibleForTesting
-int unclosedDaysAgo(DateTime workDate) {
-  final now = DateTime.now();
-  final todayMidnight = DateTime(now.year, now.month, now.day);
-  final dateMidnight = DateTime(workDate.year, workDate.month, workDate.day);
-  return todayMidnight.difference(dateMidnight).inDays;
-}
+int unclosedDaysAgo(DateTime workDate) =>
+    // [R6 J27 D8] 경과 일수 = KST 달력 차이(근무일 키 ↔ 오늘 KST) — 기기 시간대 무관.
+    Kst.daysBetween(workDate, AppClock.now());
 
 @visibleForTesting
 String unclosedUrgencyLabel(int daysAgo) {
@@ -139,12 +117,12 @@ class _UnclosedActionQueueScreenState
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      // [AUDIT.2-M003] screen-level guard — canManageWage 없는 직접 진입 방어
+      // screen-level guard — canManageWage 없는 직접 진입 방어
       final up = context.read<UserProvider>();
       // [CROSS-DOMAIN-R5.1F.5] 확인된 거부일 때만 되돌린다. 확인하지 못한
       //   상태에서 pop하면 ERROR를 DENIED로 말하는 것이다 — 화면은 열어 두고
       //   아래 listener가 "확인하지 못했습니다"로 표시한다.
-      final entry = up.checkCurrentBusiness((p) => p.canManageWage);
+      final entry = AdminPermissions.fromUserProvider(up).checkFocus(Perm.manageWage);
       if (entry == PermissionCheck.denied) {
         Navigator.of(context).pop();
         return;
@@ -167,7 +145,7 @@ class _UnclosedActionQueueScreenState
     // [CROSS-DOMAIN-R5.1F.5] 네 상태로 본다.
     //   unknown(하이드레이션 전)과 error(전송 실패)는 거부가 아니므로
     //   잠금 화면으로 바꾸지 않는다 — 대신 확인 실패라고 말한다.
-    final check = up.checkCurrentBusiness((p) => p.canManageWage);
+    final check = AdminPermissions.fromUserProvider(up).checkFocus(Perm.manageWage);
     final unverified = check == PermissionCheck.error ||
         check == PermissionCheck.unknown;
     final wasUnverified = _accessUnverified;
@@ -211,14 +189,11 @@ class _UnclosedActionQueueScreenState
   Future<void> _openAttendance(UnclosedQueueItem item) async {
     // AttendanceStatusDialog 기존 canonical 화면 재사용
     // CloseManagementDialog와 동일한 call signature
-    final changed = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => AttendanceStatusDialog(
-        date:              item.workDate,
-        businessIds:       [item.businessId],
-        initialBusinessId: item.businessId,
-      ),
+    final changed = await AdminScopedDialogs.openAttendance(
+      context,
+      date: item.workDate,
+      targetBusinessId: item.businessId,
+      businessIds: [item.businessId],
     );
     if (changed == true && mounted) {
       _hasChanges = true;

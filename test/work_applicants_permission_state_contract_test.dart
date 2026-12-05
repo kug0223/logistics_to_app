@@ -18,8 +18,12 @@
 
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ALfit/presentation/presentation.dart';
+import 'package:ALfit/theme/app_colors.dart';
+import 'package:ALfit/utils/slot_status_util.dart';
+import 'support/server_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readRepoSource(p);
 
 String _codeOf(String dart) => dart
     .split('\n')
@@ -295,8 +299,9 @@ void main() {
           reason: '화면은 그 하나를 부른다');
       expect(fn, contains('FirebaseFunctionsException'));
       expect(fn, contains('FirebaseException'));
-      expect(fn, contains("'permission-denied'"));
-      expect(fn, contains("'unauthenticated'"));
+      // [R5-T2] 코드 문자열은 같은 값의 공용 상수(ApiCode.permissionDenied · ApiCode.unauthenticated) — T1 R5 이동.
+      expect(fn, contains('ApiCode.permissionDenied'));
+      expect(fn, contains('ApiCode.unauthenticated'));
       expect(fn, contains('.code'));
     });
 
@@ -313,14 +318,18 @@ void main() {
     });
 
     test('WAP-H3 canonical permission helper 를 재사용한다', () {
-      expect(src, contains('checkForBusiness'));
+      // [R6 J20·J25] canonical 판정 장치 = AdminPermissions.check(대상 공고 사업장) — 옛 checkForBusiness 대체(같은 4상태).
+      expect(src, contains('AdminPermissions.of(context, listen: false)'));
+      expect(src, contains('perms.check(perm, widget.toItem.to.businessId)'));
       expect(src, contains('PermissionCheck.denied'));
       // 새 권한 capability 를 만들지 않았다.
-      expect(src, contains('p.canManageTo'));
+      expect(src, contains('Perm.manageTo'));
+      final ap = _codeOf(_read('lib/permissions/admin_permissions.dart'));
+      expect(ap, contains('PermissionCheck check(Perm perm, String? businessId)'));
       final up = _codeOf(_read('lib/providers/user_provider.dart'));
-      expect(up, contains('PermissionCheck checkForBusiness'));
       for (final invented in ['canViewApplicants', 'canReadStaffing']) {
         expect(up, isNot(contains(invented)), reason: '새 capability: $invented');
+        expect(ap, isNot(contains(invented)), reason: '새 capability: $invented');
       }
     });
 
@@ -330,8 +339,10 @@ void main() {
         expect(surfaceOf(perm: p, isLoading: false, s: s), Surface.rows,
             reason: '$p 를 권한 없음으로 바꿨다');
       }
-      final helper = _slice(src, 'PermissionCheck _staffingPermission() {',
-          'static bool isPermissionDenial(');
+      // [R6 J20·J25] 공용 도우미 _permCheck 가 _staffingPermission 의 본체(같은 unknown 폴백).
+      expect(src, contains('PermissionCheck _staffingPermission() => _permCheck(Perm.manageTo);'));
+      final helper = _slice(src, 'PermissionCheck _permCheck(Perm perm) {',
+          'bool _permissionFor(');
       expect(helper, contains('PermissionCheck.unknown'));
       expect(helper, contains('widget.targetPermissions'));
     });
@@ -386,7 +397,8 @@ void main() {
     test('WAP-S6 액션 게이트는 그대로다', () {
       expect(src, contains('bool _canManageTo() => _permissionFor'));
       expect(src, contains('bool _canManageContract() => _permissionFor'));
-      expect(src, contains('return false; // fail-closed'));
+      // fail-closed — 확인된 허용만 연다(모름·오류·거부 = false).
+      expect(src, contains('bool _permissionFor(Perm perm) => _permCheck(perm) == PermissionCheck.allowed;'));
     });
   });
 
@@ -441,7 +453,14 @@ void main() {
 
     test('WAP-I4 recruiting 색·Day 동작을 건드리지 않았다', () {
       final badge = _codeOf(_read('lib/widgets/common/slot_status_badge.dart'));
-      expect(badge, contains('AppColors.infoDeep'));
+      // [R6 J36 · 대표 12-04] 모집중 = brand 짝(공고 표와 같은 토큰).
+      // [R6-T2 · T1 J36 뒤] 색 소유자가 상태 표(StatusPresentations)로 옮겨졌다 — 배지는 표의 모집중 행을 그대로 쓰고,
+      //   그 행의 바탕은 여전히 brandSurface(실행 값으로 확인 · 같은 토큰).
+      expect(badge, contains('final r = StatusPresentations.ofSlot(SlotDisplayStatus.recruiting);'));
+      expect(badge, contains('bgColor: r.bg,'));
+      final rec = StatusPresentations.ofSlot(SlotDisplayStatus.recruiting);
+      expect(rec.bg, AppColors.brandSurface);
+      expect(rec.label, '모집중');
       final day = _codeOf(_read(
           'lib/screens/business_admin/dialogs/day_applicants_dialog.dart'));
       expect(day, contains('지원·근무 현황을 불러오지 못했어요'));

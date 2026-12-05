@@ -34,11 +34,13 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/perm_source.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String src) => src
@@ -117,10 +119,18 @@ void main() {
     test('ISC-LIFE-02 APPROVED → PROCESSED 권한 술어', () {
       // SUPER_ADMIN · adminIds/ownerId 구성원 · canManageWage 서브관리자.
       final process = _flat(_fn(raw, 'callableProcessInterimSettlement'));
-      expect(process, contains('assertBizAdmin(callerUid, d.businessId)'));
-      expect(process, contains('!== "SUPER_ADMIN"'));
-      expect(process, contains('processAdminIds.includes(callerUid)'));
-      expect(process, contains('processPerms.canManageWage !== true'));
+      // [R6-T2 J07] 같은 플래그 동의어 거절 문구("임금 관리 …") → 공용 기본 문구(SRV_BIZ_PERM_DENIED.canManageWage) — 판정 그대로.
+      expect(process, contains('await authorizeBusiness(callerUid, d.businessId, {perm: "canManageWage"});'));
+      // [R3-T2] 손 판정(assertBizAdmin · SUPER_ADMIN · adminIds/ownerId · members.canManageWage !== true)이
+      //   공용 장치 authorizeBusiness(perm canManageWage)로 — 같은 순서·같은 답을 장치 본문에서 본다.
+      final guard = _flat(File('functions/src/common/guard.ts').readAsStringSync());
+      // [R6-T2 J01] authorizeBusiness = 사용자·사업장·멤버 문서를 읽어 공용 판정표 srvDecideBizAuthz(관계 → 배정·멤버 → 플래그).
+      expect(guard, contains('return srvDecideBizAuthz(callerUid, businessId, {'));
+      expect(guard, contains('const rel = srvBizRelationOf(callerUid, callerData, bizData); if (rel) return {relation: rel, callerData, bizData, memberData: undefined};'));
+      expect(guard, contains('if (callerData?.role === "SUPER_ADMIN") return "superAdmin";'));
+      expect(guard, contains('if (bizData?.ownerId === callerUid) return "owner";'));
+      expect(guard, contains('if (adminIds.includes(callerUid)) return "admin";'));
+      expect(guard, contains('if (flags[p] !== true) throw new HttpsError("permission-denied", opts.deniedMessage ?? SRV_BIZ_PERM_DENIED[p]);'));
     });
 
     test('ISC-LIFE-03 blocker helper 가 **같은** capability 술어를 쓴다', () {
@@ -239,9 +249,11 @@ void main() {
       // 승인은 같은 capability 를 요구하므로, 승인 가능한 actor 가 있다는
       // 것은 처리 가능한 actor 가 있다는 것과 같다 — orphan 이 생기지 않는다.
       final approve = _flat(_fn(raw, 'callableApproveInterimSettlement'));
-      expect(approve, contains('approvePerms.canManageWage !== true'));
+      // [R3-T2] 두 경로가 같은 장치·같은 capability(authorizeBusiness · perm canManageWage)를 쓴다.
+      const call = 'await authorizeBusiness(callerUid, d.businessId, {perm: "canManageWage"});';
+      expect(approve, contains(call));
       final process = _flat(_fn(raw, 'callableProcessInterimSettlement'));
-      expect(process, contains('processPerms.canManageWage !== true'));
+      expect(process, contains(call));
     });
 
     test('ISC-RACE-03 process 가 먼저 commit 되면 삭제가 통과한다', () {
@@ -367,7 +379,10 @@ void main() {
       expect(_flat(dash),
           contains('onProcess: req.isApproved && !_isTransferring ? () => _processSettlement(req) : null'));
       // 그리고 그 화면 진입은 canManageWage 로 fail-closed 다.
-      expect(_flat(dash), contains('if (perms == null || !perms.canManageWage)'));
+      // [R3-T2] 손 `!perms.canManageWage` → 장치 `!Perm.manageWage.allowedBy(perms)`(같은 플래그 하나 — perm_source 로 단언).
+      expect(_flat(dash).contains('if (perms == null || !perms.canManageWage)') ||
+          _flat(dash).contains('if (perms == null || !Perm.manageWage.allowedBy(perms))'), isTrue);
+      expect(permAllowedByField('manageWage'), 'canManageWage');
     });
   });
 }

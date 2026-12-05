@@ -31,6 +31,7 @@ import 'package:ALfit/services/pass_verification_service.dart';
 import 'package:ALfit/theme/role_theme.dart';
 
 import 'support/visible_text.dart';
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake with MockPlatformInterfaceMixin implements FirebaseAppPlatform {
   @override
@@ -109,7 +110,7 @@ EffectiveLegalTerms _terms() => EffectiveLegalTerms(
       serverNow: DateTime(2026, 11, 25),
     );
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readAppSource(p);
 
 void main() {
   setUpAll(() async {
@@ -226,6 +227,25 @@ void main() {
       expect(c.phase, DeletionReauthPhase.failed);
       expect(api.log, isEmpty);
       expect(log, isEmpty);
+    });
+
+    test('K280-D-J14 [R6-T2] 탈퇴 전 확인이 실패하면 차단 없음으로 보지 않는다 — 유료 KG·삭제 0 · 다시 누르면 다시 확인', () async {
+      final api = _DelApi();
+      final log = <String>[];
+      var calls = 0;
+      final c = mk(api, log, pre: () async {
+        calls++;
+        if (calls == 1) throw Exception('unavailable');
+        return null;
+      });
+      await c.run();
+      expect(c.phase, DeletionReauthPhase.failed);
+      expect(c.message, withdrawPrecheckFailedMessage);
+      expect(api.log, isEmpty, reason: '본인확인 시작(start) 0');
+      expect(log, isEmpty, reason: 'KG·삭제 파이프라인 0');
+      await c.run();
+      expect(calls, 2, reason: '다시 누르면 확인부터 다시');
+      expect(api.log, contains('start'));
     });
   });
 
@@ -401,13 +421,23 @@ void main() {
       }
     });
     test('K280-S5 닫힌 PASS 입구: KG 창을 열기 전에 멈춘다 · 프로필 재인증 숨김 · 비밀번호 찾기 PASS 제거', () {
-      expect(PassVerificationService.closedLegacyPurposes, {'register', 'reauth', 'resetPassword'});
+      // [L1 · 12-04] 옛 목적으로 KG 창을 여는 authenticate() 자체를 지웠다 — 남은 KG 창은 launchCertification
+      //   (서버 requestId · 새 가입 · 탈퇴 재확인) 하나뿐이고, 앱 어디에도 닫힌 옛 목적을 보내는 코드가 없다.
       final p = _src('lib/services/pass_verification_service.dart');
-      final auth = p.substring(p.indexOf('static Future<PassAuthResult?> authenticate({'));
-      expect(auth.indexOf('if (closedLegacyPurposes.contains(purpose)) {'),
-          lessThan(auth.indexOf('navigatorKey.currentState')));
+      final pCode = p.split('\n').where((x) => !x.trimLeft().startsWith('//')).join('\n');
+      expect(pCode.contains('authenticate('), isFalse);
+      expect(RegExp(r'IamportCertification\(').allMatches(pCode).length, 1,
+          reason: 'KG 창은 launchCertification 한 곳에서만 연다');
+      final closedPurpose = RegExp(r'''['"]purpose['"]\s*:\s*['"](register|reauth|resetPassword)['"]''');
+      for (final f in Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))) {
+        final code = f.readAsLinesSync().where((x) => !x.trimLeft().startsWith('//')).join('\n');
+        expect(closedPurpose.hasMatch(code), isFalse, reason: f.path);
+        expect(code.contains('PassVerificationService.authenticate('), isFalse, reason: f.path);
+        expect(code.contains('finalizePassReauth'), isFalse, reason: f.path);
+      }
       final pe = _src('lib/screens/common/profile_edit_screen.dart');
-      expect(pe, contains("final canReauth = PassVerificationService.closedLegacyPurposes.contains('reauth')"));
+      expect(pe.contains('재인증하기'), isFalse, reason: '프로필에 닫힌 재인증 입구가 없다');
+      expect(pe.contains('PassVerificationService'), isFalse);
       final l = _src('lib/screens/auth/login_screen.dart')
           .split('\n')
           .where((x) => !x.trimLeft().startsWith('//'))

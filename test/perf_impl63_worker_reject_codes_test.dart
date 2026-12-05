@@ -1,7 +1,6 @@
 // [impl_63] 근로자 화면 — 서버 거절 코드(details.code)를 일반 실패 · 성공으로 접지 않는다.
 //   CONTRACT_SCAN_TRUNCATED(계약해지 요청 거절) · OVERLAP_CHECK_INCOMPLETE(초대 수락).
 // ignore_for_file: depend_on_referenced_packages
-import 'dart:io';
 
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -13,6 +12,7 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:ALfit/services/firestore_service.dart';
 import 'package:ALfit/utils/server_reject_codes.dart';
 import 'package:ALfit/utils/worker_reject_messages.dart';
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake with MockPlatformInterfaceMixin implements FirebaseAppPlatform {
   @override
@@ -35,7 +35,7 @@ const _cf = 'dev.flutter.pigeon.cloud_functions_platform_interface.CloudFunction
 FirebaseFunctionsException _ex(String? code) => FirebaseFunctionsException(
     message: '서버 문구', code: 'failed-precondition', details: code == null ? null : {'code': code});
 
-String _code(String p) => File(p).readAsStringSync().replaceAll('\r\n', '\n');
+String _code(String p) => readAppSource(p).replaceAll('\r\n', '\n');
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

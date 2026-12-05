@@ -2,6 +2,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/foundation.dart';
 
+import '../api/alfit_api.dart';
 import '../utils/identity_identifier.dart';
 
 /// [PII-B4-R1.4] 근로자 본인의 세무 identity 등록.
@@ -25,9 +26,6 @@ import '../utils/identity_identifier.dart';
 class TaxIdentityService {
   TaxIdentityService._();
 
-  static FirebaseFunctions get _fn =>
-      FirebaseFunctions.instanceFor(region: 'asia-northeast3');
-
   /// [§14] 수집 활성화 플래그. **기본값 false** — fetch 실패가 곧
   ///   무단 수집이 되지 않게 한다. 서버도 같은 스위치를 따로 갖고 있고,
   ///   보안 경계는 그쪽이다(이건 화면을 감출 뿐이다).
@@ -44,8 +42,9 @@ class TaxIdentityService {
   /// 본인 등록 상태. 번호는 포함되지 않는다.
   static Future<TaxIdentityStatus> loadStatus() async {
     try {
-      final res = await _fn.httpsCallable('callableGetTaxIdentityStatus').call();
-      final m = Map<String, dynamic>.from(res.data as Map);
+      // 응답 없음을 '미등록'으로 바꾸지 않게 Map 이 아니면 실패(모름)로 간다.
+      final m = Map<String, dynamic>.from(
+          await ApiTransport.instance.callRaw(ApiFns.callableGetTaxIdentityStatus, null) as Map);
       return TaxIdentityStatus(
         registered: m['registered'] == true,
         identifierType: m['identifierType'] as String?,
@@ -70,7 +69,7 @@ class TaxIdentityService {
     DocFieldOutcome documentMatch = DocFieldOutcome.unassessed,
     TaxIdDocumentEvidence? documentEvidence,
   }) =>
-      _submit('callableRegisterTaxIdentity', rawIdentifier, documentMatch,
+      _submit(ApiFns.callableRegisterTaxIdentity, rawIdentifier, documentMatch,
           documentEvidence);
 
   /// 본인 정정. 지문이 바뀌면 모든 사업장의 확인이 낡는다.
@@ -80,7 +79,7 @@ class TaxIdentityService {
     DocFieldOutcome documentMatch = DocFieldOutcome.unassessed,
     TaxIdDocumentEvidence? documentEvidence,
   }) =>
-      _submit('callableUpdateTaxIdentity', rawIdentifier, documentMatch,
+      _submit(ApiFns.callableUpdateTaxIdentity, rawIdentifier, documentMatch,
           documentEvidence);
 
   /// [PII-B4-R1.4.1 §13] 수집이 꺼져 있을 때 가입한 외국인의 복구.
@@ -96,7 +95,7 @@ class TaxIdentityService {
     TaxIdDocumentEvidence? documentEvidence,
   }) async {
     try {
-      await _fn.httpsCallable('callableRecoverForeignTaxIdentity').call({
+      await AlfitApi.instance.wage.recoverForeignTaxIdentity({
         'rawForeignIdentifier': rawForeignIdentifier,
         if (documentEvidence != null)
           'documentEvidence': documentEvidence.toWire(),
@@ -112,13 +111,13 @@ class TaxIdentityService {
   }
 
   static Future<String?> _submit(
-    String name,
+    ApiFn fn,
     String rawIdentifier,
     DocFieldOutcome documentMatch,
     TaxIdDocumentEvidence? documentEvidence,
   ) async {
     try {
-      await _fn.httpsCallable(name).call({
+      await ApiTransport.instance.call(fn, {
         'rawIdentifier': rawIdentifier,
         'documentMatch': documentMatch.wire,
         if (documentEvidence != null)
@@ -127,10 +126,10 @@ class TaxIdentityService {
       return null;
     } on FirebaseFunctionsException catch (e) {
       // 서버 문구를 그대로 쓴다 — 어디가 틀렸는지 아는 쪽이 서버다.
-      debugPrint('❌ [TaxIdentity] $name 실패 | code=${e.code}');
+      debugPrint('❌ [TaxIdentity] ${fn.name} 실패 | code=${e.code}');
       return e.message ?? '세무정보를 저장하지 못했습니다.';
     } catch (e) {
-      debugPrint('❌ [TaxIdentity] $name 실패: ${e.runtimeType}');
+      debugPrint('❌ [TaxIdentity] ${fn.name} 실패: ${e.runtimeType}');
       return '세무정보를 저장하지 못했습니다. 잠시 후 다시 시도해주세요.';
     }
   }

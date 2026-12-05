@@ -210,6 +210,11 @@ Future<void> _pumpHome(
   }
 }
 
+// [F2 · 수입 섹션 행동 글이 `{년}년 {월}월 ›` → `{년}년 {월}월` + 꺾쇠 아이콘(user_home_cards.dart · DU203 C201-2).
+//   같은 뜻: 홈이 말하는 달 글자를 그대로 찾는다.]
+const _kOct = '2026년 10월';
+const _kSep = '2026년 9월';
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({'tour_completed_user_home': true});
@@ -247,9 +252,9 @@ void main() {
       );
 
       expect(tester.takeException(), isNull);
-      expect(findVisibleText('2026년 10월 ›'), findsOneWidget,
+      expect(findVisibleText(_kOct) /* [F2 · 문자열 › 삭제(아이콘) — user_home_cards.dart DU203] */, findsOneWidget,
           reason: '$label 에서 홈이 9월이라고 말하면 사용자는 다른 달 돈을 본다');
-      expect(findVisibleText('2026년 9월 ›'), findsNothing);
+      expect(findVisibleText(_kSep) /* [F2 · 위와 같음] */, findsNothing);
     });
 
     testWidgets('IMK-2 $label · 읽는 원장도 같은 KST 달이다', (tester) async {
@@ -292,7 +297,7 @@ void main() {
         device: device,
       );
 
-      await tester.tap(findVisibleText('2026년 10월 ›'));
+      await tester.tap(findVisibleText(_kOct) /* [F2 · 문자열 › 삭제(아이콘) — user_home_cards.dart DU203] */);
       for (var i = 0; i < 10; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
@@ -313,7 +318,7 @@ void main() {
         nowInstant: _kst(2026, 10, 15, 12, 0),
         device: device,
       );
-      expect(findVisibleText('2026년 10월 ›'), findsOneWidget);
+      expect(findVisibleText(_kOct) /* [F2 · 문자열 › 삭제(아이콘) — user_home_cards.dart DU203] */, findsOneWidget);
     }
   });
 
@@ -333,7 +338,7 @@ void main() {
 
     expect(find.text('확인 못함'), findsWidgets);
     expect(findVisibleText('아직 이번 달 수입이 없어요'), findsNothing);
-    expect(findVisibleText('2026년 10월 ›'), findsOneWidget,
+    expect(findVisibleText(_kOct) /* [F2 · 문자열 › 삭제(아이콘) — user_home_cards.dart DU203] */, findsOneWidget,
         reason: '조회가 실패해도 말하는 달은 흔들리지 않는다');
   });
 

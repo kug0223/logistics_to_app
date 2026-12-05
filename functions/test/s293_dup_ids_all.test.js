@@ -3,6 +3,7 @@
  * [판정293 · impl_32 §5 같은 꼴 · 대표 규칙 '근본까지'] 배열 id 중복 입력 — 중간정산 2종 · 저장 요청 방어 · 노쇼 취소 좌석 · LOW 응답 수치.
  *   DUP_EXPECT_OLD=1 이면 이전 원문(e90ab88e 사본)에서 결함을 재현하고, 정상 데이터 셀은 같은 기대값으로 동치를 고정한다.
  */
+const {readServerSource} = require('./support/server_source');
 const {test} = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
@@ -29,7 +30,7 @@ const {exports: X} = loadIndexClosure(['callableRequestInterimSettlement', 'call
   'callableBatchCancelNoShow', 'callableBatchResetAttendance', 'callableBatchAdminConfirm', 'callableBatchAdjustAttendanceTime'],
 F, {HttpsError, console: QCON, Date: FakeDate});
 const Ts = F.Ts;
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+const SRC = readServerSource();
 const go = async (fn, data, uid = 'own1') => {
   try { return {ok: true, r: await fn({data, auth: {uid, token: {}}})}; } catch (e) { return {ok: false, e}; }
 };

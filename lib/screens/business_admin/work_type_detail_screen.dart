@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import 'dart:io';
 
 // Providers
 import '../../providers/user_provider.dart';
+import '../../permissions/admin_permissions.dart';
 
 // Models
 import '../../models/core/business_work_type_model.dart';
@@ -25,6 +25,7 @@ import '../../widgets/common/loading_widget.dart';
 import '../../../widgets/work_type_icon.dart';
 
 // Services
+import '../../services/business_work_type_writes.dart';
 import '../../services/storage_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
@@ -154,7 +155,11 @@ class _WorkTypeDetailScreenState extends State<WorkTypeDetailScreen> {
               tooltip: '알림',
             ),
           ),
-          if (!_isEditing && context.select<UserProvider, bool>((p) => p.can((perm) => perm.canManageTo)))
+          // [R6 J20·J24] 이 업무 유형의 사업장으로 네 상태 판정 — 구독 오류 = 닫힘 · 슈퍼관리자 = 허용(서버와 같음).
+          if (!_isEditing &&
+              context.select<UserProvider, PermissionCheck>(
+                      (p) => AdminPermissions.fromUserProvider(p).check(Perm.manageTo, _currentWorkType.businessId)) ==
+                  PermissionCheck.allowed)
             IconButton(
               icon: const Icon(Icons.edit),
               color: AppColors.textSecondary,
@@ -176,7 +181,7 @@ class _WorkTypeDetailScreenState extends State<WorkTypeDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // [DU1 구현97 S033 V1·V3·V8] 식별 블록(카드 없음) → 섹션마다 `제목(표면 밖) → 내용` 한 위계.
+                    // 식별 블록(카드 없음) → 섹션마다 `제목(표면 밖) → 내용` 한 위계.
                     //   섹션 사이 24 · 제목-내용 12 · 카드 안 16(출발값). 순서는 그대로다.
                     _buildHeaderCard(context),
                     SizedBox(height: ResponsiveHelper.spacing(context, 24)),
@@ -225,7 +230,7 @@ class _WorkTypeDetailScreenState extends State<WorkTypeDetailScreen> {
     );
   }
 
-  /// [DU1 구현97 S033] 편집 입력의 공통 장식 — 표면(카드) 없이 화면 바탕 위에 놓이므로 흰 채움 + 기존 외곽선(테마)으로
+  /// 편집 입력의 공통 장식 — 표면(카드) 없이 화면 바탕 위에 놓이므로 흰 채움 + 기존 외곽선(테마)으로
   ///   입력 경계를 유지한다. 라벨·도움말·글자 수·포커스·오류 표현은 테마/TextField 기본 그대로다.
   InputDecoration _fieldDecoration({String? label, String? hint}) => InputDecoration(
         labelText: label,
@@ -238,8 +243,7 @@ class _WorkTypeDetailScreenState extends State<WorkTypeDetailScreen> {
       );
 
   /// 식별 블록 (아이콘 + 이름 + 한 줄 소개)
-  ///
-  /// [DU1 구현97 S033 V1·V6] 업무명이 식별 중심이다: 카드 없이 화면 제목급 글자(AppTextStyles.heroTitle 24),
+  /// 업무명이 식별 중심이다: 카드 없이 화면 제목급 글자(AppTextStyles.heroTitle 24),
   ///   업무 아이콘은 60 그라데이션+그림자 타일 → 44 단색 타일(사용자가 고른 업무 색·아이콘 값 그대로).
   ///   한 줄 소개는 브랜드 면·기울임 강조를 풀고 보통 부제(본문·보조색)로 둔다. 원문·편집 입력 규칙은 그대로다.
   Widget _buildHeaderCard(BuildContext context) {
@@ -294,7 +298,7 @@ class _WorkTypeDetailScreenState extends State<WorkTypeDetailScreen> {
                 label: '한 줄 소개',
                 hint: '예: 상품을 찾아 바구니에 담는 업무입니다',
               ),
-              // [DU1 구현94 S033] 한 줄 입력란이라 기존 값 '…업무입니다' 의 끝이 가로로 밀려 '…업무입니' 까지만 보였다(392·1.0, 내부 scroll 17.7).
+              // 한 줄 입력란이라 기존 값 '…업무입니다' 의 끝이 가로로 밀려 '…업무입니' 까지만 보였다(392·1.0, 내부 scroll 17.7).
               //   고정 2줄도 320·2.0 에선 4줄 값의 아래 2줄이 안쪽 scroll(48)에 숨었다 → 표시는 내용만큼 감싸 늘어난다.
               //   입력은 한 줄 그대로: keyboardType text(완료 키, 줄바꿈 키 없음) + singleLineFormatter
               //   (maxLines 1 일 때 Flutter 가 자동으로 넣던 줄바꿈 제거를 명시로 유지). 글자 수 제한·값·저장 무변경.
@@ -341,7 +345,7 @@ class _WorkTypeDetailScreenState extends State<WorkTypeDetailScreen> {
     }
     allImages.addAll(_newImages);
 
-    // [DU1 구현97 S033 V3·V9] 제목은 표면 밖 공용 섹션 제목(편집이면 오른쪽에 기존 `추가` 행동).
+    // 제목은 표면 밖 공용 섹션 제목(편집이면 오른쪽에 기존 `추가` 행동).
     //   사진 없음은 높이 200 회색 상자 → 카드 안 한 줄 안내(아이콘 + 문구)로 낮춘다. 문구·keepWords·낭독 원문(구현94)·
     //   추가 행동(_pickImages)은 그대로이고, 사진 있음 분기의 표시·선택·삭제 의미와 순서도 그대로다.
     return Column(
@@ -379,7 +383,7 @@ class _WorkTypeDetailScreenState extends State<WorkTypeDetailScreen> {
                   child: Text(
                     TextLayout.keepWords(_isEditing ? '사진을 추가해주세요' : '등록된 사진이 없습니다'),
                     semanticsLabel: _isEditing ? '사진을 추가해주세요' : '등록된 사진이 없습니다',
-                    // [DU1 구현93 S033] 읽기용 보조색 textSecondary(grey500 2.457:1 교정) 유지.
+                    // 읽기용 보조색 textSecondary(grey500 2.457:1 교정) 유지.
                     style: ResponsiveHelper.bodyStyle(context).copyWith(
                       color: AppColors.textSecondary,
                     ),
@@ -419,7 +423,7 @@ class _WorkTypeDetailScreenState extends State<WorkTypeDetailScreen> {
                                 color: AppColors.error,
                                 shape: BoxShape.circle,
                               ),
-                              child: const Icon(Icons.close, color: Colors.white, size: 16),
+                              child: const Icon(Icons.close, color: AppColors.textOnDark, size: 16),
                             ),
                           ),
                         ),
@@ -482,8 +486,7 @@ class _WorkTypeDetailScreenState extends State<WorkTypeDetailScreen> {
   }
 
   /// 상세 설명 섹션
-  ///
-  /// [DU1 구현97 S033 V3·V4] 제목은 카드 밖, 읽기는 카드 한 겹에 본문만(안쪽 회색 상자 제거),
+  /// 제목은 카드 밖, 읽기는 카드 한 겹에 본문만(안쪽 회색 상자 제거),
   ///   편집은 카드 없이 입력란(흰 채움+외곽선)만 — 카드 테두리와 입력 테두리가 겹치지 않는다.
   Widget _buildDescriptionSection(BuildContext context) {
     return Column(
@@ -502,7 +505,7 @@ class _WorkTypeDetailScreenState extends State<WorkTypeDetailScreen> {
               decoration: _fieldDecoration(
                 hint: '업무에 대한 상세 설명을 입력하세요',
               ),
-              // [DU1 구현94 S033] 고정 4줄이라 320·2.0 에서 기존 상세 설명의 대부분이 입력란 안쪽 scroll(288)에 숨었다 —
+              // 고정 4줄이라 320·2.0 에서 기존 상세 설명의 대부분이 입력란 안쪽 scroll(288)에 숨었다 —
               //   최소 4줄, 내용만큼 늘어나 본문 페이지 스크롤로 전부 읽힌다. 글자 수 제한(500)·값·저장 무변경.
               minLines: 4,
               maxLines: null,
@@ -547,7 +550,7 @@ class _WorkTypeDetailScreenState extends State<WorkTypeDetailScreen> {
         ),
         SizedBox(height: ResponsiveHelper.spacing(context, 12)),
 
-        // [DU1 구현97 S033 V4] 편집(선택 칩)은 카드 없이 바탕 위에, 읽기는 카드 한 겹.
+        // 편집(선택 칩)은 카드 없이 바탕 위에, 읽기는 카드 한 겹.
         //   편집 안내 글자는 카드 흰 면이 빠져 화면 바탕(#F6F7FA) 위에 놓이므로 grey600(4.6 근처) → textSecondary.
         Container(
           width: double.infinity,  // ← 너비 맞춤 추가
@@ -579,9 +582,9 @@ class _WorkTypeDetailScreenState extends State<WorkTypeDetailScreen> {
                             });
                           },
                           selectedColor: theme.primaryColor,
-                          checkmarkColor: Colors.white,
+                          checkmarkColor: AppColors.textOnDark,
                           labelStyle: ResponsiveHelper.bodyStyle(context).copyWith(
-                            color: isSelected ? Colors.white : AppColors.grey700,
+                            color: isSelected ? AppColors.textOnDark : AppColors.grey700,
                             fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                           ),
                           side: BorderSide(
@@ -604,8 +607,7 @@ class _WorkTypeDetailScreenState extends State<WorkTypeDetailScreen> {
   }
 
   /// 환경 항목 — 아이콘 + 라벨 + 값 한 행
-  ///
-  /// [DU1 구현97 S033 V6·V7] 무조건 붙던 녹색 성공 체크(검증 완료처럼 읽힘)를 뺀다. 행 아이콘은 색 타일 없이
+  /// 무조건 붙던 녹색 성공 체크(검증 완료처럼 읽힘)를 뺀다. 행 아이콘은 색 타일 없이
   ///   선 아이콘 하나(근무 환경별 의미 아이콘은 그대로). 라벨은 grey600 → textSecondary.
   Widget _buildEnvironmentItem(
     BuildContext context,
@@ -664,8 +666,7 @@ class _WorkTypeDetailScreenState extends State<WorkTypeDetailScreen> {
   }
 
   /// 업무 상세 섹션
-  ///
-  /// [DU1 구현97 S033 V3·V4·V7] 제목(카드 밖) → 읽기: 카드 한 겹 안에 `자격 요건`·`주요 업무` 하위 라벨+본문,
+  /// 제목(카드 밖) → 읽기: 카드 한 겹 안에 `자격 요건`·`주요 업무` 하위 라벨+본문,
   ///   두 묶음 사이 구분선(안쪽 회색 상자·라벨 브랜드 아이콘 제거). 편집: 카드 없이 라벨+입력란.
   ///   세 그룹을 한 카드로 합치는 것(V5)은 BACKLOG 라 하지 않는다.
   Widget _buildDetailSection(BuildContext context) {
@@ -770,7 +771,7 @@ class _WorkTypeDetailScreenState extends State<WorkTypeDetailScreen> {
           TextField(
             controller: controller,
             decoration: _fieldDecoration(hint: hint),
-            // [DU1 구현94 S033] 같은 화면의 다른 입력란과 같은 규칙: 최소 3줄, 내용만큼 늘어난다.
+            // 같은 화면의 다른 입력란과 같은 규칙: 최소 3줄, 내용만큼 늘어난다.
             //   이 fixture 값은 3줄 안이라 반례는 없었지만(N·B 안쪽 scroll 0) 한도 500자에 고정 3줄이면 긴 기존 값이 안쪽에 숨는다(같은 기제·INFERRED).
             minLines: 3,
             maxLines: null,
@@ -781,8 +782,7 @@ class _WorkTypeDetailScreenState extends State<WorkTypeDetailScreen> {
   }
 
   /// 주의사항 섹션
-  ///
-  /// [DU1 구현97 S033 V4·V6·V7] 읽기: 넓은 황갈색 infoCard 면(구현93 yellowWarnText) → 흰 카드 한 겹 +
+  /// 읽기: 넓은 황갈색 infoCard 면(구현93 yellowWarnText) → 흰 카드 한 겹 +
   ///   주의 의미 아이콘(warningDark #946200, 흰 바탕 비문자 대비 기준 충족) + 본문(주 글자색). 경고 의미·원문은 그대로이고
   ///   색 면의 무게만 낮춘다(경고색 일괄 제거 아님). 공용 infoCard 기본값은 바꾸지 않는다.
   ///   편집: 카드 없이 입력란만(흰 채움+외곽선) — 카드·입력 이중 테두리 제거.
@@ -802,7 +802,7 @@ class _WorkTypeDetailScreenState extends State<WorkTypeDetailScreen> {
             decoration: _fieldDecoration(
               hint: '예: 냉장 3~5도(따뜻한 복장 권장)\n냉동 -18도(냉동복 제공)',
             ),
-            // [DU1 구현94 S033] 고정 3줄이라 기존 준비사항(5줄)의 아래 2줄이 입력란 안쪽 스크롤(48)에 숨었다 — 최소 3줄, 내용만큼 늘어난다.
+            // 고정 3줄이라 기존 준비사항(5줄)의 아래 2줄이 입력란 안쪽 스크롤(48)에 숨었다 — 최소 3줄, 내용만큼 늘어난다.
             //   본문 페이지 스크롤로 전부 읽힌다. 글자 수 제한(300)·값·저장 무변경.
             minLines: 3,
             maxLines: null,
@@ -857,7 +857,7 @@ class _WorkTypeDetailScreenState extends State<WorkTypeDetailScreen> {
   // ==================== 기능 메서드 ====================
 
   /// 이미지 선택
-  // [I9 · impl_19] 사진 고르기 창(첫 await) **전에** 잠근다 — 창이 뜨기 전 연타의
+  // 사진 고르기 창(첫 await) **전에** 잠근다 — 창이 뜨기 전 연타의
   //   두 번째 진입이 창·mutation 을 한 번 더 내지 않게(본문 `_pickImagesLocked` 은 그대로 · 화면 플래그는 진행 표시로 유지).
   Future<void> _pickImages() =>
       ActionGuard.runVoid(ActionGuard.ownerKey('workTypeDetail.pickImages', this), () => _pickImagesLocked());
@@ -870,7 +870,7 @@ class _WorkTypeDetailScreenState extends State<WorkTypeDetailScreen> {
         useBottomSheet: true,
       );
       if (image != null) {
-        if (!mounted) return; // [MOUNTED-01 수정] 이미지 피커 복귀 시 위젯 dispose 경합 방지
+        if (!mounted) return; // 이미지 피커 복귀 시 위젯 dispose 경합 방지
         setState(() { _newImages.add(image); _isDirty = true; });
       }
     } catch (e) {
@@ -947,7 +947,6 @@ class _WorkTypeDetailScreenState extends State<WorkTypeDetailScreen> {
   }
 
   /// 변경사항 저장
-  ///
   /// CLAUDE.md 삭제 순서 규칙: Storage 삭제 전 Firestore를 먼저 업데이트한다.
   /// Firestore 업데이트 실패 시 Storage는 건드리지 않아 broken URL 잔류를 방지한다.
   Future<void> _saveChanges() async {
@@ -1018,11 +1017,7 @@ class _WorkTypeDetailScreenState extends State<WorkTypeDetailScreen> {
         'images': imageUrls.isEmpty ? null : imageUrls,
       };
 
-      await FirebaseFirestore.instance
-          .collection('businesses')
-          .doc(_currentWorkType.businessId)
-          .collection('workTypes')
-          .doc(_currentWorkType.id)
+      await businessWorkTypeRef(_currentWorkType.businessId, _currentWorkType.id)
           .update(updateData);
 
       // 3. Firestore 성공 후에만 Storage에서 구 이미지 삭제

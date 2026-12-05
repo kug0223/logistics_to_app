@@ -75,14 +75,6 @@ class _Owner extends UserProvider {
   bool get isAdminMode => true;
   @override
   bool get permissionsLoaded => true;
-  @override
-  bool can(bool Function(MemberPermissions p) c) => true;
-  @override
-  bool canForBusiness(String b, bool Function(MemberPermissions p) c) => true;
-  @override
-  PermissionCheck checkForBusiness(
-          String businessId, bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
 }
 
 /// 근무일 = 3일 뒤 KST 자정(저장 규칙). 판정은 날짜와 무관하다 — 단기 근무는 지난

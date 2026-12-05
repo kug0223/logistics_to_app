@@ -58,15 +58,6 @@ class _WageAdmin extends UserProvider {
   bool get isSubAdmin => false;
   @override
   String? get effectiveBusinessId => null;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => true;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
 }
 
 const _font = 'NotoSansKR';

@@ -12,11 +12,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -93,7 +94,7 @@ void main() {
     //   의도(신원 기준은 서버가 KG/등록번호 값으로 확정하고, 근거가 둘 다일 때만 표시)는 새 writer 에서 그대로 고정한다:
     //   새 가입 = signup_core.ts buildNewUserDoc(KG cert 값) · 외국인 = callableRegisterForeignIdDocument.
     test('04 내국인 가입 — 서버 토큰 값으로 다시 확정한다', () {
-      final core = _src('functions/src/signup_core.ts');
+      final core = _src('functions/src/auth/signup_core.ts');
       final build = _flat(_codeOf(_sliceOf(core, 'export function buildNewUserDoc(', '\n}')));
       // 클라이언트 값이 아니라 서버가 받은 KG 결과(i.gender · i.birthDateTs)로만 쓴다.
       expect(build, contains('if (i.birthDateTs) doc["birthDate"] = i.birthDateTs;'));
@@ -107,7 +108,7 @@ void main() {
     });
 
     test('05 근거가 없으면 표시도 남기지 않는다', () {
-      final core = _src('functions/src/signup_core.ts');
+      final core = _src('functions/src/auth/signup_core.ts');
       final build = _flat(_codeOf(_sliceOf(core, 'export function buildNewUserDoc(', '\n}')));
       // 둘 다 있을 때만 표시한다 — 반쪽 근거를 근거로 쓰지 않는다.
       expect(build, contains('if (i.gender && i.birthDateTs) {'));

@@ -86,16 +86,8 @@ class _AdminP extends UserProvider {
   @override
   UserModel? get currentUser => UserModel(
       uid: 'OWNER', username: 'owner', name: '관리자',
-      email: 'owner@test.local', role: UserRole.BUSINESS_ADMIN);
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) =>
-      true;
-  @override
-  PermissionCheck checkForBusiness(
-          String businessId, bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
+      email: 'owner@test.local', role: UserRole.BUSINESS_ADMIN,
+        managedBusinessIds: const ['BIZ']) /* [R6 J25] 사장 = 관리 목록 안 사업장 */;
 }
 
 // ── 에뮬레이터 fixture ─────────────────────────────────────────────────────

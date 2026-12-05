@@ -33,6 +33,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/ui/invite_capacity_state.dart';
+import 'support/perm_source.dart';
+import 'support/server_source.dart';
 
 /// `_GroupData.activeInvites`와 같은 규칙 — capacity가 available일 때만 센다.
 int _activeCount({required InviteCapacityState capacity, required int invited}) =>
@@ -41,7 +43,7 @@ int _activeCount({required InviteCapacityState capacity, required int invited}) 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -96,7 +98,7 @@ const _cfPath = 'functions/src/index.ts';
 String _inviteLabelSrc(String dayRaw) {
   expect(dayRaw.contains('inviteStateLabelOf(app, capacity: capacity)'), isTrue,
       reason: '날짜별 명단이 공용 라벨을 쓰지 않는다');
-  return File('lib/widgets/admin/invite_state_label.dart').readAsStringSync();
+  return readRepoSource('lib/widgets/admin/invite_state_label.dart');
 }
 
 void main() {
@@ -343,7 +345,7 @@ void main() {
     final mine = _codeOf(_src(_myAppsPath));
     final model = _codeOf(_src(_appModelPath));
     final getMine = _tsSliceOf(cf, 'export const callableGetMyApplications',
-        'export const callableGetMyInvitations');
+        'export const callableGetSentPendingInvitations');
 
     test('02b-a 서버가 세 상태를 명시적으로 내려보낸다', () {
       expect(
@@ -495,7 +497,7 @@ void main() {
   group('R2.2.1-02c FULL != CLOSED', () {
     final mine = _codeOf(_src(_myAppsPath));
     final getMine = _tsSliceOf(cf, 'export const callableGetMyApplications',
-        'export const callableGetMyInvitations');
+        'export const callableGetSentPendingInvitations');
     final detail = _tsSliceOf(
         cf, 'export const callableGetDayStaffingDetail', 'return {rows};');
 
@@ -746,7 +748,9 @@ void main() {
     });
 
     test('05-d 초대 현황은 canManageTo가 있을 때만 조회한다', () {
-      expect(day.contains('_canForSelectedBiz((p) => p.canManageTo)'), isTrue);
+      // [R6 J20] 람다 → Perm(같은 플래그 확인).
+      expect(day.contains('_canForSelectedBiz(Perm.manageTo)'), isTrue);
+      expect(permAllowedByField('manageTo'), 'canManageTo');
       // [R8-PERFORMANCE.1] 라운드를 합치면서 이 조회가 클로저 안으로 들어갔다.
       //   게이트는 그대로다 — 권한이 없으면 호출 자체가 일어나지 않는다.
       //   동작 자체는 `day_staffing_round_collapse_test` 의 RC-13 이

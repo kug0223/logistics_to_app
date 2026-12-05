@@ -1,12 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+import '../../../api/alfit_api.dart';
 
 import '../../../models/core/attendance_model.dart';
 import '../../../models/core/business_model.dart';
 import '../../../services/firestore_service.dart';
 import '../../../services/payroll_payment_service.dart';
+import '../../../services/read_bundle_hub.dart';
 
-/// [R7-P1-5 PAY-4] 급여 개요·월 상세의 **원시 외부 읽기 경계**.
+/// 급여 개요·월 상세의 **원시 외부 읽기 경계**.
 ///
 /// P1-3 `AttendanceReads` · P1-4 `AdminHomeReads` 와 같은 형태다 — 화면이 실제로
 /// 나가서 읽는 호출만 함수로 들고 있고 **파싱 이전에서 끊는다.** 월별 집계 구성,
@@ -62,7 +63,7 @@ class PayrollOverviewReads {
   /// 오늘 지급 대상 건수. 모르면 null.
   final Future<int?> Function(String businessId) todayPaymentCount;
 
-  /// [PERF-L22] 전체 미이체 근태(2020-01-01~ · `getAllOutstandingWages`). 있으면 배너 숫자를 이것으로 세고,
+  /// 전체 미이체 근태(2020-01-01~ · `getAllOutstandingWages`). 있으면 배너 숫자를 이것으로 세고,
   ///   **같은 목록**을 배너 → 대시보드로 넘겨 대시보드가 같은 전 기간 조회를 다시 하지 않게 한다.
   ///   null 이면(시험 등) 예전처럼 [todayPaymentCount] 를 쓴다. 실패는 throw.
   final Future<List<AttendanceModel>> Function(String businessId)? outstandingRecords;
@@ -89,12 +90,6 @@ class PayrollOverviewReads {
   }) {
     final svc = firestoreService ?? FirestoreService();
     final pay = paymentService ?? PayrollPaymentService();
-    HttpsCallable callable(String name, int timeoutSec) =>
-        FirebaseFunctions.instanceFor(region: 'asia-northeast3').httpsCallable(
-            name,
-            options: HttpsCallableOptions(
-                timeout: Duration(seconds: timeoutSec)));
-
     return PayrollOverviewReads(
       businesses: ({
         required bool isSubAdmin,
@@ -111,10 +106,12 @@ class PayrollOverviewReads {
       payrollSummaries: ({required String businessId, required int year}) async {
         // [PAYROLL-ANNUAL-READ.48] 화면 대기 30초(.39-A1) — 연결이 안 되면 플러그인 timeout 이
         //   적용되지 않아 기기에서 3분 넘게 스피너가 돌았다.
-        final r = await callable('callableGetPayrollSummaries', 30)
-            .call<Map<String, dynamic>>({'businessId': businessId, 'year': year})
+        // [bundle3] 급여 탭 첫 진입 읽기 묶음이 같은 인자로 미리 받았으면 그 응답을 쓴다.
+        final req = <String, dynamic>{'businessId': businessId, 'year': year};
+        final data = await ReadBundleHub.instance.takeOr('callableGetPayrollSummaries', req,
+            () => AlfitApi.instance.wage.getPayrollSummaries(req, const ApiCallOptions(viaBundle: false)))
             .timeout(PayrollPaymentService.readWait);
-        return ((r.data['items'] as List<dynamic>?) ?? const [])
+        return ((data['items'] as List<dynamic>?) ?? const [])
             .whereType<Map>()
             .map((e) => Map<String, dynamic>.from(e))
             .toList();
@@ -126,19 +123,19 @@ class PayrollOverviewReads {
       }) async {
         // [PAYROLL-ANNUAL-READ.48] 화면 쪽 대기도 .39-A1 과 같은 30초(연결이 안 되면 플러그인
         //   timeout 이 적용되지 않는다). 읽기 전용이라 늦은 응답은 버린다.
-        final r = await callable('callableGetAdminAttendances', 60)
-            .call<Map<String, dynamic>>({
+        final r = await AlfitApi.instance.attendance.getAdminAttendances({
           'businessId': businessId,
           'yearMonthGte': yearMonthGte,
           'yearMonthLte': yearMonthLte,
-        }).timeout(PayrollPaymentService.readWait);
-        final items = ((r.data['items'] as List<dynamic>?) ?? const [])
+        }, const ApiCallOptions(timeout: Duration(seconds: 60), viaBundle: false))
+            .timeout(PayrollPaymentService.readWait);
+        final items = ((r['items'] as List<dynamic>?) ?? const [])
             .whereType<Map>()
             .map((e) => Map<String, dynamic>.from(e))
             .toList();
         return (
           items: items,
-          limitReached: r.data['limitReached'] == true,
+          limitReached: r['limitReached'] == true,
         );
       },
       workerSummaries: (summaryId) async {
@@ -158,19 +155,19 @@ class PayrollOverviewReads {
         required String businessId,
         required String yearMonth,
       }) async {
-        await callable('callableRepairPayrollSummaries', 30)
-            .call<Map<String, dynamic>>(
-                {'businessId': businessId, 'yearMonth': yearMonth});
+        await ApiTransport.instance.callRaw(ApiFns.callableRepairPayrollSummaries,
+            {'businessId': businessId, 'yearMonth': yearMonth});
       },
       todayPaymentCount: (businessId) =>
           pay.getTodayPaymentCount(businessId: businessId),
       outstandingRecords: (businessId) =>
           pay.getAllOutstandingWages(businessId: businessId),
       monthLedgerCounts: ({required String businessId, required String yearMonth}) async {
-        final r = await callable('callableGetPayrollMonthLedgerCounts', 30)
-            .call<Map<String, dynamic>>({'businessId': businessId, 'yearMonth': yearMonth})
+        // [bundle3] 급여 탭 첫 진입 읽기 묶음이 같은 인자로 미리 받았으면 그 응답을 쓴다.
+        final req = <String, dynamic>{'businessId': businessId, 'yearMonth': yearMonth};
+        return ReadBundleHub.instance.takeOr('callableGetPayrollMonthLedgerCounts', req,
+            () => AlfitApi.instance.wage.getPayrollMonthLedgerCounts(req, const ApiCallOptions(viaBundle: false)))
             .timeout(PayrollPaymentService.readWait);
-        return r.data;
       },
       personLabels: ({required String businessId, required List<String> uids}) async {
         final users = await svc.getUsersBatch(uids,

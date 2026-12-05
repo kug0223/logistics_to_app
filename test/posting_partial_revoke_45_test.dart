@@ -1,8 +1,8 @@
-import 'dart:io';
 
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/utils/posting_partial_revoke.dart';
+import 'support/app_source.dart';
 
 /// [POSTING-AUTH-45] 권한 회수로 앞 단계만 반영된 거절을 일반 권한 거절과 가른다.
 void main() {
@@ -18,10 +18,10 @@ void main() {
   });
 
   test('PR-2 호출부 3곳이 부분 반영이면 목록을 새로 읽는다', () {
-    final card = File('lib/widgets/admin/cards/admin_to_group_card.dart').readAsStringSync();
+    final card = readAppSource('lib/widgets/admin/cards/admin_to_group_card.dart');
     expect(RegExp(r'isPostingPartialRevoke\(e\)\) \{\s*// \[POSTING-AUTH-45\][^\n]*\n\s*widget\.firestoreService\.clearCache\(toId: masterTO\.id\);\s*widget\.onChanged\(\);')
         .allMatches(card).length, 2);
-    final svc = File('lib/services/firestore/to_firestore.dart').readAsStringSync();
+    final svc = readAppSource('lib/services/firestore/to_firestore.dart');
     expect(RegExp(r'if \(isPostingPartialRevoke\(e\)\) \{\s*clearCache\(toId: toId\);\s*ToastHelper\.showWarning\(postingPartialRevokeMessage\);\s*return true;')
         .hasMatch(svc), isTrue);
   });
@@ -40,7 +40,7 @@ void main() {
 
   test('PR-5 [.46] 안내는 목록 갱신 결과를 단정하지 않는다(갱신 실패는 목록 화면이 따로 알린다)', () {
     expect(postingPartialRevokeMessage.contains('불러왔어요'), isFalse);
-    final list = File('lib/screens/business_admin/workforce_management/workforce_list_view.dart').readAsStringSync();
+    final list = readAppSource('lib/screens/business_admin/workforce_management/workforce_list_view.dart');
     expect(list.contains("ToastHelper.showError('공고 목록을 새로고침하지 못했습니다');"), isTrue);
   });
 

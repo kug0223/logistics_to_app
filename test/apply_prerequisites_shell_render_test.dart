@@ -13,7 +13,6 @@ import 'package:ALfit/models/core/user_region.dart';
 import 'package:ALfit/providers/user_provider.dart';
 import 'package:ALfit/screens/user/apply_prerequisites_screen.dart';
 import 'package:ALfit/widgets/common/app_page_scaffold.dart';
-import 'package:ALfit/widgets/common/gradient_scaffold.dart';
 
 import 'support/visible_text.dart'; // [DU615b] keepWords 제목은 보이는 글자 정확 일치로 찾는다(find.text 와 같은 skipOffstage 기본)
 
@@ -124,8 +123,6 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.byType(AppPageScaffold), findsOneWidget);
-    expect(find.byType(GradientScaffold), findsNothing,
-        reason: '이 화면은 flat shell 로 전환됐다');
     expect(findVisibleText('지원하기'), findsWidgets, reason: '헤더 제목이 남아 있어야 한다');
     expect(findVisibleText('지원 전 준비사항'), findsOneWidget, reason: '본문이 그대로여야 한다');
   });

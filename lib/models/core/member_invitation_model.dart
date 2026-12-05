@@ -79,8 +79,8 @@ class MemberInvitationModel {
       permissions: MemberPermissions.fromMap(
           (d['permissions'] as Map<String, dynamic>?) ?? {}),
       status: _statusFromString(d['status'] ?? 'pending'),
-      createdAt: createdAtTs.toDate().toLocal(),
-      respondedAt: (d['respondedAt'] as Timestamp?)?.toDate().toLocal(),
+      createdAt: createdAtTs.toDate(),
+      respondedAt: (d['respondedAt'] as Timestamp?)?.toDate(),
     );
   }
 

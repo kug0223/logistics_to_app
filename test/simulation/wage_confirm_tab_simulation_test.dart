@@ -233,9 +233,10 @@ void main() {
       expect(att.wageStatusLabel, '미계산');
     });
 
-    test("calculated → '검토중'", () {
+    // [R6-B J31 · A7 §5] 상태 이름 = 상태 표(의도된 기대 변경) — 급여 '검토중'→'정산 중' · '송금완료'→'이체 완료'(A7 §5-12·13)
+    test("calculated → '정산 중'", () {
       final att = _att(wageStatus: 'calculated');
-      expect(att.wageStatusLabel, '검토중');
+      expect(att.wageStatusLabel, '정산 중');
     });
 
     test("confirmed → '확정'", () {
@@ -243,9 +244,9 @@ void main() {
       expect(att.wageStatusLabel, '확정');
     });
 
-    test("transferred → '송금완료'", () {
+    test("transferred → '이체 완료'", () {
       final att = _att(wageStatus: 'transferred');
-      expect(att.wageStatusLabel, '송금완료');
+      expect(att.wageStatusLabel, '이체 완료');
     });
 
     test("unknown wageStatus → '미계산' (default fallback)", () {

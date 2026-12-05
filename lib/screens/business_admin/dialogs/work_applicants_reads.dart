@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../../../models/core/application_model.dart';
 import '../../../models/core/attendance_model.dart';
 import '../../../models/core/confirmed_reassignment_proposal.dart';
@@ -118,4 +120,9 @@ class WorkApplicantsReads {
             svc.getAttendanceForKstDays(
                 businessId: businessId, first: first, last: last),
       );
+
+  /// 지원서 한 건을 서버에서 바로 읽는다(캐시 아님) — 확정 직후 최신 값·실패 뒤 되돌릴지 판정용.
+  ///   주입 대역 없음(쓰기 흐름 안의 단건 확인) · 예전 화면 안 인라인 읽기와 같은 호출.
+  static Future<DocumentSnapshot<Map<String, dynamic>>> applicationFromServer(String appId) =>
+      FirebaseFirestore.instance.collection('applications').doc(appId).get(const GetOptions(source: Source.server));
 }

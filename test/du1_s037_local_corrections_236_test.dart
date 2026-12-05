@@ -83,14 +83,6 @@ class _Owner extends UserProvider {
   bool get isAdminMode => true;
   @override
   bool get permissionsLoaded => true;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => true;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
 }
 
 /// 배정 2곳(A·B), 유효 선택 A. 권한 판정은 _permsOf 에 실제 predicate 를 적용해 세 API 가 같은 답을 낸다.
@@ -110,16 +102,6 @@ class _Sub extends UserProvider {
   String? get effectiveBusinessId => kBizA;
   @override
   Map<String, String> get subAdminBusinessNames => const {kBizA: 'QA 물류센터 A', kBizB: 'QA 물류센터 B'};
-  @override
-  bool can(bool Function(MemberPermissions p) check) => check(_permsOf(kBizA));
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => check(_permsOf(businessId));
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) =>
-      check(_permsOf(businessId)) ? PermissionCheck.allowed : PermissionCheck.denied;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) =>
-      check(_permsOf(kBizA)) ? PermissionCheck.allowed : PermissionCheck.denied;
   @override
   ({List<String> allowed, List<String> unresolved}) subAdminBusinessesFor(bool Function(MemberPermissions p) check) =>
       (allowed: [for (final id in const [kBizA, kBizB]) if (check(_permsOf(id))) id], unresolved: const <String>[]);

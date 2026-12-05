@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // POSTING-V2-01C.1 DELETE RELATION GUARD
@@ -24,7 +25,7 @@ const _dialogPath =
     'lib/screens/business_admin/dialogs/invite_worker_dialog.dart';
 const _ctrlPath = 'lib/controllers/workforce_controller.dart';
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readRepoSource(p);
 
 /// `//` 주석 줄 제거 — 주석 안의 문자열이 코드로 오탐되는 것을 막는다.
 String _codeOf(String b) =>
@@ -551,7 +552,8 @@ void main() {
             'isDeleted: true, deletedAt: '
             'admin.firestore.FieldValue.serverTimestamp(), '
             'isPublished: false,') &&
-            body.contains('await srvAssertPostingAuthorityInTx(txDelTo, callerUid, businessId);'),
+            // [R2-T2] 거래 안 권한 판정 = 공용 장치 authorizeBusinessInTx(perm canManageTo · 옛 srvAssertPostingAuthorityInTx 와 같은 답).
+            body.contains('await authorizeBusinessInTx(txDelTo, callerUid, businessId, {perm: "canManageTo"});'),
         isTrue,
         reason: 'soft delete 구현이 바뀌었다',
       );
@@ -767,16 +769,21 @@ void main() {
   // ═════════════════════════════════════════════════════════════
   group('scope guard', () {
     test('permission 검증 무변경', () {
+      // [R6-T2 J01] 공개 경로의 역할 이름 분기 + 손 플래그 판정 → 공용 인가(perm canManageTo · 같은 거절 문구).
       expect(
-        code.contains('if (!memberPerms.canManageTo) throw new HttpsError('
-            '"permission-denied", "TO 관리 권한이 없습니다.");'),
+        _codeOf(_callableBody(fn, 'callablePublishTO'))
+            .contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageTo"});'),
         isTrue,
       );
+      // [R2-T2] 슬롯 삭제의 손 판정(memberPermsForDeleteSlots.canManageTo)이 공용 장치 authorizeBusiness(perm canManageTo)로 —
+      //   같은 거절 문구(장치 기본 문구 'TO 관리 권한이 없습니다.').
       expect(
-        code.contains('if (!memberPermsForDeleteSlots.canManageTo) '
-            'throw new HttpsError("permission-denied", "TO 관리 권한이 없습니다.");'),
+        _codeOf(_callableBody(fn, 'callableDeleteSlots'))
+            .contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageTo"});'),
         isTrue,
       );
+      expect(File('functions/src/common/guard.ts').readAsStringSync().contains('canManageTo: "TO 관리 권한이 없습니다.",'),
+          isTrue);
     });
 
     test('close semantics 무변경', () {

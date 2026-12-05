@@ -180,6 +180,4 @@ class ConfirmedReassignmentProposal {
   bool get changesWage =>
       current?.wage != proposed?.wage || current?.wageType != proposed?.wageType;
 
-  /// 같은 업무명이 여럿일 수 있으므로 identity는 wdId다.
-  bool get changesWorkDetail => current?.wdId != proposed?.wdId;
 }

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:ALfit/models/core/attendance_model.dart';
 import 'package:ALfit/utils/attendance_review_helper.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // AH-V2-04A TODAY-ATTENDANCE-ACTIONABILITY
@@ -65,7 +66,7 @@ const _homePath = 'lib/screens/business_admin/business_admin_home_screen.dart';
 const _dialogPath =
     'lib/screens/business_admin/dialogs/attendance_status_dialog.dart';
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readAppSource(p);
 String _codeOf(String b) =>
     b.split('\n').where((l) => !l.trimLeft().startsWith('//')).join('\n');
 
@@ -446,7 +447,7 @@ void main() {
     test('카피만 정렬됐다', () {
       expect(home.contains(r"'근태 확인 $needsAttention건'"), isTrue);
       expect(home.contains("label: '확인 필요'"), isFalse);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     // [AH-V2-06 갱신] 04A는 출근 지표를 건드리지 않았고, 06에서 분자 모집단이
     // attendance 문서 → 오늘 확정 로스터로 교정되고 라벨이 '현재 출근'이 됐다.
@@ -454,17 +455,21 @@ void main() {
     test('필요·확정·부족은 그대로, 출근은 같은 로스터를 쓴다', () {
       // [HOME-V2-08D.3] KPI 라벨이 문장·issue row로 바뀌었다.
       //   이 테스트의 요지는 표현이 아니라 **어떤 수치를 세는가**다.
-      expect(home.contains(r"$required명 중 $confirmed명 확정"), isTrue);
-      expect(home.contains('명 확정'), isTrue);
-      expect(home.contains('명 부족'), isTrue);
-      expect(home.contains(r"'출근 ${_todayCheckedIn!}/$dueNow'"), isTrue);
+      // [F1 · 판정304b] 표현이 다시 바뀌었다 — 필요·확정·부족은 다가오는 근무 `필요 {R}자리 · 배정 {C}건` + 공백 징후,
+      //   출근은 오늘의 근무 누적 기록 `출근 {I}건`(분모 표기 `출근 X/Y` 폐기). 세는 원천은 그대로다.
+      expect(home.contains(r"'필요 ${day.requiredCount}자리 · 배정 ${day.confirmedCount}건'"), isTrue);
+      expect(home.contains("day.shortageCount > 0 ? '배정 공백 있음' : null"), isTrue);
+      final ops = _bodyOf(home, 'Widget _buildTodayOps(');
+      expect(ops.contains('final i = _todayCheckedIn!, o = _todayCheckedOut!;'), isTrue, reason: '출근 수 = 로더의 로스터 기준 값');
+      expect(ops.contains(r"[('출근 ', lbl, false), ('$i건',"), isTrue);
       final l = _bodyOf(home, 'Future<void> _loadTodayAttendance(');
       expect(l.contains('allAttendance.where((a) => a.hasCheckedIn).length'),
           isFalse, reason: '로스터 밖 문서까지 세던 경로');
-      expect(l.contains('final hasCheckedIn = attMap[app.id]?.checkInAt != null;'),
-          isTrue);
+      // [F1 · U304b-A] 같은 뜻의 새 꼴 — 로스터 지원서 id 로 근태를 찾아 출근 여부를 판정한다.
+      expect(l.contains('final att = attMap[app.id];'), isTrue);
+      expect(l.contains('final inn = att?.checkInAt != null;'), isTrue);
       // 근태 확인과 같은 루프·같은 모집단
-      expect(l.contains('for (final app in allConfirmed) {'), isTrue);
+      expect('for (final app in allConfirmed) {'.allMatches(l).length, 2, reason: '출근 집계 · 근태 확인 두 루프 모두 같은 로스터');
       expect(l.contains('AttendanceReviewHelper.requiresReviewNow('), isTrue);
     });
 
@@ -479,7 +484,7 @@ void main() {
       for (final t in ['지각', '미출근', '미퇴근']) {
         expect(i.contains(t), isFalse, reason: '$t breakdown은 dialog의 역할');
       }
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('permission 게이트 유지', () {
       // [HOME-V2-08D.3] 근태 tap이 issue row로 옮겨졌다 — 게이트는 같다.
@@ -487,20 +492,26 @@ void main() {
       expect(i.contains('canManageWorkers'), isTrue);
       final ops = _bodyOf(home, 'Widget _buildTodayOps(');
       expect(ops.contains('canManageWorkers'), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('ERROR != ZERO 유지', () {
       final l = _bodyOf(home, 'Future<void> _loadTodayAttendance(');
-      expect(l.contains('_todayCheckedIn      = null'), isTrue);
-      expect(l.contains('_todayNeedsAttention = null'), isTrue);
-      final m = _bodyOf(home, 'Widget? _buildTodayAttendanceLine(');
-      expect(m.contains('출근 현황을 불러오지 못했습니다'), isTrue);
+      // [F1] 대입 정렬 공백이 바뀌었다(필드가 늘어 열 맞춤 폭 변경) — 같은 대입을 공백 무관으로 본다.
+      final catchAt = l.lastIndexOf('} catch (e) {');
+      expect(catchAt, isNot(-1));
+      final onError = l.substring(catchAt);
+      expect(RegExp(r'_todayCheckedIn\s+= null').hasMatch(onError), isTrue);
+      expect(RegExp(r'_todayNeedsAttention\s+= null').hasMatch(onError), isTrue);
+      // [F1 · 판정304b] 실패 표시는 오늘의 근무 카드의 출퇴근 기록 자리 — `출근 현황을 불러오지 못했습니다` → `출퇴근 기록을 불러오지 못했어요`.
+      final ops = _bodyOf(home, 'Widget _buildTodayOps(');
+      expect(ops.indexOf('if (_todayCheckedIn == null || _todayCheckedOut == null) {'),
+          lessThan(ops.indexOf('출퇴근 기록을 불러오지 못했어요')), reason: 'null(실패)이면 0 대신 실패 문구');
     });
 
     test('empty 표현을 바꾸지 않았다 (별도 카드 없음)', () {
       final m = _bodyOf(home, 'Widget? _buildTodayAttendanceLine(');
       expect(m.contains('근태 확인이 필요 없어요'), isFalse);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('AH-V2-03 staffing 계약 유지', () {
       expect(home.contains('hasUsableData'), isTrue);

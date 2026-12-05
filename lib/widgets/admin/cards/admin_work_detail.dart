@@ -87,7 +87,7 @@ class _WorkDetailRowState extends State<WorkDetailRow> {
     if (oldWidget.work != widget.work) _buildNow = StaffingClock.now();
   }
 
-  // [F293-WAGE-01 · 판정293 §8] 실근무 표시 = 하루 예상과 같은 분 계산(종료 = 시작 → 24시간으로 말하지 않음 · 서식 그대로).
+  // 실근무 표시 = 하루 예상과 같은 분 계산(종료 = 시작 → 24시간으로 말하지 않음 · 서식 그대로).
   String get _netWorkTimeStr {
     final net = ExpectedDailyWage.netMinutesOf(
         widget.work.startTime, widget.work.endTime, widget.work.breakMinutes);
@@ -100,7 +100,7 @@ class _WorkDetailRowState extends State<WorkDetailRow> {
   /// 급여 한 줄 — 시급이면 공용 문구(`ExpectedWageText.combined`), 아니면 예전 '일급 N원'(붙임 공백 그대로).
   String _wageLine() {
     final c = ExpectedWageText.combined(_expected);
-    // [F294-WAGE-01 · C294-WAGE-C] 알려진 비시급 단가 누락(0 이하)은 '0원' 대신 '급여 확인 필요'.
+    // 알려진 비시급 단가 누락(0 이하)은 '0원' 대신 '급여 확인 필요'.
     if (c == null) return '${widget.work.wageTypeLabel} ${ExpectedWageText.rawWage(widget.work.wage)}';
     // 조각 안의 띄어쓰기만 붙임 공백(U+00A0)으로 — 예전 '시급 N원' 과 같은 방식(낱말 묶음 표지는 넣지 않는다:
     //   보이는 글자 그대로 찾을 수 있어야 한다 · e2_invited_reader IR-7).
@@ -111,7 +111,7 @@ class _WorkDetailRowState extends State<WorkDetailRow> {
   DateTime? get _effectiveDeadline => widget.work.applicationDeadline;
 
   // 급여 색상
-  // [DU1 구현73 S023/S035] 시급=초록·일급=주황이라 녹색(확정·충원)·주황(부족·마감) 의미색과 겹쳤다 —
+  // 시급=초록·일급=주황이라 녹색(확정·충원)·주황(부족·마감) 의미색과 겹쳤다 —
   //   시급/일급은 앞의 라벨이 말한다. 대표 패턴(S041 업무 카드·S073 일정 카드)처럼 임금은 브랜드색 하나. 마감은 회색 그대로.
   Color _wageColor(bool isClosed) {
     if (isClosed) return AppColors.grey600;
@@ -175,7 +175,7 @@ class _WorkDetailRowState extends State<WorkDetailRow> {
                   ResponsiveHelper.spacing(context, 12),
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: AppColors.surface,
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: AppColors.grey200),
                 ),
@@ -594,14 +594,14 @@ class _WorkDetailRowState extends State<WorkDetailRow> {
         vertical: ResponsiveHelper.spacing(context, 2),
       ),
       decoration: BoxDecoration(
-        color: AppColors.infoBg,
+        color: AppColors.brandSurface, // [R6 J36] 모집중 = 진행 → brand(대표 12-04 · 공고 표와 같은 토큰)
         borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
         '모집중',
         style: ResponsiveHelper.tinyStyle(
           context,
-          color: AppColors.infoDark,
+          color: AppColors.brand,
         ),
       ),
     );

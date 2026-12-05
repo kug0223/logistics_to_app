@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // DS-08B.4 ID-CARD-ACCESS-WINDOW-AND-RENEWAL-GRANT
@@ -26,7 +27,7 @@ const _v1 = '2026-08-21-v1';
 const _v2 = '2026-09-12-v2';
 const _windowMs = 7 * 24 * 60 * 60 * 1000;
 
-String _source() => File(_indexPath).readAsStringSync();
+String _source() => readRepoSource(_indexPath);
 
 String _codeOf(String body) => body
     .split('\n')
@@ -540,14 +541,20 @@ void main() {
       // [AUD-2 G-1c · server_295/296] 소속·권한 판정을 공통 helper(srvIdCardAuthorizedBusinesses)로 옮겼다 —
       //   URL 발급은 그 helper 로 '지금 소속' 사업장을 정하고, SubAdmin 은 그 안에서 members.canManageWage 로 본다.
       //   예전 핀: URL 본문에 'permissions?.canManageWage' 직접 등장. 권한 축(급여 권한)은 그대로다.
-      expect(signedUrl.contains('srvIdCardAuthorizedBusinesses(request.auth.uid'), isTrue);
+      // [R2-T2] 호출자 uid = requireAuth(request)(common/guard.ts · request.auth.uid).
+      expect(signedUrl.contains('const authUid = requireAuth(request);'), isTrue);
+      expect(signedUrl.contains('srvIdCardAuthorizedBusinesses(authUid'), isTrue);
       final authz = _between(source, 'async function srvIdCardAuthorizedBusinesses(',
           'async function srvIdCardGrantBusinessOf(');
-      expect(authz.contains('m.data()?.permissions?.canManageWage === true'), isTrue);
+      // [R6-T2 J04] 후보마다 공용 판정표(srvDecideBizAuthz · 현재 멤버 행 + perm canManageWage) — 축(급여 권한)은 그대로.
+      expect(authz.replaceAll(RegExp(r'\s+'), ' ').contains('memberExists: m.exists, memberData: m.data(), }, {perm: "canManageWage"}'), isTrue);
+      expect(File('functions/src/common/guard.ts').readAsStringSync()
+          .contains('const flags = (docs.memberData?.permissions as Record<string, boolean> | undefined) ?? {};'), isTrue);
       expect(authz.contains('canManageWorkers'), isFalse);
       expect(signedUrl.contains('canManageWorkers'), isFalse);
       final bank = _codeOf(_callableBody(source, 'callableGetBankbookSignedUrl'));
-      expect(bank.contains('permissions?.canManageWage'), isTrue);
+      // [R6-T2 J05] 통장사본도 같은 축 — 공용 인가(perm canManageWage)가 members.permissions 를 읽는다.
+      expect(bank.contains('await authorizeBusiness(callerUid, callerBizId, {perm: "canManageWage"});'), isTrue);
     });
 
     test('통장사본 로직이 그대로다', () {
@@ -591,13 +598,12 @@ void main() {
     });
 
     test('DS-03 홈 진입점은 건드리지 않았다', () {
-      final home = File('lib/screens/user/user_home_screen.dart').readAsStringSync();
+      final home = readRepoSource('lib/screens/user/user_home_screen.dart');
       // [R7-P2-1] 홈이 UserHomeReads 경계를 타므로 이름이 바뀌었다 —
       //   경계가 같은 조회로 이어지는지까지 확인한다(계약은 그대로).
       expect(home.contains('pendingIdCardRequests('), isTrue);
       expect(
-          File('lib/screens/user/user_home_reads.dart')
-              .readAsStringSync()
+          readRepoSource('lib/screens/user/user_home_reads.dart')
               .contains('getPendingIdCardRequestsForUser'),
           isTrue);
       expect(home.contains('MyRequestsDialog.show('), isTrue);

@@ -26,11 +26,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// 주석을 지운 코드만 — 주석 문구가 바뀌어도 깨지지 않게.
@@ -154,7 +155,8 @@ void main() {
       final code = _codeOf(_cf);
       final body =
           _between(code, 'export const callableSaveSeal = onCall(', '\n);\n');
-      expect(body.contains('const uid = request.auth.uid'), isTrue);
+      expect(body.contains('const uid = requireAuth(request)'), isTrue); // [R4-T2] 공용 장치 — 돌려주는 값이 request.auth.uid
+      expect(File('functions/src/common/guard.ts').readAsStringSync().contains('return request.auth.uid;'), isTrue);
       expect(body.contains('db.collection("users").doc(uid).update('), isTrue);
       expect(body.contains('targetUid'), isFalse,
           reason: '다른 사람의 날인을 등록할 수 있으면 법적 서명 주체가 흔들린다');

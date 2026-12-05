@@ -6,9 +6,11 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'fcm_token_revoker.dart';
+import 'fcm_token_registrar.dart';
+import '../api/alfit_api.dart';
 import '../screens/common/notification_screen.dart';
 import '../screens/contract/contract_sign_screen.dart';
 import '../screens/user/my_applications_screen.dart';
@@ -187,6 +189,12 @@ class FCMService {
       // 3. FCM 토큰 저장 — 권한 거부 시 저장하지 않음 (불필요한 FCM 발송 비용 방지)
       //   [.69] 이전 계정의 기기 토큰 폐기가 남아 있으면 먼저 끝낸다 — 못 끝내면 이번에는 등록하지 않는다
       //   (같은 토큰이 두 계정에 붙으면 이전 계정 알림이 이 기기로 온다). 다음 로그인·앱 시작이 다시 시도한다.
+      // [N3R · 판정303r] 이 로그인의 FCM 세션 — 등록·해제 요청에 싣는다(서버가 세대·세션으로 수락 순서를 정한다).
+      //   세대는 기기에 저장한 단조 값이다. 늦게 끝난(낡은) 초기화는 세션을 남기지 않는다.
+      final fcmSession = await _nextFcmSession();
+      if (stale()) return;
+      _fcmSession = fcmSession;
+
       final revokeSettled = await _revoker.settle(timeout: _kRevokeWait);
       PerfLog.mark('fcm.revoke.settled', () => {'ok': revokeSettled});
       if (stale()) return;
@@ -372,33 +380,50 @@ class FCMService {
     }
   }
 
-  /// FCM 토큰 업데이트
+  /// FCM 토큰 등록 — [N3 · AUD-11] 서버 callable(callableRegisterFcmToken) 단일 writer.
+  ///   멀티 디바이스(최대 5) · 하위 호환 단일 필드 · 갱신 시각 · **다른 계정에서 같은 토큰 제거**는 서버가 한 거래로 한다.
+  ///   앱은 users 문서의 토큰 필드를 직접 쓰지 않는다(fcm_token_registrar.dart).
+  ///   호출 시점의 세션·uid 를 묶는다 — 로그아웃·계정 전환 뒤 늦은 등록(getToken·onTokenRefresh)은 보내지 않는다.
   Future<void> _updateToken(String token) async {
-    if (_currentUserId == null) return;
-
-    try {
-      // 멀티 디바이스 지원 — fcmTokens 배열에 현재 토큰 추가 (최대 5개 유지)
-      final userRef = FirebaseFirestore.instance.collection('users').doc(_currentUserId);
-      await FirebaseFirestore.instance.runTransaction((tx) async {
-        final snap = await tx.get(userRef);
-        if (!snap.exists) return;
-        final tokens = List<String>.from(snap.data()?['fcmTokens'] as List? ?? []);
-        if (!tokens.contains(token)) {
-          tokens.add(token);
-          // 최대 5개 유지 (오래된 토큰부터 제거)
-          if (tokens.length > 5) tokens.removeRange(0, tokens.length - 5);
-        }
-        tx.update(userRef, {
-          'fcmTokens': tokens,
-          'fcmToken': token,             // 하위 호환용 — 마지막 토큰 단일 필드도 유지
-          'fcmTokenUpdatedAt': FieldValue.serverTimestamp(),
-        });
-      });
-      debugPrint('✅ FCM 토큰 저장 완료');
-    } catch (e) {
-      debugPrint('❌ FCM 토큰 저장 실패: $e');
-    }
+    final uid = _currentUserId;
+    final fcmSession = _fcmSession;
+    if (uid == null || fcmSession == null) return;
+    final session = _session;
+    final ok = await _tokenRegistrar.register(
+      token,
+      expectUid: uid,
+      session: fcmSession,
+      stillValid: () => session == _session && _currentUserId == uid && identical(_fcmSession, fcmSession),
+    );
+    debugPrint(ok ? '✅ FCM 토큰 등록 완료' : 'ℹ️ FCM 토큰 등록 생략·실패 — 다음 로그인·토큰 갱신에서 다시 한다');
   }
+
+  /// [N3R] 이 로그인의 FCM 세션(initialize 가 만들고 clearToken 이 지운다).
+  FcmSession? _fcmSession;
+  static const String _kFcmSessionSeqKey = 'fcm_session_seq';
+
+  /// [N3R] 다음 세션 — 세대 = max(기기 저장값 + 1, 지금 ms) 를 저장하고 돌려준다. 저장소 실패여도 지금 ms 로 진행.
+  Future<FcmSession> _nextFcmSession() async {
+    SharedPreferences? prefs;
+    int? stored;
+    try {
+      prefs = await SharedPreferences.getInstance();
+      stored = prefs.getInt(_kFcmSessionSeqKey);
+    } catch (_) {}
+    // clock-ok: 세션 세대 고유값(기기 저장값 + 1 과 지금 ms 중 큰 값) — 고정 시계면 세대가 겹친다
+    final s = FcmSession.next(storedSeq: stored, nowMs: DateTime.now().millisecondsSinceEpoch);
+    try {
+      await prefs?.setInt(_kFcmSessionSeqKey, s.seq);
+    } catch (_) {}
+    return s;
+  }
+
+  late final FcmTokenRegistrar _tokenRegistrar = FcmTokenRegistrar(
+    // [R2-T2] 서버 호출 창구(A2) — 이름(register/unregister)으로 명세를 찾아 같은 10초 · 응답 data 그대로.
+    call: (name, data) => ApiTransport.instance.callRaw(ApiFns.all.firstWhere((f) => f.name == name), data,
+        timeout: const Duration(seconds: 10)),
+    authUid: () => FirebaseAuth.instance.currentUser?.uid,
+  );
 
   /// 포그라운드 메시지 처리
   void _handleForegroundMessage(RemoteMessage message) {
@@ -469,7 +494,7 @@ class FCMService {
     );
 
     await _localNotifications.show(
-      DateTime.now().microsecondsSinceEpoch.remainder(0x7FFFFFFF),
+      DateTime.now().microsecondsSinceEpoch.remainder(0x7FFFFFFF), // clock-ok: 로컬 알림 id 고유값
       title,
       body,
       details,
@@ -1073,14 +1098,6 @@ class FCMService {
     });
   }
 
-  /// 근무지 이탈 경고 로컬 알림 (출퇴근 화면 전용)
-  Future<void> showGeofenceAlert(String businessName) async {
-    await _showLocalNotification(
-      title: '근무지 이탈 감지',
-      body: '$businessName 근무지에서 벗어났습니다. 복귀 또는 퇴근 처리를 확인해주세요.',
-    );
-  }
-
   /// 로그아웃 시 토큰 삭제
   ///
   /// [.68] 구독·계정 상태는 네트워크를 기다리기 **전에** 정리한다. 예전에는 서버 응답 뒤(finally)에 정리했는데,
@@ -1093,6 +1110,9 @@ class FCMService {
   ///   폐기 전에 현재 토큰을 먼저 읽는다(폐기 뒤 새 토큰을 지우려 하지 않게).
   Future<bool> clearToken({Duration? networkTimeout, bool revokeDevice = false}) async {
     final uid = _currentUserId;
+    // [N3R] 이 세션으로 해제한다(서버가 그 세션을 닫는다 → 같은 세션의 늦은 등록·옛 세대 등록 거절).
+    final fcmSession = _fcmSession;
+    _fcmSession = null;
     // _currentUserId null 여부와 무관하게 구독은 항상 취소
     _tokenRefreshSub?.cancel();
     _tokenRefreshSub = null;
@@ -1122,21 +1142,17 @@ class FCMService {
     } catch (e) {
       debugPrint('⚠️ FCM 현재 토큰 확인 실패: $e');
     }
+    // [N3 · AUD-11] 해제도 서버 callable(callableUnregisterFcmToken) — 이 계정의 이 기기 토큰만 지운다
+    //   (다른 디바이스 토큰 유지 · 소유 색인은 주인이 이 계정일 때만 · 진행 중 등록을 먼저 기다림).
+    //   기기 토큰을 모르면 서버에 보낼 것이 없다 — 예전처럼 legacy 단일 필드를 통째로 지우면 다른 기기 값을 지울 수 있었다.
+    //   상한(networkTimeout)과 기기 폐기 병행은 그대로다. 실패해도 로그아웃은 계속된다(best-effort).
     Future<bool> removeToken() async {
-      if (uid == null) return false;
-      try {
-        final updates = <String, dynamic>{'fcmToken': FieldValue.delete()};
-        if (currentToken != null) {
-          // 현재 디바이스 토큰만 배열에서 제거 — 다른 디바이스 토큰은 유지
-          updates['fcmTokens'] = FieldValue.arrayRemove([currentToken]);
-        }
-        await bounded(FirebaseFirestore.instance.collection('users').doc(uid).update(updates));
-        debugPrint('✅ FCM 토큰 삭제 완료');
-        return currentToken != null;
-      } catch (e) {
-        debugPrint('❌ FCM 토큰 삭제 실패: $e');
-        return false;
-      }
+      final token = currentToken;
+      if (uid == null || token == null || fcmSession == null) return false;
+      final ok = await _tokenRegistrar.unregister(token,
+          expectUid: uid, session: fcmSession, timeout: networkTimeout);
+      debugPrint(ok ? '✅ FCM 토큰 해제 완료' : '⚠️ FCM 토큰 해제 미완료(best-effort)');
+      return ok;
     }
     final results = await Future.wait([
       removeToken(),

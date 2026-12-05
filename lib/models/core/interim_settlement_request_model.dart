@@ -13,7 +13,7 @@ class InterimSettlementRequestModel {
   static const String statusApproved  = 'APPROVED';
   static const String statusRejected  = 'REJECTED';
   static const String statusProcessed = 'PROCESSED'; // 실제 송금 완료
-  static const String statusCanceled  = 'CANCELED';  // [PAY-08] APPROVED 취소 (lock 해제)
+  static const String statusCanceled  = 'CANCELED';  // APPROVED 취소 (lock 해제)
 
   final String id;
   final String applicationId;
@@ -77,7 +77,7 @@ class InterimSettlementRequestModel {
     return InterimSettlementRequestModel.fromMap(raw as Map<String, dynamic>, doc.id);
   }
 
-  // [SCHEMA-09] 역직렬화 실패 격리 — 손상 문서 1건이 목록 전체 크래시 방지
+  // 역직렬화 실패 격리 — 손상 문서 1건이 목록 전체 크래시 방지
   static InterimSettlementRequestModel? tryFromFirestore(DocumentSnapshot doc) {
     try {
       return InterimSettlementRequestModel.fromFirestore(doc);
@@ -106,10 +106,10 @@ class InterimSettlementRequestModel {
       workerId:       d['workerId']      ?? '',
       workerName:     d['workerName']    ?? '',
       periodStart: d['periodStart'] != null
-          ? (d['periodStart'] as Timestamp).toDate().toLocal()
+          ? (d['periodStart'] as Timestamp).toDate()
           : (throw ArgumentError('InterimSettlementRequestModel: periodStart 누락 (id: $id)')),
       periodEnd: d['periodEnd'] != null
-          ? (d['periodEnd'] as Timestamp).toDate().toLocal()
+          ? (d['periodEnd'] as Timestamp).toDate()
           : (throw ArgumentError('InterimSettlementRequestModel: periodEnd 누락 (id: $id)')),
       attendanceIds: List<String>.from(d['attendanceIds'] as List? ?? []),
       requestedAmount:(d['requestedAmount'] as num?)?.toInt() ?? 0,
@@ -117,14 +117,14 @@ class InterimSettlementRequestModel {
       requestReason:  d['requestReason'],
       status:         d['status']        ?? statusPending,
       processedBy:    d['processedBy'],
-      processedAt:   (d['processedAt']   as Timestamp?)?.toDate().toLocal(),
-      scheduledTransferDate: (d['scheduledTransferDate'] as Timestamp?)?.toDate().toLocal(),
+      processedAt:   (d['processedAt']   as Timestamp?)?.toDate(),
+      scheduledTransferDate: (d['scheduledTransferDate'] as Timestamp?)?.toDate(),
       transferNote:   d['transferNote'],
       rejectReason:   d['rejectReason'],
       createdAt: d['createdAt'] != null
-          ? (d['createdAt'] as Timestamp).toDate().toLocal()
+          ? (d['createdAt'] as Timestamp).toDate()
           : (throw ArgumentError('InterimSettlementRequestModel: createdAt 누락 (id: $id)')),
-      updatedAt:     (d['updatedAt']     as Timestamp?)?.toDate().toLocal(),
+      updatedAt:     (d['updatedAt']     as Timestamp?)?.toDate(),
     );
   }
 
@@ -158,7 +158,7 @@ class InterimSettlementRequestModel {
   bool get isApproved  => status == statusApproved;
   bool get isRejected  => status == statusRejected;
   bool get isProcessed => status == statusProcessed;
-  bool get isCanceled  => status == statusCanceled; // [PAY-08]
+  bool get isCanceled  => status == statusCanceled; //
 
   String get statusLabel {
     switch (status) {
@@ -166,7 +166,7 @@ class InterimSettlementRequestModel {
       case statusApproved:  return '승인 (이체 대기)';
       case statusRejected:  return '거절';
       case statusProcessed: return '정산 완료';
-      case statusCanceled:  return '승인 취소'; // [PAY-08]
+      case statusCanceled:  return '승인 취소'; //
       default:              return status;
     }
   }

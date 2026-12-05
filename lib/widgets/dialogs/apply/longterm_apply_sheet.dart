@@ -23,6 +23,8 @@ import '../../work_type_icon.dart';
 import 'apply_work_dialog.dart' show ApplyDialogResult;
 import 'commitment_conflict.dart';
 import 'document_access_consent.dart';
+import '../../../time/time.dart';
+import '../../../presentation/money_format.dart' show Money;
 
 /// 장기공고 전용 지원 바텀시트
 ///
@@ -111,11 +113,10 @@ class _LongTermApplySheetState extends State<LongTermApplySheet> {
     if (_isNewPolicy) {
       // 신규: 근무 시작 가능기간 첫날이 속한 달의 1일
       final from = widget.to.workStartAvailableFrom!;
-      return DateTime(from.year, from.month, 1);
+      return Kst.monthStartDay(from); // [R6-B J27] 저장 시각 → KST 그 달 1일 키
     }
     // legacy: 기존 TO.date(=rangeStart) 기준
-    final d = widget.to.date;
-    return DateTime(d.year, d.month, 1);
+    return Kst.monthStartDay(widget.to.date); // [R6-B J27] 저장 시각 → KST 그 달 1일 키
   }
 
   DateTime? get _calendarLastDayNullable {
@@ -126,10 +127,10 @@ class _LongTermApplySheetState extends State<LongTermApplySheet> {
 
   // TableCalendar에 lastDay로 전달할 non-null 값 (null이면 먼 미래로 fallback)
   DateTime get _calendarLastDay =>
-      _calendarLastDayNullable ?? DateTime(DateTime.now().year + 5, 12, 31);
+      _calendarLastDayNullable ?? DateTime.utc(Kst.today().year + 5, 12, 31); // [R6-B J27] 먼 미래 대체값 = KST 연도 기준 키
 
   DateTime get _selectableStartDate {
-    final today = DateTime.now();
+    final today = AppClock.now();
     // 당일 지원 불가 — 최소 KST 내일부터
     final tomorrow = FormatHelper.toKstDate(today).add(const Duration(days: 1));
     if (_isNewPolicy) {
@@ -258,7 +259,7 @@ class _LongTermApplySheetState extends State<LongTermApplySheet> {
         _commitmentsKnown = true;
         _isLoadingConflicts = false;
       });
-    } catch (e) {
+    } catch (e) { // err-ok: J14 실패 = commitmentsKnown=false 보존 — 소비부가 '겹침 확인 불가' 문구를 낸다(빈 약속으로 접지 않음 · 판정 A)
       debugPrint('⚠️ 장기 지원 — 약속 목록 로드 실패: $e');
       if (!mounted) return;
       // 못 읽은 것을 "겹치는 약속이 없다" 로 바꾸지 않는다 — 판정은 unknown 이고
@@ -330,7 +331,7 @@ class _LongTermApplySheetState extends State<LongTermApplySheet> {
       var anyPolicyChanged = false;
       // [R7-PAYROLL-POLICY.4D] 기준 **없음**은 변경과도 다른 상태다.
       var anyPolicyUnavailable = false;
-      // [PERF-L45 · 판정291 §4] 업무별 지원을 차례로 기다리지 않고 **동시 최대 4개**로 보낸다(단기 다날짜 시트와 같은 상한).
+      // 업무별 지원을 차례로 기다리지 않고 **동시 최대 4개**로 보낸다(단기 다날짜 시트와 같은 상한).
       //   서버는 업무마다 그대로 재검증한다. 결과는 **고른 순서대로** 모아 아래 판정(첫 실패 사유 · 모름 · 기준 변경)을
       //   예전과 같은 순서로 한다. 한 건이 예외로 끝나도 다른 건을 버리지 않는다 — 그 건은 '결과 모름'이다
       //   (보냈는지 모르는 것을 실패로 말하지 않는다 · 예전에는 예외 한 번에 나머지 결과·이미 된 지원을 모두 잃었다).
@@ -564,7 +565,7 @@ class _LongTermApplySheetState extends State<LongTermApplySheet> {
                   child: Text(
                     periodLabel,
                     style: ResponsiveHelper.smallStyle(context, // [DU272] 배지 13(Standards 13~14)
-                        color: Colors.white, fontWeight: FontWeight.bold),
+                        color: AppColors.textOnDark, fontWeight: FontWeight.bold),
                   ),
                 ),
             ],
@@ -676,7 +677,7 @@ class _LongTermApplySheetState extends State<LongTermApplySheet> {
 
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.grey200),
       ),
@@ -777,7 +778,7 @@ class _LongTermApplySheetState extends State<LongTermApplySheet> {
     //   선택 불가 grey400(1.88) → textTertiary. 다른 달 날짜는 그대로(이번 달 정보가 아님).
     if (isSelected) {
       bgColor = AppColors.brand;
-      textColor = Colors.white;
+      textColor = AppColors.textOnDark;
       border = Border.all(color: AppColors.brand, width: 2);
     } else if (isOutside) {
       bgColor = Colors.transparent;
@@ -919,7 +920,7 @@ class _LongTermApplySheetState extends State<LongTermApplySheet> {
         children: [
           // 첫 줄: 라벨 + 배지
           //
-          // [R7-APPLICATION-LIFECYCLE.1C.2 CORRECTION] 라벨과 배지 둘 다 flex 가
+          // 라벨과 배지 둘 다 flex 가
           //   없어서 320dp × 배율 2.0 에서 **68px 넘쳤다**. 이번 phase 가 추가한
           //   이유 문구와 무관하게 이미 그랬다(LCA-R6 가 그것을 분리해 봤다).
           //   프로젝트 규칙대로 둘에 flex 를 준다 — 글자를 줄이거나 가리지 않는다.
@@ -950,7 +951,7 @@ class _LongTermApplySheetState extends State<LongTermApplySheet> {
                     child: Text(
                       periodLabel,
                       style: ResponsiveHelper.smallStyle(context, // [DU272] 배지 13
-                          color: Colors.white, fontWeight: FontWeight.bold),
+                          color: AppColors.textOnDark, fontWeight: FontWeight.bold),
                     ),
                   ),
                 ),
@@ -1009,7 +1010,7 @@ class _LongTermApplySheetState extends State<LongTermApplySheet> {
             : AppColors.textSecondary; // [DU272] 월급 grey600
     // [F293-WAGE-01] 시급 업무는 하루 예상(주) + 시급(보조) — 이 업무 1회 기준(장기 근무 전체 합이 아니다).
     final wageText = ExpectedWageText.combined(ExpectedDailyWage.forWorkDetail(work)) ??
-        '${work.wageType == 'hourly' ? '시급' : work.wageType == 'daily' ? '일급' : '월급'} ${FormatHelper.formatNumber(work.wage)}원';
+        '${work.wageType == 'hourly' ? '시급' : work.wageType == 'daily' ? '일급' : '월급'} ${Money.won(work.wage)}';
     final stacked = MediaQuery.textScalerOf(context).scale(10) >= 13;
     final wageLabel = Text(
       TextLayout.keepWords(wageText),
@@ -1029,7 +1030,7 @@ class _LongTermApplySheetState extends State<LongTermApplySheet> {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.grey200),
       ),
-      // [R7-APPLICATION-LIFECYCLE.1C.2 CORRECTION] 임금 Text 에 flex 가 없어서
+      // 임금 Text 에 flex 가 없어서
       //   320dp × 배율 2.0 에서 **68px 넘쳤다**(프로브로 생성자 체인 확인:
       //   Row ← Padding ← DecoratedBox ← … ← Column). 이번 phase 가 추가한
       //   이유 문구와 무관하게 이미 그랬다 — LCA-R6 이 그 사실을 분리해 본다.
@@ -1058,14 +1059,14 @@ class _LongTermApplySheetState extends State<LongTermApplySheet> {
                       .copyWith(fontWeight: FontWeight.w600),
                 ),
                 SizedBox(height: ResponsiveHelper.spacing(context, 2)),
-                // [DU272 r1] 시간은 '~' 뒤에서만 줄을 바꾼다 — 한 덩어리는 좁은 칸에서 '13:00 ~ 2/2:00' 으로 강제로 끊겼다
+                // 시간은 '~' 뒤에서만 줄을 바꾼다 — 한 덩어리는 좁은 칸에서 '13:00 ~ 2/2:00' 으로 강제로 끊겼다
                 Text(
                   TextLayout.range(work.startTime, work.endTime),
                   semanticsLabel: work.timeRange,
                   style: ResponsiveHelper.smallStyle(context,
                       color: AppColors.textSecondary),
                 ),
-                // [DU272 r1] 큰 글자(DU256 규칙)에서는 급여를 업무 정보 아래로 — 반 폭 칸에서 '12,0/00원' 으로 끊겼다
+                // 큰 글자(DU256 규칙)에서는 급여를 업무 정보 아래로 — 반 폭 칸에서 '12,0/00원' 으로 끊겼다
                 if (stacked) ...[
                   SizedBox(height: ResponsiveHelper.spacing(context, 4)),
                   wageLabel,
@@ -1172,7 +1173,7 @@ class _LongTermApplySheetState extends State<LongTermApplySheet> {
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(
-                        color: Colors.white, strokeWidth: 2),
+                        color: AppColors.textOnDark, strokeWidth: 2),
                   )
                 // [DU272] 비활성 문구는 이유를 말한다 — grey400(1.62) → textSecondary, 낱말 단위
                 : Text(
@@ -1180,7 +1181,7 @@ class _LongTermApplySheetState extends State<LongTermApplySheet> {
                     semanticsLabel: ctaLabel,
                     textAlign: TextAlign.center,
                     style: ResponsiveHelper.bodyStyle(context).copyWith(
-                      color: canApply ? Colors.white : AppColors.textSecondary,
+                      color: canApply ? AppColors.textOnDark : AppColors.textSecondary,
                       fontWeight: FontWeight.bold,
                     ),
                   ),

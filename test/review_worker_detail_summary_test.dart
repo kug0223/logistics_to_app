@@ -21,6 +21,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:ALfit/models/core/attendance_model.dart';
 import 'package:ALfit/widgets/dialogs/monthly_review_dialog.dart';
+import 'support/api_source.dart';
+import 'support/server_source.dart';
 
 class _FakeApp extends Fake
     with MockPlatformInterfaceMixin
@@ -53,8 +55,7 @@ const kNewServer = <String, Object?>{
   'lateCount': 1,
 };
 
-String _code(String p) => File(p)
-    .readAsStringSync()
+String _code(String p) => readRepoSource(p)
     .split('\n')
     .where((l) => !l.trimLeft().startsWith('//'))
     .join('\n');
@@ -175,11 +176,16 @@ void main() {
   group('WRS-WIRE 배선', () {
     test('W-1 근로자 상세는 서버 요약을 해석기로 읽고, 근무일을 정시로 넘기지 않는다', () {
       final s = _code('lib/widgets/dialogs/worker_detail_dialog.dart');
-      expect(s, contains('AttendanceModel.parseWorkerReviewSummary(cfResult.data)'));
+      // [R3-T2] 창구(AlfitApi) 응답은 Map 그 자체 — `(cfResult)` 가 옛 `(cfResult.data)` 와 같은 값을 해석기에 넘긴다.
+      expect(s.contains('AttendanceModel.parseWorkerReviewSummary(cfResult.data)') ||
+          s.contains('AttendanceModel.parseWorkerReviewSummary(cfResult)'), isTrue);
       expect(s, isNot(contains('normalAttendanceDays: workDaysInMonth')));
       expect(s, isNot(contains("cfResult.data['confirmedWorkDayCount']")));
+      expect(s, isNot(contains("cfResult['confirmedWorkDayCount']")));
       // 권한 경로는 그대로 — 요약 함수만 부른다(raw 근태 callable 로 우회하지 않는다)
-      final start = s.indexOf("httpsCallable('callableGetWorkerReviewSummary'");
+      final start = apiCallForms('callableGetWorkerReviewSummary')
+          .map(s.indexOf)
+          .firstWhere((i) => i >= 0, orElse: () => -1);
       expect(start, greaterThan(0));
       final around = s.substring(start - 1500, start + 1500);
       expect(around, isNot(contains('callableGetAdminAttendances')));
@@ -200,7 +206,10 @@ void main() {
           reason: '구 앱이 읽는 confirmedWorkDayCount 의 뜻은 바꾸지 않는다');
       expect(body, contains('srvIsActualFinalizedWork(st, d.get("wageStatus"))'));
       expect(body, contains('summaryVersion: 2'));
-      expect(body, contains('perms?.canManageTo !== true && perms?.canManageWorkers !== true'));
+      // [R6-T2 J01] 기존 OR(canManageTo 또는 canManageWorkers)을 공용 인가 anyPerm 으로 — 판정표가 둘 중 하나만 있어도 통과.
+      expect(body.replaceAll(RegExp(r'\s+'), ' '), contains('anyPerm: ["canManageTo", "canManageWorkers"],'));
+      expect(File('functions/src/common/guard.ts').readAsStringSync(),
+          contains('if (any.length > 0 && !any.some((p) => flags[p] === true)) {'));
       expect(body, isNot(contains('...d.data()')), reason: 'raw 근태를 돌려주지 않는다');
     });
   });

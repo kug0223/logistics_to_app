@@ -4,6 +4,7 @@
  * [판정297 §2 기존 오염 retry] callableRetryVoidFailedApplications — contractId 만 받아 서버가 대상 파생·검증(F296-56 CH3).
  *   S296V_EXPECT_OLD=1 이면 이전 원문에서 결함(좌석 미반납)을 재현한다(retry callable 은 이전 원문에 없다).
  */
+const {readServerSource} = require('./support/server_source');
 const {test} = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
@@ -92,7 +93,7 @@ test('V3 정상 동치 — 이미 voided 면 멱등(카운터 변화 0) · 완�
 
 test('S1 syncTOStats — retry:true 선언 · 일시 오류는 다시 던짐 · 영구 오류는 기록 뒤 ACK', async () => {
   if (OLD) return;
-  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+  const src = readServerSource();
   assert.ok(/export const syncTOStats = onDocumentWritten\(\s*\{document: "applications\/\{applicationId\}", region: "asia-northeast3", retry: true\}/.test(src));
   base();
   const ev = {params: {applicationId: 'a1'}, data: {before: {data: () => ({status: 'CONFIRMED', toId: 't1', slotId: 's1'})},

@@ -42,9 +42,10 @@ void main() {
       expect(m.formattedBusinessNumber, equals('987-65-43210'));
     });
 
-    test('10자리 미만 → 그대로 반환', () {
+    // [R6 닫기 · J33 수정 적용] 모델은 공용 DisplayFormat.businessNumber 에 위임 — 부분 입력은 공용 하이픈 모양(5자리 '123-45-').
+    test('10자리 미만 → 공용 표시 모양(J33)', () {
       final m = _make(businessNumber: '12345');
-      expect(m.formattedBusinessNumber, equals('12345'));
+      expect(m.formattedBusinessNumber, equals('123-45-'));
     });
 
     test('10자리 초과 → 그대로 반환', () {

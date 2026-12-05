@@ -5,7 +5,9 @@ import '../../models/core/to_model.dart';
 import '../../models/core/work_detail_model.dart';
 import '../../services/firestore_service.dart';
 import '../../services/tax_identity_service.dart';
+import '../../services/to_lookup.dart';
 import '../../services/work_type_guide_resolver.dart';
+import '../../time/time.dart';
 
 /// [R7-P2-2 후속 P22-D] 공고 상세가 **화면을 만들 때** 나가는 읽기 경계.
 ///
@@ -24,10 +26,16 @@ class JobPostingReads {
     required this.workTypeCatalog,
     required this.applicationOnce,
     this.taxStatus = TaxIdentityService.loadStatus,
-    this.now = DateTime.now,
+    this.now = AppClock.now,
+    this.toLookup,
   });
 
   final Future<({TOModel? to, bool failed})> Function(String toId) toOrFailure;
+
+  /// 같은 공고 읽기 — 못 읽은 **이유**(권한 거절 / 일시 실패)까지.
+  ///   production 은 `FirestoreService.getTOLookup`. null 이면(예전 모양만 준 시험 대역) [toOrFailure] 결과를
+  ///   [TOLookup.fromLegacy] 로 읽는다 — 못 읽음 = 일시 실패(예전 화면 의미 그대로).
+  final Future<TOLookup> Function(String toId)? toLookup;
   final Future<List<WorkDetailModel>> Function(String toId) workDetails;
   final Future<BusinessModel?> Function(String businessId) businessById;
 
@@ -52,8 +60,9 @@ class JobPostingReads {
     final svc = service ?? FirestoreService();
     return JobPostingReads(
       toOrFailure: svc.getTOOrFailure,
+      toLookup: svc.getTOLookup,
       workDetails: svc.getWorkDetails,
-      businessById: svc.getBusinessById,
+      businessById: svc.getBusinessByIdOrThrow, // [R6 J14] 실패는 던짐 — 공고 상세가 사업장 칸만 '확인 불가 · 다시 시도'
       slots: (toId, {bool visibleOnly = true}) =>
           svc.getSlots(toId, visibleOnly: visibleOnly),
       myApplications: svc.getMyApplications,
@@ -64,7 +73,7 @@ class JobPostingReads {
   }
 }
 
-/// [L33 · 탭 분석 §3-7] 공고 상세의 업무 안내 원천(catalog) TTL 캐시 — 사업장 id 단위.
+/// 공고 상세의 업무 안내 원천(catalog) TTL 캐시 — 사업장 id 단위.
 ///
 ///   catalog 는 사업장의 업무 유형 기준 정보다(지원 가능 여부·정원·임금 판정에 쓰지 않는다 — 아이콘·안내 연결만).
 ///   같은 사업장 공고를 연달아 열 때마다 workTypes 를 페이지로 다시 읽던 것을 [ttl] 안에서는 재사용한다.
@@ -73,7 +82,7 @@ class JobPostingReads {
 ///   · 사업장이 업무 유형을 바꾸면 최대 [ttl] 동안 옛 안내가 보일 수 있다(판정 영향 0).
 class WorkTypeCatalogTtlCache {
   WorkTypeCatalogTtlCache({this.ttl = const Duration(minutes: 5), DateTime Function()? now})
-      : _now = now ?? DateTime.now;
+      : _now = now ?? AppClock.now;
 
   static final WorkTypeCatalogTtlCache shared = WorkTypeCatalogTtlCache();
 

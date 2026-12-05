@@ -1,4 +1,4 @@
-/// [R7-P3-2 P32-X2] TO 한도 설정 화면이 **값을 읽을 때** 나가는 두 경계.
+/// TO 한도 설정 화면이 **값을 읽을 때** 나가는 두 경계.
 ///
 /// 전역 기본값(`settings/app_config`)과 관리자 목록(`callableGetBusinessAdmins`)뿐이다.
 /// 저장(`maxActiveTOPerBusiness` 쓰기 · `callableSetAdminTOLimit`)은 **넣지 않는다** —
@@ -7,7 +7,8 @@
 library;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+
+import '../../api/alfit_api.dart';
 
 class ToLimitReads {
   const ToLimitReads({
@@ -30,13 +31,8 @@ class ToLimitReads {
           return doc.data();
         },
         businessAdminsRaw: () async {
-          final callable =
-              FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-                  .httpsCallable('callableGetBusinessAdmins',
-                      options: HttpsCallableOptions(
-                          timeout: const Duration(seconds: 30)));
-          final result = await callable.call<Map<String, dynamic>>({});
-          return (result.data['admins'] as List?) ?? const [];
+          final result = await AlfitApi.instance.business.getBusinessAdmins({});
+          return (result['admins'] as List?) ?? const [];
         },
       );
 }

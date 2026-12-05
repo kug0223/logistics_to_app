@@ -6,6 +6,7 @@ import '../../../../theme/app_colors.dart';
 import '../../../../widgets/pickers/date_picker_bottom_sheet.dart';
 import 'to_section_container.dart';
 import '../../../../utils/toast_helper.dart';
+import '../../../../time/time.dart';
 
 
 /// TO 날짜 선택 공통 위젯 (당근 스타일)
@@ -72,11 +73,12 @@ class TODateSelector extends StatefulWidget {
 class _TODateSelectorState extends State<TODateSelector> {
   static const int _maxFutureDays = 60;
 
-  DateTime _focusedDay = DateTime.now();
+  // [R6 J27 D11] 이 선택기의 날짜 축 = 근무일 키(`DateTime.utc(y, m, d)` · 성분 = KST 달력일). 보이는 달도 KST 오늘에서.
+  DateTime _focusedDay = Kst.today();
   bool _isCalendarExpanded = true;
 
   // 범위 선택: 첫 번째 탭으로 시작점을 기억하고 그 날짜도 선택에 추가한다(onDateToggle).
-  //   두 번째 탭에서 시작점~끝 날짜 사이를 채운다. [DU1 구현51] 이전 주석의 '추가하지 않음' 은 실제 동작과 달랐다.
+  //   두 번째 탭에서 시작점~끝 날짜 사이를 채운다. 이전 주석의 '추가하지 않음' 은 실제 동작과 달랐다.
   DateTime? _rangeStart;
 
   String? _activeQuickSelect;
@@ -92,7 +94,7 @@ class _TODateSelectorState extends State<TODateSelector> {
   // 📅 읽기 전용 섹션
   // ============================================================
   Widget _buildReadOnlySection(BuildContext context) {
-    final now = DateTime.now();
+    final now = AppClock.now();
 
     String dateText;
     if (widget.isLongTerm && widget.contractPeriodType != null && widget.contractPeriodType != 'custom') {
@@ -124,7 +126,7 @@ class _TODateSelectorState extends State<TODateSelector> {
     } else {
       dateText = '날짜 정보 없음';
     }
-    // [DU542b · 감사138 4-5] 수정 불가 안내 = 분기별 완전한 문장 1개(조사 보간 없음) — 수정 화면의 같은 뜻 줄은 지우고 이 한 곳만 남긴다.
+    // 수정 불가 안내 = 분기별 완전한 문장 1개(조사 보간 없음) — 수정 화면의 같은 뜻 줄은 지우고 이 한 곳만 남긴다.
     final lockNotice = widget.isLongTerm ? '공고 생성 후 계약 기간과 근무 요일은 변경할 수 없어요.' : '공고 생성 후 근무 날짜는 변경할 수 없어요.';
 
     return TOSectionContainer(
@@ -179,7 +181,7 @@ class _TODateSelectorState extends State<TODateSelector> {
               children: [
                 Icon(Icons.event_repeat, size: ResponsiveHelper.iconSize(context, 18), color: AppColors.grey600),
                 SizedBox(width: ResponsiveHelper.spacing(context, 8)),
-                // [DU1 구현48 C1 S031] 320·2.0 에서 요일 글이 줄지 않아 오른쪽으로 92px 넘쳤다 — 남은 폭 안에서 단어 단위 줄바꿈(문구 그대로)
+                // 320·2.0 에서 요일 글이 줄지 않아 오른쪽으로 92px 넘쳤다 — 남은 폭 안에서 단어 단위 줄바꿈(문구 그대로)
                 Expanded(
                   child: Text(
                     TextLayout.keepWords('근무 요일: ${widget.displayWorkDays!.join(', ')}'),
@@ -196,7 +198,7 @@ class _TODateSelectorState extends State<TODateSelector> {
               horizontal: ResponsiveHelper.spacing(context, 12),
               vertical: ResponsiveHelper.spacing(context, 8),
             ),
-            // [DU542 · DU542b] 수정 불가 안내 띠 = 읽기 전용 고정 제약 — 중립 면 · 선 · 회색 잠금 아이콘(감사138 4-4 · 크기 그대로) · 보조 글
+            // 수정 불가 안내 띠 = 읽기 전용 고정 제약 — 중립 면 · 선 · 회색 잠금 아이콘(감사138 4-4 · 크기 그대로) · 보조 글
             decoration: BoxDecoration(
               color: AppColors.grey100,
               borderRadius: BorderRadius.circular(8),
@@ -252,7 +254,7 @@ class _TODateSelectorState extends State<TODateSelector> {
   /// 확대 글자에서는 글 높이만큼 늘어난다(잘림 방지 — 고정 높이 아님).
   Widget _buildHeader(BuildContext context) {
 
-    // [DU1 구현50 C1 S030] 고정 높이(40 상당)였다 — 320·2.0 에서 범위 안내 글이 2줄(76px)을 필요로 하는데 32px 안에
+    // 고정 높이(40 상당)였다 — 320·2.0 에서 범위 안내 글이 2줄(76px)을 필요로 하는데 32px 안에
     //   갇혀 '11월 9일 (월) · 종' 까지만 보였다(종료 날짜를 탭하라는 안내 자체가 잘림). 최소 높이로 바꿔 글이 커지면 늘어난다.
     //   기본 배율은 두 상태 모두 최소 높이 안이라 전환 때 레이아웃이 흔들리지 않는다
     //   (50 = 안내 상자: 닫기 터치 48 + 테두리 1×2).
@@ -294,7 +296,7 @@ class _TODateSelectorState extends State<TODateSelector> {
                         text: TextSpan(
                           style: ResponsiveHelper.smallStyle(context, color: AppColors.textPrimary),
                           // [DU1 구현50] '종/료' 음절 끊김 — 단어 단위로 묶는다(문구 그대로)
-                          // [DU1 구현51 · 후속51 F51-1] keepWords 는 표시 전용 U+2060 을 넣는다 — 접근성 이름에는
+                          // keepWords 는 표시 전용 U+2060 을 넣는다 — 접근성 이름에는
                           //   제어문자 없는 원문을 semanticsLabel 로 따로 준다(표시·접근성 분리).
                           children: [
                             TextSpan(
@@ -509,8 +511,7 @@ class _TODateSelectorState extends State<TODateSelector> {
 
   /// 당근 스타일 캘린더
   Widget _buildCarrotStyleCalendar(BuildContext context) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = Kst.today(); // [R6 J27 D11] KST 오늘(근무일 키)
 
     return Container(
       decoration: BoxDecoration(
@@ -519,20 +520,20 @@ class _TODateSelectorState extends State<TODateSelector> {
         border: Border.all(color: AppColors.grey200),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
+            color: AppColors.shadow05,
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
         ],
       ),
-      // [DU1 구현52 F50-1] 7열 칸에 두 자리 날짜가 안 들어가면(확대 글자 — 320·2.0 에서 칸 36.7 에 '10111213' 처럼 붙었다)
+      // 7열 칸에 두 자리 날짜가 안 들어가면(확대 글자 — 320·2.0 에서 칸 36.7 에 '10111213' 처럼 붙었다)
       //   글자를 줄이지 않고 **날짜 목록**으로 배치를 바꾼다(한 줄 = 한 날짜, 전체 폭·최소 52). 기본 배율은 기존 7열 그대로.
       child: LayoutBuilder(builder: (c, cons) {
         final listMode = _needsDateList(c, cons.maxWidth);
         return Column(
           children: [
             _buildCalendarHeader(c),
-            // [DU1 구현53 F53-1] 월말을 시작으로 고른 뒤 다음 달로 넘기면 시작일이 이 달에 없어 탭 자리 안내가 사라졌다
+            // 월말을 시작으로 고른 뒤 다음 달로 넘기면 시작일이 이 달에 없어 탭 자리 안내가 사라졌다
             //   (머리 안내는 화면 위 밖). 시작일이 다른 달이면 월 제목 바로 아래에 시작일과 함께 안내한다.
             if (_rangeStart != null &&
                 (_rangeStart!.year != _focusedDay.year || _rangeStart!.month != _focusedDay.month))
@@ -546,7 +547,7 @@ class _TODateSelectorState extends State<TODateSelector> {
     );
   }
 
-  /// [DU1 구현52 F50-1] 날짜 칸(7열) 폭에 가장 넓은 두 자리 날짜가 좌우 여백과 함께 들어가는가 — 실제 글꼴·배율로 잰다.
+  /// 날짜 칸(7열) 폭에 가장 넓은 두 자리 날짜가 좌우 여백과 함께 들어가는가 — 실제 글꼴·배율로 잰다.
   bool _needsDateList(BuildContext context, double calendarWidth) {
     final cellW = (calendarWidth - ResponsiveHelper.spacing(context, 4) * 2) / 7;
     final tp = TextPainter(
@@ -559,13 +560,13 @@ class _TODateSelectorState extends State<TODateSelector> {
     return need > cellW;
   }
 
-  /// [DU1 구현52 F50-1] 확대 글자용 날짜 목록 — 고를 수 있는 날짜(오늘~60일)만, 한 줄 한 날짜.
+  /// 확대 글자용 날짜 목록 — 고를 수 있는 날짜(오늘~60일)만, 한 줄 한 날짜.
   ///   선택·범위(첫 탭 시작 → 두 번째 탭 끝) 규칙은 달력과 같은 `_handleDateTap` 을 쓴다.
   Widget _buildDateList(BuildContext context, DateTime today) {
-    final lastDay = DateTime(_focusedDay.year, _focusedDay.month + 1, 0).day;
+    final lastDay = Kst.lastDayOfMonth(_focusedDay.year, _focusedDay.month);
     final rows = <Widget>[];
     for (var day = 1; day <= lastDay; day++) {
-      final date = DateTime(_focusedDay.year, _focusedDay.month, day);
+      final date = DateTime.utc(_focusedDay.year, _focusedDay.month, day);
       final isPast = date.isBefore(today);
       final isTooFar = date.isAfter(today.add(const Duration(days: _maxFutureDays)));
       if (isPast || isTooFar) continue;
@@ -593,7 +594,7 @@ class _TODateSelectorState extends State<TODateSelector> {
     final isToday = _isSameDay(date, today);
     final label = FormatHelper.formatDateKorean(date);
     final primary = Theme.of(context).primaryColor;
-    // [DU542b · 감사138 4-1] 주말은 요일 조건일 뿐 오류 · 휴무 상태가 아니다 — 고르지 않은 날짜 글은 평일과 같은 textPrimary(선택 brand/흰 그대로)
+    // 주말은 요일 조건일 뿐 오류 · 휴무 상태가 아니다 — 고르지 않은 날짜 글은 평일과 같은 textPrimary(선택 brand/흰 그대로)
     final fg = isSelected ? AppColors.surface : AppColors.textPrimary;
     return Padding(
       padding: EdgeInsets.symmetric(vertical: ResponsiveHelper.spacing(context, 2)),
@@ -642,7 +643,7 @@ class _TODateSelectorState extends State<TODateSelector> {
     );
   }
 
-  /// [DU1 구현52 F50-2] 첫 탭 바로 아래에 끝 날짜 안내 — 머리의 안내가 탭 위치에서 화면 밖(위)에 떠 보이지 않았다.
+  /// 첫 탭 바로 아래에 끝 날짜 안내 — 머리의 안내가 탭 위치에서 화면 밖(위)에 떠 보이지 않았다.
   ///   접근성 이름은 머리 안내 하나로 충분하므로 이 시각 단서는 Semantics 에서 뺀다(중복 방지).
   Widget _buildInlineRangeHint(BuildContext context, {String? startLabel}) {
     return ExcludeSemantics(
@@ -689,7 +690,7 @@ class _TODateSelectorState extends State<TODateSelector> {
           IconButton(
             onPressed: () {
               setState(() {
-                _focusedDay = DateTime(_focusedDay.year, _focusedDay.month - 1, 1);
+                _focusedDay = DateTime.utc(_focusedDay.year, _focusedDay.month - 1, 1);
               });
             },
             icon: Container(
@@ -716,7 +717,7 @@ class _TODateSelectorState extends State<TODateSelector> {
           IconButton(
             onPressed: () {
               setState(() {
-                _focusedDay = DateTime(_focusedDay.year, _focusedDay.month + 1, 1);
+                _focusedDay = DateTime.utc(_focusedDay.year, _focusedDay.month + 1, 1);
               });
             },
             icon: Container(
@@ -749,7 +750,7 @@ class _TODateSelectorState extends State<TODateSelector> {
                   entry.value,
                   style: ResponsiveHelper.smallStyle(context).copyWith(
                     fontWeight: FontWeight.bold,
-                    color: AppColors.grey600, // [DU542b · 감사138 4-1] 요일 머리 7칸 같은 중립(주말 빨강 없음 · app_calendar 요일 머리와 같은 토큰)
+                    color: AppColors.grey600, // 요일 머리 7칸 같은 중립(주말 빨강 없음 · app_calendar 요일 머리와 같은 토큰)
                   ),
                 ),
               ),
@@ -762,8 +763,8 @@ class _TODateSelectorState extends State<TODateSelector> {
 
   /// 날짜 그리드
   Widget _buildDateGrid(BuildContext context, DateTime today) {
-    final firstDayOfMonth = DateTime(_focusedDay.year, _focusedDay.month, 1);
-    final lastDayOfMonth = DateTime(_focusedDay.year, _focusedDay.month + 1, 0);
+    final firstDayOfMonth = DateTime.utc(_focusedDay.year, _focusedDay.month, 1);
+    final lastDayOfMonth = DateTime.utc(_focusedDay.year, _focusedDay.month + 1, 0);
     final firstWeekday = firstDayOfMonth.weekday % 7;
 
     final daysInMonth = lastDayOfMonth.day;
@@ -778,7 +779,7 @@ class _TODateSelectorState extends State<TODateSelector> {
       if (dayOffset < 0 || dayOffset >= daysInMonth) {
         currentRow.add(Expanded(child: SizedBox(height: ResponsiveHelper.spacing(context, 44))));
       } else {
-        final date = DateTime(_focusedDay.year, _focusedDay.month, dayOffset + 1);
+        final date = DateTime.utc(_focusedDay.year, _focusedDay.month, dayOffset + 1);
         currentRow.add(Expanded(child: _buildDateCell(context, date, today)));
       }
 
@@ -790,7 +791,7 @@ class _TODateSelectorState extends State<TODateSelector> {
           ),
         );
         currentRow = [];
-        // [DU1 구현52 F50-2] 범위 시작일이 든 주 바로 아래에 끝 날짜 안내(탭한 자리에서 보이게)
+        // 범위 시작일이 든 주 바로 아래에 끝 날짜 안내(탭한 자리에서 보이게)
         final weekStartOffset = i - 6 - firstWeekday;
         if (_rangeStart != null &&
             _rangeStart!.year == _focusedDay.year &&
@@ -852,7 +853,7 @@ class _TODateSelectorState extends State<TODateSelector> {
       textColor = AppColors.surface;
     } else {
       backgroundColor = Colors.transparent;
-      // [DU542b · 감사138 4-1] 고를 수 있고 고르지 않은 날 — 주말도 평일과 같은 글(지난/불가 grey300 · 선택 brand 분기가 먼저)
+      // 고를 수 있고 고르지 않은 날 — 주말도 평일과 같은 글(지난/불가 grey300 · 선택 brand 분기가 먼저)
       textColor = AppColors.textPrimary;
     }
 
@@ -887,7 +888,7 @@ class _TODateSelectorState extends State<TODateSelector> {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.7),
+                    color: AppColors.textOnDark.withValues(alpha: 0.7),
                     width: 2,
                   ),
                 ),
@@ -1036,7 +1037,7 @@ class _TODateSelectorState extends State<TODateSelector> {
             child: Text(
               label,
               style: ResponsiveHelper.bodyStyle(context).copyWith(
-                color: isSelected ? Colors.white : AppColors.grey700,
+                color: isSelected ? AppColors.textOnDark : AppColors.grey700,
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
               ),
             ),
@@ -1051,7 +1052,7 @@ class _TODateSelectorState extends State<TODateSelector> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // [DU549 · 감사138 F138-DATESELECTOR-B-LAYOUT] 제목과 필수 표지가 한 줄에 다 안 들어가면(좁은 화면 · 큰 글자) 표지를 다음 줄로 내린다.
+        // 제목과 필수 표지가 한 줄에 다 안 들어가면(좁은 화면 · 큰 글자) 표지를 다음 줄로 내린다.
         //   이전 Row 는 오른쪽으로 39px 넘쳐 표지가 화면 밖으로 나갔다. 글 · 글자 크기 · 색 · 간격 6 그대로 — 넉넉하면 이전과 같은 한 줄.
         Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -1140,7 +1141,7 @@ class _TODateSelectorState extends State<TODateSelector> {
   }
 
   Future<void> _selectWorkStartDate(BuildContext context, {required bool isFrom}) async {
-    final now = DateTime.now();
+    final now = AppClock.now();
     final minDate = isFrom ? now : (widget.workStartAvailableFrom ?? now);
     final picked = await DatePickerBottomSheet.show(
       context: context,
@@ -1186,7 +1187,7 @@ class _TODateSelectorState extends State<TODateSelector> {
             vertical: ResponsiveHelper.spacing(context, 10),
           ),
           decoration: BoxDecoration(
-            // [DU542b · 감사138 4-2] 값이 있는 칸 = 흰 면 · border 선(두께 2 그대로) · textPrimary 값 — brand 강조는 날짜 시트에서 지금 고르는 칸에만
+            // 값이 있는 칸 = 흰 면 · border 선(두께 2 그대로) · textPrimary 값 — brand 강조는 날짜 시트에서 지금 고르는 칸에만
             color: date != null ? AppColors.surface : AppColors.grey50,
             border: Border.all(
               color: AppColors.border,
@@ -1217,12 +1218,12 @@ class _TODateSelectorState extends State<TODateSelector> {
     final picked = await DatePickerBottomSheet.show(
       context: context,
       initialDate: isStart
-          ? (widget.rangeStart ?? DateTime.now())
-          : (widget.rangeEnd ?? widget.rangeStart ?? DateTime.now()),
+          ? (widget.rangeStart ?? AppClock.now())
+          : (widget.rangeEnd ?? widget.rangeStart ?? AppClock.now()),
       title: isStart ? '계약 시작일' : '계약 종료일',
       subtitle: isStart ? '근무 시작 날짜를 선택하세요' : '근무 종료 날짜를 선택하세요',
-      minDate: isStart ? DateTime.now() : (widget.rangeStart ?? DateTime.now()),
-      maxDate: DateTime.now().add(const Duration(days: 365)),
+      minDate: isStart ? AppClock.now() : (widget.rangeStart ?? AppClock.now()),
+      maxDate: AppClock.now().add(const Duration(days: 365)),
     );
 
     if (picked != null) {
@@ -1241,7 +1242,7 @@ class _TODateSelectorState extends State<TODateSelector> {
       builder: (context, constraints) {
         final buttonWidth = (constraints.maxWidth - 48) / 7;
 
-        // [DU601b · 판정145 F138-DATESELECTOR-B-LAYOUT] 큰 글자(B 320 · 2.0)에서 요일 글자 줄(약 49)이 칸(약 30)보다 커서 잘리고 겹쳐 보였다('월' → '워').
+        // 큰 글자(B 320 · 2.0)에서 요일 글자 줄(약 49)이 칸(약 30)보다 커서 잘리고 겹쳐 보였다('월' → '워').
         //   렌더와 같은 글 · 스타일 · 배율로 요일 글자 상자를 재서 칸에 들어가면 예전과 같은 한 줄 7칸(같은 Row 를 그대로 돌려준다),
         //   안 들어가면 글자 상자에 맞춘 같은 모양 칸을 여러 줄로 놓는다(칸 사이 · 줄 사이 8 = 예전 칸 사이 · 숨김 · 글자 축소 · 말줄임 0).
         final labelStyle = DefaultTextStyle.of(context).style.merge(ResponsiveHelper.subtitleStyle(context).copyWith(fontWeight: FontWeight.bold));
@@ -1271,7 +1272,7 @@ class _TODateSelectorState extends State<TODateSelector> {
                 width: side,
                 height: side,
                 decoration: BoxDecoration(
-                  // [DU542b · 감사138 4-1] 고르지 않은 요일 7칸 = grey100 · textPrimary(주말 errorBg/error 없음 · 고른 요일 brand/흰 그대로)
+                  // 고르지 않은 요일 7칸 = grey100 · textPrimary(주말 errorBg/error 없음 · 고른 요일 brand/흰 그대로)
                   color: isSelected ? Theme.of(context).primaryColor : AppColors.grey100,
                   borderRadius: BorderRadius.circular(12),
                   boxShadow: isSelected
@@ -1413,8 +1414,7 @@ class _TODateSelectorState extends State<TODateSelector> {
 
   /// 빠른 선택 처리 (토글 방식)
   void _handleQuickSelect(String id) {
-    final today = DateTime.now();
-    final todayNormalized = DateTime(today.year, today.month, today.day);
+    final todayNormalized = Kst.today(); // [R6 J27 D11] KST 오늘(근무일 키)
 
     setState(() => _rangeStart = null);
 

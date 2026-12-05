@@ -72,7 +72,7 @@ class UpcomingLegalItem {
         itemId: id,
         version: version,
         effectiveAt: ms is int
-            ? DateTime.fromMillisecondsSinceEpoch(ms).toLocal()
+            ? DateTime.fromMillisecondsSinceEpoch(ms)
             : null,
       ));
     }
@@ -138,9 +138,8 @@ class LegalReadiness {
   /// 않는다 — 사용자가 만든 상태가 아니고, 발행이 아직 새 경로를 거치지
   /// 않았다면 모든 사용자가 그 상태라 제품이 멈춘다.
   /// 서버가 같은 규칙을 갖고 있고, 이 값은 UX 선반영일 뿐이다.
+  // J42 유지(R6-B): 앱 호출 0 이나 PP-TERMS-GATE(새 약속만 차단) 활성화 대기 정본 규칙 — 법무 HOLD 해소 전 활성화 0 · 시험이 규칙을 고정.
   bool get blocksNewCommitment =>
       status == LegalReadinessStatus.reconsentRequired;
 
-  /// 이번에 사용자가 다시 봐야 하는 항목들.
-  List<String> get attentionItems => [...reconsentRequired, ...legacyUnknown];
 }

@@ -43,6 +43,7 @@ import 'package:ALfit/widgets/calendar/schedule_card.dart';
 
 import 'support/du1_vq_capture.dart';
 import 'support/visible_text.dart';
+import 'package:ALfit/time/app_clock.dart'; // [F2]
 
 class _FakeApp extends Fake with MockPlatformInterfaceMixin implements FirebaseAppPlatform {
   @override
@@ -104,7 +105,9 @@ void main() {
   });
 
   // ── KST 날짜 고정 ──
-  final now = DateTime.now();
+  // [F2 · 시한폭탄: Q=오늘+1·U=+2 같은 표시 월 전제가 매달 말 2일간(12-30·12-31) 깨진다.
+  //   화면은 AppClock·Kst 로 오늘을 잰다 → 달 중간 KST 정오로 고정, fixture·시작/종료 일자 검사도 같은 시계]
+  final now = DateTime.utc(2026, 12, 10, 3);
   final kNow = now.toUtc().add(const Duration(hours: 9));
   DateTime kstMidnight(int plus) => DateTime.utc(kNow.year, kNow.month, kNow.day + plus).subtract(const Duration(hours: 9));
   final qDate = kstMidnight(1);
@@ -186,6 +189,8 @@ void main() {
     (id: 'S073-SCHEDULE-CONFIRMED-AVAILABILITY-FAILURE-RETRY-W', w: 360.0, h: 780.0, s: 1.0),
   ]) {
     testWidgets('${c.id} 일정 ${c.w.toInt()}×${c.h.toInt()}@${c.s} — 확정 유지·가능일만 실패→실제 재시도→복구', (t) async {
+      AppClock.fixForTest(now); // [F2 · 시한폭탄 — 고정 시계]
+      addTearDown(AppClock.resetForTest);
       await t.runAsync(vqLoadFonts);
       calls.clear();
       appGates.clear();
@@ -212,7 +217,7 @@ void main() {
         // ignore: avoid_print
         print(l);
       }
-      final kStart = DateTime.now().toUtc().add(const Duration(hours: 9));
+      final kStart = AppClock.now().toUtc().add(const Duration(hours: 9));
       out('${c.id} 실행 local=${DateTime.now().toIso8601String()} utc=${DateTime.now().toUtc().toIso8601String()} tz=${now.timeZoneName}(${now.timeZoneOffset}) · KST now=${_kst(DateTime.now())}');
       out('   Q=$qKey(${_kst(qDate)}) U=$uKey(${_kst(uDate)}) · Q 근무 ${appQ.id}/${appQ.toId}/${appQ.workDetailId} 상하차 09:00~13:00 "$kBizName"');
       expect(kQ.month == kNow.month && kU.month == kNow.month, isTrue, reason: 'Q/U 가 같은 표시 월(월 경계면 사전 재고정 필요)');
@@ -526,7 +531,7 @@ void main() {
 
       // ── 종료선 ──
       await frames(10);
-      final kEnd = DateTime.now().toUtc().add(const Duration(hours: 9));
+      final kEnd = AppClock.now().toUtc().add(const Duration(hours: 9));
       expect(DateTime(kEnd.year, kEnd.month, kEnd.day), DateTime(kNow.year, kNow.month, kNow.day), reason: '종료까지 같은 KST 일자');
       out('최종 calls=$calls · seam=$seamLog · KST 종료=${_kst(DateTime.now())}');
       expect(calls, expectedFinal, reason: '최종 논리 seam 5 · 채널 차단 0');

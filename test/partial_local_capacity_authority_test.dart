@@ -32,6 +32,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/models/core/work_detail_data.dart';
 import 'package:ALfit/models/ui/capacity_load_state.dart';
 import 'package:ALfit/models/ui/invite_capacity_state.dart';
+import 'support/app_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // fixture — §4 의 synthetic 시나리오 (DEV 사용자 데이터 조작 아님)
@@ -115,7 +116,7 @@ Surface surfaceOf(CapacityLoadState cap, {bool isClosed = false}) {
   );
 }
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readAppSource(p);
 String _codeOf(String d) => d
     .split('\n')
     .where((l) => !l.trimLeft().startsWith('//'))

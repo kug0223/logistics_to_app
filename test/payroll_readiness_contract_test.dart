@@ -13,11 +13,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -278,7 +279,8 @@ void main() {
     });
 
     test('28 §26 — canManageWage 권한이다', () {
-      expect(refresh, contains('perms.canManageWage'));
+      // [R6-T2 J01] 관계 + canManageWage = 공용 인가 한 줄.
+      expect(refresh, contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageWage"});'));
       expect(refresh, isNot(contains('canManageWorkers')));
       expect(refresh, isNot(contains('canManageTo')));
     });

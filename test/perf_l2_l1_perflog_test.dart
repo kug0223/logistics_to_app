@@ -8,13 +8,14 @@
 //            FCM 초기화의 늦은 continuation 은 로그아웃 뒤 아무것도 쓰지 않는다(세션 가드)
 //   L1       버전 판정 전 사용자 문서 읽기만 미리 · 판정 뒤 같은 uid·시효 안에서 1회 소비
 import 'dart:async';
-import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart' show User;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/app_source.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import 'package:ALfit/models/core/user_model.dart';
@@ -76,8 +77,8 @@ UserModel _worker() => UserModel(
       createdAt: DateTime(2026, 1, 1),
     );
 
-String _code(String p) => File(p)
-    .readAsStringSync()
+// [R5-T1 분할] part 로 나뉜 파일(user_provider 등)도 한 덩어리로 읽는다.
+String _code(String p) => readAppSource(p)
     .replaceAll('\r\n', '\n')
     .split('\n')
     .where((l) => !l.trimLeft().startsWith('//'))
@@ -305,7 +306,7 @@ void main() {
 
     test('UP-4 소스 — 부가 초기화 비대기 · 필수 판정 뒤 해제 · main 은 판정 전 읽기만', () {
       final up = _code('lib/providers/user_provider.dart');
-      final load = _bodyOf(up, 'Future<void> _loadUserData(String uid)');
+      final load = _bodyOf(up, 'Future<void> _loadUserDataImpl(String uid)');
       expect(load.contains('await FCMService().initialize'), isFalse);
       expect(load.contains('await fcmFuture'), isFalse);
       expect(load.contains('await Future.wait(['), isFalse);

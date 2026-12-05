@@ -94,9 +94,6 @@ class AppColors {
   /// 보라 배경색 (연한 보라)
   static const Color purpleBg = Color(0xFFF3E5F5);       // purple[50]
 
-  /// 보라 연한색 (보조 배경)
-  static const Color purpleLight = Color(0xFFCE93D8);    // purple[200]
-
   /// 보라 기본색
   static const Color purple = Color(0xFF9C27B0);         // purple
 
@@ -176,7 +173,6 @@ class AppColors {
   /// 대기중
   static const Color pending = warning;
   static const Color pendingBg = warningBg;
-  static const Color pendingDark = warningDark;
   
   /// 확정됨
   static const Color confirmed = success;
@@ -185,13 +181,10 @@ class AppColors {
   
   /// 거절됨
   static const Color rejected = error;
-  static const Color rejectedBg = errorBg;
-  static const Color rejectedDark = errorDark;
   
   /// 취소됨 / 마감
   static const Color canceled = grey500;
   static const Color canceledBg = grey100;
-  static const Color canceledDark = grey700;
   
   // --- 예약/스케줄 ---
 
@@ -210,15 +203,12 @@ class AppColors {
   
   /// 출근 완료
   static const Color checkedIn = success;
-  static const Color checkedInBg = successBg;
   
   /// 퇴근 완료
   static const Color checkedOut = purple;
-  static const Color checkedOutBg = purpleBg;
   
   /// 미출근
   static const Color notCheckedIn = warning;
-  static const Color notCheckedInBg = warningBg;
   
   // ═══════════════════════════════════════════════════════════
   // 🎨 공통 UI 색상
@@ -242,12 +232,6 @@ class AppColors {
   
   /// 표면 (카드, 다이얼로그)
   static const Color surface = Color(0xFFFFFFFF);
-  
-  /// 카드 배경
-  static const Color cardBackground = Color(0xFFFFFFFF);
-  
-  /// 입력 필드 배경
-  static const Color inputBackground = grey50;
   
   /// 비활성 배경
   static const Color disabledBackground = grey100;
@@ -347,15 +331,6 @@ class AppColors {
   
   // --- 아이콘 ---
   
-  /// 활성 아이콘
-  static const Color iconActive = grey700;
-  
-  /// 비활성 아이콘
-  static const Color iconInactive = grey400;
-  
-  /// 흰색 아이콘 (어두운 배경용)
-  static const Color iconOnDark = Color(0xFFFFFFFF);
-  
   // --- 구분선 ---
   
   /// 기본 구분선
@@ -369,8 +344,6 @@ class AppColors {
   // ═══════════════════════════════════════════════════════════
 
   // --- 초록 중간 단계 ---
-  static const Color successSoft    = Color(0xFF81C784);  // green[300]
-  static const Color successFaded   = Color(0xFF66BB6A);  // green[400]
   static const Color successMedium  = Color(0xFF43A047);  // green[600]
   static const Color successDeep    = Color(0xFF1B5E20);  // green[900]
 
@@ -380,9 +353,7 @@ class AppColors {
   static const Color infoDeep       = Color(0xFF0D47A1);  // blue[900]
 
   // --- 주황 중간 단계 ---
-  static const Color warningExtraLight = Color(0xFFFFE0B2); // orange[100]
   static const Color warningSoft    = Color(0xFFFFB74D);  // orange[300]
-  static const Color warningFaded   = Color(0xFFFFA726);  // orange[400]
   static const Color warningMedium  = Color(0xFFFB8C00);  // orange[600]
   static const Color warningDeep    = Color(0xFFEF6C00);  // orange[800]
   static const Color warningDarkest = Color(0xFFE65100);  // orange[900]
@@ -390,7 +361,6 @@ class AppColors {
   // --- 빨강 중간 단계 ---
   static const Color errorFaded     = Color(0xFFEF5350);  // red[400]
   static const Color errorMedium    = Color(0xFFE53935);  // red[600]
-  static const Color errorDeep      = Color(0xFFB71C1C);  // red[900]
 
   // --- 근무 유형 색상 팔레트 (AddWorkTypeSheet 색상 선택기) ---
   static const Color workTypeBlue      = Color(0xFF1565C0);  // blue[800]
@@ -410,9 +380,7 @@ class AppColors {
   static const Color gold           = Color(0xFFFFD700);  // 순금 (신뢰도 점수 최고등급)
   static const Color amberLight     = Color(0xFFFFD54F);  // amber[300]
   static const Color amber          = Color(0xFFFFC107);  // amber[500]
-  static const Color amberMedium    = Color(0xFFFFB300);  // amber[600]
   static const Color amberDark      = Color(0xFFFFA000);  // amber[700]
-  static const Color yellowDark     = Color(0xFFFBC02D);  // yellow[700]
 
   // --- 황색 경고 배너 (미서명 계약서 등) ---
   static const Color yellowWarnBg     = Color(0xFFFFF3CD);  // 배경
@@ -420,117 +388,57 @@ class AppColors {
   static const Color yellowWarnDark   = Color(0xFF856404);  // 아이콘·버튼
   static const Color yellowWarnText   = Color(0xFF664D03);  // 텍스트
 
+  // --- [R6-T2 · J38] 목적별 토큰 — 예전 인라인 값과 ARGB 가 정확히 같다(Colors.black.withValues(alpha: a) 의 toARGB32) ---
+  // 그림자(검정 · alpha 보존)
+  static const Color shadow03 = Color(0x08000000);  // black alpha 0.03
+  static const Color shadow04 = Color(0x0A000000);  // black alpha 0.04
+  static const Color shadow05 = Color(0x0D000000);  // black alpha 0.05
+  static const Color shadow06 = Color(0x0F000000);  // black alpha 0.06
+  static const Color shadow08 = Color(0x14000000);  // black alpha 0.08
+  static const Color shadow10 = Color(0x1A000000);  // black alpha 0.1
+  static const Color shadow12 = Color(0x1F000000);  // Colors.black12
+  static const Color shadow15 = Color(0x26000000);  // black alpha 0.15
+  static const Color shadow18 = Color(0x2E000000);  // 로그인 카드 그림자
+  static const Color shadow20 = Color(0x33000000);  // black alpha 0.2
+  // 어두운 덮개(scrim · alpha 보존)
+  static const Color scrim30 = Color(0x4D000000);   // black alpha 0.3(로딩 덮개)
+  static const Color scrim45 = Color(0x73000000);   // Colors.black45
+  static const Color scrim54 = Color(0x8A000000);   // Colors.black54
+  static const Color scrim60 = Color(0x99000000);   // black alpha 0.6(사진 위 닫기 버튼 바탕 · R6-A J38)
+  // [R6-C1 · J38] 공고 사진 위 덮개 — 예전 Colors.black.withValues(alpha: a) 와 toARGB32 같음(alpha 8비트 = round(a·255))
+  static const Color scrim28 = Color(0x47000000);   // black alpha 0.28(마감 공고 사진 흐림 덮개)
+  static const Color scrim35 = Color(0x59000000);   // black alpha 0.35(공고 사진 위 뒤로 버튼 바탕)
+  static const Color scrim40 = Color(0x66000000);   // black alpha 0.4(공고 사진 위·아래 그라데이션 끝)
+  static const Color scrim55 = Color(0x8C000000);   // black alpha 0.55(공고 사진 장수 배지 바탕)
+  // 이미지 뷰어(전체 화면 검정 바탕)
+  static const Color imageViewerBg = Color(0xFF000000);       // Colors.black
+  static const Color imageViewerBarrier = Color(0xDD000000);  // Colors.black87
+  // 어두운 바탕 위 흐린 흰색
+  static const Color textOnDarkMuted54 = Color(0x8AFFFFFF);   // Colors.white54
+  static const Color textOnDarkMuted60 = Color(0x99FFFFFF);   // 스플래시 보조 글자
+  // 스켈레톤(다크 모드)
+  static const Color skeletonDarkBase = Color(0xFF2A2A2A);
+  static const Color skeletonDarkHighlight = Color(0xFF3A3A3A);
+  // [R6-C1 · J38] 목적별 — 예전 인라인 값과 ARGB 같음
+  static const Color selectFieldFill = Color(0xFFF7F8FA);     // 선택 시트 검색 입력 바탕 · 섹션 머리 띠(app_select_field)
+  static const Color imagePlaceholderBg = Color(0xFFEEF4FD);  // 공고 사진 자리표시 연파랑(실제 사진 아님 표시)
+  static const Color signaturePen = Color(0xFF000000);        // 서명 펜(Colors.black · 내보낸 서명 이미지 잉크)
+  static const Color shadeMixTarget = Color(0xFF000000);      // 의미색 어둡게 섞기 끝값(Colors.black · styled_dialog shade)
+  static const Color tintMixTarget = Color(0xFFFFFFFF);       // 의미색 밝게 섞기 끝값(Colors.white · styled_dialog shade)
+  // 온보딩 강조 그라데이션
+  static const Color onboardingGradientStart = Color(0xFF1E88E5);
+  static const Color onboardingGradientEnd = Color(0xFF1565C0);
+  // 배지 그라데이션(배지 종류별 시작·끝)
+  static const Color badgeAmberStart = Color(0xFFFFCA28);
+  static const Color badgeGreenStart = Color(0xFF66BB6A);
+  static const Color badgeGreenEnd = Color(0xFF1B5E20);
+  static const Color badgePurpleStart = Color(0xFFBA68C8);
+  static const Color badgePurpleEnd = Color(0xFF6A1B9A);
+  static const Color badgeBlueStart = Color(0xFF42A5F5);
+  static const Color badgeBlueEnd = Color(0xFF0D47A1);
+
   // ═══════════════════════════════════════════════════════════
   // 🛠️ 헬퍼 메서드
   // ═══════════════════════════════════════════════════════════
   
-  /// 상태에 따른 배경색 반환
-  static Color getStatusBackground(String status) {
-    switch (status.toUpperCase()) {
-      case 'PENDING':
-        return pendingBg;
-      case 'CONFIRMED':
-      case 'CONTRACT_PENDING':
-        return confirmedBg;
-      case 'REJECTED':
-        return rejectedBg;
-      case 'CANCELED':
-      case 'AUTO_CANCELED':
-      case 'CLOSED':
-        return canceledBg;
-      default:
-        return grey100;
-    }
-  }
-
-  /// 상태에 따른 텍스트/아이콘 색상 반환
-  static Color getStatusColor(String status) {
-    switch (status.toUpperCase()) {
-      case 'PENDING':
-        return pendingDark;
-      case 'CONFIRMED':
-      case 'CONTRACT_PENDING':
-        return confirmedDark;
-      case 'REJECTED':
-        return rejectedDark;
-      case 'CANCELED':
-      case 'AUTO_CANCELED':
-      case 'CLOSED':
-        return canceledDark;
-      default:
-        return grey700;
-    }
-  }
-  
-  /// 근무 유형에 따른 색상 반환
-  static Color getJobTypeColor(String jobType) {
-    switch (jobType.toLowerCase()) {
-      case 'short':
-      case 'short_term':
-      case 'flex':
-        return shortTermDark;
-      case 'long':
-      case 'long_term':
-      case 'contract':
-        return longTermDark;
-      default:
-        return infoDark;
-    }
-  }
-
-  /// 근무 유형에 따른 배경색 반환
-  static Color getJobTypeBackground(String jobType) {
-    switch (jobType.toLowerCase()) {
-      case 'short':
-      case 'short_term':
-      case 'flex':
-        return shortTermBg;
-      case 'long':
-      case 'long_term':
-      case 'contract':
-        return longTermBg;
-      default:
-        return infoBg;
-    }
-  }
-  
-  /// 그라데이션 생성 헬퍼
-  static LinearGradient getGradient(Color color, {double opacity = 0.1}) {
-    return LinearGradient(
-      colors: [
-        color.withValues(alpha: opacity),
-        color.withValues(alpha: opacity * 0.5),
-      ],
-    );
-  }
-  
-  /// 성공 그라데이션
-  static LinearGradient get successGradient => LinearGradient(
-    colors: [successBg, successLight.withValues(alpha: 0.3)],
-  );
-  
-  /// 경고 그라데이션
-  static LinearGradient get warningGradient => LinearGradient(
-    colors: [warningBg, warningLight.withValues(alpha: 0.3)],
-  );
-  
-  /// 에러 그라데이션
-  static LinearGradient get errorGradient => LinearGradient(
-    colors: [errorBg, errorLight.withValues(alpha: 0.3)],
-  );
-  
-  /// 정보 그라데이션
-  static LinearGradient get infoGradient => LinearGradient(
-    colors: [infoBg, infoLight.withValues(alpha: 0.3)],
-  );
-  
-  /// 보라 그라데이션
-  static LinearGradient get purpleGradient => LinearGradient(
-    colors: [purpleBg, purpleLight.withValues(alpha: 0.3)],
-  );
-
-  /// 틸 그라데이션 (장기·계약 근무)
-  static LinearGradient get tealGradient => LinearGradient(
-    colors: [tealBg, tealLight.withValues(alpha: 0.3)],
-  );
 }

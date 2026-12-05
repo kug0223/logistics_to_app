@@ -47,6 +47,7 @@ import 'package:ALfit/theme/role_theme.dart';
 import 'package:ALfit/utils/identity_identifier.dart';
 import 'package:ALfit/utils/text_layout.dart';
 
+import 'package:ALfit/time/app_clock.dart'; // [F2]
 import 'support/du1_vq_capture.dart';
 import 'support/visible_text.dart'; // [impl_21] TextLayout 문구는 보이는 글자로 찾는다
 
@@ -360,7 +361,8 @@ void main() {
   final env = Platform.environment;
   final meta = env['CP05_META'] ?? '';
   final after = phase == 'after';
-  test('CP05 실행 조건', () {
+  // [F2 · E] DU 캡처 전용 실행 조건 — DU1_VQ_PHASE 없으면 건너뜀(장면 시험은 일반 스위트에서도 그대로 돈다)
+  test('CP05 실행 조건', skip: !const {'before', 'after'}.contains(vqPhase) ? '[F2] DU 캡처 전용 — DU1_VQ_PHASE 없으면 건너뜀' : null, () {
     expect(phase == 'before' || phase == 'after', isTrue, reason: 'DU1_VQ_PHASE=before|after');
     expect(env['DU1_VQ_DATE'], '2026-11-12', reason: '실행일(실제 시각 구간의 날짜)');
     expect((env['DU1_VQ_RUN'] ?? '').isNotEmpty, isTrue);
@@ -370,6 +372,10 @@ void main() {
     expect(now.timeZoneOffset, const Duration(hours: 9), reason: '기기 offset +09:00');
   });
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  // [F2 · 시한폭탄] 고정 날짜 fixture(열림 11-16 이후 · 종료 11-09 이전)는 실행 구간 2026-11-12 KST 02:30–21:30 에서만 분기가 같다
+  //   (머리말 §2). 화면의 '지금'(AppClock)을 그 구간 안(11-12 12:00 KST)으로 고정한다 — 실제 날짜가 지나 multi 가 깨졌다.
+  setUp(() => AppClock.fixForTest(DateTime.utc(2026, 11, 12, 3)));
+  tearDown(AppClock.resetForTest);
   setUpAll(() async {
     FirebasePlatform.instance = _FakeCore();
     await Firebase.initializeApp();

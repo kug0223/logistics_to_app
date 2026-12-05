@@ -46,11 +46,12 @@ import 'package:ALfit/models/core/application_model.dart';
 import 'package:ALfit/models/core/business_model.dart';
 import 'package:ALfit/utils/posting_readiness_reason.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _code(String s) => s
@@ -323,8 +324,10 @@ void main() {
       expect(offer.contains('srvAssertAttendancePolicyConfirmed(offerBizData)'),
           isTrue, reason: '관리자가 능동적으로 새 조건을 제시하는 writer 다');
       // 사업장 문서는 권한 검증에서 이미 읽는다 — 추가 읽기를 만들지 않는다.
-      expect(offer.contains('bizData: offerBizData} =\n      await assertBizAdmin('),
+      // [R6-T2 J01] 권한 검증(공용 인가)이 돌려준 사업장 문서를 그대로 쓴다.
+      expect(offer.contains('const offerAuthz = await authorizeBusiness(callerUid, offerBizId, {perm: "canManageTo"});'),
           isTrue);
+      expect(offer.contains('const offerBizData = offerAuthz.bizData;'), isTrue);
     });
 
     test('GATE-10 기존 확정 근무·급여는 이 gate 에 걸리지 않는다', () {

@@ -13,6 +13,7 @@
 //     · 로컬 성분(`getFullYear/getMonth/getDate`)을 쓰는 식은 TZ 에 끌려간다.
 //     · 두 저장 관례(KST 자정 instant / DATE_ONLY UTC 자정) 모두에서 같은 키.
 'use strict';
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -141,7 +142,7 @@ t('TZ2 같은 순간인데 TZ 마다 다른 날짜가 나온다', () => {
 
 console.log('\n── SRC guard 식이 소스에 그대로 있다 ──');
 t('SRC1 LEAVE-GUARD 가 canonical owner 를 부른다 — 인라인 조립 0', () => {
-  const src = fs.readFileSync(SRC, 'utf8');
+  const src = readServerSource();
   const i = src.indexOf('// [LEAVE-GUARD]');
   assert.ok(i > 0, 'LEAVE-GUARD 블록을 찾지 못했다');
   // 창을 1400자로 잡으면 이웃 코드까지 먹는다 — 끝 마커로 경계를 조인다.
@@ -163,14 +164,16 @@ t('SRC1 LEAVE-GUARD 가 canonical owner 를 부른다 — 인라인 조립 0', (
 });
 
 t('SRC2 attendance writer 와 같은 키 포맷이다 — writer/reader parity', () => {
-  const src = fs.readFileSync(SRC, 'utf8');
-  // canonical writer (`callableCheckIn`) 는 아직 인라인 식을 쓴다.
-  //   값은 같다(아래 PAR1 이 behavioral 로 확인) — 식의 수렴은 잔여 과제다.
-  const w = src.indexOf('const workDateKST = new Date(workDateMs + KST_OFFSET_MS);');
+  const src = readServerSource();
+  // [R3·R4-T2] canonical writer(`callableCheckIn` 문서 id 날짜)는 KST 장치 kstYmdCompact 를 쓴다(인라인 식 수렴 끝).
+  //   장치 본문이 +9h 벽시계 성분과 월·일 두 자리 채움으로 만든다는 것까지 고정 — 값 대조는 아래 PAR1(옛 인라인 식).
+  const w = src.indexOf('const dateStr = kstYmdCompact(workDateMs);');
   assert.ok(w > 0, 'writer 의 KST 변환을 찾지 못했다');
-  assert.ok(src.includes('${workDateKST.getUTCFullYear()}'));
-  const pads = (src.match(/getUTCMonth\(\) \+ 1\)\.padStart\(2, "0"\)/g) || []).length;
-  assert.ok(pads >= 4, `zero padding 지점이 적다: ${pads}`);
+  const kst = fs.readFileSync(path.join(__dirname, '..', 'src', 'common', 'kst.ts'), 'utf8');
+  assert.ok(/function kstYmdCompact\(t: SrvInstant\): string \{\r?\n  const w = kstWall\(t\);\r?\n  return `\$\{w\.year\}\$\{srvKstPad2\(w\.month\)\}\$\{srvKstPad2\(w\.day\)\}`;/
+      .test(kst), 'kstYmdCompact 본문이 바뀌었다');
+  assert.ok(kst.includes('const k = new Date(srvInstantMs(t) + SRV_KST_MS);'), 'kstWall 이 KST(+9h) 벽시계가 아니다');
+  assert.ok(kst.includes('const srvKstPad2 = (n: number): string => String(n).padStart(2, "0");'), '두 자리 채움이 바뀌었다');
 });
 
 t('PAR1 writer 인라인 식과 canonical owner 가 같은 값을 낸다', () => {

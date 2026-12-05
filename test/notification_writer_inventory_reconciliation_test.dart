@@ -29,11 +29,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _flat(String s) => s.replaceAll(RegExp(r'\s+'), ' ');
@@ -169,7 +170,10 @@ _Inventory _buildInventory(String raw) {
 
   // 2) raw callsite + 비-CREATE
   for (var i = 0; i < lines.length; i++) {
-    if (!lines[i].contains('collection("notifications")')) continue;
+    // [N2 · D296-FCM-01] 알림 문서 ref 를 경로 문자열(`users/${…}/notifications/${…}`)로 만드는 자리도 센다 —
+    //   trigger 가 이벤트 본문 ref(srvEventDocRef)를 쓰고 params 경로는 대체용 문자열로 넘긴다. 감시 범위를 좁히지 않는다.
+    final tmpl = lines[i].contains('/notifications/\${');
+    if (!lines[i].contains('collection("notifications")') && !tmpl) continue;
     final fn = _enclosingFn(lines, i);
     if (fn == 'srvPersistNotificationWithId') {
       nonCreates.add(_NonCreate(i + 1, fn, 'HELPER-SELF'));
@@ -177,7 +181,7 @@ _Inventory _buildInventory(String raw) {
     }
     final w = _win(lines, i, 10);
     final head = w.length > 170 ? w.substring(0, 170) : w;
-    if (RegExp(r'\.where\(|\.orderBy\(|\.limit\(\d').hasMatch(head)) {
+    if (!tmpl && RegExp(r'\.where\(|\.orderBy\(|\.limit\(\d').hasMatch(head)) {
       nonCreates.add(_NonCreate(i + 1, fn, 'READ'));
       continue;
     }
@@ -186,7 +190,7 @@ _Inventory _buildInventory(String raw) {
       continue;
     }
     // fcmSent update — 이 ref 로 create/set 을 하지 않는다.
-    if (lines[i].contains('.doc(notificationId)')) {
+    if (lines[i].contains('.doc(notificationId)') || tmpl) {
       final fnRe = RegExp(r'^(?:export const \w+|async function \w+|function \w+)');
       var s = 0;
       for (var k = i; k >= 0; k--) {
@@ -539,8 +543,30 @@ void main() {
     });
 
     test('INV-LOST-02 CLOSED 공고가 관리자 목록 탭에 있다', () {
-      final s = _src('lib/screens/business_admin/widgets/to_list_tab_bar.dart');
-      expect(s, contains('TOStatus.closed'));
+      // [A0] 옛 to_list_tab_bar(앱 미사용)는 삭제됐다 — 지금 관리자 공고 목록 탭은 workforce_list_view 다.
+      final s = _src('lib/screens/business_admin/workforce_management/workforce_list_view.dart');
+      expect(s, contains('_buildTab(controller, TOStatus.closed,'));
+    });
+  });
+
+  group('INV-N2 — 경로 문자열 알림 ref 도 분류된다 (D296-FCM-01)', () {
+    test('INV-N2-01 trigger 의 이벤트 ref 자리는 UPDATE-FCMSENT 로 남는다', () {
+      final site = inv.nonCreates.where((n) => n.kind == 'UPDATE-FCMSENT').toList();
+      expect(site.length, 1);
+      final lines = raw.split(RegExp(r'\r?\n'));
+      expect(lines[site.single.line - 1], contains('/notifications/'),
+          reason: 'fcmSent update 자리는 srvEventDocRef 의 대체 경로 문자열 줄이다');
+    });
+
+    test('INV-N2-02 경로 문자열 ref 로 set/create 하면 raw-in-TX 로 잡힌다(음성)', () {
+      const fake = 'export const evilWriter = onCall(async () => {\n'
+          '  const notifRef = db.doc(`users/\${uid}/notifications/\${id}`);\n'
+          '  await notifRef.set({title: "x"});\n'
+          '});\n';
+      final f = _buildInventory(fake);
+      expect(f.creates.map((c) => '${c.fn}:${c.path}').toList(), ['evilWriter:raw-in-TX']);
+      expect(f.nonCreates, isEmpty);
     });
   });
 }
+

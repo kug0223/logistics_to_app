@@ -93,13 +93,6 @@ class TermsConsentPlan {
   static bool isLocked(LegalTermsItem item, Map<String, StoredConsent> stored) =>
       isSatisfied(item, stored);
 
-  /// 사용자에게 물어야 하는 항목. 이미 동의한 것은 빠진다.
-  static List<LegalTermsItem> itemsNeedingChoice({
-    required List<LegalTermsItem> activeItems,
-    required Map<String, StoredConsent> stored,
-  }) =>
-      activeItems.where((i) => !isSatisfied(i, stored)).toList();
-
   /// 체크박스 초기값.
   ///
   /// **아직 받지 못한 동의는 필수든 선택이든 false 로 시작한다.** 기본 체크는

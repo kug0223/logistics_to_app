@@ -24,7 +24,6 @@
 //     ② 지원 현황이 LOADING 을 **먼저** 가른다 — 예전에는 로딩 중에도
 //        `검토중 0 · 확정 0` 을 그렸다.
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,6 +50,8 @@ import 'package:ALfit/screens/user/user_home_screen.dart';
 import 'package:ALfit/screens/user/user_tab_scope.dart';
 import 'support/checkin_contract_fixture.dart';
 import 'package:ALfit/services/payroll_correction_service.dart';
+import 'support/app_source.dart';
+import 'support/visible_text.dart'; // [F2]
 
 // ── Firebase 가짜 코어 ──────────────────────────────────────────────────
 class _FakeApp extends Fake
@@ -176,7 +177,7 @@ Future<void> _pumpHome(WidgetTester t, UserHomeReads reads) async {
 /// 화면에 실제로 그려진 문자열.
 List<String> _texts(WidgetTester t) => t
     .widgetList<Text>(find.byType(Text))
-    .map((w) => w.data ?? '')
+    .map((w) => visibleText(w.data ?? '')) // [F2 · keepWords(U+2060) 를 벗겨 보이는 글자로 비교]
     .where((s) => s.isNotEmpty)
     .toList();
 
@@ -229,7 +230,8 @@ void main() {
       final gate = Completer<List<ApplicationModel>>();
       await _pumpHome(t, _reads(apps: gate.future));
       // 첫 프레임 — 섹션 자리는 지키되 숫자를 주장하지 않는다.
-      expect(_texts(t).contains('지원 현황'), isTrue,
+      // [F2 · 섹션 제목이 '지원 현황' → '내 지원 현황'(user_home_hero.dart 섹션 title)]
+      expect(_texts(t).contains('내 지원 현황'), isTrue,
           reason: '섹션 자리는 지킨다');
       expect(_texts(t).join('\n').contains(_kEmpty), isFalse);
       expect(_texts(t).join('\n').contains(_kFirstApply), isFalse);
@@ -258,8 +260,7 @@ void main() {
   });
 
   group('[FE-C] 상태 계약이 소스에 적혀 있다', () {
-    String src() => File('lib/screens/user/user_home_screen.dart')
-        .readAsStringSync()
+    String src() => readAppSource('lib/screens/user/user_home_screen.dart')
         .replaceAll('\r\n', '\n');
 
     test('FE-7 `_isLoadingData` 는 true 로 시작한다', () {

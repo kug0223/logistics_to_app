@@ -7,11 +7,11 @@
 //   순서대로 부르면 닫힌 사업장에 CONFIRMED 가 생겼다. 세 writer 가 사업장을 읽지 않았다.
 //
 // 이 파일은 그 경계가 코드에 남아 있는지 고정한다(실행 검증은 위 스크립트).
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _read(String p) => File(p).readAsStringSync().replaceAll('\r\n', '\n');
+String _read(String p) => readRepoSource(p).replaceAll('\r\n', '\n');
 
 void main() {
   final cf = _read('functions/src/index.ts');
@@ -143,7 +143,11 @@ void main() {
     });
     test('SF-54 재실행 callable: 종료된 사업장에만, 소유자·슈퍼관리자', () {
       final cb = body('export const callableRetryBusinessArchiveCascade = onCall(', '\n);\n');
-      expect(cb, contains('if (!isSuper && bizSnap.get("ownerId") !== callerUid) {'));
+      // [R1-T2] 소유자·슈퍼관리자 판정은 장치 srvBizRelationOf(역할 SUPER_ADMIN → superAdmin · ownerId 일치 → owner).
+      expect(cb, contains('const rel = srvBizRelationOf(callerUid, callerSnap.data(), bizSnap.data());'));
+      expect(cb, contains('if (rel !== "superAdmin" && rel !== "owner") {'));
+      expect(cf, contains('if (callerData?.role === "SUPER_ADMIN") return "superAdmin";'));
+      expect(cf, contains('if (bizData?.ownerId === callerUid) return "owner";'));
       expect(cb, contains('if (bizSnap.get("deactivatedAt") == null) {'));
       expect(cb, contains('const r = await srvRunBusinessArchiveCascade(businessId);'));
     });

@@ -24,6 +24,7 @@ import 'package:ALfit/screens/business_admin/payroll/payroll_payment_dashboard_s
 import 'package:ALfit/screens/payroll/payslip_period_helper.dart';
 
 import 'support/visible_text.dart';
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake with MockPlatformInterfaceMixin implements FirebaseAppPlatform {
   @override
@@ -44,14 +45,8 @@ class _FakeCore extends FirebasePlatform with MockPlatformInterfaceMixin {
 class _AdminP extends UserProvider {
   @override
   UserModel? get currentUser => UserModel(
-      uid: 'owner1', username: 'owner1', name: '관리자', email: 'owner1@test.local', role: UserRole.BUSINESS_ADMIN);
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => true;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
+      uid: 'owner1', username: 'owner1', name: '관리자', email: 'owner1@test.local', role: UserRole.BUSINESS_ADMIN,
+        managedBusinessIds: const ['b1']) /* [R6 J25] 사장 = 관리 목록 안 사업장 */;
   @override
   VoidCallback watchBusinessPermissions(String businessId) => () {};
 }
@@ -171,7 +166,7 @@ void main() {
   }
 
   test('P5 소스 — 화면 안 subtract 주차 0 · KST 날짜 helper', () {
-    final src = File('lib/screens/business_admin/payroll/payroll_payment_dashboard_screen.dart').readAsStringSync();
+    final src = readAppSource('lib/screens/business_admin/payroll/payroll_payment_dashboard_screen.dart');
     final scr = src.substring(src.indexOf('class _WorkerPayDetailScreenState'));
     expect(scr.contains('firstMonday'), isFalse);
     expect(scr.contains('anchor.subtract('), isFalse);

@@ -1,7 +1,8 @@
-import 'dart:io';
 
 import 'package:ALfit/utils/format_helper.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
+import 'support/perm_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // AH-V2-04C.1 APPROVAL-OVERDUE-CANONICAL-ALIGNMENT
@@ -18,7 +19,8 @@ import 'package:flutter_test/flutter_test.dart';
 const _cfPath = 'functions/src/index.ts';
 const _queuePath = 'lib/screens/business_admin/support_review_queue_screen.dart';
 
-String _src(String p) => File(p).readAsStringSync();
+// [R6-T2] 관리자 홈 게이트는 Perm 꼴 → 옛 원문 꼴로 보이게(perm_source.homeGateView · 플래그 대응 확인 포함).
+String _src(String p) => homeGateView(p, readRepoSource(p));
 String _codeOf(String b) =>
     b.split('\n').where((l) => !l.trimLeft().startsWith('//')).join('\n');
 
@@ -230,7 +232,8 @@ void main() {
 
     test('Queue가 device local 자정을 쓰지 않는다', () {
       final f = _dartBody(queue, '_Priority _priorityOf(');
-      expect(f.contains('FormatHelper.toKstDate(DateTime.now())'), isTrue);
+      // [R1-T1 이전 · R1-T2 시험 갱신] 지금 = A6 시계 장치 AppClock.now()(기본 DateTime.now · KST 변환은 그대로).
+      expect(f.contains('FormatHelper.toKstDate(AppClock.now())'), isTrue);
       expect(f.contains('FormatHelper.toKstDate(app.workDate)'), isTrue);
       expect(f.contains('DateTime(now.year, now.month, now.day)'), isFalse,
           reason: 'local 자정 계산은 제거돼야 한다');
@@ -405,7 +408,8 @@ void main() {
       final home = _codeOf(
           _src('lib/screens/business_admin/business_admin_home_screen.dart'));
       expect(home.contains('canManageTo'), isTrue);
-      expect(cf.contains('const canTo    = !isSubAdmin || perms["canManageTo"]       === true;'),
+      // [R6-T2 J01] 사업장별 gate = 공통 판정표(srvBizHasPerm) — 같은 플래그.
+      expect(cf.contains('const canTo    = srvBizHasPerm(az, "canManageTo");'),
           isTrue);
     });
 
@@ -419,7 +423,7 @@ void main() {
       expect(home.contains('AttendanceReviewHelper.requiresReviewNow('), isTrue);
       expect(home.contains('_reads.workDetailTimes(allConfirmed)'), isTrue);
       expect(home.contains('workDetailTimes: WorkDetailTimeService.load'), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('04B scope 표시 유지', () {
       final home = _codeOf(

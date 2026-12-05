@@ -33,11 +33,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 // [.54] 동의 목록·재동의 화면 글자가 낱말 단위(TextLayout)로 바뀌어 보이는 글자로 찾는다.
 import 'support/visible_text.dart';
+import 'support/app_source.dart';
 
 String _read(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readAppSource(p);
 }
 
 /// 주석을 뺀 소스 — 설명문을 코드로 오인하지 않게.
@@ -51,10 +52,6 @@ String _code(String p) => _read(p)
 
 /// 동의를 **받는** 화면들. 여기서는 기본값 대체가 허용되지 않는다.
 const _consentSurfaces = <String>[
-  'lib/screens/auth/register_screen.dart',
-  'lib/screens/auth/foreign_register_screen.dart',
-  'lib/screens/auth/registration_recovery_screen.dart',
-  'lib/screens/auth/registration_recovery_reads.dart',
   'lib/screens/legal/legal_consent_screen.dart',
   'lib/screens/legal/legal_consent_reads.dart',
 ];
@@ -110,9 +107,6 @@ void main() {
       // 약관을 **불러오는** 자리만 본다. `legal_consent_screen` 은 불러오기를
       // `legal_consent_reads` 에 맡기고 STALE 판별만 서비스에서 가져온다.
       for (final p in <String>[
-        'lib/screens/auth/register_screen.dart',
-        'lib/screens/auth/foreign_register_screen.dart',
-        'lib/screens/auth/registration_recovery_reads.dart',
         'lib/screens/legal/legal_consent_reads.dart',
       ]) {
         expect(_code(p).contains('fetchEffectiveTerms'), isTrue,
@@ -155,7 +149,7 @@ void main() {
 
     test('05 서버 판정 경로는 하나다', () {
       final svc = _code('lib/services/legal_terms_service.dart');
-      expect(svc.contains("httpsCallable('callableGetEffectiveLegalTerms'"),
+      expect(svc.contains('ApiFns.callableGetEffectiveLegalTerms'),
           isTrue);
       // 화면이 callable 을 직접 부르지 않는다 — 부르면 해석이 두 벌이 된다.
       for (final p in [..._consentSurfaces, ..._viewerSurfaces]) {
@@ -250,10 +244,6 @@ void main() {
     });
 
     test('10 화면들이 조회 실패를 상태로 들고 있다', () {
-      expect(_code('lib/screens/auth/register_screen.dart')
-          .contains('_termsError'), isTrue);
-      expect(_code('lib/screens/auth/foreign_register_screen.dart')
-          .contains('_termsError'), isTrue);
       // 재동의 화면은 기존 ERROR 상태를 쓴다.
       expect(_code('lib/screens/legal/legal_consent_screen.dart')
           .contains('LegalReadiness.error'), isTrue);
@@ -349,13 +339,10 @@ void main() {
       expect(sent, isEmpty);
     });
 
-    test('26 네 동의 화면이 모두 같은 술어로 막는다', () {
+    test('26 동의 화면이 모두 같은 술어로 막는다', () {
       // `hasRequiredItems` 하나에 판정이 묶여 있으므로, 그것을 보는 화면은
       // 전부 자동으로 막힌다. 보지 않는 화면이 생기면 여기서 깨진다.
       for (final p in <String>[
-        'lib/screens/auth/register_screen.dart',
-        'lib/screens/auth/foreign_register_screen.dart',
-        'lib/screens/auth/registration_recovery_screen.dart',
         'lib/screens/legal/legal_consent_screen.dart',
       ]) {
         expect(_code(p).contains('hasRequiredItems'), isTrue, reason: p);
@@ -382,11 +369,8 @@ void main() {
       }
     });
 
-    test('12 동의를 제출하는 세 화면이 모두 그 판별을 쓴다', () {
+    test('12 동의를 제출하는 화면이 모두 그 판별을 쓴다', () {
       for (final p in [
-        'lib/screens/auth/register_screen.dart',
-        'lib/screens/auth/foreign_register_screen.dart',
-        'lib/screens/auth/registration_recovery_screen.dart',
         'lib/screens/legal/legal_consent_screen.dart',
       ]) {
         expect(_code(p).contains('LegalTermsService.isTermsVersionStale'),
@@ -519,46 +503,7 @@ void main() {
     });
   });
 
-  // ───────────────────────────────────────────────────────────
-  group('BP-5 무한 재시도 금지', () {
-    test('17 가입 화면의 재시도 루프가 STALE 에서 빠져나온다', () {
-      for (final p in [
-        'lib/screens/auth/register_screen.dart',
-        'lib/screens/auth/foreign_register_screen.dart',
-      ]) {
-        final src = _code(p);
-        final i = src.indexOf('isTermsVersionStale');
-        expect(i, greaterThan(-1), reason: p);
-        // 그 분기는 재시도 다이얼로그에 닿지 않고 **빠져나가야** 한다.
-        final branch = src.substring(i, i + 700);
-        expect(branch.contains('return;'), isTrue,
-            reason: '$p 의 STALE 분기가 루프를 벗어나지 않는다');
-        expect(branch.contains('resetChoices: true'), isTrue,
-            reason: '$p 가 고른 것을 지우지 않는다 — 이전 선택은 다른 글에 대한 것이다');
-      }
-    });
-
-    test('18 가입 정보를 지우지 않는다', () {
-      // STALE 복구가 컨트롤러를 비우거나 화면을 리셋하지 않는다.
-      for (final p in [
-        'lib/screens/auth/register_screen.dart',
-        'lib/screens/auth/foreign_register_screen.dart',
-      ]) {
-        final src = _code(p);
-        final i = src.indexOf('isTermsVersionStale');
-        final branch = src.substring(i, i + 700);
-        for (final bad in [
-          '.clear()',
-          'popUntil',
-          'pushReplacement',
-          'signOut',
-        ]) {
-          expect(branch.contains(bad), isFalse,
-              reason: '$p STALE 분기가 $bad 를 한다');
-        }
-      }
-    });
-  });
+  // [L1 · 12-04] BP-5(17 · 18 — 옛 외국인 가입 화면의 STALE 재시도 분기)는 그 화면과 함께 지웠다.
 
   // ───────────────────────────────────────────────────────────
   group('BP-6 시행 예정은 현재가 아니다', () {

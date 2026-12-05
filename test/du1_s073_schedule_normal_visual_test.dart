@@ -1,7 +1,7 @@
 // ignore_for_file: depend_on_referenced_packages
 // [DU1 후속72 §2] S073 정상 일정 기본 시각 — 실패/재시도 사건이 아닌 **정상 출발**.
 //   출발: production MyScheduleScreen(reads: LOCAL MyScheduleReads) 단독 화면 · USER · workerTheme · W360×780@1.0 · DPR1 · inset0 · prefs {}.
-//     UserRoot 자연 진입이 아니다. 시계 미주입(DateTime.now) — 실제 KST 날짜를 기록한다.
+//     UserRoot 자연 진입이 아니다. 시계 = AppClock 고정(KST 2026-12-10 정오 · F2/④b) — 실제 캡처 시각은 wallUtc 메타로 따로 남긴다.
 //   fixture: 감사69 수용 fixture 재사용 — Q=KST 오늘+1 확정 단기 1건(긴 사업장·상하차 09:00~13:00·시급 12,000), U=+2 근무 0,
 //     가능일 {Q,U}·초대 지역 ON(서울특별시 송파구)·월 근태 empty. read 4종 모두 즉시 정상. 쓰기 채널 차단·계수 0.
 //   장면: ① 첫 화면(초기 선택일=오늘) ② Q 실제 탭 뒤 첫 화면 ③ 실제 drag 로 Q 카드까지.
@@ -40,6 +40,8 @@ import 'package:ALfit/widgets/calendar/schedule_calendar.dart';
 import 'package:ALfit/widgets/calendar/schedule_card.dart';
 
 import 'support/du1_vq_capture.dart';
+import 'support/visible_text.dart'; // [F2]
+import 'package:ALfit/time/app_clock.dart'; // [F2]
 
 class _FakeApp extends Fake with MockPlatformInterfaceMixin implements FirebaseAppPlatform {
   @override
@@ -78,6 +80,9 @@ class _Worker extends UserProvider {
   bool get permissionsLoaded => true;
 }
 
+// [F2 · 시한폭탄] S073-N·D212 고정 시각 = KST 2026-12-10 12:00(달 중간 — Q/U·D0+2 가 같은 달).
+final _f2Now = DateTime.utc(2026, 12, 10, 3);
+
 void main() {
   const fnChannel = 'dev.flutter.pigeon.cloud_functions_platform_interface.CloudFunctionsHostApi.call';
   const fsBase = 'dev.flutter.pigeon.cloud_firestore_platform_interface.FirebaseFirestoreHostApi';
@@ -88,7 +93,9 @@ void main() {
     await Firebase.initializeApp();
   });
 
-  final kNow = DateTime.now().toUtc().add(const Duration(hours: 9));
+  // [F2 · 시한폭탄: Q=오늘+1·U=+2 가 같은 달이라는 전제가 매달 말일(12-31 등)에 깨진다.
+  //   화면은 AppClock·Kst 로 오늘을 잰다(E1-KSTDAY · R6-B J27) → 시계를 달 중간 KST 정오로 고정하고 fixture 도 같은 시계에서 만든다]
+  final kNow = _f2Now.toUtc().add(const Duration(hours: 9));
   DateTime kstMidnight(int plus) => DateTime.utc(kNow.year, kNow.month, kNow.day + plus).subtract(const Duration(hours: 9));
   final qDate = kstMidnight(1);
   final uDate = kstMidnight(2);
@@ -124,6 +131,8 @@ void main() {
       );
 
   testWidgets('S073-N 정상 일정 360×780@1.0 — 첫 화면 · Q 탭 · Q 카드(실제 drag)', (t) async {
+    AppClock.fixForTest(_f2Now); // [F2 · 시한폭탄 — 고정 시계]
+    addTearDown(AppClock.resetForTest);
     await t.runAsync(vqLoadFonts);
     calls.clear();
     final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -225,12 +234,18 @@ void main() {
   //   결함을 확인하려는 expect 는 두지 않는다. 라벨·값·호출을 D212OBS 줄로 기록하고,
   //   expect 는 준비 guard·fake 계약·기준값·예산·채널에만 쓴다.
   testWidgets('S073-D212 조회 진실성 진단', (t) async {
+    AppClock.fixForTest(_f2Now); // [F2 · 시한폭탄: D0+2 같은 달 전제가 말일 2일간 깨진다 — 고정 시계]
+    addTearDown(AppClock.resetForTest);
     await _d212Run(t);
   });
 
   // [DU213 S073-D213] 월 조회 미완결 표시 교정·C19 보충 — 감사212·후속213.
   //   env D213_MODE=before|after. 같은 하네스·fixture·조작이며 after 단언만 모드로 나눈다.
-  testWidgets('S073-D213 월 조회 미완결 교정·C19 보충', (t) async {
+  // [F2 · E] DU 캡처 전용 — D213_MODE 없으면 건너뜀(testWidgets skip 은 bool · env 있을 때 동작 그대로)
+  testWidgets('S073-D213 월 조회 미완결 교정·C19 보충', skip: !const {'before', 'after'}.contains(Platform.environment['D213_MODE']), (t) async {
+    // [④b §E④ 12-05] 월초 1–3일·말일 2일 시한폭탄(D0−3·D0+2 같은 달 전제) — 고정 시계. 실제 캡처 시각은 wallUtc.
+    AppClock.fixForTest(_f2Now);
+    addTearDown(AppClock.resetForTest);
     await _d213Run(t);
   });
 }
@@ -390,7 +405,7 @@ Future<void> _d212Run(WidgetTester t) async {
   }
 
   // ── 날짜: 실행일 KST D0, M0=그 달, M1=다음 달 ──
-  final kNow = DateTime.now().toUtc().add(const Duration(hours: 9));
+  final kNow = AppClock.now().toUtc().add(const Duration(hours: 9)); // [F2 · 화면과 같은 시계]
   final d0 = DateTime.utc(kNow.year, kNow.month, kNow.day);
   final m0 = DateTime.utc(d0.year, d0.month, 1);
   final m1 = DateTime.utc(d0.year, d0.month + 1, 1);
@@ -400,7 +415,7 @@ Future<void> _d212Run(WidgetTester t) async {
   DateTime kstMid(DateTime d) =>
       DateTime.utc(d.year, d.month, d.day).subtract(const Duration(hours: 9));
   String ymd(DateTime d) => '${d.year}-${d.month}-${d.day}';
-  final local = DateTime.now();
+  final local = AppClock.now().toLocal(); // [F2 · 화면과 같은 시계(기기 로컬 성분 검사는 그대로)]
   print('D212ENV ${jsonEncode({
         'utc': DateTime.now().toUtc().toIso8601String(),
         'tz': local.timeZoneName,
@@ -427,6 +442,7 @@ Future<void> _d212Run(WidgetTester t) async {
         applicantName: 'QA 근로자', businessId: 'biz-d212', businessName: 'D212 사업장 $id',
         toTitle: 'D212 $id', status: AppStatus.confirmed, selectedWorkType: '상하차',
         startTime: s, endTime: e, wage: wage, wageType: 'hourly',
+        breakMinutes: 0, // [F2 · 판정293 §6 — 약속 휴게가 없으면(null) 예상수입 계산 불가('확인 필요'). 손 계산 기대(휴게 0)를 fixture 에 명시]
         workDate: kstMid(day), appliedAt: kstMid(day).subtract(const Duration(days: 3)),
       );
   final aA = app('d212-a', dP1, '09:00', '13:00', 12000);
@@ -476,7 +492,7 @@ Future<void> _d212Run(WidgetTester t) async {
     guard('mount');
   }
 
-  bool vis(String s) => find.text(s).evaluate().isNotEmpty;
+  bool vis(String s) => findVisibleText(s).evaluate().isNotEmpty; // [F2 · 달력 머리 등 TextLayout(U+2060) 글은 보이는 글자로]
   List<String> texts(bool Function(String) f) => find
       .byWidgetPredicate((w) => w is Text && w.data != null && f(w.data!))
       .evaluate()
@@ -503,11 +519,13 @@ Future<void> _d212Run(WidgetTester t) async {
 
   String? kpiValue(String label) => kpi(label)['value'] as String?;
 
+  // [F2 · 근무 가능일 안내·초대 지역 행이 달력 구역에 들어와(DU311) 360×780 에서 선택일 카드가 첫 화면 아래로 내려갔다.
+  //   같은 뜻: 그 날 카드가 목록에 있는가(화면 안 여부는 inViewport 로 따로 기록) — 화면 밖 카드도 센다]
   List<Map<String, Object?>> cards() => find
-      .byType(ScheduleCard)
+      .byType(ScheduleCard, skipOffstage: false)
       .evaluate()
       .map((e) {
-        final r = t.getRect(find.byElementPredicate((x) => identical(x, e)));
+        final r = t.getRect(find.byElementPredicate((x) => identical(x, e), skipOffstage: false)); // [F2 · 위와 같음]
         return <String, Object?>{
           'id': (e.widget as ScheduleCard).application.id,
           'rect': [r.left, r.top, r.right, r.bottom],
@@ -603,13 +621,17 @@ Future<void> _d212Run(WidgetTester t) async {
   obs('D212-3', 'b-att-empty');
 
   // ── D212-4 일정 첫 조회 실패 ──
+  // [F2 · PERF-L20 — 지원 내역과 표시월 근태를 같이 출발시킨다(예전: 직렬 · 지원 실패면 근태 0회).
+  //   지원이 실패하면 근태 결과는 버린다(my_schedule_screen.dart). 같은 뜻: 근태는 표시월 1회(결과 미반영) · 아래 실패 본문 단언 그대로]
   await mount(_D212Srv(
     apps: [aA],
-    expectAttMonths: const {},
+    expectAttMonths: {
+      1: [m0.year, m0.month],
+    },
     appsFailOn: {1},
   ));
   expect(srv.calls['myApplications'], 1, reason: 'D212-4 apps 1회');
-  expect(srv.calls['myMonthlyAttendances'] ?? 0, 0, reason: 'D212-4 근태 0회');
+  expect(srv.calls['myMonthlyAttendances'], 1, reason: 'D212-4 근태는 함께 출발한 1회(결과는 버린다)');
   obs('D212-4', 'apps-failed');
   await frames(42);
   guard('D212-4 toast 뒤');
@@ -620,6 +642,7 @@ Future<void> _d212Run(WidgetTester t) async {
     apps: [aE],
     expectAttMonths: {
       1: [m0.year, m0.month],
+      2: [m0.year, m0.month], // [F2 · PERF-L20 — 새로고침도 지원·근태를 같이 출발(근태 2번째 = 같은 표시월)]
     },
     appsFailOn: {2},
   ));
@@ -653,7 +676,7 @@ Future<void> _d212Run(WidgetTester t) async {
   guard('D212-5 toast 뒤');
   obs('D212-5', 'after-toast');
 
-  final endNow = DateTime.now().toUtc().add(const Duration(hours: 9));
+  final endNow = AppClock.now().toUtc().add(const Duration(hours: 9)); // [F2 · 화면과 같은 시계]
   expect(DateTime.utc(endNow.year, endNow.month, endNow.day), d0,
       reason: 'D212 자정 경계를 넘었다');
   print('D212END ${jsonEncode({
@@ -840,7 +863,7 @@ Future<void> _d213Run(WidgetTester t) async {
   }
 
   // ── 날짜 ──
-  final kNow = DateTime.now().toUtc().add(const Duration(hours: 9));
+  final kNow = AppClock.now().toUtc().add(const Duration(hours: 9)); // [④b §E④ 화면과 같은 시계]
   final d0 = DateTime.utc(kNow.year, kNow.month, kNow.day);
   DateTime dd(int plus) => DateTime.utc(d0.year, d0.month, d0.day + plus);
   final m0 = DateTime.utc(d0.year, d0.month, 1);
@@ -850,10 +873,11 @@ Future<void> _d213Run(WidgetTester t) async {
   DateTime kstAt(DateTime d, int h) =>
       DateTime.utc(d.year, d.month, d.day, h).subtract(const Duration(hours: 9));
   String ymd(DateTime d) => '${d.year}-${d.month}-${d.day}';
-  final local = DateTime.now();
+  final local = AppClock.now().toLocal(); // [④b §E④ 화면과 같은 시계]
   print('D213ENV ${jsonEncode({
         'mode': mode,
-        'utc': DateTime.now().toUtc().toIso8601String(),
+        'utc': AppClock.now().toUtc().toIso8601String(),
+        'wallUtc': DateTime.now().toUtc().toIso8601String(),
         'tz': local.timeZoneName,
         'offsetMin': local.timeZoneOffset.inMinutes,
         'local': local.toIso8601String(),
@@ -875,6 +899,7 @@ Future<void> _d213Run(WidgetTester t) async {
         applicantName: 'QA 근로자', businessId: 'biz-d213', businessName: 'D213 사업장 $id',
         toTitle: 'D213 $id', status: AppStatus.confirmed, selectedWorkType: '상하차',
         startTime: s, endTime: e, wage: wage, wageType: 'hourly',
+        breakMinutes: 0, // [F2 · 판정293 §6 — 약속 휴게가 없으면(null) 예상수입 계산 불가('확인 필요'). 손 계산 기대(휴게 0)를 fixture 에 명시]
         workDate: kstAt(day, 0), appliedAt: kstAt(day, 0).subtract(const Duration(days: 3)),
       );
   final aA = app('d213-a', dd(1), '09:00', '13:00', 12000);
@@ -1593,7 +1618,7 @@ Future<void> _d213Run(WidgetTester t) async {
   await capture('P8-bottom');
   setView(360, 780, 1.0);
 
-  final endNow = DateTime.now().toUtc().add(const Duration(hours: 9));
+  final endNow = AppClock.now().toUtc().add(const Duration(hours: 9)); // [④b §E④ 화면과 같은 시계]
   expect(DateTime.utc(endNow.year, endNow.month, endNow.day), d0, reason: 'D213 자정 경계');
   print('D213END ${jsonEncode({
         'mode': mode, 'pumps': pumps, 'taps': taps, 'drags': drags, 'pngs': pngs,

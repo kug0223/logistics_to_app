@@ -1,6 +1,5 @@
 // [서버296 근로자 화면 연결 · impl_60] ① activeIncluded 표식 · ② 탈퇴 미리보기 UNSIGNED_CONTRACT 경고 · ③ ID_CARD_EMPTY 안내.
 // ignore_for_file: depend_on_referenced_packages
-import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
@@ -12,6 +11,7 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:ALfit/api/api_reason.dart';
 import 'package:ALfit/models/core/application_model.dart';
 import 'package:ALfit/models/core/attendance_model.dart';
 import 'package:ALfit/models/core/employment_contract_model.dart';
@@ -24,6 +24,7 @@ import 'package:ALfit/services/firestore_service.dart';
 import 'package:ALfit/services/monthly_review_service.dart';
 
 import 'support/visible_text.dart';
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake with MockPlatformInterfaceMixin implements FirebaseAppPlatform {
   @override
@@ -97,7 +98,7 @@ Future<void> _pumpCheck(WidgetTester t, {required bool? liveComplete}) async {
   }
 }
 
-String _code(String p) => File(p).readAsStringSync().replaceAll('\r\n', '\n');
+String _code(String p) => readAppSource(p).replaceAll('\r\n', '\n');
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -153,7 +154,9 @@ void main() {
 
     test('③ 0바이트 신분증(ID_CARD_EMPTY)은 다시 올리라고 안내한다', () {
       final c = _code('lib/screens/common/document_management_screen.dart');
-      expect(c.contains("(e.details as Map)['code'] == 'ID_CARD_EMPTY'"), isTrue);
+      expect(c.contains("(e.details as Map)['code'] == ApiReason.idCardEmpty"), isTrue);
+      // [R5] 상수로 옮겼다 — 상수 값이 서버 사유 문자열 그대로인지 함께 고정한다.
+      expect(ApiReason.idCardEmpty, 'ID_CARD_EMPTY');
       expect(c.contains('신분증 사진 파일이 비어 있어요. 다시 찍거나 골라 주세요.'), isTrue);
     });
   });
@@ -163,6 +166,6 @@ void main() {
         const StandardMessageCodec().encodeMessage(<Object?>['unavailable', 'impl_60 주입 실패', null]));
     addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMessageHandler(_cf, null));
     await expectLater(MonthlyReviewService().getAllReviewsForUserPaged(targetUserId: 'u1'), throwsA(anything));
-    await expectLater(MonthlyReviewService().getPublishedReviewsForUserPaged(targetUserId: 'u1'), throwsA(anything));
+    // [R6-B J42] getPublishedReviewsForUserPaged 삭제(앱 호출 0) — 남은 근로자 페이지 reader 가 같은 계약(실패 = 던짐)을 진다.
   });
 }

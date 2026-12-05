@@ -33,7 +33,7 @@ class ApplyWorkReads {
     this.taxStatus,
   });
 
-  /// ⑦ [PERF-L44] 세무 축(지원 문턱) — 시트를 여는 동안 **미리** 읽는다. 읽기다.
+  /// ⑦ 세무 축(지원 문턱) — 시트를 여는 동안 **미리** 읽는다. 읽기다.
   ///   선택 인자다. 주지 않은 주입처(시험 대역)는 미리 읽지 않고, 누를 때 화면이 예전처럼 직접 읽는다.
   ///   production 기본값(아래 of)은 그 서비스 메서드 그대로다.
   final Future<TaxIdentityStatus> Function()? taxStatus;
@@ -95,7 +95,7 @@ class ApplyWorkReads {
           cs.checkConflictsForWorkDetails(
               workDate: workDate, workDetails: workDetails),
       myApplicationsForTOFresh: svc.getMyApplicationsForTOFresh,
-      businessForPolicy: svc.getBusinessById,
+      businessForPolicy: svc.getBusinessByIdOrThrow, // [R6-C2 · J14] 실패는 던진다 — 소비부 _loadPolicyRules 가 기준 ERROR 로 구별(ABSENT 아님)
       confirmedForConflictCheck: svc.getMyConfirmedApplicationsForConflictCheck,
       taxStatus: TaxIdentityService.loadStatus,
     );

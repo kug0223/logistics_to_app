@@ -55,13 +55,14 @@ void main() {
   });
 
   group('§7 토큰 사용 규칙', () {
-    test('사업주 차례는 경고 톤, 근무자 차례는 정보 톤', () {
+    test('사업주 차례는 경고 톤, 근무자 차례는 brand 톤([R6 J36 · 대표 12-04 「앱 브랜드 디자인 조화 통일」])', () {
       expect(ContractStatus.pendingEmployer.badgeColors.fg,
           AppColors.warningDark);
       expect(ContractStatus.pendingEmployer.badgeColors.bg, AppColors.warningBg);
       // [DU342 시험 추종] 정보 톤 그대로 — infoDark 는 infoBg 위 4.03 이라 작은 배지 글자에 모자라 infoDeep(Standards 감사04).
-      expect(ContractStatus.pendingWorker.badgeColors.fg, AppColors.infoDeep);
-      expect(ContractStatus.pendingWorker.badgeColors.bg, AppColors.infoBg);
+      // [R6 J36 · 대표 12-04 「앱 브랜드 디자인 조화 통일」] 근무자 차례 = 진행 → brand 짝(행동 주체 구분은 그대로 — 사업주 warning).
+      expect(ContractStatus.pendingWorker.badgeColors.fg, AppColors.brand);
+      expect(ContractStatus.pendingWorker.badgeColors.bg, AppColors.brandSurface);
     });
 
     test('완료는 성공 톤, 무효는 중립 톤', () {

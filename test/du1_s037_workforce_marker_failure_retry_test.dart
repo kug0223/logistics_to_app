@@ -75,16 +75,6 @@ class _Owner extends UserProvider {
   @override
   bool get permissionsLoaded => true;
   // BUSINESS_ADMIN 은 production 에서도 항상 허용(user_provider 각 판정의 첫 분기). 대역은 private _currentUser 를 못 채워 직접 돌려준다.
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForAnyBusiness(bool Function(MemberPermissions p) check, {required bool whenUnknown}) => true;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
 }
 
 String _kst(DateTime d) {
@@ -258,7 +248,7 @@ void main() {
             uids is List && uids.length == 1 && uids.single == kWorker && params.length == 3;
         key = 'fn callableGetUsersBatch ${ok ? 'workerDirectory[$kWorker]' : '?unexpected'}';
       } else if (const {'callableGetMyBusiness', 'callableGetAdminTOs', 'callableGetAdminHomeSummary',
-          'callableGetStaffingReadiness', 'callableGetLegalReadiness'}.contains(name)) {
+          'callableGetStaffingReadiness', 'callableGetLegalReadiness', 'callableGetDayStaffingDetail'}.contains(name)) {
         key = 'fn $name';
       } else {
         key = 'functions.other $name@$region';
@@ -324,16 +314,20 @@ void main() {
     'fn callableGetAdminHomeSummary': 1,
     'fn callableGetStaffingReadiness': 1,
     'fn callableGetLegalReadiness': 1,
+    // [R6-C2 · F du1_s037] U304b 관리자 홈의 의도된 새 읽기 — 공고 현황(공유 posting controller 읽기 전용 load ·
+    //   callableGetAdminTOs1) · 오늘의 업무 회차(callableGetDayStaffingDetail1 · 홈 전용 reader 라 LOCAL 오류 응답).
+    'fn callableGetAdminTOs': 1,
+    'fn callableGetDayStaffingDetail': 1,
     'fn callableGetAdminAttendances day': 1,
     'fn workerOperation day-short': 1,
     'fn workerOperation day-long': 1,
   };
   //   근무 진입: 구현63 의 7 + 근무자 2건(같은 UID) → _loadDayData 의 getUsersBatch(purpose=workerDirectory) — UID set 중복 제거로 uids=[kWorker] 1회.
   //     FirestoreService 목적별 사용자 cache 는 셀 시작에 clearCache() 로 비운다(B 의 응답이 W 호출을 생략시키지 않게).
-  const expectedEntryBizHeld = {'fn callableGetAdminTOs': 1, 'fn callableGetMyBusiness': 1};
+  // [R6-C2 · F du1_s037] U304b-D — 공유 posting controller 목록은 홈(공고 현황)이 이미 읽었다 → 근무 진입에서 AdminTOs 다시 읽기 0.
+  const expectedEntryBizHeld = {'fn callableGetMyBusiness': 1};
   //   사업장 해제 뒤: day(단기·장기·근태)와 marker(단기#1 보류·장기#1)가 같은 회차에 나가고, day 성공 → directory 1(같은 UID 중복 제거) = 8.
   const expectedEntry = {
-    'fn callableGetAdminTOs': 1,
     'fn callableGetMyBusiness': 1,
     'fn workerOperation day-short': 1,
     'fn workerOperation day-long': 1,
@@ -542,7 +536,7 @@ void main() {
       out('① 홈 단계 calls=${phaseCalls['home']}');
       expect(view, findsNothing);
       expect(phaseCalls['home'], expectedHome, reason: '홈 단계 정확 사전');
-      final navItem = find.ancestor(of: find.text('근무'), matching: find.byType(InkResponse)).first;
+      final navItem = find.ancestor(of: findVisibleText('근무') /* [R6-C2] 하단 탭 표시값 = keepWords(U+2060) */, matching: find.byWidgetPredicate((w) => w is InkResponse /* AppBottomTabBar = InkWell */)).first;
       out('   근무 탭 ${rr(navItem)}');
       await vqCapture(t, key, '${c.id}_1_home', conditions: cond('shell 진입 · 홈 · 근무 탭 전'));
 
@@ -683,7 +677,7 @@ void main() {
       expect(phaseCalls['entry'], expectedEntry);
       expect(phaseCalls['retry'], expectedRetry);
       final total = phaseCalls.values.fold<int>(0, (a, m) => a + m.values.fold<int>(0, (x, y) => x + y));
-      expect(total, 20, reason: '홈10+진입8+재시도2');
+      expect(total, 21, reason: '홈12+진입7+재시도2'); // [R6-C2] U304b 홈 +2(AdminTOs · DayStaffingDetail) · 진입 AdminTOs −1
       expect(PostingQuotaStore.fetchCount, 0);
       expect(bizGates.every((g) => g.isCompleted) && markerShortGates.every((g) => g.isCompleted) && markerLongGates.every((g) => g.isCompleted), isTrue);
       FlutterError.onError = prev;

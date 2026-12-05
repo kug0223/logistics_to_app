@@ -14,6 +14,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 const _fnPath = 'functions/src/index.ts';
 const _svcPath = 'lib/services/firestore_service.dart';
@@ -23,7 +24,7 @@ const _indexesPath = 'firestore.indexes.json';
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -554,7 +555,9 @@ void main() {
   group('10. 클라이언트 무변경', () {
     test('10-a getTOGroupItemsLight는 계속 단일 리스트를 받는다', () {
       final body = _codeOf(_src(_svcPath));
-      expect(body.contains("result.data['items'] as List<dynamic>?"), true);
+      // [R3-T2] 창구(AlfitApi) 응답은 Map 그 자체 — `result['items']` 도 같은 단일 리스트.
+      expect(body.contains("result.data['items'] as List<dynamic>?") ||
+          body.contains("result['items'] as List<dynamic>?"), true);
       expect(_flat(body).contains('..sort((a, b) => b.singleTO.createdAt.compareTo(a.singleTO.createdAt));'),
           true,
           reason: 'service 예비 정렬 유지');

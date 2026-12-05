@@ -82,12 +82,6 @@ class _WageAdmin extends UserProvider {
   bool get isSubAdmin => false;
   @override
   String? get effectiveBusinessId => null;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
 }
 
 BusinessModel _biz() => BusinessModel(id: 'biz1', name: '강남 물류센터', ownerId: 'admin1', businessNumber: '000-00-00000',

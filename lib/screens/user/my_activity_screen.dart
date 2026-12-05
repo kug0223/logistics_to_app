@@ -45,7 +45,7 @@ class _MyActivityScreenState extends State<MyActivityScreen> {
             letterSpacing: -0.3,
           ),
         ),
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         iconTheme: const IconThemeData(color: AppColors.textPrimary),
@@ -198,7 +198,7 @@ class _MyActivityScreenState extends State<MyActivityScreen> {
   Widget _buildHeader(int earnedCount) {
     return Container(
       width: double.infinity,
-      color: Colors.white,
+      color: AppColors.surface,
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
       // [DU250 v2] 큰 글자에서 낱말 단위로만 줄을 바꾼다(B320 '획/득했어요' 음절 끊김). 읽기 도구에는 원문.
       child: Text(
@@ -221,7 +221,7 @@ class _MyActivityScreenState extends State<MyActivityScreen> {
   Widget _buildTabFilter() {
     return Container(
       width: double.infinity, // [DU250 v2] Wrap 은 내용 폭만 쓴다 — 흰 띠는 화면 폭 전체
-      color: Colors.white,
+      color: AppColors.surface,
       // [DU250] 칩 터치 높이 48 만큼 아래 여백을 덜어낸다(12 → 4).
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
       // [DU250] 큰 글자에서 칩 줄이 49px 넘쳤다(B320) — 넘치면 다음 줄로 내린다.
@@ -255,7 +255,7 @@ class _MyActivityScreenState extends State<MyActivityScreen> {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: selected ? Colors.white : AppColors.textSecondary,
+                  color: selected ? AppColors.textOnDark : AppColors.textSecondary,
                 ),
               ),
             ),

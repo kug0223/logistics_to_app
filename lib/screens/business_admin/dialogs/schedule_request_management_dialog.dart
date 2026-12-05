@@ -15,6 +15,7 @@ import '../../../widgets/common/loading_widget.dart';
 import '../../../widgets/common/loading_button.dart';
 import '../../../widgets/dialogs/styled_dialog.dart';
 import '../../../theme/app_colors.dart';
+import '../../../presentation/presentation.dart';
 
 
 /// 스케줄 변경 요청 관리 다이얼로그 (관리자용)
@@ -29,7 +30,7 @@ class ScheduleRequestManagementDialog extends StatefulWidget {
     this.debugReloadHook,
   });
 
-  /// [impl_27a] 시험 전용 — 처리 뒤 다시 읽기를 시험이 직접 부르게 넘긴다. 운영은 null.
+  /// 시험 전용 — 처리 뒤 다시 읽기를 시험이 직접 부르게 넘긴다. 운영은 null.
   @visibleForTesting
   final void Function(Future<void> Function() reload)? debugReloadHook;
 
@@ -48,14 +49,14 @@ class _ScheduleRequestManagementDialogState
   int _pendingCount = 0;
   String _selectedFilter = 'PENDING';
 
-  /// [impl_27a · L48 같은 꼴] 읽기 차례 — 마지막에 시작한 읽기만 목록에 앉는다(늦게 끝난 옛 읽기가 처리 뒤 새 목록을 덮지 않게).
+  /// 읽기 차례 — 마지막에 시작한 읽기만 목록에 앉는다(늦게 끝난 옛 읽기가 처리 뒤 새 목록을 덮지 않게).
   int _loadGen = 0;
 
-  /// [impl_27a] 한 번이라도 목록을 앉혔는가 — 그 뒤의 다시 읽기(처리 뒤·당겨서 새로고침)는 목록을 지우지 않고
+  /// 한 번이라도 목록을 앉혔는가 — 그 뒤의 다시 읽기(처리 뒤·당겨서 새로고침)는 목록을 지우지 않고
   ///   얇은 진행 표시 + 누르기 잠금으로 보인다. 첫 읽기는 예전처럼 로딩 화면이다.
   bool _hasLoadedOnce = false;
 
-  /// [impl_27a] 진행 중인 읽기 수 — 겹친 읽기에서 먼저 끝난 옛 읽기가 로딩(잠금)을 내리지 않게.
+  /// 진행 중인 읽기 수 — 겹친 읽기에서 먼저 끝난 옛 읽기가 로딩(잠금)을 내리지 않게.
   int _loadsInFlight = 0;
 
   @override
@@ -91,7 +92,7 @@ class _ScheduleRequestManagementDialogState
         .toList();
 
     final uniqueUids = workerRequests.map((r) => r.applicantUid).toSet().toList();
-    // [PII-DOC-R0.1 / INV-1] 일정 변경 요청 목록 — 이름·연락처만 쓴다.
+    // 일정 변경 요청 목록 — 이름·연락처만 쓴다.
     final userMap = await _firestoreService.getUsersBatch(
       uniqueUids, businessId: widget.businessId,
       purpose: FirestoreService.purposeWorkerDirectory);
@@ -141,7 +142,7 @@ class _ScheduleRequestManagementDialogState
           onClose: () => Navigator.pop(context),
         ),
         _buildFilterTabs(),
-        // [impl_27a] 처리 뒤 다시 읽는 중 — 목록은 그대로, 얇은 진행 표시 + 누르기 잠금.
+        // 처리 뒤 다시 읽는 중 — 목록은 그대로, 얇은 진행 표시 + 누르기 잠금.
         if (_reloadingKeepRows)
           const LinearProgressIndicator(key: ValueKey('schedule-request-refresh-after-mutation'), minHeight: 2),
         Expanded(
@@ -244,7 +245,7 @@ class _ScheduleRequestManagementDialogState
           ),
           SizedBox(height: ResponsiveHelper.spacing(context, 16)),
           Text(
-            _selectedFilter == 'PENDING'
+            _selectedFilter == 'PENDING' // presentation-ok: 필터별 빈 상태 문장(상태 이름 아님)
                 ? '대기중인 요청이 없습니다'
                 : '요청 내역이 없습니다',
             style: ResponsiveHelper.bodyStyle(
@@ -266,7 +267,7 @@ class _ScheduleRequestManagementDialogState
         bottom: ResponsiveHelper.spacing(context, 12),
       ),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppColors.grey200),
       ),
@@ -564,27 +565,10 @@ class _ScheduleRequestManagementDialogState
 
   /// 상태 배지
   Widget _buildStatusBadge(RequestStatus status) {
-    Color color;
-    String label;
-
-    switch (status) {
-      case RequestStatus.PENDING:
-        color = AppColors.warning;
-        label = '대기중';
-        break;
-      case RequestStatus.APPROVED:
-        color = AppColors.success;
-        label = '승인됨';
-        break;
-      case RequestStatus.REJECTED:
-        color = AppColors.error;
-        label = '거절됨';
-        break;
-      case RequestStatus.CANCELED:
-        color = AppColors.grey500;
-        label = '취소됨';
-        break;
-    }
+    // [R6 J31/J32 · A7 §5-3·20] 네 상태 모두 일정 변경 요청 표('대기 중' warning · 거절됨 neutral).
+    final p = StatusPresentations.ofScheduleRequest(status);
+    final color = p.solid;
+    final label = p.label;
 
     return Container(
       padding: EdgeInsets.symmetric(
@@ -664,7 +648,7 @@ class _ScheduleRequestManagementDialogState
     } catch (e) {
       debugPrint('❌ 승인 실패: $e');
       if (mounted) {
-        // [impl_42] 요청-지원서 불일치 보류는 일반 오류가 아니다 — 무엇이 남았는지 말한다.
+        // 요청-지원서 불일치 보류는 일반 오류가 아니다 — 무엇이 남았는지 말한다.
         final held = requestHeldMessageOf(e);
         if (held != null) {
           ToastHelper.showWarning(held);
@@ -693,9 +677,7 @@ class _ScheduleRequestManagementDialogState
   /// 거절 처리
   // LoadingButton이 onPressed Future를 await해 _internalLoading=true 유지 — 이중 탭 자동 방지됨
   Future<void> _handleReject(_RequestWithUser item) async {
-    // [FC-SCH-01 OWNERSHIP FIX] _RejectScheduleDialog(StatefulWidget)이 ctrl을
-    // 직접 소유하고 State.dispose()에서 해제한다.
-    // addPostFrameCallback dispose 패턴 제거.
+    // 거절 사유 입력칸은 _RejectScheduleDialog State 가 소유하고 dispose 에서 해제한다.
     final result = await showDialog<String>(
       context: context,
       barrierDismissible: false,
@@ -743,8 +725,7 @@ class _ScheduleRequestManagementDialogState
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
-// FC-SCH-01 — 일정 변경 요청 거절 다이얼로그
-// StyledDialog(DFSA 활성) + TextEditingController 소유권: State가 직접 소유·해제
+// 일정 변경 요청 거절 다이얼로그 — 사유 입력칸은 State 가 소유·해제한다.
 // ══════════════════════════════════════════════════════════════════════════════
 class _RejectScheduleDialog extends StatefulWidget {
   final String workerName;

@@ -29,11 +29,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -318,11 +319,11 @@ void main() {
 
   group('R5.3E.2 — 권한', () {
     test('제안은 canManageTo + canManageWorkers', () {
-      expect(propose, contains('crPerms.canManageTo !== true'));
-      expect(propose, contains('crPerms.canManageWorkers !== true'));
+      // [R6-T2 J01] 배열 perm = AND(둘 다 필요) · 공통 판정표 한 번.
+      expect(propose, contains('authorizeBusiness(callerUid, crBizId, {perm: ["canManageTo", "canManageWorkers"]})'));
     });
     test('개별 급여 승계는 canManageWage 추가', () {
-      expect(propose, contains('crIsMatch && crPerms.canManageWage !== true'));
+      expect(propose, contains('crIsMatch && !srvBizHasPerm(crAuthz, "canManageWage")'));
     });
     test('계약 권한은 요구하지 않는다 (V1은 계약 없는 관계만)', () {
       expect(propose.contains('canManageContract'), isFalse);

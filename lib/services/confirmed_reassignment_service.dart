@@ -1,8 +1,11 @@
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 
+import '../api/alfit_api.dart';
+
 import '../models/core/confirmed_reassignment_proposal.dart';
 import '../utils/global_loading_controller.dart';
+import 'read_bundle_hub.dart';
 import '../utils/network_checker.dart';
 import '../utils/toast_helper.dart';
 
@@ -29,11 +32,9 @@ class ConfirmedReassignmentService {
   static Future<Object?> Function(String name, Map<String, dynamic> payload)?
       debugCall;
 
-  HttpsCallable _fn(String name, {int seconds = 20}) =>
-      FirebaseFunctions.instanceFor(region: 'asia-northeast3').httpsCallable(
-        name,
-        options: HttpsCallableOptions(timeout: Duration(seconds: seconds)),
-      );
+  /// 창구 직접 호출(응답 원본) — 옛 호출과 같은 시간 한도(기본 20초)를 그대로 넘긴다.
+  Future<Object?> _call(ApiFn f, Map<String, dynamic> data, {int seconds = 20}) =>
+      ApiTransport.instance.callRaw(f, data, timeout: Duration(seconds: seconds));
 
   List<ConfirmedReassignmentProposal> _parse(Object? data) {
     final map = Map<String, dynamic>.from(data as Map);
@@ -50,9 +51,10 @@ class ConfirmedReassignmentService {
   ///
   /// 실패를 빈 목록으로 바꾸지 않는다. 제안이 없는 것과 못 읽은 것은 다르다.
   Future<List<ConfirmedReassignmentProposal>> myProposals() async {
-    final r = await _fn('callableGetMyConfirmedReassignmentProposals')
-        .call<Map<String, dynamic>>({});
-    return _parse(r.data);
+    // [bundle3] 내 지원 첫 진입 읽기 묶음이 미리 받았으면 그 응답을 쓴다.
+    final data = await ReadBundleHub.instance.takeOr('callableGetMyConfirmedReassignmentProposals', const {},
+        () async => Map<String, dynamic>.from(await _call(ApiFns.callableGetMyConfirmedReassignmentProposals, {}) as Map));
+    return _parse(data);
   }
 
   /// 관리자 — 이 사업장의 변경 제안.
@@ -60,12 +62,11 @@ class ConfirmedReassignmentService {
     String businessId, {
     bool includeTerminal = false,
   }) async {
-    final r = await _fn('callableGetConfirmedReassignmentProposalsByBiz')
-        .call<Map<String, dynamic>>({
+    final r = await _call(ApiFns.callableGetConfirmedReassignmentProposalsByBiz, {
       'businessId': businessId,
       'includeTerminal': includeTerminal,
     });
-    return _parse(r.data);
+    return _parse(r);
   }
 
   /// 관리자 — 확정된 근무(A)에 다른 업무(B)를 제안한다.
@@ -80,13 +81,12 @@ class ConfirmedReassignmentService {
         .assertOnline('변경 제안을 보내려면 인터넷 연결이 필요합니다.');
     GlobalLoadingController.show('변경 제안을 보내는 중...');
     try {
-      final r = await _fn('callableProposeConfirmedReassignment')
-          .call<Map<String, dynamic>>({
+      final r = await _call(ApiFns.callableProposeConfirmedReassignment, {
         'sourceApplicationId': sourceApplicationId,
         'targetWdId': targetWdId,
         'compensationOption': compensationOption,
       });
-      final m = Map<String, dynamic>.from(r.data as Map);
+      final m = Map<String, dynamic>.from(r as Map);
       return m['proposalId'] as String?;
     } on FirebaseFunctionsException catch (e) {
       debugPrint('❌ propose 실패: ${e.code} ${e.message}');
@@ -122,7 +122,7 @@ class ConfirmedReassignmentService {
   /// 서버가 details.code = CONSENT_REQUIRED 로 답했는가(Map 이 아니면 아니다).
   @visibleForTesting
   static bool isConsentRequired(Object? details) =>
-      details is Map && details['code'] == 'CONSENT_REQUIRED';
+      details is Map && details['code'] == ApiReason.consentRequired;
 
   /// 근로자 — 변경을 수락한다. 이 호출이 성공한 순간에만 근무가 바뀐다.
   Future<ReassignAcceptResult> accept({
@@ -139,9 +139,12 @@ class ConfirmedReassignmentService {
       if (call != null) {
         await call('callableAcceptConfirmedReassignment', payload);
       } else {
-        await _fn('callableAcceptConfirmedReassignment', seconds: 30)
-            .call<Map<String, dynamic>>(payload);
+        await _call(ApiFns.callableAcceptConfirmedReassignment, payload, seconds: 30);
       }
+      // [F317-INVALIDATION] 수락 전에 출발한 제안·내 지원·계약 미리 받기는 쓰지 않는다(근무가 바뀌었다).
+      ReadBundleHub.instance.invalidate(const [
+        'callableGetMyConfirmedReassignmentProposals', 'callableGetMyApplications', 'getMyContracts',
+      ]);
       return ReassignAcceptResult.accepted;
     } on FirebaseFunctionsException catch (e) {
       if (isConsentRequired(e.details)) {
@@ -163,8 +166,9 @@ class ConfirmedReassignmentService {
   Future<bool> decline(String proposalId) async {
     GlobalLoadingController.show('처리 중...');
     try {
-      await _fn('callableDeclineConfirmedReassignment')
-          .call<Map<String, dynamic>>({'proposalId': proposalId});
+      await _call(ApiFns.callableDeclineConfirmedReassignment, {'proposalId': proposalId});
+      // [F317-INVALIDATION] 거절 전에 출발한 제안 목록 미리 받기는 쓰지 않는다.
+      ReadBundleHub.instance.invalidate(const ['callableGetMyConfirmedReassignmentProposals']);
       return true;
     } on FirebaseFunctionsException catch (e) {
       debugPrint('❌ decline 실패: ${e.code} ${e.message}');
@@ -179,8 +183,7 @@ class ConfirmedReassignmentService {
   Future<bool> cancel(String proposalId) async {
     GlobalLoadingController.show('제안을 철회하는 중...');
     try {
-      await _fn('callableCancelConfirmedReassignment')
-          .call<Map<String, dynamic>>({'proposalId': proposalId});
+      await _call(ApiFns.callableCancelConfirmedReassignment, {'proposalId': proposalId});
       return true;
     } on FirebaseFunctionsException catch (e) {
       debugPrint('❌ cancel 실패: ${e.code} ${e.message}');

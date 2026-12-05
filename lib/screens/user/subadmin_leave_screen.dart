@@ -1,11 +1,8 @@
-// lib/screens/user/subadmin_leave_screen.dart
-//
 // 서브관리자 직책 해제 화면
 // - 서브관리자로 등록된 사업장 목록 표시
-// - 사업장별 '탈퇴하기' 버튼 → callableLeaveAsSubAdmin CF 호출
+// - 사업장별 '탈퇴하기' 버튼 → 서버에서 직책 해제
 // - 회원탈퇴 체크리스트의 SUBADMIN_MEMBERSHIP 블로커 해소 경로이기도 함
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -17,6 +14,7 @@ import '../../utils/responsive_helper.dart';
 import '../../utils/toast_helper.dart';
 import '../../widgets/common/app_page_scaffold.dart';
 import '../../widgets/user/pending_contract_bar.dart';
+import 'subadmin_leave_reads.dart';
 
 class SubadminLeaveScreen extends StatefulWidget {
   const SubadminLeaveScreen({super.key});
@@ -49,22 +47,23 @@ class _SubadminLeaveScreenState extends State<SubadminLeaveScreen> {
     }
 
     try {
-      final snaps = await Future.wait(
-        ids.map((id) =>
-            FirebaseFirestore.instance.collection('businesses').doc(id).get()),
-      );
-      final result = <String, String>{};
-      for (var i = 0; i < ids.length; i++) {
-        result[ids[i]] = snaps[i].data()?['name'] as String? ?? '알 수 없는 사업장';
-      }
+      final result = await loadSubadminBusinessNames(ids);
       if (mounted) {
         setState(() {
           _names.addAll(result);
           _isLoading = false;
         });
       }
-    } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
+    } catch (e) { // err-ok: J14 선택 필드(사업장 이름)만 '이름 확인 불가 사업장' — 탈퇴 버튼·사업장 목록은 그대로(id 노출 0)
+      debugPrint('⚠️ 서브관리자 탈퇴 화면 사업장 이름 조회 실패: $e');
+      if (mounted) {
+        setState(() {
+          for (final id in ids) {
+            _names.putIfAbsent(id, () => '이름 확인 불가 사업장');
+          }
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -86,7 +85,7 @@ class _SubadminLeaveScreenState extends State<SubadminLeaveScreen> {
     setState(() => _processing.add(bizId));
     try {
       await MemberService().leaveAsSubAdmin(bizId);
-      // [F-16-4 수정] leaveAsSubAdmin 완료 후 로컬 캐시 즉시 갱신
+      // leaveAsSubAdmin 완료 후 로컬 캐시 즉시 갱신
       // UserProvider는 authStateChanges 기반 — subAdminBusinessIds를 자동 갱신하지 않으므로 직접 refresh 필요
       if (mounted) {
         await context.read<UserProvider>().refreshCurrentUser();
@@ -160,11 +159,11 @@ class _SubadminLeaveScreenState extends State<SubadminLeaveScreen> {
               return Container(
                 margin: EdgeInsets.only(bottom: 12 * s),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: AppColors.surface,
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.05),
+                      color: AppColors.shadow05, // [R6-B J38] 그림자 검정 0.05 = 토큰
                       blurRadius: 8,
                       offset: const Offset(0, 2),
                     ),

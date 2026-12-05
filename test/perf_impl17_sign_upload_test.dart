@@ -15,8 +15,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/employment_contract_model.dart';
 import 'package:ALfit/screens/contract/contract_pdf_builder.dart';
+import 'support/server_source.dart';
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readRepoSource(p);
 String _code(String s) => s
     .split('\n')
     .map((l) {
@@ -130,7 +131,7 @@ void main() {
 
     test('U2 통장 이전 사진 — 서버가 지운다, 서버가 못 지웠다고 할 때만 클라이언트가 한 번', () {
       final d = _code(_src('lib/screens/common/document_management_screen.dart'));
-      expect(d, contains("(markResult.data as Map)['cleanupPending'] == true"));
+      expect(d, contains("(markData as Map)['cleanupPending'] == true"));
       expect(d, contains('if (cleanupPending && prev != null && prev.isNotEmpty) {'));
       final idx = _code(_src('functions/src/index.ts'));
       expect(idx, contains('cleanupPending: bbDrain.pendingAfter > 0,'));

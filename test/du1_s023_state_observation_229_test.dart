@@ -75,14 +75,6 @@ class _Owner extends UserProvider {
   bool get isAdminMode => true;
   @override
   bool get permissionsLoaded => true;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => true;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
 }
 
 /// SubAdmin 권한 대역 — checkCurrentBusiness·checkForBusiness·subAdminBusinessesFor 가 같은 판정을 말한다.
@@ -105,14 +97,6 @@ class _Sub extends UserProvider {
   String? get effectiveBusinessId => kBiz;
   @override
   Map<String, String> get subAdminBusinessNames => const {kBiz: 'QA 물류센터'};
-  @override
-  bool can(bool Function(MemberPermissions p) check) => false;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => false;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) => verdict;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => verdict;
   @override
   ({List<String> allowed, List<String> unresolved}) subAdminBusinessesFor(bool Function(MemberPermissions p) check) =>
       verdict == PermissionCheck.denied
@@ -542,7 +526,7 @@ void main() {
         }
 
         Finder richContaining(String s) => find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText().contains(s));
-        final quota = para('quota', richContaining('진행 중 공고'));
+        final quota = para('quota', find.byWidgetPredicate((w) => w is RichText && RegExp(r'공고 한도 [0-9]').hasMatch(w.text.toPlainText())));
         Map<String, Object?> work = para('workLine', find.descendant(of: find.byType(TOGroupCard), matching: richContaining(kWorkType)));
         final shot = '${c.id}_$state';
         await vqCapture(t, key, 'D229-$shot', conditions: {

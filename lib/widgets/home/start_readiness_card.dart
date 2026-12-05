@@ -34,8 +34,6 @@ class StartReadinessCard extends StatelessWidget {
   final String title;
   final List<StartReadinessItem> items;
 
-  /// 모두 끝났는가 — 호출자가 카드를 숨길 때 쓴다.
-  static bool allDone(List<StartReadinessItem> items) => items.every((i) => i.done);
 
   @override
   Widget build(BuildContext context) {

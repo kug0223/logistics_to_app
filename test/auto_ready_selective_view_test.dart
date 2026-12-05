@@ -42,14 +42,8 @@ const _worker = 'w1';
 class _AdminP extends UserProvider {
   @override
   UserModel? get currentUser => UserModel(uid: 'owner1', username: 'owner1', name: '관리자',
-      email: 'owner1@test.local', role: UserRole.BUSINESS_ADMIN);
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => true;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
+      email: 'owner1@test.local', role: UserRole.BUSINESS_ADMIN,
+        managedBusinessIds: const ['biz1']) /* [R6 J25] 사장 = 관리 목록 안 사업장 */;
 }
 
 class _FakeReview extends Fake implements ApplicantDocumentReviewService {

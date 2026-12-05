@@ -7,7 +7,6 @@
 //      (Android FlutterFirebaseFunctionsPlugin.getExceptionDetails: details = {code(소문자-하이픈), message, additionalData(서버 HttpsError details)}).
 //   3. 업무별 마감 창 — 리스트 모드 공고 카드 메뉴에서 열린다(슬롯 1개일 때만 · canManageTo).
 //   4. 빈자리 다시 모집 실패 안내 — 보여도 되는 서버 사유는 그대로 · 개발 문장·결과 모름은 기본 안내.
-import 'dart:io';
 
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -30,6 +29,7 @@ import 'package:ALfit/services/firestore_service.dart';
 import 'package:ALfit/utils/request_relation_error.dart';
 import 'package:ALfit/utils/server_reject_codes.dart';
 import 'package:ALfit/widgets/admin/cards/admin_to_group_card.dart';
+import 'support/app_source.dart';
 
 import 'support/visible_text.dart'; // 메뉴 글은 줄바꿈 연결 문자(U+2060)를 넣어 그린다
 
@@ -67,7 +67,7 @@ Future<Object> _callWith(List<Object?> envelope) async {
 List<Object?> _real(String httpCode, String message, [Map<String, Object?>? additional]) => <Object?>[
       httpCode, message, <String, Object?>{'code': httpCode, 'message': message, if (additional != null) 'additionalData': additional}];
 
-String _src(String p) => File(p).readAsStringSync().replaceAll('\r\n', '\n');
+String _src(String p) => readAppSource(p).replaceAll('\r\n', '\n');
 
 // ── 3. 공고 카드 fixture ──
 const _wd = WorkDetailData(wdId: 'wd1', workType: '상하차', startTime: '09:00', endTime: '18:00', requiredCount: 2, wage: 12000, wageType: 'hourly');
@@ -85,15 +85,9 @@ class _P extends UserProvider {
   _P(this.allowed);
   final bool allowed;
   @override
+  // [R6 J25] 사장 = 관리 목록 안 사업장만 허용(AdminPermissions 사실 입구) — 대역도 목록을 갖는다.
   UserModel? get currentUser => UserModel(uid: 'OWNER', username: 'owner', name: '관리자', email: 'o@test.local',
-      role: allowed ? UserRole.BUSINESS_ADMIN : UserRole.USER);
-  @override
-  bool can(bool Function(MemberPermissions p) check) => allowed;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => allowed;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) =>
-      allowed ? PermissionCheck.allowed : PermissionCheck.denied;
+      role: allowed ? UserRole.BUSINESS_ADMIN : UserRole.USER, managedBusinessIds: const ['BIZ']);
 }
 
 Future<void> _pumpCard(WidgetTester t, TOGroupItem group, {bool allowed = true}) async {
@@ -197,7 +191,7 @@ void main() {
       expect(body, contains("final releaseFallback = serverOutcomeUnknownCodes.contains(e.code)\n          ? '빈자리 다시 모집 처리 결과를 확인하지 못했어요'\n          : noshowReleaseFailedMessage;"));
       expect(body, contains('ToastHelper.showError(adminActionErrorMessage(e, fallback: releaseFallback));'));
       expect(body.contains('e.message ??'), isFalse);
-      expect(body, contains("if (e.code == 'already-exists')"), reason: '멱등 성공 갈래 그대로');
+      expect(body, contains("if (e.code == ApiCode.alreadyExists)"), reason: '멱등 성공 갈래 그대로');
     });
   });
 

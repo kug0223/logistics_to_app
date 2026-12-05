@@ -89,6 +89,7 @@ import 'package:ALfit/widgets/dialogs/confirmed_reassignment_sheet.dart';
 
 import 'support/du1_vq_capture.dart';
 import 'support/visible_text.dart';
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake with MockPlatformInterfaceMixin implements FirebaseAppPlatform {
   @override
@@ -827,7 +828,7 @@ Future<void> _pumpMyApps(WidgetTester t, ApplicationModel app, _Cond c) async {
   await _settle(t, 25);
 }
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readAppSource(p);
 
 void main() {
   setUpAll(() async {
@@ -1152,7 +1153,8 @@ void main() {
       final i = s.indexOf('Future<void> _giveInviteConsent(ApplicationModel app) async {');
       final body = s.substring(i, s.indexOf('Future<void> _acceptInviteFlow(', i));
       final ret = body.indexOf('if (ok != true || !mounted) return;');
-      final callAt = body.indexOf(".httpsCallable('callableGiveApplicationDocumentConsent')");
+      // R4-T1: 화면 호출은 서버 호출 창구로 옮겼다 — 같은 writer(callableGiveApplicationDocumentConsent).
+      final callAt = body.indexOf('ApiTransport.instance.callRaw(ApiFns.callableGiveApplicationDocumentConsent');
       expect(ret > 0 && callAt > ret, isTrue, reason: '취소(ok != true)는 호출 전에 돌아간다');
       expect(body.contains("'documentAccessConsentGiven': true,"), isTrue);
       expect(body.contains("'documentAccessConsentVersion': DocumentAccessConsent.inviteVersion,"), isTrue);

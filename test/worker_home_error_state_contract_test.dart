@@ -22,7 +22,10 @@ const _appFsPath = 'lib/services/firestore/application_firestore.dart';
 const _idFsPath = 'lib/services/firestore/id_card_firestore.dart';
 const _homePath = 'lib/screens/user/user_home_screen.dart';
 
-String _src(String p) {
+String _src(String p) =>
+    p == _userHomeMain ? _userHomeFiles.map(_srcOne).join('\n') : _srcOne(p);
+
+String _srcOne(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
   return f.readAsStringSync();
@@ -93,7 +96,8 @@ void main() {
     test('PARTIAL(stale)은 숫자를 지우지 않고 사실을 덧붙인다', () {
       expect(flat.contains('if (_homeLoadFailed) ...[ _staleNotice(s),'), true,
           reason: '직전 데이터가 있으면 지우지 말고 stale임을 알린다');
-      expect(code.contains('이전에 받은 내용을 보여주는 중이에요'), true);
+      // [F2 · 문구 교정(DU306 §12.2): '이전에 받은 내용을 보여주는 중이에요' → 현 원문(user_home_hero.dart _staleNotice)]
+      expect(code.contains('최신 정보를 불러오지 못해 이전 내용을 보여드려요'), true);
     });
 
     test('두 오류 표면 모두 다시 시도 경로를 준다', () {
@@ -114,3 +118,15 @@ void main() {
     });
   });
 }
+
+// [R1-T2 · 근로자 홈 분할] user_home_screen.dart 는 part 5개(머리·약속·카드·추천·배치)로 나뉘었다 —
+//   같은 화면(같은 라이브러리) 원문으로 이어 읽어 기존 대조의 뜻을 그대로 유지한다.
+const _userHomeMain = 'lib/screens/user/user_home_screen.dart';
+const _userHomeFiles = [
+  _userHomeMain,
+  'lib/screens/user/user_home_header.dart',
+  'lib/screens/user/user_home_hero.dart',
+  'lib/screens/user/user_home_cards.dart',
+  'lib/screens/user/user_home_recommend.dart',
+  'lib/screens/user/user_home_layout.dart',
+];

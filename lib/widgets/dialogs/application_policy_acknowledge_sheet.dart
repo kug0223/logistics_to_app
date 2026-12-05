@@ -1,4 +1,4 @@
-// [R7-PAYROLL-POLICY.4A §12] 지원 당시 기준을 확인하고 확정한다
+// 지원 당시 기준을 확인하고 확정한다
 //
 // 언제 보이는가: 기존 열린 공고에서 미확인 기준으로 지원이 들어온 뒤 사업장이
 // **다른** 기준을 확인한 경우다. 그러면 사업장의 확인 기록은 새 기준의 것뿐이고,
@@ -15,6 +15,7 @@
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 
+import '../../api/alfit_api.dart';
 import '../../models/core/application_model.dart';
 import '../../models/core/business_model.dart';
 import '../../theme/app_colors.dart';
@@ -73,9 +74,7 @@ class _SheetState extends State<_Sheet> {
   Future<void> _acknowledge() async {
     setState(() => _sending = true);
     try {
-      await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableAcknowledgeApplicationPolicy')
-          .call<Map<dynamic, dynamic>>({
+      await ApiTransport.instance.callRaw(ApiFns.callableAcknowledgeApplicationPolicy, {
         'applicationId': widget.application.id,
         'businessId': widget.application.businessId,
       });
@@ -85,7 +84,7 @@ class _SheetState extends State<_Sheet> {
       if (!mounted) return;
       setState(() => _sending = false);
       // 권한이 없으면 할 수 없는 일을 시키지 않는다 — 누가 해야 하는지 말한다.
-      ToastHelper.showError(e.code == 'permission-denied'
+      ToastHelper.showError(e.code == ApiCode.permissionDenied
           ? '사업장 관리자만 기준을 확인할 수 있어요\n사업장 관리자에게 확인을 요청해 주세요'
           : (e.message ?? '기준 확인에 실패했어요'));
     } catch (_) {

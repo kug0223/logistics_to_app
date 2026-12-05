@@ -13,6 +13,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 const _homePath = 'lib/screens/business_admin/business_admin_home_screen.dart';
 const _dialogPath =
@@ -21,7 +22,7 @@ const _dialogPath =
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readAppSource(p);
 }
 
 String _codeOf(String b) =>
@@ -178,12 +179,18 @@ void main() {
       expect('notifyDataChanged'.allMatches(body).length, 1);
     });
 
+    // [R6-T1b J11 D1] 열기는 AdminScopedDialogs 공통 규칙(대상 → focus → 단일 → 선택 시트 · 취소 = 열기 0)으로 옮겼다.
+    //   같은 계약 — 오늘 날짜 · 홈의 사업장 목록 · 바깥 눌러 닫기 금지 · 범위 = 해석된 사업장 목록 — 을 두 곳에서 본다.
     test('03-d dialog 인자 계약 무변경', () {
+      expect(body.contains('await AdminScopedDialogs.openAttendance('), true);
       expect(body.contains('date: today,'), true);
-      expect(body.contains('businessIds: businesses.map((b) => b.id).toList(),'),
-          true);
+      expect(body.contains('targetBusinessId: initialBusinessId,'), true);
       expect(body.contains('businesses: businesses,'), true);
-      expect(body.contains('barrierDismissible: false,'), true);
+      final open = _flat(_codeOf(_bodyOf(
+          File('lib/business_scope/admin_scoped_dialogs.dart').readAsStringSync(),
+          'static Future<bool?> openAttendance(')));
+      expect(open.contains('barrierDismissible: false,'), true);
+      expect(open.contains('date: date, businessIds: s.businessIds, initialBusinessId: s.businessId, businesses: businesses,'), true);
     });
 
     test('03-e self-origin skip 계약이 그대로다', () {
@@ -233,35 +240,38 @@ void main() {
         true,
       );
       expect(body.contains('if ((changed ?? false) && mounted) {'), true);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('05-b Today는 여전히 staffing과 attendance를 한 그룹에서 말한다 (§5)', () {
       // [HOME-V2-08D.3] 07.1이 고치려던 것은 "좌석이 반납됐는데 옆 숫자가 낡는" 일이다.
       //   그 전제는 **두 영역이 같은 그룹 안에 있다**는 것 — 그건 그대로다.
-      //   KPI 셀이 요약 줄 + issue row로 바뀐 것은 07.1의 freshness와 무관하다.
+      // [F1 · 판정304b] 오늘 그룹이 `오늘의 근무` 카드 하나(_todayCard)로 바뀌었다 — 업무 현황(회차 · 배정 C)과
+      //   출퇴근 기록(근태)이 같은 카드 본문(body)에 쌓인다. HOME-V2 요약 줄·출근 줄·issue row 는 없어졌다.
+      final card = _codeOf(_bodyOf(home, 'Widget _todayCard('));
+      expect(card.contains("_sectionHeader(context, s, '오늘의 근무'),"), true);
       final ops = _codeOf(_bodyOf(home, 'Widget _buildTodayOps('));
-      // [HOME-V2-08D.4] 제목이 `오늘`로 줄었다 — 같은 섹션이다.
-      expect(ops.contains("_sectionHeader(context, s, '오늘',"), true);
-      expect(ops.contains('_buildTodayStaffingSummary('), true);
-      expect(ops.contains('_buildTodayAttendanceLine('), true);
-      expect(ops.contains('_buildTodayIssueRows('), true);
+      expect(ops.contains("key: const ValueKey('admin-home-today-scale'),"), true, reason: '업무 현황(staffing) 줄');
+      expect(ops.contains("key: const ValueKey('admin-home-today-records'),"), true, reason: '출퇴근 기록(attendance) 줄');
+      expect(ops.contains('return _todayCard(context, s, body);'), true, reason: '같은 카드 본문');
     });
 
     test('05-c 좌석 반납이 움직이는 두 수치가 같은 그룹에서 읽힌다', () {
       // 부족(staffing)과 근태 확인(attendance)이 여전히 같은 카드에서 함께 보인다.
       // 하나만 갱신되면 사용자가 바로 모순을 보게 되는 구조 — 그래서 07.1이 필요했다.
-      final att = _codeOf(_bodyOf(home, 'Widget? _buildTodayAttendanceLine('));
-      expect(att.contains('출근'), true);
-      final issues = _codeOf(_bodyOf(home, 'List<Widget> _buildTodayIssueRows('));
-      expect(issues.contains('명 부족'), true);
-      expect(issues.contains('근태 확인 '), true);
-      final st = _codeOf(_bodyOf(home, 'Widget? _buildTodayStaffingSummary('));
-      expect(st.contains(r"$required명 중 $confirmed명 확정"), true);
-      expect(st.contains('명 확정'), true);
+      // [F1 · 판정304b] 좌석 반납이 움직이는 수치 = 오늘 카드의 `배정 {C}건`(업무 회차)과 `출근 {I}건`(출퇴근 기록).
+      //   두 수치가 같은 카드에서 읽히고, 근태 다이얼로그 복귀가 두 원천을 함께 다시 읽는다(07.1 의 뜻).
+      final ops = _codeOf(_bodyOf(home, 'Widget _buildTodayOps('));
+      expect(ops.contains(r"[('배정 ', lbl, false), ('${board.c}건', val, false)],"), true);
+      expect(ops.contains("[('출근 ', lbl, false),"), true);
+      final open = _flat(_codeOf(_bodyOf(home, 'Future<void> _openTodayAttendanceDialog(')));
+      expect(open.contains('unawaited(_loadTodayAttendance());'), true);
+      expect(open.contains('unawaited(_loadTodayUnits());'), true, reason: '배정 C 원천');
+      expect(open.contains('unawaited(_loadStaffingReadiness());'), true);
     });
 
     test('05-d section name 무변경', () {
-      for (final name in ["'오늘'", "'처리할 일'", "'다가오는 7일'"]) {
+      // [F1 · 판정304b §4] 섹션 이름이 판정으로 바뀌었다 — 이름이 코드에 있다는 고정은 그대로.
+      for (final name in ["'오늘의 근무'", "'처리할 일'", "'다가오는 근무'"]) {
         expect(home.contains(name), true, reason: name);
       }
     });
@@ -278,7 +288,7 @@ void main() {
       expect(loaders, 5,
           reason:
               'canonicalSummary · staffingReadiness · todayAttendance · readiness · businesses');
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('05-f 새 refresh architecture를 만들지 않았다 (§1)', () {
       final code = _codeOf(home);

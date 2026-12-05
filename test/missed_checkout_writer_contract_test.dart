@@ -19,11 +19,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync().replaceAll('\r\n', '\n');
+  return readRepoSource(p).replaceAll('\r\n', '\n');
 }
 
 String _code(String s) => s
@@ -129,7 +130,7 @@ void main() {
   });
 
   test('MCW-8 미퇴근 조회의 복합 색인이 저장소 정의에 있다(checkOut ASC · createdAt ASC)', () {
-    final idx = File('firestore.indexes.json').readAsStringSync();
+    final idx = readRepoSource('firestore.indexes.json');
     expect(RegExp(r'"collectionGroup": "attendance",\s*"queryScope": "COLLECTION",\s*"fields": \[\s*\{ "fieldPath": "checkOut", "order": "ASCENDING" \},\s*\{ "fieldPath": "createdAt", "order": "ASCENDING" \}').hasMatch(idx), isTrue);
   });
 }

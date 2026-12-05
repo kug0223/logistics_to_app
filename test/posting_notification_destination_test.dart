@@ -23,6 +23,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/perm_source.dart';
+import 'support/server_source.dart';
+import 'support/posting_scope_contract.dart'; // [F2]
 
 const _notifPath = 'lib/screens/common/notification_screen.dart';
 const _fcmPath = 'lib/services/fcm_service.dart';
@@ -35,7 +38,7 @@ const _ctrlPath = 'lib/controllers/workforce_controller.dart';
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), true, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -173,8 +176,12 @@ void main() {
       expect(body.contains("var toId = data['toId']?.toString();"), true);
       expect(body.contains("final applicationId = data['applicationId']?.toString();"),
           true);
-      expect(body.contains("collection('applications')"), true,
+      // [R2-T2] 지원서 읽기는 화면 경계 reads 파일로 옮겼다(같은 문서 get).
+      expect(body.contains('await readNotificationApplication(applicationId)'), true,
           reason: 'CALLER1-PATCH 역추적 경로가 사라졌다');
+      expect(_src('lib/screens/common/notification_screen_reads.dart')
+              .contains("FirebaseFirestore.instance.collection('applications').doc(applicationId).get()"),
+          true);
       // businessId 바인딩 보안 검증 유지
       expect(body.contains('appBusinessId != fallbackBusinessId'), true);
     });
@@ -222,8 +229,13 @@ void main() {
           _src(_notifPath), 'case NotificationType.toPostingExpiringTomorrow:')));
       expect(
           block.contains(
-              'final isSuper = context.read<UserProvider>().currentUser?.isSuperAdmin == true;'),
+              'final isSuper = AdminPermissions.fromUserProvider(context.read<UserProvider>()).role == '
+              'AdminRole.superAdmin;'),
           true);
+      // [R2-T2] 역할 판정 장치 — 현재 사용자 문서의 isSuperAdmin 그대로(없으면 unknown = 슈퍼 아님).
+      final perms = _src('lib/permissions/admin_permissions.dart');
+      expect(perms.contains('if (u == null) return AdminRole.unknown;'), true);
+      expect(perms.contains('if (u.isSuperAdmin) return AdminRole.superAdmin;'), true);
       expect(
           block.contains(
               'builder: (_) => JobsRootScreen(initialTargetToId: expiredToId),'),
@@ -433,7 +445,8 @@ void main() {
     test('10-c BUSINESS_ADMIN / SUPER_ADMIN은 그대로 통과한다', () {
       final body = _flat(_codeOf(_bodyOf(_src(_notifPath),
           'Future<_AdminAccessResult> _validateAdminNotificationAccess(')));
-      expect(body.contains('if (!up.isSubAdmin) return _AdminAccessResult.allowed;'),
+      // [R6 J22] 역할 판정 = PermissionFacts.roleOf(사업주·슈퍼 = allowed · 역할 모름 = 모름).
+      expect(body.contains('case AdminRole.owner: case AdminRole.superAdmin: return _AdminAccessResult.allowed;'),
           true);
     });
 
@@ -441,25 +454,28 @@ void main() {
       final code = _flat(_codeOf(_src(_notifPath)));
       // newApplication / toInviteAccepted 등은 여전히 canManageTo를 요구한다
       expect(
-          'requiredPermission: (p) => p.canManageTo,'.allMatches(code).length,
+          'requiredPermission: Perm.manageTo.flagOf,'.allMatches(code).length,
           greaterThanOrEqualTo(3),
           reason: 'lifecycle 외 알림의 권한 계약까지 바뀌었다');
       final invite = _flat(_codeOf(
           _caseBlock(_src(_notifPath), 'case NotificationType.toInviteAccepted:')));
-      expect(invite.contains('requiredPermission: (p) => p.canManageTo,'), true);
+      expect(invite.contains('requiredPermission: Perm.manageTo.flagOf,'), true);
       final newApp = _flat(_codeOf(
           _caseBlock(_src(_notifPath), 'case NotificationType.newApplication:')));
-      expect(newApp.contains('requiredPermission: (p) => p.canManageTo,'), true);
+      expect(newApp.contains('requiredPermission: Perm.manageTo.flagOf,'), true);
+      // [R2-T2] 손 람다 (p) => p.canManageTo → 같은 플래그를 읽는 공용 장치.
+      expect(permFlagOfField('manageTo'), 'canManageTo');
     });
 
     test('10-e mutation은 여전히 canManageTo가 막는다', () {
       final card =
           _codeOf(_src('lib/widgets/admin/cards/admin_to_group_card.dart'));
+      // [R6-T1 J20] 옛 canForBusiness(람다) → AdminPermissions.check(Perm.manageTo, 대상 사업장) — 같은 플래그(확인).
       expect(
-          card.contains('up.canForBusiness(widget.groupItem.businessId, '
-              '(p) => p.canManageTo)'),
+          card.contains('AdminPermissions.fromUserProvider(up).check(Perm.manageTo, widget.groupItem.businessId) == PermissionCheck.allowed;'),
           true,
           reason: 'READ gate를 풀면서 WRITE gate까지 풀리면 안 된다');
+      expect(permAllowedByField('manageTo'), 'canManageTo');
     });
   });
 
@@ -535,9 +551,9 @@ void main() {
     test('07-c 카드 권한은 여전히 대상 사업장 기준 (02G.1)', () {
       final card =
           _codeOf(_src('lib/widgets/admin/cards/admin_to_group_card.dart'));
+      // [R6-T1 J20] 대상 사업장(groupItem.businessId) 기준 AdminPermissions.check(Perm.manageTo).
       expect(
-          card.contains('up.canForBusiness(widget.groupItem.businessId, '
-              '(p) => p.canManageTo)'),
+          card.contains('AdminPermissions.fromUserProvider(up).check(Perm.manageTo, widget.groupItem.businessId) == PermissionCheck.allowed;'),
           true,
           reason: 'navigation 경로가 permission context를 우회하면 안 된다');
     });
@@ -548,7 +564,8 @@ void main() {
       // → [BACKLOG-NOTIFICATION-READONLY-BUSINESS-BLOCKED]는 그 범위로 축소된다.
       final body = _codeOf(_bodyOf(
           _src(_notifPath), 'Future<void> _openWorkApplicantsFromNotification('));
-      expect(body.contains('canManageTo'), true);
+      expect(body.contains('Perm.manageTo.flagOf(targetPermissions)'), true);
+      expect(permFlagOfField('manageTo'), 'canManageTo');
     });
   });
 
@@ -628,11 +645,10 @@ void main() {
 
     test('09-d read scope / empty state / scope label 무변경', () {
       // [POSTING-V2-03N.1] scope 결정은 _scopeOf로 옮겨졌다 — 내용은 그대로.
-      final ctrl = _flat(_codeOf(
-          _bodyOf(_src(_ctrlPath), '({List<String>? ids, List<String> unresolved}) _scopeOf(')));
-      expect(ctrl.contains('final s = up.subAdminBusinessesFor((p) => p.canManageTo); '
-          'return (ids: s.allowed, unresolved: s.unresolved);'),
-          true);
+      // [F2 · R6 J24 — 판정 본문이 _scopeOfStatic → AdminPermissions.scope(Perm.manageTo) 로 옮겨졌다. 같은 뜻을 정본 위치에서(test/support/posting_scope_contract.dart)]
+      final sc = PostingScopeContract.read();
+      expect(sc.singleResolver, true);
+      expect(sc.subAdminByCanManageTo, true);
       final list = _codeOf(_src(_listPath));
       expect(list.contains('_PostingEmptyKind.root'), true);
       expect(list.contains("title = '등록된 공고가 없습니다';") ||

@@ -208,7 +208,7 @@ class _AddWorkTypeSheetState extends State<AddWorkTypeSheet> {
 
     return Container(
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       padding: EdgeInsets.only(bottom: bottom),
@@ -330,12 +330,12 @@ class _AddWorkTypeSheetState extends State<AddWorkTypeSheet> {
               autofocus: !_isEdit,
               textAlign: TextAlign.center,
               maxLength: 50,
-              style: ResponsiveHelper.bodyStyle(context, color: Colors.white)
+              style: ResponsiveHelper.bodyStyle(context, color: AppColors.textOnDark)
                   .copyWith(fontWeight: FontWeight.w600),
               decoration: InputDecoration(
                 hintText: '업무유형 이름 입력',
                 hintStyle: ResponsiveHelper.bodyStyle(context,
-                    color: Colors.white54),
+                    color: AppColors.textOnDarkMuted54),
                 border: InputBorder.none,
                 enabledBorder: InputBorder.none,
                 focusedBorder: InputBorder.none,
@@ -343,7 +343,7 @@ class _AddWorkTypeSheetState extends State<AddWorkTypeSheet> {
                 isDense: true,
                 contentPadding: EdgeInsets.zero,
               ),
-              cursorColor: Colors.white,
+              cursorColor: AppColors.textOnDark,
               textInputAction: TextInputAction.done,
             ),
           ),
@@ -357,7 +357,7 @@ class _AddWorkTypeSheetState extends State<AddWorkTypeSheet> {
   Widget _buildPreviewIcon() {
     if (_selectedIcon != null) {
       return Icon(_selectedIcon!.icon,
-          color: Colors.white,
+          color: AppColors.textOnDark,
           size: ResponsiveHelper.iconSize(context, 22));
     }
     return ListenableBuilder(
@@ -367,11 +367,11 @@ class _AddWorkTypeSheetState extends State<AddWorkTypeSheet> {
           return Text(
             _nameCtrl.text.characters.first,
             style: ResponsiveHelper.subtitleStyle(ctx)
-                .copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+                .copyWith(color: AppColors.textOnDark, fontWeight: FontWeight.bold),
           );
         }
         return Icon(Icons.edit,
-            color: Colors.white54,
+            color: AppColors.textOnDarkMuted54,
             size: ResponsiveHelper.iconSize(ctx, 20));
       },
     );
@@ -508,7 +508,7 @@ class _AddWorkTypeSheetState extends State<AddWorkTypeSheet> {
             ),
             child: Icon(
               isNone ? Icons.do_not_disturb_alt_outlined : item!.icon,
-              color: isSelected ? Colors.white : AppColors.grey500,
+              color: isSelected ? AppColors.textOnDark : AppColors.grey500,
               size: 26,
             ),
           ),
@@ -562,7 +562,7 @@ class _AddWorkTypeSheetState extends State<AddWorkTypeSheet> {
                     color: color,
                     shape: BoxShape.circle,
                     border: isSelected
-                        ? Border.all(color: Colors.white, width: 3)
+                        ? Border.all(color: AppColors.surface, width: 3)
                         : null,
                     boxShadow: isSelected
                         ? [
@@ -576,7 +576,7 @@ class _AddWorkTypeSheetState extends State<AddWorkTypeSheet> {
                   ),
                   child: isSelected
                       ? const Icon(Icons.check,
-                          color: Colors.white, size: 18)
+                          color: AppColors.textOnDark, size: 18)
                       : null,
                 ),
               );
@@ -638,7 +638,7 @@ class _AddWorkTypeSheetState extends State<AddWorkTypeSheet> {
                         width: 18,
                         height: 18,
                         child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white),
+                            strokeWidth: 2, color: AppColors.textOnDark),
                       )
                     : Text(_isEdit ? '수정 완료' : '추가'),
               ),

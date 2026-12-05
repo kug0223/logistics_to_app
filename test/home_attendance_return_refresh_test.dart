@@ -27,6 +27,7 @@ import 'package:ALfit/screens/user/user_home_screen.dart';
 import 'package:ALfit/screens/user/user_tab_scope.dart';
 import 'package:ALfit/services/payroll_correction_service.dart';
 import 'support/checkin_contract_fixture.dart';
+import 'support/visible_text.dart'; // [F2 · Hero 제목·CTA 가 TextLayout.keepWords(U+2060) 를 품는다]
 import 'package:ALfit/utils/format_helper.dart';
 
 // ── Firebase 가짜 코어 ──────────────────────────────────────────────────
@@ -158,7 +159,7 @@ Future<void> _pumpHome(
 
 List<String> _texts(WidgetTester t) => t
     .widgetList<Text>(find.byType(Text))
-    .map((w) => w.data ?? '')
+    .map((w) => visibleText(w.data ?? '')) // [F2 · keepWords 보이지 않는 문자를 벗겨 보이는 글자로 비교]
     .where((s) => s.isNotEmpty)
     .toList();
 
@@ -174,12 +175,20 @@ Finder _bar() => find.byType(LinearProgressIndicator);
 ///   전체 화면 문자열로 검사하면 안 된다 — `근무 완료` 는 수입 섹션의
 ///   금액 라벨에도 쓰이는 말이라, Hero 가 멀쩡해도 단정이 걸린다(실측).
 ///   이 Phase 가 보는 것은 **Hero 가 무엇을 주장하는가** 하나다.
+// [F2 · CP03 Q3 로 진행 상자(중첩 Column)가 없어져 진행 라벨이 약속 카드 Column 의 직속 자식이 됐다 —
+//   같은 Column 의 첫 Text 는 이제 Hero 제목이다. 진행 라벨 = 막대 바로 앞의 Text(같은 뜻: 진행 바와 짝인 라벨).]
 String? _progressLabel(WidgetTester t) {
   if (_bar().evaluate().isEmpty) return null;
-  final col = find.ancestor(of: _bar().first, matching: find.byType(Column));
-  final texts = t.widgetList<Text>(
-      find.descendant(of: col.first, matching: find.byType(Text)));
-  return texts.isEmpty ? null : texts.first.data;
+  final col = t.widget<Column>(
+      find.ancestor(of: _bar().first, matching: find.byType(Column)).first);
+  final barIdx = col.children.indexWhere((c) =>
+      c is LinearProgressIndicator ||
+      (c is SingleChildRenderObjectWidget && c.child is LinearProgressIndicator));
+  for (var i = barIdx - 1; i >= 0; i--) {
+    final c = col.children[i];
+    if (c is Text) return visibleText(c.data ?? '');
+  }
+  return null;
 }
 
 /// Hero CTA 버튼. `ElevatedButton.icon` 은 비공개 서브클래스를 만들어
@@ -293,7 +302,12 @@ void main() {
     expect(_progressLabel(t), '근무 시간이 지났어요 · 출근 기록이 없어요');
     expect(_hasText(t, '근태 기록 확인'), isTrue);
     // 예상수입에서도 빠진다 — 근무 예정 0원.
-    expect(_shown(t), isNot(contains('53,000원')),
+    // [F2 · CP03 Q3 로 약속 카드에 요율 줄('일급 53,000원')이 생겼다 — 요율은 예상수입이 아니다.
+    //   같은 뜻: 수입 섹션('수입 현황' 이후)에서 53,000원을 근무 예정으로 세지 않는다.]
+    final shown = _shown(t);
+    final income = shown.indexOf('수입 현황');
+    expect(income, greaterThanOrEqualTo(0), reason: '수입 섹션이 그려져야 단정이 의미 있다');
+    expect(shown.substring(income), isNot(contains('53,000원')),
         reason: '일하지 않은 끝난 근무를 벌 예정으로 세지 않는다');
   });
 

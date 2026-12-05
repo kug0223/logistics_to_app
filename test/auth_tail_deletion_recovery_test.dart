@@ -35,11 +35,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String src) => src
@@ -116,8 +117,11 @@ void main() {
           '_currentUser = null; '
           '_deletionRecovery = DeletionRecoveryState.required;'));
       // _currentUser 를 비우므로 role 라우팅 자체가 성립하지 않는다.
-      expect(_at(provider, r"_currentUser?.accountStatus == 'deleting'"),
-          lessThan(_at(provider, 'if (_currentUser != null) {')));
+      //   [R5-T2] 사용자 불러오기 본문은 T1 이 user_provider_session.dart(part · `_loadUserDataImpl`)로 옮겼다(동작 동일) —
+      //   순서는 그 함수 안에서 본다(읽은 원문은 본 파일 + part 이어 붙임이라 본 파일의 다른 `if (_currentUser != null) {` 가 먼저 온다).
+      final load = provider.substring(_at(provider, 'Future<void> _loadUserDataImpl(String uid) async {'));
+      expect(_at(load, r"_currentUser?.accountStatus == 'deleting'"),
+          lessThan(_at(load, 'if (_currentUser != null) {')));
     });
 
     test('ATR-STATE-03 user 문서 없음 — 먼저 서버에 묻는다 (R3·S3·§15)', () {
@@ -185,7 +189,9 @@ void main() {
     });
 
     test('ATR-ROUTE-03 로그아웃하면 재개 상태도 끝난다', () {
-      final seg = provider.substring(_at(provider, 'Future<void> signOut() async {'));
+      // [R5-T2] 로그아웃 본문은 T1 이 user_provider_session.dart(part · `_signOutImpl`)로 옮겼다 — `signOut()` 은 그것을 부르는 껍데기.
+      expect(_flat(provider), contains('Future<void> signOut() => _signOutImpl();'));
+      final seg = provider.substring(_at(provider, 'Future<void> _signOutImpl() async {'));
       expect(_flat(seg), contains('_deletionRecovery = DeletionRecoveryState.none;'));
     });
   });
@@ -331,7 +337,9 @@ void main() {
 
   group('ATR-SEC — self-only · 재생성 0 (§48·§49)', () {
     test('ATR-SEC-01 재개 상태 질의는 self-only 다', () {
-      expect(_flat(recoveryFn), contains('const uid = request.auth.uid;'));
+      // [R2-T2] 인증 확인은 공용 장치 requireAuth(request) — 돌려주는 값이 request.auth.uid 다(common/guard.ts).
+      expect(_flat(recoveryFn), contains('const uid = requireAuth(request);'));
+      expect(File('functions/src/common/guard.ts').readAsStringSync(), contains('return request.auth.uid;'));
       // 입력 uid 를 받지 않는다 — 타 계정을 물을 방법이 없다.
       expect(recoveryFn, isNot(contains('request.data')));
       expect(recoveryFn, isNot(contains('targetUid')));

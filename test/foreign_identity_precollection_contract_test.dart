@@ -13,11 +13,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -56,7 +57,8 @@ List<String> _debugPrints(String code) {
   return out;
 }
 
-const _foreignScreen = 'lib/screens/auth/foreign_register_screen.dart';
+// [L1 · 12-04] 옛 외국인 가입 화면(foreign_register_screen)과 auth_service 의 옛 precheck/finalize 는 서버에서 닫힌
+//   기능만 불러 지웠다 — 그 코드의 로그 마스킹 시험(04 · 화면 쪽 단언)은 대상이 없어졌고, 17 은 '닫힌 길이 앱에 없다'로 바꿨다.
 const _authService = 'lib/services/auth_service.dart';
 const _foreignOcr = 'lib/services/foreign_id_ocr_service.dart';
 const _parser = 'lib/utils/contract_article_parser.dart';
@@ -65,8 +67,6 @@ const _privacyHtml = 'public/privacy.html';
 const _cfPath = 'functions/src/index.ts';
 
 void main() {
-  final screenRaw = _src(_foreignScreen);
-  final screen = _codeOf(screenRaw);
   final authRaw = _src(_authService);
   final auth = _codeOf(authRaw);
   final ocr = _codeOf(_src(_foreignOcr));
@@ -76,18 +76,15 @@ void main() {
   group('INV-1 — 식별번호는 로그가 되지 않는다 (§2·§3·§23)', () {
     test('01 알려진 3곳에서 앞 8자리 마스킹이 사라졌다', () {
       // 13자리 중 마지막은 체크섬이므로 8자리를 주면 남는 건 4자리뿐이다.
-      expect(screen, isNot(contains("rawId.substring(0, 8)")),
-          reason: '_processRegistration / _commitFreshRegistration');
       expect(auth, isNot(contains("rawForeignId.substring(0, 8)")),
           reason: 'finalizeForeignIdentity');
       // 변수 이름째로 사라져야 재사용되지 않는다.
-      expect(screen, isNot(contains('dbgMaskedId')));
       expect(auth, isNot(contains('maskedId')));
     });
 
     test('02 실명이 로그에 실리지 않는다', () {
       // 값이 아니라 "있는가"만 남는다 — hasLegalName=true 는 이름이 아니다.
-      for (final entry in {_foreignScreen: screen, _authService: auth}.entries) {
+      for (final entry in {_authService: auth}.entries) {
         for (final line in _debugPrints(entry.value)) {
           expect(line.contains(r'$legalName'), isFalse, reason: '${entry.key}: $line');
           expect(line.contains(r'${legalName}'), isFalse, reason: '${entry.key}: $line');
@@ -99,7 +96,7 @@ void main() {
     });
 
     test('03 등록번호에서 파생된 어떤 값도 로그에 없다', () {
-      for (final entry in {_foreignScreen: screen, _authService: auth}.entries) {
+      for (final entry in {_authService: auth}.entries) {
         for (final line in _debugPrints(entry.value)) {
           for (final banned in [
             'rawId.substring', 'rawForeignId.substring', 'sentinelId',
@@ -111,19 +108,9 @@ void main() {
       }
     });
 
-    test('04 남은 진단값은 비식별 metadata다', () {
-      // 길이·불리언·uid는 §3 허용 목록이다. 값이 아니라 상태를 남긴다.
-      expect(screen, contains(r'idLen=${rawId.length}'));
-      expect(screen, contains(r'hasLegalName=${legalName.isNotEmpty}'));
-      expect(auth, contains(r'idLen=$idLen'));
-      expect(auth, contains('hasLegalName='));
-      expect(auth, contains('hasVisaType='));
-    });
-
     test('05 kDebugMode로 감싸는 방식으로 되돌리지 않았다 (§4)', () {
       // 민감값을 만들어 놓고 debug에서만 찍는 것도 금지다 — 값을 만들지 않는다.
       final guarded = RegExp(r'kDebugMode[^;]{0,200}(rawId|rawForeignId)\.substring');
-      expect(guarded.hasMatch(screen), isFalse);
       expect(guarded.hasMatch(auth), isFalse);
     });
 
@@ -208,7 +195,7 @@ void main() {
 
     test('15 파생 표는 그대로다 — 5·7 남성 / 6·8 여성', () {
       // [ALFIT-AUTH-KAKAO-ONBOARDING.1 갱신] 같은 표가 서버 helper 로 옮겨졌다 — 5~8 밖은 null(추측 0), 5·7 남성 / 나머지(6·8) 여성.
-      final core = _flat(_src('functions/src/signup_core.ts'));
+      final core = _flat(_src('functions/src/auth/signup_core.ts'));
       expect(core, contains('if (code < 5 || code > 8) return null;'));
       expect(core, contains('gender: (code === 5 || code === 7) ? "남성" : "여성"'));
       expect(core, contains('const year = (code === 7 || code === 8) ? 2000 + yy : 1900 + yy;'));
@@ -223,15 +210,14 @@ void main() {
       expect(reg, isNot(contains('foreignIdFingerprints')));
       expect(reg, isNot(contains('foreignIdentityFingerprint:')));
       expect(cf, contains('computeForeignIdFingerprint'));
-      expect(screen, contains(r"'${rawId.substring(0, 6)}-${rawId[6]}${'*' * 6}'"));
     });
 
-    test('17 외국인 가입 경로가 살아 있다 (§29)', () {
-      expect(screen, contains('finalizeForeignIdentity('));
-      expect(auth, contains("httpsCallable('callableFinalizeForeignIdentity'"));
-      expect(auth, contains("httpsCallable('callablePrecheckForeignIdentity'"));
-      expect(_src('lib/screens/auth/register_screen.dart'),
-          contains('ForeignRegisterScreen(role: _selectedRole!)'));
+    test('17 닫힌 옛 외국인 가입 길이 앱에 남지 않는다 (§29 · L1)', () {
+      // 서버 두 문은 위 12 에서 LEGACY_SIGNUP_CLOSED 로 고정. 앱은 부르는 코드도 화면도 없다.
+      expect(File('lib/screens/auth/foreign_register_screen.dart').existsSync(), isFalse);
+      expect(auth, isNot(contains('finalizeForeignIdentity(')));
+      expect(auth, isNot(contains('precheckForeignIdentity(')));
+      expect(_src('tools/api_gen/alfit_api_spec.tsv'), isNot(contains('callableFinalizeForeignIdentity')));
     });
   });
 

@@ -22,6 +22,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/models/core/user_model.dart';
 import 'package:ALfit/models/settings/trust_settings_model.dart';
+import '../support/server_source.dart';
 
 // ── 최소 UserModel 헬퍼 ───────────────────────────────────────────
 //   점수 입력(avg/rc/rr/stored)은 걷어냈다 — 판정에 쓰이지 않는다.
@@ -48,8 +49,7 @@ UserModel _u({
 // ── TrustSettingsModel.getNoshowPenalty 검증용 ────────────────────
 int _penalty(int count) => TrustSettingsModel.defaults().getNoshowPenalty(count);
 
-String _cf() => File('functions/src/index.ts')
-    .readAsStringSync()
+String _cf() => readRepoSource('functions/src/index.ts')
     .replaceAll('\r\n', '\n');
 
 void main() {
@@ -290,7 +290,7 @@ void main() {
           cf.contains('noShowCount·restrictedUntil은 CF Admin SDK 전용 필드'),
           isTrue,
           reason: '규칙에서 클라이언트 쓰기를 막는다는 기록');
-      final rules = File('firestore.rules').readAsStringSync();
+      final rules = readRepoSource('firestore.rules');
       expect(rules.contains("'noShowDates', 'recentNoShowCount', 'restrictionParts',"), isTrue,
           reason: '규칙이 클라이언트의 최근 카운터 쓰기를 막는다');
     });

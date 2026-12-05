@@ -21,7 +21,7 @@ import '../../widgets/common/loading_widget.dart';
 /// - 무한 스크롤 (pageSize: 20)
 /// - 카드 탭 → HistoricalContractDetailScreen
 class HistoricalContractsScreen extends StatefulWidget {
-  /// [DU345 seam] 서비스 주입 지점(시험 · 표시 검증용). null 이면 HistoricalContractService() — 기존과 같다.
+  /// 서비스 주입 지점(시험 · 표시 검증용). null 이면 HistoricalContractService — 기존과 같다.
   final HistoricalContractService? service;
 
   const HistoricalContractsScreen({super.key, this.service});
@@ -253,14 +253,14 @@ class _HistoricalContractCard extends StatelessWidget {
   // status-aware 날짜 + 레이블
   ({String label, DateTime? date}) _resolveDate() {
     switch (summary.status) {
-      case 'completed':
+      case 'completed': // presentation-ok: 상태별 날짜 항목 이름(상태 이름 아님)
         return (
           label: '완료일',
           date: summary.workerSignedAt ??
               summary.employerSignedAt ??
               summary.createdAt,
         );
-      case 'voided':
+      case 'voided': // presentation-ok: 상태별 날짜 항목 이름(상태 이름 아님)
         return (
           label: '무효화일',
           date: summary.contractVoidedAt ?? summary.createdAt,
@@ -270,7 +270,7 @@ class _HistoricalContractCard extends StatelessWidget {
     }
   }
 
-  // 상태 배지 색상 — [R8-INTEGRATED §7] 소유자는 contract_status_visual 이다.
+  // 상태 배지 색상 — 소유자는 contract_status_visual 이다.
   //   이 화면은 두 대기 상태를 **같은 주황**으로 묶고 있었다. 그러면
   //   "내가 서명할 차례" 와 "상대를 기다린다" 가 구별되지 않는다.
   ({Color bg, Color fg}) _statusColors() {
@@ -300,7 +300,7 @@ class _HistoricalContractCard extends StatelessWidget {
         border: Border.all(color: AppColors.grey200),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
+            color: AppColors.shadow04,
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),

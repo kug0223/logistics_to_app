@@ -901,7 +901,7 @@ class _IconPickerWidgetState extends State<_IconPickerWidget> {
                       category,
                       style: ResponsiveHelper.smallStyle(
                         context,
-                        color: isSelected ? Colors.white : AppColors.grey600,
+                        color: isSelected ? AppColors.textOnDark : AppColors.grey600,
                         fontWeight:
                             isSelected ? FontWeight.bold : FontWeight.w500,
                       ),
@@ -1018,7 +1018,7 @@ class _IconPickerWidgetState extends State<_IconPickerWidget> {
                   ),
                   child: Icon(
                     iconItem.icon,
-                    color: isSelected ? Colors.white : AppColors.grey700,
+                    color: isSelected ? AppColors.textOnDark : AppColors.grey700,
                     size: ResponsiveHelper.iconSize(context, 28),
                   ),
                 ),
@@ -1065,7 +1065,7 @@ class _IconPickerWidgetState extends State<_IconPickerWidget> {
     return Container(
       padding: ResponsiveHelper.cardPadding(context),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         border: Border(top: BorderSide(color: AppColors.grey200)),
       ),
       child: Column(
@@ -1097,7 +1097,7 @@ class _IconPickerWidgetState extends State<_IconPickerWidget> {
                     color: widget.theme.primaryColor,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(_selectedIcon, color: Colors.white, size: ResponsiveHelper.iconSize(context, 18)),
+                  child: Icon(_selectedIcon, color: AppColors.textOnDark, size: ResponsiveHelper.iconSize(context, 18)),
                 );
                 final label = Text(
                   TextLayout.keepWords(chosen),
@@ -1169,7 +1169,7 @@ class _IconPickerWidgetState extends State<_IconPickerWidget> {
                     padding: EdgeInsets.symmetric(vertical: ResponsiveHelper.spacing(context, 14)),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     backgroundColor: widget.theme.primaryColor,
-                    foregroundColor: Colors.white,
+                    foregroundColor: AppColors.textOnDark,
                     disabledBackgroundColor: AppColors.grey200,
                   ),
                   icon: const Icon(Icons.check_circle, size: 18),
@@ -1178,7 +1178,7 @@ class _IconPickerWidgetState extends State<_IconPickerWidget> {
                     TextLayout.keepWords('선택 완료'),
                     semanticsLabel: '선택 완료',
                     style: ResponsiveHelper.bodyStyle(context).copyWith(
-                      color: _selectedIcon == null ? AppColors.grey400 : Colors.white,
+                      color: _selectedIcon == null ? AppColors.grey400 : AppColors.textOnDark,
                       fontWeight: FontWeight.bold,
                     ),
                   ),

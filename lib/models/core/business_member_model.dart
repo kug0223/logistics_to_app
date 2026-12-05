@@ -113,7 +113,7 @@ class BusinessMemberModel {
       permissions: MemberPermissions.fromMap(
           (d['permissions'] as Map<String, dynamic>?) ?? {}),
       addedAt: d['addedAt'] != null
-          ? (d['addedAt'] as Timestamp).toDate().toLocal()
+          ? (d['addedAt'] as Timestamp).toDate()
           : (throw ArgumentError('BusinessMemberModel: addedAt 필드 누락 (id: ${doc.id})')),
       addedBy: d['addedBy'] ?? '',
       invitationId: d['invitationId'],

@@ -69,21 +69,33 @@ class _Admin extends UserProvider {
   MemberPermissions get _p => MemberPermissions(
       canManageTo: true, canManageWorkers: true, canManageWage: true,
       canManageContract: contract);
+  // [R6 J20·J25] AdminPermissions 는 사실을 읽는다 — 사장은 자기 사업장 언제나 허용이므로
+  //   '계약 권한 없음'(contract=false)은 같은 뜻의 대역 = 계약 권한만 없는 서브관리자로 준다.
   @override
-  UserModel? get currentUser => UserModel(
-      uid: 'OWNER', username: 'owner', name: '관리자',
-      email: 'owner@test.local', role: UserRole.BUSINESS_ADMIN);
+  UserModel? get currentUser => contract
+      ? UserModel(
+          uid: 'OWNER', username: 'owner', name: '관리자',
+          email: 'owner@test.local', role: UserRole.BUSINESS_ADMIN,
+          managedBusinessIds: const [kBiz])
+      : UserModel(
+          uid: 'SUB', username: 'sub', name: '서브관리자',
+          email: 'sub@test.local', role: UserRole.USER,
+          subAdminBusinessIds: const [kBiz]);
   @override
-  bool get isSubAdmin => false;
+  bool get isSubAdmin => !contract;
   @override
-  bool can(bool Function(MemberPermissions p) check) => check(_p);
+  String? get effectiveBusinessId => kBiz;
   @override
-  bool canForBusiness(String b, bool Function(MemberPermissions p) check) =>
-      check(_p);
+  MemberPermissions? permissionsForBusiness(String businessId) => _p;
   @override
-  PermissionCheck checkForBusiness(
-          String businessId, bool Function(MemberPermissions p) check) =>
-      check(_p) ? PermissionCheck.allowed : PermissionCheck.denied;
+  PermissionWatchState permissionWatchStateFor(String businessId) =>
+      PermissionWatchState.verified;
+  @override
+  bool get subAdminPermissionsLoaded => true;
+  @override
+  bool get permissionsLoaded => true;
+  @override
+  MemberPermissions get memberPermissions => _p;
 }
 
 const _channel =

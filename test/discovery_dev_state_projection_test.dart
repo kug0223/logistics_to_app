@@ -224,8 +224,8 @@ void main() {
     test('R2-5 CLOSED 날짜가 다른 날짜를 닫지 않는다', () {
       final p = _project(toId, fx['r2'] as Map<String, dynamic>);
       expect(p.hasAnyDate(toId), isTrue);
-      expect(p.countOn(_day(dOpen)), 1);
-      expect(p.countOn(_day(dClosed)), 0);
+      expect(_countOn(p, _day(dOpen)), 1);
+      expect(_countOn(p, _day(dClosed)), 0);
     });
   });
 
@@ -324,3 +324,6 @@ void main() {
     });
   });
 }
+
+// [R6-B J42] HomeRecruitableProjection.countOn 삭제(앱 호출 0) — 같은 뜻: 그 날짜 공고 수 + 날짜 모름 공고 수.
+int _countOn(HomeRecruitableProjection p, DateTime d) => (p.byDate[d]?.length ?? 0) + p.unknownDateToIds.length;

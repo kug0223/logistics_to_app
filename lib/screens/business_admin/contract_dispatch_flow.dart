@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/core/application_model.dart';
@@ -12,8 +11,9 @@ import '../../utils/toast_helper.dart';
 import '../../utils/work_detail_helper.dart';
 import '../../widgets/dialogs/contract_template_selector_dialog.dart';
 import '../contract/contract_sign_screen.dart';
+import 'admin_contract_reads.dart';
 
-/// [CONTRACT-DISPATCH-B3] 좌석을 확보한 확정·승인 직후 **기존** 계약서 작성 흐름을 잇는다.
+/// 좌석을 확보한 확정·승인 직후 **기존** 계약서 작성 흐름을 잇는다.
 ///
 ///   근로자 상세 다이얼로그의 확정 → `_createContractAndSign` 과 같은 순서다:
 ///   템플릿 선택 → 그 지원서의 업무 → 서버 최신 지원서 → `findOrCreateContract` → 사업주 서명 화면.
@@ -32,14 +32,15 @@ class ContractDispatchFlow {
     required UserModel worker,
   }) async {
     final businessId = application.businessId;
-    final articles = await ContractTemplateSelectorDialog.show(
+    final templatePick = await ContractTemplateSelectorDialog.pick(
       context,
       businessId: businessId,
     );
+    final articles = templatePick?.articles;
     if (articles == null || !context.mounted) return false;
 
     final fs = FirestoreService();
-    // [PERF-L51 · 2026-11-26] 템플릿을 고른 뒤 서명 화면이 뜰 때까지 아무 표시가 없었다 — 그동안 진행 표시를 띄운다.
+    // 템플릿을 고른 뒤 서명 화면이 뜰 때까지 아무 표시가 없었다 — 그동안 진행 표시를 띄운다.
     GlobalLoadingController.show('계약서를 준비하는 중...');
     var loadingShown = true;
     void hideLoading() {
@@ -49,17 +50,15 @@ class ContractDispatchFlow {
     }
     try {
       final toId = application.toId ?? '';
-      // [PERF-L51] 서로 독립인 세 읽기(업무 · 사업장 · 서버 최신 지원서)를 **동시에** 시작한다(예전: 차례로 3번 왕복).
+      // 서로 독립인 세 읽기(업무 · 사업장 · 서버 최신 지원서)를 **동시에** 시작한다(예전: 차례로 3번 왕복).
       //   판정·안내는 예전 순서 그대로다 — 업무 → 사업장 → 지원서. 앞 단계에서 멈추면 뒤 읽기 결과는 버린다
       //   (실패도 여기서 삼키지 않고 그 단계에 도달했을 때만 예전처럼 처리한다).
       final workDetailsFuture =
           toId.isNotEmpty ? fs.getWorkDetails(toId) : Future.value(<WorkDetailData>[]);
-      final businessFuture = fs.getBusinessById(businessId);
+      // [R6 J14] 못 읽음은 던진다(null = 사업장 문서 없음만) — 읽기 실패는 아래 catch 가 '계약서를 만들지 못했어요'로 말한다.
+      final businessFuture = fs.getBusinessByIdOrThrow(businessId);
       // 승인 직후 서버가 채운 값(근무 종료일 등)이 계약서에 들어가도록 서버에서 다시 읽는다.
-      final freshDocFuture = FirebaseFirestore.instance
-          .collection('applications')
-          .doc(application.id)
-          .get(const GetOptions(source: Source.server));
+      final freshDocFuture = AdminContractReads.applicationFromServer(application.id);
       // 앞 단계에서 멈춰 기다리지 않게 된 읽기의 오류가 처리되지 않은 채 남지 않게 한다(await 하는 곳은 그대로 오류를 받는다).
       businessFuture.ignore();
       freshDocFuture.ignore();
@@ -93,6 +92,7 @@ class ContractDispatchFlow {
         worker: worker,
         workDetail: workDetail,
         articles: articles,
+        templateId: templatePick?.templateId,
       );
       hideLoading();
       if (!context.mounted) return false;

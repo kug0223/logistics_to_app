@@ -1,5 +1,6 @@
 // [OVF3 · 판정273/274 잔여] OCR/신분증 창 넘침(F275-OVF-OCR · F275-OVF-IDCARD) + F273-RRCF-WRAP 낱말 줄바꿈 회귀 — 6 조건 · strict runner · 캡처 0. (r3: F274-CCDP-WRAP 은 시험 환경에서 재현 안 돼 제외 · OPEN)
 //   하니스 = v1g/ovf1/test_cand_r4(1dad34bc0c8e1688) 의 줄 그대로 + 보기 크기 인자화(W 390×844). 대역 = 제품 기존 훅(RegistrationRecoveryReads) · 열기만(쓰기 단추 누르기 0) · 새 제품 코드 0.
+//   [L1 · 12-04] B-RRCF(옛 가입 복구 화면 · 서버에서 닫힌 옛 외국인 가입 재개) 사례는 그 화면과 함께 지웠다.
 import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
@@ -11,8 +12,6 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
-import 'package:ALfit/screens/auth/registration_recovery_reads.dart';
-import 'package:ALfit/screens/auth/registration_recovery_screen.dart';
 import 'package:ALfit/services/firestore_service.dart';
 import 'package:ALfit/theme/role_theme.dart';
 import 'package:ALfit/utils/id_card_helper.dart';
@@ -240,25 +239,6 @@ Future<void> _idr(_Ctx c, String arg) async {
   expect(done, isTrue);
 }
 
-/// B-RRCF — 가입 복구 외국인 단계 단추 글이 낱말 단위로만 줄바꿈(음절 중간 0) · 보임·hit(누르기 0).
-Future<void> _rrcfWrap(_Ctx c) async {
-  Navigator.of(c.host!).push(MaterialPageRoute<void>(
-      builder: (_) => RegistrationRecoveryScreen(
-          reads: RegistrationRecoveryReads(
-              currentUid: () => 'owner-700',
-              userDoc: (_) async => <String, dynamic>{'role': 'USER'},
-              terms: () async => throw StateError('OVF3 시험 대역 — 약관 읽기 0'),
-              recordConsent: (_) async {}))));
-  await c.frames(12);
-  const label = '외국인 가입 이어서 완료';
-  final f = _plain(label);
-  await c.visible(f, '단추 $label');
-  final lines = _lines(c.t, f);
-  const words = ['외국인', '가입', '이어서', '완료'];
-  final bad = [for (final l in lines) ...l.trim().split(' ').where((w) => w.isNotEmpty && !words.contains(w))];
-  expect(bad, isEmpty, reason: '줄 조각 $lines — 모든 조각이 온전한 낱말(음절 중간 줄바꿈 0)');
-}
-
 
 void main() {
   setUpAll(() async {
@@ -279,8 +259,5 @@ void main() {
   });
   testWidgets('OVF3-B-IDRM 신분증 열람 요청 3 명(320×640 · 글자 2.0) — 넘침 0 · 사유 3 · 요청 보내기 보임·hit · 취소', (t) async {
     await _strict(t, _vB, (c) => _idr(c, '3'));
-  });
-  testWidgets('OVF3-B-RRCF 가입 복구 단추 글 낱말 줄바꿈(320×640 · 글자 2.0) — 넘침 0 · 음절 중간 줄바꿈 0', (t) async {
-    await _strict(t, _vB, _rrcfWrap);
   });
 }

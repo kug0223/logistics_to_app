@@ -20,6 +20,7 @@ import 'package:ALfit/models/core/user_model.dart';
 import 'package:ALfit/providers/user_provider.dart';
 import 'package:ALfit/screens/business_admin/dialogs/wage_confirm_dialog.dart';
 import 'package:ALfit/services/tax_deduction_service.dart';
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake with MockPlatformInterfaceMixin implements FirebaseAppPlatform {
   @override
@@ -109,13 +110,16 @@ void main() {
   }
 
   test('[A60-c] 확정·수정이 비교값을 보낸다 — 소스 계약(문자열 검사)', () {
-    final src = File('lib/screens/business_admin/dialogs/wage_confirm_dialog.dart').readAsStringSync();
-    expect("'expectedBreakdown': _expectedOf(calculatedWage),".allMatches(src).length, 2, reason: '일괄·개별 확정');
+    final src = readAppSource('lib/screens/business_admin/dialogs/wage_confirm_dialog.dart');
+    // [R3-T1] part(extension) 로 옮긴 쪽은 정적 도우미를 `_WageConfirmDialogState._expectedOf` 로 부른다(같은 함수).
+    expect(RegExp(r"'expectedBreakdown': (_WageConfirmDialogState\.)?_expectedOf\(calculatedWage\),").allMatches(src).length, 2,
+        reason: '일괄·개별 확정');
     expect(src.contains("'expectedCurrent': {"), isTrue, reason: '수정의 기준 버전');
     expect(src.contains("_processWageUpdate(app, attendance, result.wage, base: wage)"), isTrue);
-    expect(src.contains("d['code'] == 'AMOUNT_CHANGED'"), isTrue);
-    // [.82] 거절 코드 처리를 한 곳으로 모았다 — WAGE_CHANGED 와 서버 금액 검증(TOTAL_MISMATCH·COMPONENT_CHANGED)을 같이 다룬다.
-    expect(src.contains("code == 'WAGE_CHANGED' || code == 'TOTAL_MISMATCH' || code == 'COMPONENT_CHANGED'"), isTrue);
+    // [R6 J19] 서버가 보내지 않던 AMOUNT_CHANGED 분기는 지웠다 · 거절 처리는 서버 사유 이름 그대로 두 갈래로 나눈다.
+    expect(src.contains("'AMOUNT_CHANGED'"), isFalse);
+    expect(src.contains('if (conflict == WageUpdateConflict.storedChanged) {'), isTrue);
+    expect(src.contains('if (conflict == WageUpdateConflict.formulaMismatch) {'), isTrue);
     expect('workYear: TaxDeductionService.kstWorkYear(attendance.workDate)'.allMatches(src).length, 2);
     expect(src.contains('workYear: attendance.workDate.year'), isFalse);
   });

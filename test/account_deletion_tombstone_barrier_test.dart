@@ -30,11 +30,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String src) => src
@@ -534,8 +535,9 @@ void main() {
       final up = _src('lib/providers/user_provider.dart');
       expect(up, contains('await _authService.signOut(showToast: false);'));
       final as = _src('lib/services/auth_service.dart');
+      // [R5-T2] 코드 문자열은 같은 값의 공용 상수 ApiCode.internal · ApiCode.failedPrecondition(lib/api/api_code.dart).
       expect(as, contains(
-          "if (e.code != 'internal' && e.code != 'failed-precondition') {"));
+          'if (e.code != ApiCode.internal && e.code != ApiCode.failedPrecondition) {'));
       expect(as, contains('탈퇴가 완료되지 않았습니다. 데이터 정리를 마치려면 다시 시도해 주세요.'));
     });
 

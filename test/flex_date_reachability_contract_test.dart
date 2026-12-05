@@ -15,11 +15,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/to_model.dart';
 import 'package:ALfit/utils/format_helper.dart';
+import 'support/app_source.dart';
 
 String _read(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('파일을 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readAppSource(p);
 }
 
 String _codeOf(String src) => src

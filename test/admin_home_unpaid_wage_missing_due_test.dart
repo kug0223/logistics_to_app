@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // AH-V2-05B.2 UNPAID-WAGE-MISSING-DUE-DATE-CANONICAL-FIX
@@ -16,7 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 const _cfPath = 'functions/src/index.ts';
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readRepoSource(p);
 String _codeOf(String b) =>
     b.split('\n').where((l) => !l.trimLeft().startsWith('//')).join('\n');
 

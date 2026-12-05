@@ -28,6 +28,7 @@ class DeviceTokenRevoker {
   Future<void>? _inFlight;
 
   /// 지금 폐기가 진행 중인가(시험·진단용).
+  // 판정 대기 J42: 시험 전용(앱 호출 0)
   bool get isInFlight => _inFlight != null;
 
   Future<void> _run() {

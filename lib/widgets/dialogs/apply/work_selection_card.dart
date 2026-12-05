@@ -10,6 +10,10 @@ import '../../../../utils/text_layout.dart';
 import '../../../../theme/app_colors.dart';
 import '../../work_type_icon.dart';
 import '../../common/tax_deduction_badge.dart';
+import '../../../time/time.dart';
+import '../../../presentation/presentation.dart';
+import '../../../models/core/application_model.dart' show AppStatus;
+import '../../../models/core/to_model.dart' show TOStatus;
 
 /// 업무 지원 상태
 enum WorkApplicationStatus {
@@ -22,7 +26,7 @@ enum WorkApplicationStatus {
   /// 확정됨 (CONFIRMED)
   confirmed,
 
-  /// [R7-P4.4E.7B] 관리자 초대를 받았고 아직 답하지 않았다 (INVITED)
+  /// 관리자 초대를 받았고 아직 답하지 않았다 (INVITED)
   ///
   /// 지원과 다른 사건이다. 서버는 초대받은 근무의 **재지원을 막고**
   /// "내 지원 내역에서 초대를 확인해주세요" 를 준다 — 초대는 수락·거절로
@@ -119,7 +123,7 @@ class WorkSelectionCard extends StatelessWidget {
     // 선택 가능 여부 결정
     final bool canInteract = _canInteract();
     
-    // [DU274 WC1] 흰 카드·radius 16·grey200 선(시안). 상태는 배지·행동이 말한다(상태별 옅은 면·1.5 상태색 선 제거).
+    // 흰 카드·radius 16·grey200 선(시안). 상태는 배지·행동이 말한다(상태별 옅은 면·1.5 상태색 선 제거).
     //   고를 수 없는 카드(차단·마감)는 Opacity 0.6 으로 글자째 흐리지 않고 바탕색 면으로 구별한다 — 글자 대비가 그대로다.
     return Container(
       margin: EdgeInsets.only(
@@ -149,7 +153,7 @@ class WorkSelectionCard extends StatelessWidget {
 
             // 충돌 경고 메시지 (확정 상태면 숨김, 예약 메시지도 숨김)
             if (conflictInfo.hasConflict &&
-                status != WorkApplicationStatus.confirmed &&
+                status != WorkApplicationStatus.confirmed && // presentation-ok: 충돌 경고 표시 조건(상태 이름·색 아님)
                 conflictInfo.message != '예약')
               _buildConflictMessage(context),
             // [DU274] 끝의 여분 12 간격을 걷었다 — 위아래 여백은 cardPadding 하나다.
@@ -172,7 +176,7 @@ class WorkSelectionCard extends StatelessWidget {
       size: ResponsiveHelper.spacing(context, 16),
       containerSize: ResponsiveHelper.spacing(context, 32),
     );
-    // 업무명 — [DU274 WC2] bodyStyle 기본 grey700 → 본문색. 문구는 원문(시험 계약).
+    // 업무명 — bodyStyle 기본 grey700 → 본문색. 문구는 원문(시험 계약).
     final name = Text(
       workDetail.workType,
       style: ResponsiveHelper.bodyStyle(context, color: AppColors.textPrimary).copyWith(
@@ -181,7 +185,7 @@ class WorkSelectionCard extends StatelessWidget {
     );
     final gap = SizedBox(width: ResponsiveHelper.spacing(context, 10));
 
-    // [DU274 WC5] 큰 글자: 아이콘·업무명·배지·행동 넷이 한 줄이면 업무명이 한 음절씩 세로로 끊기고
+    // 큰 글자: 아이콘·업무명·배지·행동 넷이 한 줄이면 업무명이 한 음절씩 세로로 끊기고
     //   320 에서 42px 넘쳤다 — '아이콘·업무명' / '배지 … 행동' 두 줄로 나눈다.
     if (MediaQuery.textScalerOf(context).scale(10) >= 13) {
       return Column(
@@ -223,6 +227,9 @@ class WorkSelectionCard extends StatelessWidget {
     );
   }
 
+  /// 표 값(문구·글자색·바탕색) — 지금 배지와 같은 값인 상태만 표에서 읽는다.
+  static (String, Color, Color) _ofTable(StatusPresentation p) => (p.label, p.bg, p.fg);
+
   Widget _buildStatusBadge(BuildContext context) {
     String text;
     Color bgColor;
@@ -230,9 +237,7 @@ class WorkSelectionCard extends StatelessWidget {
 
     // ✅ 확정 상태면 최우선 (시간충돌보다 우선)
     if (status == WorkApplicationStatus.confirmed) {
-      text = '확정';
-      bgColor = AppColors.successBg;
-      textColor = AppColors.successDark;
+      (text, bgColor, textColor) = _ofTable(StatusPresentations.ofApplication(AppStatus.confirmed, audience: StatusAudience.worker));
     } else if (conflictInfo.level == ConflictLevel.blocked) {
       // 충돌이 BLOCKED면 (미확정 상태에서만)
       // ✅ 예약 상태면 '예약' 표시
@@ -249,40 +254,32 @@ class WorkSelectionCard extends StatelessWidget {
       switch (status) {
         case WorkApplicationStatus.confirmed:
           // 위에서 처리됨
-          text = '확정';
-          bgColor = AppColors.successBg;
-          textColor = AppColors.successDark;
+          (text, bgColor, textColor) = _ofTable(StatusPresentations.ofApplication(AppStatus.confirmed, audience: StatusAudience.worker));
           break;
-        case WorkApplicationStatus.pending:
+        case WorkApplicationStatus.pending: // presentation-ok: J31 지원 버튼 자리 '지원완료' = 이미 제출했다는 행동 결과(상태 이름 아님 · 판정 보존)
           text = '지원완료';
           bgColor = AppColors.infoBg;
           textColor = AppColors.infoDeep; // [DU274 WC3] infoDark 4.03 → infoDeep(같은 파랑, 4.5 이상)
           break;
         case WorkApplicationStatus.invited:
-          text = '초대 확인';
-          bgColor = AppColors.warningBg;
-          textColor = AppColors.warningDark;
+          // [R6-B J31 · A7 §5-8] '초대 확인'(warning) → 근로자 표 '근무 초대'(brand).
+          (text, bgColor, textColor) = _ofTable(StatusPresentations.ofApplication(AppStatus.invited, audience: StatusAudience.worker));
           break;
         case WorkApplicationStatus.closed:
-          text = '마감';
-          bgColor = AppColors.grey100; // [DU274 WC3] grey200/grey600 3.97 → 종료 중립 쌍(RS-H2 와 같다)
-          textColor = AppColors.textSecondary;
+          // [DU274 WC3] 종료 중립 쌍(RS-H2 와 같다) — 공고 표 '마감'(neutral)과 같은 값.
+          (text, bgColor, textColor) = _ofTable(StatusPresentations.ofPosting(TOStatus.closed));
           break;
         case WorkApplicationStatus.autoCanceled:
-          text = '자동취소';
-          bgColor = AppColors.warningBg;
-          textColor = AppColors.warningDark;
+          // [R6-B J31 · A7 §5-7] '자동취소'(warning) → 표 '자동 취소'(neutral · 지난 사건).
+          (text, bgColor, textColor) = _ofTable(StatusPresentations.ofApplication(AppStatus.autoCanceled, audience: StatusAudience.worker));
           break;
       case WorkApplicationStatus.notApplied:
           if (_isClosed) {
-            text = '마감';
-            bgColor = AppColors.grey100;
-            textColor = AppColors.textSecondary;
+            (text, bgColor, textColor) = _ofTable(StatusPresentations.ofPosting(TOStatus.closed));
           } else {
             // [R7-P1-2] 모집중 = 진행 상태. green 은 지원완료·확정에 남긴다.
-            text = '모집중';
-            bgColor = AppColors.infoBg;
-            textColor = AppColors.infoDeep; // [DU274 WC3] infoDark 4.03 → infoDeep(RS-A 와 같은 쌍)
+            //   [DU274 WC3] infoDeep(RS-A 와 같은 쌍) — 공고 표 '모집중'(info)과 같은 값.
+            (text, bgColor, textColor) = _ofTable(StatusPresentations.ofPosting(TOStatus.active));
           }
           break;
       }
@@ -375,7 +372,7 @@ class WorkSelectionCard extends StatelessWidget {
               _metaChunk(
                 context,
                 icon: Icons.access_time,
-                iconColor: AppColors.textSecondary, // [DU274 WC6] grey500 2.68 → 보조색
+                iconColor: AppColors.textSecondary, // grey500 2.68 → 보조색
                 maxWidth: maxW,
                 texts: [
                   Text(
@@ -385,7 +382,7 @@ class WorkSelectionCard extends StatelessWidget {
                   if (_netWorkTime.isNotEmpty)
                     Text(
                       '($_netWorkTime)',
-                      // [DU274 WC6] tiny grey500 2.68 → small 보조색
+                      // tiny grey500 2.68 → small 보조색
                       style: ResponsiveHelper.smallStyle(context, color: AppColors.textSecondary),
                     ),
                 ],
@@ -480,7 +477,7 @@ class WorkSelectionCard extends StatelessWidget {
     );
   }
 
-  /// 인라인 액션 — [DU274 WC4] UI-1(사용자 확인): 주 행동만 대표색 채움, 보조·위험은 테두리 없는 글자,
+  /// 인라인 액션 — UI-1(사용자 확인): 주 행동만 대표색 채움, 보조·위험은 테두리 없는 글자,
   ///   누를 수 없는 상태는 버튼 모양을 쓰지 않는다. 누를 수 있는 것은 터치 48.
   ///   (이전: 채움 위 흰 글자 작은 상자 — 터치 약 28, '취소' 2.68·'확정취소' 3.68·'재지원' 2.16,
   ///   누를 수 없는 '불가'·'마감'도 버튼 모양이었다.)
@@ -504,7 +501,7 @@ class WorkSelectionCard extends StatelessWidget {
     }
 
     // ✅ 확정 상태면 최우선 (BLOCKED보다 먼저)
-    if (status == WorkApplicationStatus.confirmed) {
+    if (status == WorkApplicationStatus.confirmed) { // presentation-ok: 상태별 행동 버튼·행동 자리 안내(상태 이름 아님)
       return _textAction(context, '확정취소', Icons.cancel_outlined, onCancelConfirm, AppColors.errorDark);
     }
 
@@ -515,28 +512,30 @@ class WorkSelectionCard extends StatelessWidget {
 
     // 상태별 버튼
     switch (status) {
-      case WorkApplicationStatus.notApplied:
+      case WorkApplicationStatus.notApplied: // presentation-ok: 상태별 행동 버튼·행동 자리 안내(상태 이름 아님)
         if (_isClosed) {
           return _statusNote(context, '마감', Icons.block, AppColors.textSecondary);
         }
         return _primaryAction(context, '지원', Icons.send, onApply);
 
-      case WorkApplicationStatus.pending:
+      case WorkApplicationStatus.pending: // presentation-ok: 상태별 행동 버튼·행동 자리 안내(상태 이름 아님)
         return _textAction(context, '취소', Icons.close, onCancelApplication, AppColors.textSecondary);
 
       case WorkApplicationStatus.invited:
         // 지원 버튼을 주지 않는다 — 여기서 할 일은 초대에 답하는 것이고,
         // 그건 내 지원 내역에서 한다. 서버도 재지원을 막는다.
-        return _statusNote(context, '초대 확인', Icons.mail_outline, AppColors.warningDark);
+        //   [R6-B J31 · A7 §5-8] 안내 = 근로자 표 '근무 초대'(문구·아이콘·색 같은 곳).
+        final inv = StatusPresentations.ofApplication(AppStatus.invited, audience: StatusAudience.worker);
+        return _statusNote(context, inv.label, inv.icon!, inv.fg);
 
-      case WorkApplicationStatus.confirmed:
+      case WorkApplicationStatus.confirmed: // presentation-ok: 상태별 행동 버튼·행동 자리 안내(상태 이름 아님)
         // ✅ 확정취소 버튼 활성화
         return _textAction(context, '확정취소', Icons.cancel_outlined, onCancelConfirm, AppColors.errorDark);
 
-      case WorkApplicationStatus.closed:
+      case WorkApplicationStatus.closed: // presentation-ok: 상태별 행동 버튼·행동 자리 안내(상태 이름 아님)
         return _statusNote(context, '마감', Icons.block, AppColors.textSecondary);
 
-      case WorkApplicationStatus.autoCanceled:
+      case WorkApplicationStatus.autoCanceled: // presentation-ok: 상태별 행동 버튼·행동 자리 안내(상태 이름 아님)
         return _primaryAction(context, '재지원', Icons.refresh, onApply);
     }
   }
@@ -587,8 +586,8 @@ class WorkSelectionCard extends StatelessWidget {
       label: Text(text),
       style: ElevatedButton.styleFrom(
         backgroundColor: AppColors.brand,
-        foregroundColor: Colors.white,
-        // [DU280 ND3] 누를 수 없을 때(할 일 남음·제출 중) 중립 비활성 면 — DU272 비활성 CTA 와 같다
+        foregroundColor: AppColors.textOnDark,
+        // 누를 수 없을 때(할 일 남음·제출 중) 중립 비활성 면 — DU272 비활성 CTA 와 같다
         disabledBackgroundColor: AppColors.grey200,
         disabledForegroundColor: AppColors.textSecondary,
         elevation: 0,
@@ -658,7 +657,7 @@ class WorkSelectionCard extends StatelessWidget {
           ),
           SizedBox(width: ResponsiveHelper.spacing(context, 8)),
           Expanded(
-            // [DU274 WC7] 낱말 안에서 끊지 않는다(W360 에서 '없/어요' 로 갈렸다)
+            // 낱말 안에서 끊지 않는다(W360 에서 '없/어요' 로 갈렸다)
             child: Text(
               TextLayout.keepWords(conflictInfo.message ?? ''),
               style: ResponsiveHelper.smallStyle(
@@ -686,7 +685,7 @@ class WorkSelectionCard extends StatelessWidget {
     if (workDetail.isFull || workDetail.isClosed) return true;
     if (!isLongTerm && workDetail.isTimeExpired) return true;
     if (!isLongTerm && slotDate != null) {
-      final now = DateTime.now();
+      final now = AppClock.now();
       return FormatHelper.toKstDate(slotDate!)
           .isBefore(FormatHelper.toKstDate(now));
     }

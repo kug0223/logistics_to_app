@@ -249,7 +249,7 @@ class _ForcedUpdateScreenState extends State<ForcedUpdateScreen> {
                             : (primaryIsStore ? _openStore : _retry),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: theme.primaryColor,
-                          foregroundColor: Colors.white,
+                          foregroundColor: AppColors.textOnDark,
                           // [DU313 ⑤] 진행 중 라벨이 읽히게 — 면 grey200 + 글자 textSecondary(5.1)
                           disabledBackgroundColor: AppColors.grey200,
                           disabledForegroundColor: AppColors.textSecondary,

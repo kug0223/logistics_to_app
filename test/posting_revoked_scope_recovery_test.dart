@@ -15,6 +15,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
+import 'support/posting_scope_contract.dart'; // [F2]
 
 const _ctrlPath = 'lib/controllers/workforce_controller.dart';
 const _providerPath = 'lib/providers/user_provider.dart';
@@ -23,7 +25,7 @@ const _fnsPath = 'functions/src/index.ts';
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), true, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -560,12 +562,12 @@ void main() {
     });
 
     test('07-g scope 계산이 한 곳이다 (§15)', () {
-      final body = _flat(_codeOf(_bodyOf(ctrl, '({List<String>? ids, List<String> unresolved}) _scopeOf(')));
-      expect(body.contains('if (user.isSuperAdmin) return (ids: null, unresolved: const <String>[]);'), true);
-      expect(body.contains('final s = up.subAdminBusinessesFor((p) => p.canManageTo); '
-          'return (ids: s.allowed, unresolved: s.unresolved);'),
-          true);
-      expect(body.contains('return (ids: user.managedBusinessIds, unresolved: const <String>[]);'), true);
+      // [F2 · R6 J24 — 판정 본문이 _scopeOfStatic → AdminPermissions.scope(Perm.manageTo) 로 옮겨졌다. 같은 뜻을 정본 위치에서(test/support/posting_scope_contract.dart)]
+      final sc = PostingScopeContract.read();
+      expect(sc.singleResolver, true, reason: '계산은 _scopeOfStatic 한 곳');
+      expect(sc.superAdminAll, true);
+      expect(sc.subAdminByCanManageTo, true);
+      expect(sc.ownerManaged, true);
     });
   });
 
@@ -595,7 +597,8 @@ void main() {
     test('08-c 그 밖의 role은 no-op이다 (§3)', () {
       final body = _flat(_codeOf(
           _bodyOf(provider, 'Future<void> refreshAdminScopeState()')));
-      expect(body.contains('if (!user.isBusinessAdmin) return Future.value();'),
+      // [R5-T2] 사장 아님 = PermissionFacts.roleOf(user) != AdminRole.owner(= !isBusinessAdmin · 서브관리자는 앞 줄에서 갈림) — T1 R5 이동.
+      expect(body.contains('if (PermissionFacts.roleOf(user) != AdminRole.owner) return Future.value();'),
           true);
     });
 

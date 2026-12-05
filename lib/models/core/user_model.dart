@@ -4,6 +4,7 @@ import '../../utils/encryption_helper.dart';
 import '../../utils/person_label.dart';
 // trust_score_helper: [5A.2A] 신뢰도 점수 시스템 폐기
 import 'user_region.dart';
+import '../../time/time.dart';
 
 // 사용자 권한 enum
 enum UserRole {
@@ -50,7 +51,7 @@ class UserModel {
   final DateTime? passVerifiedAt;       // PASS 인증 시각 (내국인 전용)
   final String? foreignIdNumber;        // 외국인등록번호 레거시 sentinel (backward-compat 전용)
   final String? foreignIdentityFingerprint; // HMAC-SHA256(전체 외국인등록번호, 서버 시크릿) — 고유성 식별 키 (서버 기록)
-  // [TODO-FOREIGN-ENCRYPT] 향후 원천징수영수증/근로소득 지급명세서 기능 구현 시 활성화 예정.
+  // 향후 원천징수영수증/근로소득 지급명세서 기능 구현 시 활성화 예정.
   // 현재 CF에서 미기록(TODO 주석), toMap()에도 미포함 → DB에 이 값이 저장된 계정 없음.
   // 실제 기능에서 사용 전까지 불필요한 전체번호 저장 없음 (Legal/Tax requirement 확정 후 구현).
   final String? foreignIdNumberEncrypted;
@@ -131,7 +132,9 @@ class UserModel {
   final String? authPhone;
   /// 'identity_verified' (PASS 본인인증) | 'otp_verified' (OTP만)
   final String? phoneVerificationLevel;
-  /// 연락처 전화번호 — OTP 인증 후 callableVerifyAndUpdatePhone CF로만 갱신
+  /// 연락처 전화번호 — [J44] 읽기·[effectivePhone] 우선순위·copyWith·toMap 직렬화는 유지한다(구 데이터 호환).
+  ///   운영 갱신 경로는 없다: 옛 갱신 callable(callableVerifyAndUpdatePhone)은 A0 에서 삭제됐고, 클라이언트 갱신은
+  ///   rules·UserFirestore 차단 목록으로 금지된다. toMap 에 있다고 운영 writer 가 있는 것은 아니다.
   final String? contactPhone;
 
   // ── 급여 통장 정보 ──
@@ -227,7 +230,7 @@ class UserModel {
   static const String notifReviewAlert       = 'reviewAlert';
   static const String notifContractAlert     = 'contractAlert';
   static const String notifWageAlert         = 'wageAlert';
-  static const String notifToMatchAlert      = 'toMatchAlert';  // [Phase 9B] 구인공고 매칭 알림
+  static const String notifToMatchAlert      = 'toMatchAlert';  // 구인공고 매칭 알림
 
   static const Map<String, bool> defaultNotifPrefs = {
     'workReminder':      true,
@@ -235,7 +238,7 @@ class UserModel {
     'reviewAlert':       true,
     'contractAlert':     true,
     'wageAlert':         true,
-    'toMatchAlert':      true,  // [Phase 9B] 구인공고 매칭 알림 (USER only)
+    'toMatchAlert':      true,  // 구인공고 매칭 알림 (USER only)
   };
 
   UserModel({
@@ -369,14 +372,14 @@ class UserModel {
   bool get isSubAdmin => role == UserRole.USER && subAdminBusinessIds.isNotEmpty;
 
   /// 특정 사업장의 하위 관리자인지
-  bool isSubAdminOf(String businessId) => subAdminBusinessIds.contains(businessId);
+  bool isSubAdminOf(String businessId) => subAdminBusinessIds.contains(businessId); // 판정 대기 J42: 시험 전용(앱 호출 0)
 
   /// 외국인 여부 — 신규: foreignIdentityFingerprint(CF 기록), 레거시: foreignIdNumber 폴백
   /// [ALFIT-AUTH-KAKAO-ONBOARDING.1] 새 흐름 계정은 서버가 외국인등록증 등록 뒤 nationalityStatus='foreign' 을 쓴다.
   ///   'unknown' 은 false 지만 **내국인이라는 뜻이 아니다** — 서류 입구는 [isNationalityUnconfirmed] 를 먼저 본다.
   bool get isForeign => foreignIdentityFingerprint != null || foreignIdNumber != null || nationalityStatus == 'foreign';
 
-  /// [ALFIT-AUTH-KAKAO-ONBOARDING.1 · 판정278 §4] 가입 직후 서류 전(국적 미확정) 상태.
+  /// 가입 직후 서류 전(국적 미확정) 상태.
   ///   서류 종류를 사용자가 고르기 전에는 내국인(1~4)·외국인(5~8) 어느 쪽 규칙도 적용하지 않는다.
   bool get isNationalityUnconfirmed => nationalityStatus == 'unknown';
 
@@ -411,12 +414,6 @@ class UserModel {
   /// 실제 연락처 — OTP 인증 contactPhone 우선, 없으면 PASS 인증 authPhone, 없으면 legacy phone
   String? get effectivePhone => contactPhone ?? authPhone ?? phone;
 
-  /// PASS 인증으로 확인된 전화번호 — authPhone 우선, 없으면 legacy phone
-  String? get effectiveAuthPhone => authPhone ?? phone;
-
-  /// PASS 인증(본인확인)으로 전화번호가 검증되었는지
-  bool get isPhoneIdentityVerified => phoneVerificationLevel == 'identity_verified';
-
   /// PASS recovery 필요 여부 (내국인 활성 계정 + passVerifiedAt 없음)
   /// Restricted State: 공고 조회/홈은 허용, 지원 생성은 서버 gate로 차단
   bool get needsPassAuthRecovery =>
@@ -424,7 +421,7 @@ class UserModel {
       accountStatus == 'active' &&
       !isForeign &&
       passVerifiedAt == null &&
-      // [ALFIT-AUTH-KAKAO-ONBOARDING.1 · 판정278 §4] 새 흐름 계정은 가입 때 KG 를 마쳤다(passVerifiedAt 서버 기록).
+      // 새 흐름 계정은 가입 때 KG 를 마쳤다(passVerifiedAt 서버 기록).
       //   값이 빠져 와도 닫힌 옛 PASS 재인증(finalizePassReauth)으로 보내지 않는다.
       !isProviderAccount;
 
@@ -442,7 +439,7 @@ class UserModel {
       (idCardImageUrl != null && idCardImageUrl!.isNotEmpty);
 
   // ─────────────────────────────────────────────────────────────────
-  // [PRODUCT-POLICY 2026-08-21] Canonical 지원 준비 Getter
+  // Canonical 지원 준비 Getter
   //
   // 목적: 각 화면이 서로 다른 기준으로 계산하던 "지원 준비 완료"를
   //       단일 위치에서 정의하여 정책 불일치를 방지한다.
@@ -462,7 +459,7 @@ class UserModel {
   // ─────────────────────────────────────────────────────────────────
 
   /// 급여계좌 기본 정보 등록 여부 (bankName + accountNumber + accountHolder 존재).
-  /// [V3 FOREIGN HOLDER] accountHolder 포함 — 외국인은 실제 예금주명 직접 입력.
+  /// accountHolder 포함 — 외국인은 실제 예금주명 직접 입력.
   /// 계좌번호는 암호화 저장이지만 null 여부로만 확인한다.
   bool get hasBankAccount =>
       (bankName != null && bankName!.isNotEmpty) &&
@@ -485,22 +482,14 @@ class UserModel {
   String? get bankbookDocumentState => _rawBankbookDocumentState;
 
   /// 사람이 반려했거나 재등록을 요구한 문서인가 — 화면이 막아야 할 상태.
-  bool get idCardNeedsReupload =>
+  bool get idCardNeedsReupload => // 판정 대기 J42: 시험 전용(앱 호출 0)
       _rawIdCardDocumentState == 'MANUAL_REJECTED' ||
       _rawIdCardDocumentState == 'REUPLOAD_REQUIRED';
 
-  bool get bankbookNeedsReupload =>
-      _rawBankbookDocumentState == 'MANUAL_REJECTED' ||
-      _rawBankbookDocumentState == 'REUPLOAD_REQUIRED';
-
   /// 사람이 봐야 하는 상태인가.
-  bool get idCardAwaitsReview =>
+  bool get idCardAwaitsReview => // 판정 대기 J42: 시험 전용(앱 호출 0)
       _rawIdCardDocumentState == 'SELF_CHECK_OVERRIDDEN' ||
       _rawIdCardDocumentState == 'MANUAL_REVIEW_REQUIRED';
-
-  bool get bankbookAwaitsReview =>
-      _rawBankbookDocumentState == 'SELF_CHECK_OVERRIDDEN' ||
-      _rawBankbookDocumentState == 'MANUAL_REVIEW_REQUIRED';
 
   /// 통장사본 제출 여부 (bankbookImagePath 또는 bankbookImageUrl 중 하나 이상 존재).
   /// V3 이후: bankbookImagePath 우선. V3 이전 사용자: bankbookImageUrl 폴백.
@@ -508,7 +497,7 @@ class UserModel {
       (bankbookImagePath != null && bankbookImagePath!.isNotEmpty) ||
       (bankbookImageUrl != null && bankbookImageUrl!.isNotEmpty);
 
-  /// [PRODUCT-POLICY V3] 지원자 관점에서 급여정보 준비 완료 여부.
+  /// 지원자 관점에서 급여정보 준비 완료 여부.
   /// bankName + accountNumber + accountHolder 존재 + 통장사본 제출.
   /// [Phase 6] bankVerificationStatus mismatch gate 제거됨 — V3에서 해당 status 미발급.
   bool get hasWageDocumentsReady =>
@@ -521,21 +510,17 @@ class UserModel {
   /// ⚠️ 이 getter는 문서 존재 여부만 확인한다.
   /// 전체 지원 prerequisite(isIdVerified·PASS 본인인증·blacklist·restriction·accountStatus·
   /// contextual server check)는 포함하지 않으므로 단독으로 지원 gate로 사용하지 말 것.
-  bool get hasApplicationDocumentsReady => hasIdDocument && hasWageDocumentsReady;
+  bool get hasApplicationDocumentsReady => hasIdDocument && hasWageDocumentsReady; // 판정 대기 J42: 시험 전용(앱 호출 0)
 
   /// 가입 승인 대기 중 (레거시 'pending' 또는 V3 'registration_pending')
   bool get isPending => accountStatus == 'pending' || accountStatus == 'registration_pending';
-
-  /// V3 Document-First 가입 미완료 상태.
-  /// registration_pending 상태 = Auth 계정 생성됐으나 외국인등록증 등록 or fingerprint or termsConsent 미완료.
-  bool get isRegistrationPending => accountStatus == 'registration_pending';
 
   /// 가입 거절됨 (외국인)
   bool get isRejected => accountStatus == 'rejected';
 
   /// 현재 제재 중인지 (noShow 페널티)
   bool get isRestricted =>
-      restrictedUntil != null && restrictedUntil!.isAfter(DateTime.now());
+      restrictedUntil != null && restrictedUntil!.isAfter(AppClock.now());
 
   /// 관리자 권한이 있는지 (슈퍼 또는 사업장 관리자 또는 하위 관리자)
   // [주의] SubAdmin(role==USER, subAdminOf!=null)도 포함한다.
@@ -549,7 +534,7 @@ class UserModel {
   /// 나이 계산 (생년월일 기준)
   int? get age {
     if (birthDate == null) return null;
-    final now = DateTime.now();
+    final now = AppClock.now();
     int calculatedAge = now.year - birthDate!.year;
     if (now.month < birthDate!.month ||
         (now.month == birthDate!.month && now.day < birthDate!.day)) {
@@ -1042,7 +1027,7 @@ class UserModel {
   /// 안전한 DateTime 파싱
   static DateTime? _parseDateTime(dynamic value) {
     if (value == null) return null;
-    if (value is Timestamp) return value.toDate().toLocal();
+    if (value is Timestamp) return value.toDate();
     if (value is DateTime) return value;
     if (value is String) return DateTime.tryParse(value);
     return null;

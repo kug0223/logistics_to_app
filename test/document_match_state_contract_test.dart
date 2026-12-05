@@ -14,11 +14,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/users_create_rule.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -36,7 +37,6 @@ String _sliceOf(String raw, String from, String to) {
 
 const _cfPath = 'functions/src/index.ts';
 const _rulesPath = 'firestore.rules';
-const _matchPath = 'lib/utils/document_match.dart';
 const _userModelPath = 'lib/models/core/user_model.dart';
 
 void main() {
@@ -153,7 +153,6 @@ void main() {
   group('INV-4 — 보증 수준을 과장하지 않는다', () {
     test('10 SERVER_VERIFIED가 어디에도 없다', () {
       expect(cf, isNot(contains('SERVER_VERIFIED')));
-      expect(_codeOf(_src(_matchPath)), isNot(contains('SERVER_VERIFIED')));
     });
 
     test('11 현재 가능한 조합은 CLIENT_OCR / CLIENT_EVIDENCE 하나', () {
@@ -166,13 +165,18 @@ void main() {
     });
 
     test('12 화면 문구가 금융/공적 인증을 주장하지 않는다', () {
-      final m = _codeOf(_src(_matchPath));
+      // [A0] 옛 클라이언트 resolver(utils/document_match.dart · 앱 미사용)는 삭제됐다.
+      //   표시 문구는 지금 화면이 쓰는 검토 서비스에서, 금지 문구는 lib 전체에서 본다.
+      final m = _codeOf(_src('lib/services/applicant_document_review_service.dart'));
       expect(m, contains("'서류 정보 일치'"));
-      expect(m, contains("'급여계좌 정보 일치'"));
-      for (final banned in [
-        '신분증 인증 완료', '계좌 인증 완료', '금융기관 검증 완료', '본인 명의 인증 완료',
-      ]) {
-        expect(m, isNot(contains(banned)));
+      for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
+        if (!f.path.endsWith('.dart')) continue;
+        final code = _codeOf(f.readAsStringSync());
+        for (final banned in [
+          '신분증 인증 완료', '계좌 인증 완료', '금융기관 검증 완료', '본인 명의 인증 완료',
+        ]) {
+          expect(code, isNot(contains(banned)), reason: f.path);
+        }
       }
     });
   });
@@ -197,7 +201,6 @@ void main() {
       // 설명 주석(JSDoc)에는 이유가 적혀 있다 — 필드로 쓰이지 않았는지 본다.
       expect(cf, isNot(contains('matchedAtVersion:')));
       expect(cf, isNot(contains('"matchedAtVersion"')));
-      expect(_codeOf(_src(_matchPath)), isNot(contains('matchedAtVersion')));
     });
 
     test('16 낡으면 UNASSESSED — MATCHED로 읽히지 않는다', () {

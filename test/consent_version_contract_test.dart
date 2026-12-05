@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:ALfit/widgets/dialogs/apply/document_access_consent.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // DS-08B.5 CONSENT-VERSION-CONTRACT-ALIGNMENT
@@ -34,7 +35,7 @@ const _applyEntryPoints = [
   'lib/widgets/dialogs/apply/longterm_apply_sheet.dart',
 ];
 
-String _src(String path) => File(path).readAsStringSync();
+String _src(String path) => readRepoSource(path);
 
 String _codeOf(String body) => body
     .split('\n')
@@ -226,7 +227,8 @@ void main() {
 
     test('지원 요청은 단일 경로(applyToTO)를 통과한다', () {
       final svc = _src('lib/services/firestore/application_firestore.dart');
-      final hits = "httpsCallable('callableApplyToTO'".allMatches(svc).length;
+      // [R4-T2] 호출 창구 = AlfitApi(application.applyToTO = ApiFns.callableApplyToTO).
+      final hits = 'AlfitApi.instance.application.applyToTO('.allMatches(svc).length;
       expect(hits, 1, reason: '전송 지점이 하나여야 버전 누락이 생기지 않는다');
     });
 
@@ -335,11 +337,17 @@ void main() {
       //   URL 발급은 helper 를 부르고, SubAdmin 은 helper 안에서 members.canManageWage 로 본다. 축(급여 권한)은 그대로다.
       final signed =
           _codeOf(_callableBody(source, 'callableGetIdCardSignedUrl'));
-      expect(signed.contains('srvIdCardAuthorizedBusinesses(request.auth.uid'), isTrue);
+      // [R2-T2] 호출자 uid = requireAuth(request)(common/guard.ts · request.auth.uid 를 돌려준다).
+      expect(signed.contains('const authUid = requireAuth(request);'), isTrue);
+      expect(signed.contains('srvIdCardAuthorizedBusinesses(authUid'), isTrue);
       final a0 = source.indexOf('async function srvIdCardAuthorizedBusinesses(');
       expect(a0, isNot(-1));
       final authz = _codeOf(source.substring(a0, source.indexOf('async function srvIdCardGrantBusinessOf(', a0)));
-      expect(authz.contains('m.data()?.permissions?.canManageWage === true'), isTrue);
+      // [R6-T2 J04] 후보마다 공용 판정표(srvDecideBizAuthz · 현재 멤버 행 + canManageWage)로 — 축(급여 권한)은 그대로.
+      final flat = authz.replaceAll(RegExp(r'\s+'), ' ');
+      expect(flat.contains('memberExists: m.exists, memberData: m.data(), }, {perm: "canManageWage"}'), isTrue);
+      expect(File('functions/src/common/guard.ts').readAsStringSync(),
+          contains('if (flags[p] !== true) throw new HttpsError("permission-denied", opts.deniedMessage ?? SRV_BIZ_PERM_DENIED[p]);'));
       expect(signed.contains('canManageWorkers') || authz.contains('canManageWorkers'), isFalse);
     });
 

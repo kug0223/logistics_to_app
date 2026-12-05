@@ -20,6 +20,7 @@ import 'to_limit_settings_screen.dart';
 import 'business_approval_settings_screen.dart';
 import 'noshow_pending_list_screen.dart';
 import '../../widgets/common/app_page_scaffold.dart';
+import '../../permissions/admin_permissions.dart';
 
 /// 슈퍼관리자 시스템 설정 화면
 ///
@@ -38,7 +39,7 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final up = Provider.of<UserProvider>(context, listen: false);
-      if (!up.isSuperAdmin) {
+      if (AdminPermissions.fromUserProvider(up).role != AdminRole.superAdmin) {
         ToastHelper.showError('슈퍼관리자만 접근할 수 있습니다.');
         Navigator.pop(context);
       }
@@ -221,7 +222,7 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
             borderRadius: BorderRadius.circular(16),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.05),
+                color: AppColors.shadow05,
                 blurRadius: 10,
                 offset: const Offset(0, 2),
               ),

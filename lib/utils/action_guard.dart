@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../time/time.dart';
+
 /// [R7-P1-CORR] 같은 행동 · 같은 대상에 대한 single-flight 게이트.
 ///
 /// ── 무엇을 고치는가 ──────────────────────────────────────────────────────
@@ -65,7 +67,7 @@ class ActionGuard {
   /// [body]가 던지든 정상 종료하든 key는 반드시 풀린다.
   static Future<T?> run<T>(String key, Future<T?> Function() body) async {
     if (_inFlight.containsKey(key)) return null;
-    _inFlight[key] = DateTime.now();
+    _inFlight[key] = AppClock.now();
     try {
       return await body();
     } finally {
@@ -76,7 +78,7 @@ class ActionGuard {
   /// 반환값이 없는 행동용.
   static Future<void> runVoid(String key, Future<void> Function() body) async {
     if (_inFlight.containsKey(key)) return;
-    _inFlight[key] = DateTime.now();
+    _inFlight[key] = AppClock.now();
     try {
       await body();
     } finally {

@@ -10,6 +10,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/app_source.dart';
+
 String _src(String p) => File(p).readAsStringSync();
 
 String _slice(String raw, String from, String to) {
@@ -27,7 +29,10 @@ bool licenseViewerNoDiskCache(String allBusinessesSrc) {
 }
 
 int signOutCleanupCalls(String userProviderSrc) {
-  final s = _slice(userProviderSrc, 'Future<void> signOut() async {', '// 에러 초기화');
+  // [R5-T1 분할] signOut 본문은 part(user_provider_session.dart)의 _signOutImpl — 그 메서드(확장 마지막) 끝까지.
+  final s = userProviderSrc.contains('Future<void> _signOutImpl() async {')
+      ? _slice(userProviderSrc, 'Future<void> _signOutImpl() async {', '\n  }\n}')
+      : _slice(userProviderSrc, 'Future<void> signOut() async {', '// 에러 초기화');
   return 'SensitiveCacheCleanup.onSignOut();'.allMatches(s).length;
 }
 
@@ -137,7 +142,7 @@ void main() {
       expect(licenseViewerNoDiskCache(_src('lib/screens/super_admin/all_businesses_screen.dart')), isTrue);
     });
     test('SC-32 signOut 성공·실패 두 갈래 모두 정리를 부른다', () {
-      expect(signOutCleanupCalls(_src('lib/providers/user_provider.dart')), 2);
+      expect(signOutCleanupCalls(readAppSource('lib/providers/user_provider.dart')), 2);
     });
     test('SC-33 앱 시작에서 공유 사본 정리를 한 번 부른다', () {
       final m = _src('lib/main.dart');

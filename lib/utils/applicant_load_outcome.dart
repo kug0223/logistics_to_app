@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
+import '../api/api_code.dart';
 
 /// [R7-P1-2 DEVICE.1E.1] 명단 조회 결과를 무엇으로 말할 것인가 — 한 곳.
 ///
@@ -20,7 +21,7 @@ bool isPermissionDenialError(Object error) {
     FirebaseException e => e.code,
     _ => null,
   };
-  return code == 'permission-denied' || code == 'unauthenticated';
+  return code == ApiCode.permissionDenied || code == ApiCode.unauthenticated;
 }
 
 /// 이번 조회 뒤 화면이 가져야 할 상태.

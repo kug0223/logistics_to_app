@@ -12,8 +12,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/services/worker_payroll_account_service.dart';
+import 'support/app_source.dart';
+import 'support/api_source.dart';
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readAppSource(p);
 
 void main() {
   group('PA-R 응답 해석 — 상태를 같은 \'-\' 로 접지 않는다', () {
@@ -68,7 +70,7 @@ void main() {
     });
     test('PA-R5 서비스는 예외를 던지지 않고 실패를 상태로 돌려준다(원문 결속)', () {
       final s = _src('lib/services/worker_payroll_account_service.dart');
-      expect(s.contains(".httpsCallable('callableGetWorkerPayrollAccount')"), isTrue);
+      expect(hasApiCall(s, 'callableGetWorkerPayrollAccount'), isTrue); // [R3-T1] 창구 꼴도 같은 호출
       expect(s.contains("on FirebaseFunctionsException catch (e) {\n      return WorkerPayrollAccountResult.fromError(e.code);"),
           isTrue);
       expect(s.contains("'businessId': businessId, 'applicationId': applicationId"), isTrue);
@@ -97,7 +99,8 @@ void main() {
     test('PA-W3 확정 화면에서만 읽고, 급여 권한이 없으면 부르지 않는다 · 관계 없으면 서버 호출 0', () {
       final load = s.substring(s.indexOf('Future<void> _loadPayrollAccount() async {'),
           s.indexOf('/// [V3 BANKBOOK-SECURE-ACCESS] 통장사본 열람'));
-      final perm = load.indexOf('p.canManageWage');
+      // [R6-T1b J21] 급여 권한 = 대상 사업장 네 상태 판정(확인된 허용만 부른다) — 같은 플래그(canManageWage).
+      final perm = load.indexOf('if (_targetPerm(Perm.manageWage) != PermissionCheck.allowed) return;');
       final noRel = load.indexOf('WorkerPayrollAccountResult.noRelation');
       final fetch = load.indexOf('WorkerPayrollAccountService()');
       expect(perm > 0 && noRel > perm && fetch > noRel, isTrue);
@@ -118,7 +121,7 @@ void main() {
     test('PA-W4 통장사본 오류 안내 — 열람 기간 닫힘은 권한 없음과 다른 문장', () {
       final v = s.substring(s.indexOf('Future<void> _viewBankbook() async {'),
           s.indexOf('void _startAccessRefreshTimer() {'));
-      expect(v.contains("details['code'] == 'BANK_WINDOW_CLOSED'"), isTrue);
+      expect(v.contains("details['code'] == ApiReason.bankWindowClosed"), isTrue);
       expect(v.contains('bankWindowClosedText(closedKind)'), isTrue);
     });
   });

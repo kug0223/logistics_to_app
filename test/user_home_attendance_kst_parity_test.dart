@@ -260,7 +260,7 @@ Future<_Parity> _run(
     tester,
     UserHomeScreen(reads: _homeReads(apps, atts), clock: clock),
   );
-  final homeCard = find.text('퇴근 기록이 남았어요').evaluate().isNotEmpty;
+  final homeCard = findVisibleText('퇴근 기록이 필요해요').evaluate().isNotEmpty;
 
   await _pump(
     tester,
@@ -507,8 +507,8 @@ void main() {
 
       await _pump(tester,
           UserHomeScreen(reads: _homeReads(apps, atts), clock: clock));
-      expect(find.text('퇴근 기록이 남았어요'), findsOneWidget);
-      expect(find.text('오늘의 근무'), findsOneWidget);
+      expect(findVisibleText('퇴근 기록이 필요해요'), findsOneWidget);
+      expect(findVisibleText('오늘의 약속'), findsOneWidget); // [R6-C2 F-P2] 오늘 근무 섹션 제목 원문 = '오늘의 약속'(CP03 · user_home_header)
 
       await _pump(tester,
           AttendanceCheckScreen(reads: _destReads(apps, atts), clock: clock));

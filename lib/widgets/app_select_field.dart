@@ -67,7 +67,7 @@ class AppSelectField<T> extends StatelessWidget {
   /// Dialog의 Focus/Overlay 스택과 충돌하는 RenderErrorBox 크래시를 방지한다.
   final bool useRootNavigator;
 
-  /// [DU520 · DU521] true 면 선택된 값의 글을 낱말 단위로 줄을 넘겨 **두 줄까지** 보이고, 그래도 남으면 끝을 말줄임한다
+  /// true 면 선택된 값의 글을 낱말 단위로 줄을 넘겨 **두 줄까지** 보이고, 그래도 남으면 끝을 말줄임한다
   ///   (DU520 은 줄 수 제한이 없어 320×640 · 2.0 에서 27자 이름이 5줄로 자라 본문을 밀어냈다). 전체 이름은 선택 목록과 읽는 이름에 있다.
   ///   기본 false — 이전과 같은 한 줄 말줄임.
   final bool wrapLabel;
@@ -248,7 +248,7 @@ class _AppSelectSheetState<T> extends State<_AppSelectSheet<T>> {
   static const double _kBankFontSize = 16;
 
   // Row 간 구분선 색상
-  static const Color _kDividerColor = Color(0xFFEEEEEE);
+  static const Color _kDividerColor = AppColors.grey200;
 
   // ─────────────────────────────────────────────────────────
   // build
@@ -310,14 +310,14 @@ class _AppSelectSheetState<T> extends State<_AppSelectSheet<T>> {
                 decoration: InputDecoration(
                   hintText: widget.searchHint ?? '검색',
                   hintStyle: const TextStyle(
-                      fontSize: 15, color: Color(0xFF9E9E9E)),
+                      fontSize: 15, color: AppColors.grey500),
                   prefixIcon: const Icon(Icons.search,
-                      size: 20, color: Color(0xFF9E9E9E)),
+                      size: 20, color: AppColors.grey500),
                   // height ≈ 52dp
                   contentPadding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
                   filled: true,
-                  fillColor: const Color(0xFFF7F8FA),
+                  fillColor: AppColors.selectFieldFill,
                   // border 없음
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -377,7 +377,7 @@ class _AppSelectSheetState<T> extends State<_AppSelectSheet<T>> {
     }
 
     // ── 위젯 리스트 조립 ────────────────────────────────
-    // 구조: [section title] + [row, divider, row, ...] 반복
+    // 구조: [section title] + 반복
     // Row 높이: 56dp 고정 / 구분선: Container(height:1) / section gap: 24dp top
 
     final widgets = <Widget>[];
@@ -395,7 +395,7 @@ class _AppSelectSheetState<T> extends State<_AppSelectSheet<T>> {
       widgets.add(
         Container(
           height: 36,
-          color: const Color(0xFFF7F8FA),
+          color: AppColors.selectFieldFill,
           padding: const EdgeInsets.symmetric(horizontal: _kHPad),
           alignment: Alignment.centerLeft,
           child: Text(
@@ -403,7 +403,7 @@ class _AppSelectSheetState<T> extends State<_AppSelectSheet<T>> {
             style: const TextStyle(
               fontSize: _kSectionFontSize,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF616161), // grey600
+              color: AppColors.grey700,
             ),
           ),
         ),
@@ -512,7 +512,7 @@ class _AppSelectSheetState<T> extends State<_AppSelectSheet<T>> {
         padding: EdgeInsets.all(32),
         child: Text(
           '검색 결과가 없습니다.',
-          style: TextStyle(fontSize: 15, color: Color(0xFF9E9E9E)),
+          style: TextStyle(fontSize: 15, color: AppColors.grey500),
           textAlign: TextAlign.center,
         ),
       ),

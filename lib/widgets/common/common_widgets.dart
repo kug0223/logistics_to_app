@@ -33,31 +33,6 @@ class CommonWidgets {
     );
   }
   
-  /// 🎨 그라데이션 카드 데코레이션
-  static BoxDecoration gradientCardDecoration({
-    required Color color,
-    double opacity = 0.8,
-  }) {
-    return BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          color,
-          color.withValues(alpha: opacity),
-        ],
-      ),
-      borderRadius: BorderRadius.circular(20),
-      boxShadow: [
-        BoxShadow(
-          color: color.withValues(alpha: 0.3),
-          blurRadius: 12,
-          offset: const Offset(0, 6),
-        ),
-      ],
-    );
-  }
-  
   /// 🔘 기본 버튼
   /// onPressed == null 이면 disabled 스타일(회색 배경, 회색 텍스트)로 표시
   static Widget primaryButton({
@@ -95,14 +70,14 @@ class CommonWidgets {
                     height: ResponsiveHelper.iconSize(context, 20),
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                      valueColor: AlwaysStoppedAnimation<Color>(AppColors.textOnDark),
                     ),
                   )
                 else ...[
                   if (icon != null) ...[
                     Icon(
                       icon,
-                      color: isDisabled ? AppColors.grey500 : Colors.white,
+                      color: isDisabled ? AppColors.grey500 : AppColors.textOnDark,
                       size: ResponsiveHelper.iconSize(context, 20),
                     ),
                     SizedBox(width: ResponsiveHelper.spacing(context, 8)),
@@ -116,7 +91,7 @@ class CommonWidgets {
                       text,
                       textAlign: TextAlign.center,
                       style: ResponsiveHelper.bodyStyle(context).copyWith(
-                        color: isDisabled ? AppColors.grey500 : Colors.white,
+                        color: isDisabled ? AppColors.grey500 : AppColors.textOnDark,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -344,17 +319,6 @@ class CommonWidgets {
   }
   
   // RoleTheme.getPrimaryColor()와 동일 로직 — 역할 추가 시 두 곳 모두 업데이트 필요
-  static Color getRoleColor(String? role) {
-    switch (role) {
-      case 'SUPER_ADMIN':
-        return AppColors.purple;  // 슈퍼 관리자는 보라색
-      case 'BUSINESS_ADMIN':
-        return AppColors.info;    // 사업장 관리자는 파란색
-      case 'USER':
-      default:
-        return AppColors.success; // 지원자는 초록색
-    }
-  }
   
   /// 📛 역할 이름 반환
   // RoleTheme.getRoleLabel()과 동일 로직 — 역할 추가 시 두 곳 모두 업데이트 필요
@@ -379,7 +343,7 @@ class CommonWidgets {
     return showDialog<void>(
       context: context,
       useSafeArea: false,
-      barrierColor: Colors.black87,
+      barrierColor: AppColors.imageViewerBarrier,
       builder: (ctx) => _ImagePreviewDialog(
         imageUrls: imageUrls,
         initialIndex: initialIndex,
@@ -448,7 +412,7 @@ class _ImagePreviewDialogState extends State<_ImagePreviewDialog> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: AppColors.imageViewerBg,
       body: Stack(
         children: [
           // 이미지 페이지뷰 — 줌인 시 PageView 스크롤 잠금으로 핀치줌 충돌 방지
@@ -479,11 +443,11 @@ class _ImagePreviewDialogState extends State<_ImagePreviewDialog> {
                     imageUrl: widget.imageUrls[i],
                     fit: BoxFit.contain,
                     placeholder: (ctx, url) => const Center(
-                      child: CircularProgressIndicator(color: Colors.white),
+                      child: CircularProgressIndicator(color: AppColors.textOnDark),
                     ),
                     errorWidget: (ctx, url, e) => const Icon(
                       Icons.broken_image_outlined,
-                      color: Colors.white54,
+                      color: AppColors.textOnDarkMuted54,
                       size: 60,
                     ),
                   ),
@@ -498,9 +462,9 @@ class _ImagePreviewDialogState extends State<_ImagePreviewDialog> {
               alignment: Alignment.topRight,
               child: IconButton(
                 onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close, color: Colors.white, size: 28),
+                icon: const Icon(Icons.close, color: AppColors.textOnDark, size: 28),
                 style: IconButton.styleFrom(
-                  backgroundColor: Colors.black45,
+                  backgroundColor: AppColors.scrim45,
                 ),
               ),
             ),
@@ -516,12 +480,12 @@ class _ImagePreviewDialogState extends State<_ImagePreviewDialog> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                     decoration: BoxDecoration(
-                      color: Colors.black54,
+                      color: AppColors.scrim54,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
                       '${_currentIndex + 1} / ${widget.imageUrls.length}',
-                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      style: const TextStyle(color: AppColors.textOnDark, fontSize: 14),
                     ),
                   ),
                 ),

@@ -15,6 +15,7 @@
 //
 //   raw 예외 문자열을 사용자에게 보여주지 않는다.
 
+import '../api/api_reason.dart';
 import '../services/business_posting_readiness.dart';
 
 enum PostingNotReadyReason {
@@ -177,22 +178,22 @@ class PostingNotReady {
   static PostingNotReady? fromCode(String? code) {
     if (code == null || code.isEmpty) return null;
     return switch (code) {
-      'BUSINESS_NOT_APPROVED' =>
+      ApiReason.businessNotApproved =>
         const PostingNotReady(PostingNotReadyReason.businessNotApproved),
-      'BUSINESS_LICENSE_NOT_READY' =>
+      ApiReason.businessLicenseNotReady =>
         const PostingNotReady(PostingNotReadyReason.businessLicenseNotReady),
-      'NO_ACTIVE_WORK_TYPE' =>
+      ApiReason.noActiveWorkType =>
         const PostingNotReady(PostingNotReadyReason.noActiveWorkType),
-      'NO_CONTRACT_TEMPLATE' =>
+      ApiReason.noContractTemplate =>
         const PostingNotReady(PostingNotReadyReason.noContractTemplate),
-      'NO_EMPLOYER_SEAL' =>
+      ApiReason.noEmployerSeal =>
         const PostingNotReady(PostingNotReadyReason.noEmployerSeal),
-      'NO_ATTENDANCE_POLICY' =>
+      ApiReason.noAttendancePolicy =>
         const PostingNotReady(PostingNotReadyReason.noAttendancePolicy),
-      'ATTENDANCE_POLICY_NOT_CONFIRMED' =>
+      ApiReason.attendancePolicyNotConfirmed =>
         const PostingNotReady(
             PostingNotReadyReason.attendancePolicyNotConfirmed),
-      'APPLICATION_POLICY_NOT_ACKNOWLEDGED' =>
+      ApiReason.applicationPolicyNotAcknowledged =>
         const PostingNotReady(
             PostingNotReadyReason.applicationPolicyNotAcknowledged),
       _ => null,

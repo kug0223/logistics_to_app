@@ -16,14 +16,15 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/utils/posting_readiness_reason.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), isTrue, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync().replaceAll('\r\n', '\n');
+  return readRepoSource(p).replaceAll('\r\n', '\n');
 }
 
-String _fns() => File('functions/src/index.ts').readAsStringSync();
+String _fns() => readRepoSource('functions/src/index.ts');
 
 /// `evaluateContractCapability` 본문.
 String _capBody() {

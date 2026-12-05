@@ -56,7 +56,7 @@ class _TermsViewerScreenState extends State<TermsViewerScreen> {
     final sp = ResponsiveHelper.spacing;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surface,
       // AppBar 없음 — 인라인 헤더로 대체
       body: Column(
         children: [
@@ -258,7 +258,7 @@ class _TermsViewerScreenState extends State<TermsViewerScreen> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: theme.primaryColor,
                 disabledBackgroundColor: AppColors.grey200,
-                foregroundColor: Colors.white,
+                foregroundColor: AppColors.textOnDark,
                 // [DU315] 비활성 글자 grey400 은 grey200 면 위 1.5:1 이라 '내용을 끝까지 확인해주세요'(왜 누를 수 없는지)가
                 //   읽히지 않았다. 안내 문장이므로 읽기용 보조색 textSecondary(grey200 위 5.1:1). 면(grey200)은 그대로라 비활성으로 보인다.
                 disabledForegroundColor: AppColors.textSecondary,

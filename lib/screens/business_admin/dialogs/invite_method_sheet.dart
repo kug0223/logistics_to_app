@@ -1,4 +1,4 @@
-// [Phase 8.1B.3] 인력 초대 방식 선택 시트
+// 인력 초대 방식 선택 시트
 //
 // DayApplicantsDialog가 부족한 work-group에서 [인력 초대] 탭 시 표시.
 // 두 가지 초대 방식을 제공하며 사용자 선택 결과(String)를 Navigator.pop으로 반환:
@@ -38,7 +38,7 @@ class InviteMethodSheet extends StatelessWidget {
 
     return SafeArea(
       top: false,
-      // [F272-OVF-INVITE-METHOD] 큰 글자(B 2.0)에서 시트 최대 높이를 넘는 본문을 스크롤로 — 글·타일·순서 그대로
+      // 큰 글자(B 2.0)에서 시트 최대 높이를 넘는 본문을 스크롤로 — 글·타일·순서 그대로
       child: SingleChildScrollView(
       child: Padding(
         padding: EdgeInsets.fromLTRB(16 * s, 8 * s, 16 * s, 20 * s),

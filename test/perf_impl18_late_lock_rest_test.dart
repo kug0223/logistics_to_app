@@ -5,7 +5,6 @@
 //   R2 창을 닫으면 잠금이 풀려 다시 누를 수 있다(영구 잠금 0)
 //   R3 소스 계약 — 다섯 곳 모두 바깥 잠금(ActionGuard.runVoid · ownerKey) 안에서만 본문이 불린다 · 원문 핀 유지
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
@@ -20,6 +19,7 @@ import 'package:ALfit/providers/notification_provider.dart';
 import 'package:ALfit/providers/user_provider.dart';
 import 'package:ALfit/screens/user/signature_screen.dart';
 import 'package:ALfit/utils/action_guard.dart';
+import 'support/app_source.dart';
 import 'support/visible_text.dart'; // [impl_21] TextLayout 문구는 보이는 글자로 찾는다
 
 class _FakeApp extends Fake
@@ -62,8 +62,7 @@ class _P extends UserProvider {
   bool get isAdminMode => false;
 }
 
-String _code(String p) => File(p)
-    .readAsStringSync()
+String _code(String p) => readAppSource(p)
     .split('\n')
     .map((l) {
       final i = l.indexOf('//');
@@ -146,7 +145,7 @@ void main() {
     final sg = _code('lib/screens/user/signature_screen.dart');
     expect(sg, contains("ActionGuard.ownerKey('signature._isSaving', this), () => _deleteLocked(context));"));
     // census 넘김 목록에서 지웠다.
-    final census = File('test/action_guard_late_lock_census_test.dart').readAsStringSync();
+    final census = readAppSource('test/action_guard_late_lock_census_test.dart');
     for (final k in [
       'job_posting_screen.dart:_cancelApplicationFromDetail',
       'job_posting_screen.dart:_declineInviteFromDetail',

@@ -1,0 +1,7 @@
+# [R0-T2] 서버 judgment-pending 표식 목록 — 트랙 T2 · J|규칙|파일|개수 (test/arch_server_common_guard.test.js SRV-COMMON-05)
+# 판정(CODEX_JUDGMENT_BUNDLE J01–J50)이 걸린 위반 줄에 `// judgment-pending: Jxx <사유>`(같은 줄 또는 바로 윗줄 주석만 있는 줄)를 달면
+# 그 줄은 server_common.txt 에서 빠지고 이 목록과 정확히 대조된다. R6 에서 판정 적용 뒤 표식·행을 지운다.
+# [R3-T2 · 2026-12-04] attendance·wage 정리 — J01 역할 이름 면제(D-B1) · J02 배정 subAdminBusinessIds 만(D-B2 · payroll 같은 꼴 2곳 포함) · J05 역할 분기(D-B6) · J09 형식만 보는 날짜/월(D-K1·D-K2).
+# [R4-T2 · 2026-12-04] application·contract 정리 — J01 역할 이름 면제(D-B1) · J02 배정 subAdminBusinessIds 만(D-B2 같은 꼴 · cancel·termination·여러 사업장 일정 조회).
+# [R5-T2 · 2026-12-04] 서버 공용 마감 — auth_kakao 인증 거절 3(details LOGIN_REQUIRED · 빈 uid 거절 · 순수 모듈)은 requireAuth 와 답이 달라 J06 묶음.
+# [R6-T2 · 2026-12-04] J01–J06·J09 적용 완료 — 남은 서버 judgment-pending 표식 0(J06 카카오 순수 모듈 3곳은 srv-common-ok 보존 예외).

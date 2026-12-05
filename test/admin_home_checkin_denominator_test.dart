@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // AH-V2-06 TODAY-CHECKIN-CANONICAL-SUMMARY
@@ -20,7 +21,7 @@ const _homePath = 'lib/screens/business_admin/business_admin_home_screen.dart';
 const _readsPath = 'lib/screens/business_admin/admin_home_reads.dart';
 const _appFsPath = 'lib/services/firestore/application_firestore.dart';
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readRepoSource(p);
 String _codeOf(String b) =>
     b.split('\n').where((l) => !l.trimLeft().startsWith('//')).join('\n');
 
@@ -268,7 +269,7 @@ void main() {
           isTrue);
       expect(loader.contains('if (hasCheckedIn) checkedIn++;'), isTrue);
       expect(loader.contains('if (started || hasCheckedIn) dueNow++;'), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('§25 attMap은 applicationId 단위 — 중복 문서도 1명', () {
       expect(loader.contains('final attMap = <String, AttendanceModel>{};'), isTrue);
@@ -302,12 +303,18 @@ void main() {
       );
     });
 
-    test('§15 기존 메서드의 [] 계약은 유지된다', () {
-      final lenient = _bodyOf(_codeOf(appFs),
-          'Future<List<ApplicationModel>> getConfirmedWorkersByDateAndBusiness({');
-      expect(lenient.contains('getConfirmedWorkersByDateAndBusinessOrThrow('), isTrue);
-      expect(lenient.contains('return [];'), isTrue,
-          reason: '다른 화면의 fallback 계약을 바꾸지 않는다');
+    test('§15 [R6 J14] 실패를 [] 로 접던 관대 변형은 없다(호출 0 → 삭제)', () {
+      // 예전 단언: 관대 변형의 [] 계약 유지(다른 화면 fallback). 판정 J14 로 실패 ≠ 근무자 없음 — 남은 호출부가 0 이라 지웠다.
+      expect(
+          _codeOf(appFs).contains(
+              'Future<List<ApplicationModel>> getConfirmedWorkersByDateAndBusiness({'),
+          isFalse);
+      final libHits = Directory('lib')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart'))
+          .where((f) => RegExp(r'getConfirmedWorkersByDateAndBusiness\(').hasMatch(f.readAsStringSync()));
+      expect(libHits.map((f) => f.path).toList(), isEmpty);
     });
 
     test('strict variant에는 삼키는 catch가 없다', () {
@@ -315,8 +322,13 @@ void main() {
           'Future<List<ApplicationModel>> getConfirmedWorkersByDateAndBusinessOrThrow({');
       expect(strict.contains('return [];'), isFalse);
       expect(strict.contains('catch (e) {'), isFalse);
+      // [BUNDLE1] 해석·거름은 관리자 홈 묶음과 공유하는 confirmedWorkersFromRaw 로 옮겼다 — 같은 계약을 그쪽에서 본다.
+      expect(strict.contains('confirmedWorkersFromRaw('), isTrue);
+      final shared = _bodyOf(_codeOf(appFs), 'static List<ApplicationModel> confirmedWorkersFromRaw({');
+      expect(shared.contains('return [];'), isFalse);
+      expect(shared.contains('catch (e) {'), isFalse);
       // per-doc 방어는 유지 (tryFromMap + whereType)
-      expect(strict.contains('ApplicationModel.tryFromMap('), isTrue);
+      expect(shared.contains('ApplicationModel.tryFromMap('), isTrue);
     });
 
     test('Home이 strict variant를 쓴다', () {
@@ -330,14 +342,21 @@ void main() {
     });
 
     test('§17/§38 세 숫자가 같은 availability를 쓴다', () {
-      // 실패 시 셋 다 null
-      expect(loader.contains('_todayCheckedIn      = null;'), isTrue);
-      expect(loader.contains('_todayDueNow         = null;'), isTrue);
-      expect(loader.contains('_todayNeedsAttention = null;'), isTrue);
-      // 렌더는 하나의 게이트
-      final m = _bodyOf(home, 'Widget? _buildTodayAttendanceLine(');
-      expect(m.contains('if (_todayCheckedIn == null) {'), isTrue);
-      expect(m.contains('출근 현황을 불러오지 못했습니다'), isTrue);
+      // [F1 · U304b-A · 판정304b] `출근 X/Y` 분모(_todayDueNow)가 폐기되고 누적 기록 `출근 I건 · 퇴근 O건`이 됐다 —
+      //   이 로더가 내는 세 숫자는 이제 출근(I) · 퇴근(O) · 근태 확인(K)이다. 같은 성질: 실패 시 셋 다 null(0 아님).
+      final catchAt = loader.lastIndexOf('} catch (e) {');
+      expect(catchAt, isNot(-1));
+      final onError = loader.substring(catchAt);
+      for (final f in ['_todayCheckedIn', '_todayCheckedOut', '_todayNeedsAttention']) {
+        expect(RegExp(f + r'\s+= null;').hasMatch(onError), isTrue, reason: f);
+      }
+      expect(home.contains('_todayDueNow'), isFalse, reason: '폐기된 분모가 되살아나지 않는다');
+      // 렌더는 하나의 게이트 — 기록 줄은 I·O 를 함께 보고, 근태 확인 행은 K 가 null 이면 만들지 않는다(available=false).
+      final ops = _bodyOf(home, 'Widget _buildTodayOps(');
+      expect(ops.contains('if (_todayCheckedIn == null || _todayCheckedOut == null) {'), isTrue);
+      expect(ops.contains('출퇴근 기록을 불러오지 못했어요'), isTrue);
+      final rows = _bodyOf(home, '_makeActionRows(BuildContext context');
+      expect(rows.contains('available: !_attendanceLoading && k != null,'), isTrue);
     });
 
     test('§16 다사업장 중 하나만 실패해도 전체 error', () {
@@ -350,7 +369,7 @@ void main() {
     test('사업장 0개는 정상 0으로 남는다', () {
       expect(loader.contains('if (businesses.isEmpty) {'), isTrue);
       expect(loader.contains('_todayDueNow         = 0;'), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
   });
 
   // ───────────────────────────────────────────────────────────
@@ -362,7 +381,7 @@ void main() {
       //   분자/분모 관계를 그대로 쓴다는 §19의 요지는 같다.
       final m = _bodyOf(home, 'Widget? _buildTodayAttendanceLine(');
       expect(m.contains(r"'출근 ${_todayCheckedIn!}/$dueNow'"), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('§20 출근 수치는 근태 확인과 섞이지 않는다', () {
       // [HOME-V2-08D.3] `현재 출근` KPI 라벨은 사라졌다. §20이 지키려던 것은
@@ -373,7 +392,7 @@ void main() {
       expect(m.contains('근태 확인'), isFalse, reason: '근태 확인은 issue row의 것이다');
       final issues = _bodyOf(home, 'List<Widget> _buildTodayIssueRows(');
       expect(issues.contains(r"'근태 확인 $needsAttention건'"), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('§21 분모 0 → 예정 전', () {
       final m = _bodyOf(home, 'Widget? _buildTodayAttendanceLine(');
@@ -383,7 +402,7 @@ void main() {
       expect(m.contains("'출근 0/0'"), isFalse);
       expect(m.contains('아직 출근 시간이 아니에요'), isFalse,
           reason: '보조 줄에 문장을 넣지 않는다');
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('staffing 표시 경로는 attendance 표현에 영향받지 않는다', () {
       // [HOME-V2-08D.3] _opsMetric(valueText 분기)이 사라지면서 두 영역이
@@ -395,7 +414,7 @@ void main() {
       expect(t.contains('명 확정'), isTrue);
       expect(t.contains('_todayCheckedIn'), isFalse, reason: 'staffing은 출근을 세지 않는다');
       expect(t.contains('valueText'), isFalse);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('§22 staffing copy를 건드리지 않았다', () {
       // [HOME-V2-08D.2] '대상 없음'은 이제 gate가 섹션을 숨기고 Hero가 말한다.
@@ -421,12 +440,12 @@ void main() {
       expect(home.contains('httpsCallable'), isFalse);
       // roster·attendance 각 1회
       expect('Future.wait('.allMatches(loader).length, 2);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('§27/§28 timer를 추가하지 않았다', () {
       expect(raw.contains('Timer'), isFalse);
       expect(raw.contains('periodic'), isFalse);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('refresh 경로에서 재계산된다', () {
       final r = _bodyOf(home, 'Future<void> _refresh(');
@@ -434,7 +453,7 @@ void main() {
       expect(home.contains('addAdminRefreshListener(_onFcmRefresh)'), isTrue);
       expect(home.contains('if (state == AppLifecycleState.resumed) _autoRefresh();'),
           isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
   });
 
   // ───────────────────────────────────────────────────────────

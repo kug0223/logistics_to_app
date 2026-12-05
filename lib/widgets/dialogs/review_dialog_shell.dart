@@ -7,6 +7,7 @@
 // showDialog의 배리어·트랜지션 페이드와 다이얼로그 내용이 함께 애니메이션됨.
 
 import 'package:flutter/material.dart';
+import '../../theme/app_colors.dart';
 import '../../utils/responsive_helper.dart';
 import 'styled_dialog.dart';
 
@@ -49,7 +50,7 @@ class ReviewDialogShell extends StatelessWidget {
                 onTap: () {},
                 behavior: HitTestBehavior.opaque,
                 child: Material(
-                  color: Colors.white,
+                  color: AppColors.surface,
                   borderRadius: BorderRadius.circular(AppDialogSize.borderRadius),
                   elevation: 6,
                   clipBehavior: Clip.antiAlias,

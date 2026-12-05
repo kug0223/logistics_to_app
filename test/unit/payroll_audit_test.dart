@@ -639,9 +639,10 @@ void main() {
     // D-11: wageStatusLabel 매핑 확인
     test('D-11: wageStatusLabel 한국어 매핑', () {
       expect(_makeAttendance(wageStatus: 'pending').wageStatusLabel, equals('미계산'));
-      expect(_makeAttendance(wageStatus: 'calculated').wageStatusLabel, equals('검토중'));
+      // [R6-B J31 · A7 §5] 상태 이름 = 상태 표(의도된 기대 변경) — 급여 '검토중'→'정산 중' · '송금완료'→'이체 완료'(A7 §5-12·13)
+      expect(_makeAttendance(wageStatus: 'calculated').wageStatusLabel, equals('정산 중'));
       expect(_makeAttendance(wageStatus: 'confirmed').wageStatusLabel, equals('확정'));
-      expect(_makeAttendance(wageStatus: 'transferred').wageStatusLabel, equals('송금완료'));
+      expect(_makeAttendance(wageStatus: 'transferred').wageStatusLabel, equals('이체 완료'));
     });
 
     // D-12: 상태기계 — pending → calculated → confirmed → transferred 순서 시뮬레이션

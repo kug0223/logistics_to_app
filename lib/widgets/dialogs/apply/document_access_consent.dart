@@ -153,23 +153,30 @@ class DocumentAccessConsent {
   // ── 공개 API (기존 호출부 모양 유지) ────────────────────────────────────
 
   /// 일반 카드 문단. [businessName]은 쓰지 않는다(대표 결정 ⑦) — 호출부 호환용.
+  // J42 유지(R6-B): 승인 동의 전문·지문 대조 입구(시험 훅) — 화면 card()/inviteCard() 가 같은 상수를 쓴다 · 문구·판본 변경 0.
   static List<String> partsFor(String businessName) => _generalParts;
 
   /// `partsFor(x).join('\n') == copyFor(x)` 가 항상 참이다.
+  // J42 유지(R6-B): 승인 동의 전문·지문 대조 입구(시험 훅) — 화면 card()/inviteCard() 가 같은 상수를 쓴다 · 문구·판본 변경 0.
   static String copyFor(String businessName) => _generalParts.join('\n');
 
   /// 일반 '자세히' 문단(같은 판본 [version]).
+  // J42 유지(R6-B): 승인 동의 전문·지문 대조 입구(시험 훅) — 화면 card()/inviteCard() 가 같은 상수를 쓴다 · 문구·판본 변경 0.
   static List<String> detailsFor(String businessName) => _generalDetails;
 
   /// 초대·제안 카드 문단.
+  // J42 유지(R6-B): 승인 동의 전문·지문 대조 입구(시험 훅) — 화면 card()/inviteCard() 가 같은 상수를 쓴다 · 문구·판본 변경 0.
   static List<String> invitePartsFor(String businessName) => _inviteParts;
 
+  // J42 유지(R6-B): 승인 동의 전문·지문 대조 입구(시험 훅) — 화면 card()/inviteCard() 가 같은 상수를 쓴다 · 문구·판본 변경 0.
   static String inviteCopyFor(String businessName) => _inviteParts.join('\n');
 
   /// 초대·제안 '자세히' 문단(같은 판본 [inviteVersion]).
+  // J42 유지(R6-B): 승인 동의 전문·지문 대조 입구(시험 훅) — 화면 card()/inviteCard() 가 같은 상수를 쓴다 · 문구·판본 변경 0.
   static List<String> inviteDetailsFor(String businessName) => _inviteDetails;
 
   /// 판본이 가리키는 전문(카드 + 상세) — 지문 대조용. 화면에는 쓰지 않는다.
+  // J42 유지(R6-B): 승인 동의 전문·지문 대조 입구(시험 훅) — 화면 card()/inviteCard() 가 같은 상수를 쓴다 · 문구·판본 변경 0.
   static String fullTextFor(String v) => v == inviteVersion
       ? [..._inviteParts, ..._inviteDetails].join('\n')
       : [..._generalParts, ..._generalDetails].join('\n');

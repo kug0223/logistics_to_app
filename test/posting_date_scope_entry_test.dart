@@ -16,7 +16,6 @@
 //   둘째 결함은 진입이다. 기간으로 말하는 카드의 `인력 현황` 버튼이 말없이
 //   하루(운영 날짜)만 열었다 — 그 날짜에 확정자가 없으면 관리자는 `0` 을
 //   보고 돌아선다. 날짜 선택 경로(`날짜별 현황` 칩)는 이미 있었다.
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
@@ -25,6 +24,7 @@ import 'package:ALfit/models/core/to_model.dart';
 import 'package:ALfit/models/core/work_detail_data.dart';
 import 'package:ALfit/models/ui/admin_to_list_ui_models.dart';
 import 'package:ALfit/models/ui/group_header_totals.dart';
+import 'support/app_source.dart';
 
 // ══ fixture ════════════════════════════════════════════════════════════
 DateTime _day(int m, int d) => DateTime.utc(2026, m, d);
@@ -128,10 +128,9 @@ GroupHeaderTotals _headerOf(TOGroupItem g) => projectGroupHeaderTotals(
 
 // ══ 소스 helper (기존 posting_card_ia_test 와 같은 방식) ═══════════════
 const _cardPath = 'lib/widgets/admin/cards/admin_to_group_card.dart';
-const _itemCardPath = 'lib/widgets/admin/cards/admin_to_item_card.dart';
 const _modelPath = 'lib/models/ui/admin_to_list_ui_models.dart';
 
-String _src(String p) => File(p).readAsStringSync().replaceAll('\r\n', '\n');
+String _src(String p) => readAppSource(p).replaceAll('\r\n', '\n');
 String _codeOf(String b) =>
     b.split('\n').where((l) => !l.trimLeft().startsWith('//')).join('\n');
 String _flat(String b) => b.replaceAll(RegExp(r'\s+'), ' ');
@@ -379,12 +378,10 @@ void main() {
   });
 
   group('[DS-D] 행과 요약이 같은 확신도를 쓴다', () {
-    test('DS-15 세 행 호출부가 모두 hasLoadedStats 를 읽는다', () {
+    test('DS-15 행 호출부가 모두 hasLoadedStats 를 읽는다', () {
       final card = _flat(_codeOf(_src(_cardPath)));
-      final item = _flat(_codeOf(_src(_itemCardPath)));
       expect(card.contains('!toItem.hasLoadedStats'), isTrue);
       expect(card.contains('!_getSingleTOItem().hasLoadedStats'), isTrue);
-      expect(item.contains('!widget.toItem.hasLoadedStats'), isTrue);
     });
 
     test('DS-16 hasLoadedStats 는 resolveStats 의 분기와 같은 판정이다', () {

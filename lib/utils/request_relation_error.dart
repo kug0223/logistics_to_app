@@ -1,5 +1,7 @@
 import 'package:cloud_functions/cloud_functions.dart';
 
+import '../api/api_reason.dart';
+
 /// [서버296 보안 묶음 · impl_42] 변경 요청(일정 SCR · 지급방식 PCR) 승인·거절이 **요청 정보와 지원서가 맞지 않아**
 ///   서버가 처리하지 않은 거절인가. 서버는 이때 요청을 PENDING 으로 남기고 details.code 를 싣는다.
 ///   - `SCR_RELATION_MISMATCH`(지원서 id·사업장·신청자 불일치) · `PCR_RELATION_MISMATCH`(사업장·근로자 불일치)
@@ -12,8 +14,8 @@ String? requestHeldMessageOf(Object error) {
   if (error is! FirebaseFunctionsException) return null;
   final d = error.details;
   final code = (d is Map && d['code'] is String) ? d['code'] as String : null;
-  if (code == 'SCR_RELATION_MISMATCH' || code == 'PCR_RELATION_MISMATCH') return requestRelationHeldMessage;
-  if (code == 'SCR_TYPE_INVALID') return requestTypeInvalidMessage;
+  if (code == ApiReason.scrRelationMismatch || code == ApiReason.pcrRelationMismatch) return requestRelationHeldMessage;
+  if (code == ApiReason.scrTypeInvalid) return requestTypeInvalidMessage;
   return null;
 }
 

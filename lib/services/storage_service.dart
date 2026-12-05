@@ -1,13 +1,13 @@
 ﻿import 'dart:convert';
 import 'dart:io';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
+import '../api/alfit_api.dart';
 
 /// Firebase Storage 서비스
 ///
-/// [SIGNED-URL-AUDIT] 파일 유형별 Signed URL 적용 현황 — 재탐색 금지.
+/// 파일 유형별 Signed URL 적용 현황 — 재탐색 금지.
 ///
 /// ① 신분증(idCardImageUrl): callableGetIdCardSignedUrl CF로 1시간 만료 Signed URL 발급.
 ///    idCardAccessRequests 승인 확인 후 반환. 이미 완전 구현됨.
@@ -57,7 +57,7 @@ class StorageService {
   ///
   /// 웹: XFile로 bytes를 읽어 putData 사용
   /// 모바일: putFile 사용
-  Future<String?> uploadImage(String filePath, String storagePath) async {
+  Future<String?> uploadImage(String filePath, String storagePath) async { // 판정 대기 J42: 시험 전용(앱 호출 0)
     if (!_isValidImagePath(filePath)) {
       debugPrint('❌ 유효하지 않은 이미지 형식: $filePath');
       return null;
@@ -99,7 +99,7 @@ class StorageService {
   /// getDownloadURL()을 호출하지 않으므로 permanent download URL이 생성되지 않는다.
   /// 호출자는 업로드 전에 storagePath를 직접 구성하고, 성공 후 CF에 storagePath를 전달한다.
   ///
-  /// [PERF-L42 · 판정291 §4] [onProgress] — 보낸 비율(0~1). 화면이 "올리는 중 N%" 를 보여 줄 수 있게 한다.
+  /// [onProgress] — 보낸 비율(0~1). 화면이 "올리는 중 N%" 를 보여 줄 수 있게 한다.
   ///   업로드 방식·경로·메타데이터·결과(성공 여부)는 그대로다. 진행 알림 실패는 업로드에 영향이 없다.
   Future<bool> uploadImageNoUrl(String filePath, String storagePath,
       {void Function(double fraction)? onProgress}) async {
@@ -147,10 +147,10 @@ class StorageService {
     }
   }
 
-  /// [SEC-BIZ-UPLOAD] 사업장 이미지 업로드 — callableUploadBusinessImage CF 경유
+  /// 사업장 이미지 업로드 — callableUploadBusinessImage CF 경유
   /// Storage rules에서 Firestore 읽기 불가로 소속 검증 불가 → CF assertBizAdmin 검증 후 저장
   ///
-  /// [REG-2 SEC] fileType 파라미터:
+  /// fileType 파라미터:
   ///   - 'businessLicense': license/ 서브경로 저장 + 토큰 없음 → 직접 URL 접근 불가
   ///   - null (기본): 기존 경로 + 토큰 URL (일반 사업장 이미지)
   Future<String?> uploadBusinessImage(
@@ -161,42 +161,17 @@ class StorageService {
   }) async {
     try {
       final base64 = base64Encode(bytes);
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableUploadBusinessImage');
-      final result = await callable.call<Map<dynamic, dynamic>>({
+      final data = await ApiTransport.instance.call(ApiFns.callableUploadBusinessImage, {
         'businessId': businessId,
         'imageBase64': base64,
         'contentType': contentType,
         if (fileType != null) 'fileType': fileType,
       });
-      final downloadUrl = result.data['downloadUrl'] as String?;
+      final downloadUrl = data['downloadUrl'] as String?;
       if (kDebugMode) debugPrint('✅ businesses/ 이미지 CF 업로드 성공: $downloadUrl');
       return downloadUrl;
     } catch (e) {
       debugPrint('❌ businesses/ 이미지 CF 업로드 실패: $e');
-      return null;
-    }
-  }
-
-  /// bytes 직접 업로드 (웹에서 XFile.readAsBytes() 결과 전달 시 사용)
-  Future<String?> uploadImageBytes(
-    Uint8List bytes,
-    String storagePath, {
-    String contentType = 'image/jpeg',
-  }) async {
-    // [SS-01] businesses/ 경로는 callableUploadBusinessImage CF 전용 — 직접 업로드 차단
-    if (storagePath.startsWith('businesses/')) {
-      debugPrint('⚠️ businesses/ 경로는 uploadBusinessImage()로 호출해야 합니다: $storagePath');
-      return null;
-    }
-    try {
-      final ref = _storage.ref().child(storagePath);
-      await ref.putData(bytes, SettableMetadata(contentType: contentType));
-      final downloadUrl = await ref.getDownloadURL();
-      if (kDebugMode) debugPrint('✅ Storage 바이트 업로드 성공: $downloadUrl');
-      return downloadUrl;
-    } catch (e) {
-      debugPrint('❌ Storage 바이트 업로드 실패: $e');
       return null;
     }
   }
@@ -221,7 +196,7 @@ class StorageService {
       try {
         await ref.delete();
       } on FirebaseException catch (e) {
-        if (e.code == 'object-not-found') {
+        if (e.code == ApiCode.objectNotFound) {
           debugPrint('⚠️ 파일이 이미 없음 (무시): $storagePath');
           return true;
         }
@@ -237,7 +212,7 @@ class StorageService {
 
   /// URL로 이미지 삭제 (다운로드 URL → Storage Path 변환)
   ///
-  /// [LOW-STORAGE] businesses/ 경로는 Storage rules에서 직접 삭제 차단.
+  /// businesses/ 경로는 Storage rules에서 직접 삭제 차단.
   /// callableDeleteBusinessImage CF를 통해 소속 검증 후 Admin SDK로 삭제.
   Future<bool> deleteImageByUrl(String downloadUrl) async {
     try {
@@ -252,9 +227,7 @@ class StorageService {
       if (pathMatch != null) {
         final decoded = Uri.decodeComponent(pathMatch.group(1)!);
         if (decoded.startsWith('businesses/')) {
-          await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-              .httpsCallable('callableDeleteBusinessImage')
-              .call({'imageUrl': downloadUrl});
+          await ApiTransport.instance.callRaw(ApiFns.callableDeleteBusinessImage, {'imageUrl': downloadUrl});
           debugPrint('✅ Storage 삭제 성공 (CF): $decoded');
           return true;
         }
@@ -265,7 +238,7 @@ class StorageService {
       try {
         await ref.delete();
       } on FirebaseException catch (e) {
-        if (e.code == 'object-not-found') {
+        if (e.code == ApiCode.objectNotFound) {
           debugPrint('⚠️ 파일이 이미 없음 (무시): ${ref.fullPath}');
           return true;
         }
@@ -286,7 +259,7 @@ class StorageService {
       await ref.getMetadata();
       return true;
     } on FirebaseException catch (e) {
-      if (e.code == 'object-not-found') {
+      if (e.code == ApiCode.objectNotFound) {
         return false;
       }
       rethrow;

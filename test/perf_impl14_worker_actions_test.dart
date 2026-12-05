@@ -8,7 +8,6 @@
 //   E  내 지원 목록(L46 SWR · L18 같은 패턴) — 다시 읽는 동안 비우지 않음 · 자동 이어읽기 두 상한 ·
 //      상한에 닿아도 '없다'고 하지 않음 · 처음 연 묶음이 비면 이어 읽음 · 대기 취소 진행 표시
 //   F  퇴사 요청 다이얼로그 — 성공하면 닫는다(낡은 목록을 남기지 않음)
-import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
@@ -33,6 +32,7 @@ import 'package:ALfit/services/tax_identity_service.dart';
 import 'package:ALfit/utils/format_helper.dart';
 
 import 'support/visible_text.dart';
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake
     with MockPlatformInterfaceMixin
@@ -78,7 +78,7 @@ class _P extends UserProvider {
   bool get permissionsLoaded => true;
 }
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readAppSource(p);
 String _code(String s) => s
     .split('\n')
     .map((l) {

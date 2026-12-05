@@ -19,8 +19,9 @@
 
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readRepoSource(p);
 
 /// Dart 원문에서 정책 본문을 뽑는다 — 렌더러와 같은 규칙.
 String _policyBody(String dart) {

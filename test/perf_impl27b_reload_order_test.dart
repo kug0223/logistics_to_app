@@ -24,6 +24,7 @@ import 'package:ALfit/screens/business_admin/business_list_reads.dart';
 import 'package:ALfit/screens/business_admin/business_list_screen.dart';
 
 import 'support/visible_text.dart';
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake with MockPlatformInterfaceMixin implements FirebaseAppPlatform {
   @override
@@ -56,15 +57,6 @@ class _Owner extends UserProvider {
   bool get isBusinessAdmin => true;
   @override
   String? get effectiveBusinessId => null;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  bool can(bool Function(MemberPermissions p) c) => true;
-  @override
-  bool canForBusiness(String b, bool Function(MemberPermissions p) c) => true;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
 }
 
 BusinessModel _biz(String id, String name) => BusinessModel(
@@ -123,7 +115,7 @@ Future<void> _pumpBl(WidgetTester t, _BizReads r, {bool settle = true}) async {
   if (settle) await _settle(t);
 }
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readAppSource(p);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

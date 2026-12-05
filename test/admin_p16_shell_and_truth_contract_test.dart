@@ -6,12 +6,13 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
   // 줄바꿈에 기대지 않는다 — 체크아웃 방식이 대조를 바꾸면 안 된다.
-  return f.readAsStringSync().replaceAll('\r\n', '\n');
+  return readAppSource(p).replaceAll('\r\n', '\n');
 }
 
 const _settings = 'lib/screens/common/settings_screen.dart';
@@ -61,8 +62,10 @@ void main() {
 
     test('M-1 관리자 역할만 flat admin shell 을 쓴다', () {
       expect(s.contains('final useAdminShell ='), isTrue);
-      expect(s.contains('showAdminSection || user?.role == UserRole.SUPER_ADMIN'),
-          isTrue);
+      // [R2-T2] 역할 판정 = 공용 장치 PermissionFacts.roleOf(슈퍼 = AdminRole.superAdmin · 같은 역할 필드).
+      expect(s.contains('showAdminSection || isSuper'), isTrue);
+      expect(s.contains('final role = PermissionFacts.roleOf(user);'), isTrue);
+      expect(s.contains('final isSuper = role == AdminRole.superAdmin;'), isTrue);
       // [R7-P3-4] 갱신. 예전에는 지원자 경로가 GradientScaffold 로 남아 있어야
       //   PASS 였다(그때는 그게 사실이었다). P3-4 에서 지원자 경로도 flat 으로
       //   옮겼으므로 기대값을 새 사실로 바꾼다 — 테스트를 지우지 않는다.

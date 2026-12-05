@@ -21,7 +21,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 const _barPath = 'lib/widgets/user/pending_contract_bar.dart';
 const _rootPath = 'lib/screens/user/user_root_screen.dart';
-const _scaffoldPath = 'lib/widgets/common/gradient_scaffold.dart';
 const _schedCardPath = 'lib/widgets/calendar/schedule_card.dart';
 const _providerPath = 'lib/providers/user_provider.dart';
 const _modelPath = 'lib/models/core/employment_contract_model.dart';
@@ -40,17 +39,13 @@ String _flat(String b) => b.replaceAll(RegExp(r'\s+'), ' ');
 
 void main() {
   group('배너는 한 곳에서만 만든다', () {
-    test('공용 위젯이 존재하고 두 호출부가 그것을 쓴다', () {
+    test('공용 위젯이 존재하고 호출부가 그것을 쓴다', () {
       expect(_codeOf(_src(_barPath)).contains('class PendingContractBar'), true);
       expect(_codeOf(_src(_rootPath)).contains('const PendingContractBar()'), true);
-      expect(
-        _codeOf(_src(_scaffoldPath)).contains('PendingContractBar(useSafeArea: true)'),
-        true,
-      );
     });
 
     test('복제된 구현이 남아 있지 않다', () {
-      for (final p in [_rootPath, _scaffoldPath]) {
+      for (final p in [_rootPath]) {
         final code = _codeOf(_src(p));
         expect(code.contains('미서명 계약서'), false,
             reason: '$p 에 배너 문구 사본이 남으면 두 화면이 다른 말을 하게 된다');

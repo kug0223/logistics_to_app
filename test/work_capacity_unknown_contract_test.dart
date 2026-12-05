@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/models/core/work_detail_data.dart';
 import 'package:ALfit/models/ui/work_capacity_reading.dart';
+import 'support/app_source.dart';
 
 /// [R7-4 C3~C7] 정원을 **모르는 것**과 **0인 것**을 구분한다.
 ///
@@ -17,7 +18,7 @@ import 'package:ALfit/models/ui/work_capacity_reading.dart';
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('source not found: $p');
-  return f.readAsStringSync();
+  return readAppSource(p); // [R2-T1] part 로 나뉜 파일도 한 덩어리로
 }
 
 /// 주석을 걷어낸 코드 본문 — 설명 문장이 계약 증거로 잘못 잡히지 않게 한다.

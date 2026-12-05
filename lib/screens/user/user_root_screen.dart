@@ -16,6 +16,7 @@ import 'user_tab_scope.dart';
 import 'tabs/user_job_tab.dart';
 import 'tabs/user_my_tab.dart';
 import '../../utils/tab_navigator_pop.dart';
+import '../../time/app_clock.dart';
 
 /// 지원자 루트 화면 — 4탭 하단 탭(AppBottomTabBar, 표시부만) + IndexedStack
 ///
@@ -94,6 +95,8 @@ class _UserRootScreenState extends State<UserRootScreen> {
     if (_currentIndex == index) {
       _popTab(index); // [DU1 R8-TAB-RESELECT] 화면 PopScope 를 따른다
     } else {
+      // [PERF_TAB · bundle3] 탭 진입 시각(ALFIT_PERF 빌드에서만).
+      PerfLog.mark('PERF_TAB.enter', () => {'role': 'worker', 'tab': index, 'first': !_visitedTabs.contains(index)});
       setState(() {
         _currentIndex = index;
         _visitedTabs.add(index); // [PERF-L5] 방문 시 생성
@@ -130,7 +133,7 @@ class _UserRootScreenState extends State<UserRootScreen> {
     setState(() {
       _currentIndex = 2;
       _visitedTabs.add(2); // [PERF-L5]
-      _pendingScheduleMonth = DateTime.now();
+      _pendingScheduleMonth = AppClock.now();
     });
   }
 

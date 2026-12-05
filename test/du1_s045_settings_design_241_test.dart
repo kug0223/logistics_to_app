@@ -70,12 +70,6 @@ class _Role extends UserProvider {
   String? get effectiveBusinessId => null;
   @override
   bool get permissionsLoaded => true;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
 }
 
 String _kst(DateTime d) {

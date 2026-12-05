@@ -18,11 +18,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/services/business_posting_readiness.dart';
+import 'support/server_source.dart';
 
 String _source(String relativePath) {
   final f = File(relativePath);
   expect(f.existsSync(), true, reason: '$relativePath 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(relativePath);
 }
 
 /// TypeScript 소스에서 지정한 함수/콜러블 본문만 잘라낸다.
@@ -103,8 +104,10 @@ void main() {
   group('BAR-1x 권한', () {
     test('BAR-10 인증 필수 + App Check', () {
       expect(recheck.contains('enforceAppCheck: true'), true);
+      // [R1-T2] 인증 확인은 장치 requireAuth(common/guard.ts) — 장치 본문이 같은 거절을 한다.
+      expect(recheck.contains('const callerUid = requireAuth(request);'), true);
       expect(
-          recheck.contains('if (!request.auth) throw new HttpsError("unauthenticated"'),
+          fns.contains('if (!request.auth) throw new HttpsError("unauthenticated", "로그인이 필요합니다.");'),
           true);
     });
 
@@ -123,8 +126,9 @@ void main() {
       // (설명 주석에는 이름이 등장하므로 호출 형태로 검사한다)
       expect(recheck.contains('assertBizAdmin('), false,
           reason: 'assertBizAdmin을 호출하면 SUB_ADMIN에게 승인 경로가 열린다');
-      expect(recheck.contains('bizData?.ownerId as string | undefined) !== callerUid'),
-          true);
+      // [R1-T2] 소유자 비교는 장치 srvBizRelationOf(슈퍼관리자 분기 밖이라 'owner' = ownerId 일치).
+      expect(recheck.contains('srvBizRelationOf(callerUid, callerData, bizData) !== "owner"'), true);
+      expect(fns.contains('if (bizData?.ownerId === callerUid) return "owner";'), true);
       expect(recheck.contains('permission-denied'), true);
     });
 
@@ -267,7 +271,11 @@ void main() {
 
     test('BAR-52 SUPER_ADMIN 수동 승인 경로 무변경', () {
       final manage = _tsBlock(fns, 'export const callableManageBusiness');
-      expect(manage.contains('callerRole !== "SUPER_ADMIN"'), true);
+      // [R1-T2] 슈퍼관리자 확인은 장치 requireSuperAdmin(문서 없음 not-found 먼저 · 역할 아니면 permission-denied).
+      // [R6-T2 J07] SUPER 거절 문구 통일 — 판정·missingMessage 그대로.
+      expect(manage.contains('await requireSuperAdmin(callerUid, "슈퍼관리자 권한이 필요합니다.", '
+          '{missingMessage: "호출자 정보를 찾을 수 없습니다."});'), true);
+      expect(fns.contains('return callerData?.role === "SUPER_ADMIN";'), true);
       // [서버 병합 2026-11-26 갱신] 배포판 승인 경로(BA-53 · merge_report_1 §2.3)가 사업장 문서를 `cur` 로 한 번 받아
       //   같은 값으로 등록증 관문을 부른다 — 관문·인자 뜻 그대로, 이름만 바뀌었다. `cur` 가 그 문서임을 함께 고정한다.
       expect(manage.contains('const cur: Record<string, any> = bizSnap.data() ?? {};'), true);

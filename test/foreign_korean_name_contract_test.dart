@@ -13,8 +13,9 @@
 //   프로필 필드는 반영한다. 예전에는 그 갈래가 아무것도 쓰지 않고 return 했다.
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readRepoSource(p);
 
 /// 주석으로 시작하는 줄(`//`·`///`)을 지운다 — 표지는 코드에서만 찾는다.
 String _codeOf(String raw) => raw
@@ -45,17 +46,11 @@ void main() {
   // [ALFIT-AUTH-KAKAO-ONBOARDING.1 갱신] 옛 외국인 가입 finalize 는 닫혔다(판정278 §2 · LEGACY_SIGNUP_CLOSED). 이름 축을 서버가 받는
   //   canonical writer 는 가입 후 등록 writer(callableRegisterForeignIdDocument)다 — 같은 계약을 그 본문에 고정한다.
   final finalizeCf = _codeOf(_cfBody(fn, 'callableRegisterForeignIdDocument'));
-  final screen = _read('lib/screens/auth/foreign_register_screen.dart');
-  final screenCode = _codeOf(screen);
-  final authService = _codeOf(_read('lib/services/auth_service.dart'));
+  // [L1 · 12-04] 옛 외국인 가입 화면 · auth_service.finalizeForeignIdentity(서버 LEGACY_SIGNUP_CLOSED 만 부름)를 지워
+  //   그 코드를 보던 FKN-10 · FKN-40~44 · FKN-51 을 지웠다. 서버 writer · rules · lib 전체 · 모델 계약은 그대로 본다.
   final rules = _read('firestore.rules');
 
   group('FKN-1 클라이언트 직접 write 가 사라졌다', () {
-    test('FKN-10 foreign_register_screen 에 koreanName 직접 update 가 없다', () {
-      expect(screenCode.contains("update({'koreanName'"), isFalse);
-      expect(screenCode.contains('update({"koreanName"'), isFalse);
-    });
-
     test('FKN-11 lib 전체에 koreanName 직접 write 가 없다', () {
       final hits = <String>[];
       for (final f in Directory('lib')
@@ -98,7 +93,9 @@ void main() {
 
     test('FKN-23 자기 문서만 쓴다 — 클라이언트가 uid 를 넘길 수 없다', () {
       final f = _flat(finalizeCf);
-      expect(f.contains('const uid = request.auth.uid;'), isTrue);
+      // [R2-T2] 호출자 uid = 공용 장치 requireAuth(request)(common/guard.ts · request.auth.uid 를 돌려준다).
+      expect(f.contains('const uid = requireAuth(request);'), isTrue);
+      expect(File('functions/src/common/guard.ts').readAsStringSync().contains('return request.auth.uid;'), isTrue);
       expect(f.contains('const userRef = db.collection("users").doc(uid);'), isTrue);
       // 요청 파라미터 목록에 uid/userId 가 없다.
       final params = _flat(_sliceOf(finalizeCf, '(request.data ?? {}) as {', '};'));
@@ -134,54 +131,6 @@ void main() {
     });
   });
 
-  group('FKN-4 클라이언트가 CF 로 koreanName 을 넘긴다', () {
-    test('FKN-40 auth_service 가 koreanName 파라미터를 payload 에 싣는다', () {
-      final f = _flat(authService);
-      expect(f.contains('String? koreanName,'), isTrue);
-      expect(
-        f.contains("if (koreanName != null && koreanName.isNotEmpty) payload['koreanName'] = koreanName;"),
-        isTrue,
-      );
-    });
-
-    test('FKN-41 화면의 finalize 호출 3곳이 모두 koreanName 을 넘긴다', () {
-      final calls = RegExp(r'finalizeForeignIdentity\(')
-          .allMatches(screenCode)
-          .length;
-      expect(calls, 3, reason: '호출 지점 수가 바뀌면 이 테스트를 같이 갱신해야 한다');
-      final withKorean = RegExp(r'koreanName: koreanName\.isNotEmpty \? koreanName : null,')
-          .allMatches(screenCode)
-          .length;
-      expect(withKorean, 3);
-    });
-
-    test('FKN-42 재개 경로는 이름이 달라졌으면 finalize 를 건너뛰지 않는다', () {
-      final f = _flat(screenCode);
-      expect(f.contains('final koreanNameNeedsSave = koreanName.isNotEmpty && koreanName != storedKoreanName;'), isTrue);
-      expect(f.contains('if (!hasFingerprint || koreanNameNeedsSave) {'), isTrue);
-    });
-
-    test('FKN-43 그 판단은 이미 하던 읽기에서 가져온다 — 왕복을 늘리지 않는다', () {
-      final f = _flat(screenCode);
-      // fingerprint 를 확인하던 바로 그 snapshot 에서 koreanName 도 읽는다.
-      // [FULL13-REEVAL.3 갱신] 같은 한 번의 읽기(data)에서 문서 버전도 함께 본다 — 왕복은 그대로 1회.
-      expect(
-        f.contains("hasFingerprint = data?['foreignIdentityFingerprint'] != null; storedKoreanName = data?['koreanName'] as String?;"),
-        isTrue,
-      );
-      expect(RegExp(r"collection\('users'\)\.doc\(uid\)\.get\(\)").allMatches(f).length,
-          lessThanOrEqualTo(2), reason: '재개 경로 1 + 신규 경로 1 — 읽기를 늘리지 않는다');
-    });
-
-    test('FKN-44 finalize 실패는 가입 실패로 처리된다 — 조용히 넘어가지 않는다', () {
-      // 세 호출 모두 반환값을 보고 에러면 진행을 멈춘다.
-      final stops = RegExp(r'if \(finalizeErr != null\) \{')
-          .allMatches(screenCode)
-          .length;
-      expect(stops, 3);
-    });
-  });
-
   group('FKN-5 이름 축 semantics 가 유지된다', () {
     test('FKN-50 displayName 우선순위 (koreanName → legalName → name) 불변', () {
       final model = _codeOf(_read('lib/models/core/user_model.dart'));
@@ -189,12 +138,6 @@ void main() {
         _flat(model).contains('String get displayName => koreanName ?? legalName ?? name;'),
         isTrue,
       );
-    });
-
-    test('FKN-51 fresh 경로의 name 저장(effectiveName)은 그대로다', () {
-      final f = _flat(screenCode);
-      expect(f.contains('final effectiveName = koreanName.isNotEmpty ? koreanName : legalName;'), isTrue);
-      expect(f.contains('name: effectiveName,'), isTrue);
     });
   });
 }

@@ -7,22 +7,20 @@
 //   그런데 서버는 그 등록증을 READY 로 보고 있었다.
 //
 //   사용자를 할 수 없는 행동으로 안내하지 않는 것이 이 파일의 계약이다.
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 import 'package:ALfit/services/business_posting_readiness.dart';
 
 String _jobsRoot() =>
-    File('lib/screens/business_admin/jobs_root_screen.dart').readAsStringSync();
-String _createTO() => File(
-        'lib/screens/business_admin/to_management/create_to_screen.dart')
-    .readAsStringSync();
+    readAppSource('lib/screens/business_admin/jobs_root_screen.dart');
+String _createTO() => readAppSource(
+        'lib/screens/business_admin/to_management/create_to_screen.dart');
 String _home() =>
-    File('lib/screens/business_admin/business_admin_home_screen.dart')
-        .readAsStringSync();
+    readAppSource('lib/screens/business_admin/business_admin_home_screen.dart');
 String _service() =>
-    File('lib/services/business_posting_readiness.dart').readAsStringSync();
+    readAppSource('lib/services/business_posting_readiness.dart');
 
 FirstPostingReadiness _readiness({
   bool business = true,
@@ -112,8 +110,7 @@ void main() {
     });
 
     test('SETUP-ROOT-06 공고 탭 자체는 유지한다', () {
-      final shell = File('lib/screens/business_admin/business_admin_shell.dart')
-          .readAsStringSync();
+      final shell = readAppSource('lib/screens/business_admin/business_admin_shell.dart');
       expect(shell.contains('JobsRootScreen(postingController: _postingController)'),
           isTrue, reason: '§8 — 탭 숨김·disable·자동 redirect 를 하지 않는다');
     });
@@ -326,8 +323,8 @@ void main() {
 
     test('BROADCAST-04b 로그아웃이 실제로 판정을 버린다', () {
       final provider =
-          File('lib/providers/user_provider.dart').readAsStringSync();
-      final signOut = provider.indexOf('Future<void> signOut()');
+          readAppSource('lib/providers/user_provider.dart');
+      final signOut = provider.indexOf('Future<void> _signOutImpl()'); // [R5-T1 분할] signOut 본문 = part 의 _signOutImpl
       expect(signOut, greaterThan(-1));
       expect(
           provider

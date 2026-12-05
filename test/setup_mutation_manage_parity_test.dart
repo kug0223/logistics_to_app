@@ -10,12 +10,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 String _settings() =>
-    File('lib/screens/common/settings_screen.dart').readAsStringSync();
+    readAppSource('lib/screens/common/settings_screen.dart');
 String _home() =>
-    File('lib/screens/business_admin/business_admin_home_screen.dart')
-        .readAsStringSync();
+    readAppSource('lib/screens/business_admin/business_admin_home_screen.dart');
 String _resolver() =>
     File('lib/services/business_posting_readiness.dart').readAsStringSync();
 String _picker() =>
@@ -67,7 +67,13 @@ void main() {
       final reads =
           File('lib/screens/business_admin/admin_home_reads.dart')
               .readAsStringSync();
-      expect(reads.contains('contractTemplates: templateSvc.getTemplates'), isTrue);
+      // [F2 · BUNDLE1 — 준비 판정 읽기가 회차 묶음(takeOr)을 먼저 보고, 없으면 같은 서비스로 직접 읽는다.
+      //   같은 뜻: contractTemplates 경계의 직접 읽기가 목록 화면과 같은 templateSvc.getTemplates 다]
+      final ct = reads.indexOf('contractTemplates: (businessId) => hub.takeOr<List<ContractTemplateModel>>(');
+      expect(ct, greaterThan(-1));
+      final ctEnd = reads.indexOf('tourCompleted:', ct);
+      expect(ctEnd, greaterThan(ct));
+      expect(reads.substring(ct, ctEnd).contains('direct: () => templateSvc.getTemplates(businessId)'), isTrue);
       final list = File(
               'lib/screens/business_admin/contract_template_list_screen.dart')
           .readAsStringSync();

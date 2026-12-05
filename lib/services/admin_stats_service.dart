@@ -1,8 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 
+import '../api/alfit_api.dart';
 import '../models/core/attendance_model.dart';
+import '../time/time.dart';
 import 'firestore_service.dart';
 
 // ─── 리뷰 통계 상태 ─────────────────────────────────────────────
@@ -201,7 +202,11 @@ class ReviewStatsDto {
 class BusinessOption {
   final String id;
   final String name;
-  const BusinessOption({required this.id, required this.name});
+  /// [J14] 이름을 읽지 못했다(사업장은 있다고 본다 · 통계는 id 로 그대로 걸러진다).
+  final bool nameUnknown;
+  const BusinessOption({required this.id, required this.name, this.nameUnknown = false});
+
+  static const String unknownName = '이름 확인 불가 사업장';
 }
 
 class MonthlyTrend {
@@ -475,28 +480,28 @@ class AdminStatsService {
   Future<List<BusinessOption>> getBusinessOptions(
       List<String> businessIds) async {
     if (businessIds.isEmpty) return [];
+    // [J14] 한 사업장 읽기 실패 = 목록에서 빼지 않는다(필터에서 사라지면 '없는 사업장'처럼 보인다).
+    //   그 칸의 이름만 확인 불가로 두고 나머지는 그대로. 정말 없는 문서(성공 · exists=false)만 뺀다.
     final docs = await Future.wait(
-      businessIds.map((id) async {
-        try {
-          return await _db
-              .collection('businesses')
-              .doc(id)
-              .get()
-              .timeout(const Duration(seconds: 15));
-        } catch (e) {
-          debugPrint('⚠️ 사업장 조회 실패 ($id): $e');
-          return null;
-        }
-      }),
+      businessIds.map((id) => ApiResult.guard(() => _db
+          .collection('businesses')
+          .doc(id)
+          .get()
+          .timeout(const Duration(seconds: 15)))),
     );
     final options = <BusinessOption>[];
     for (int i = 0; i < businessIds.length; i++) {
-      final doc = docs[i];
-      if (doc != null && doc.exists) {
-        options.add(BusinessOption(
-          id: businessIds[i],
-          name: doc.data()?['name'] as String? ?? businessIds[i],
-        ));
+      switch (docs[i]) {
+        case ApiOk(value: final doc) when doc.exists:
+          options.add(BusinessOption(
+            id: businessIds[i],
+            name: doc.data()?['name'] as String? ?? businessIds[i],
+          ));
+        case ApiOk():
+          break; // 정말 없음
+        case ApiFailure(:final error):
+          debugPrint('⚠️ 사업장 조회 실패 (${businessIds[i]}): ${error.code}');
+          options.add(BusinessOption(id: businessIds[i], name: BusinessOption.unknownName, nameUnknown: true));
       }
     }
     return options;
@@ -904,19 +909,15 @@ class AdminStatsService {
   // 엄격한 envelope 검증 + limitReached fail-closed + 행 파싱 fail-closed.
   Future<List<AttendanceModel>> _queryAttendance(
       List<String> ids, DateTime start, DateTime end) async {
-    final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable('callableGetAdminAttendances',
-            options: HttpsCallableOptions(timeout: const Duration(seconds: 30)));
     final results = await Future.wait(ids.map((id) async {
       // per-business catch 없음 — 실패 시 Future.wait가 throw, 기간 전체 UNAVAILABLE
-      final result = await callable.call<Map<String, dynamic>>({
+      final data = await AlfitApi.instance.attendance.getAdminAttendances({
         'businessId': id,
         'startMs': start.millisecondsSinceEpoch,
         'endMs': end.millisecondsSinceEpoch,
-      });
+      }, const ApiCallOptions(timeout: Duration(seconds: 30)));
 
       // ── 엄격한 응답 envelope 검증 (기본값 ?? [] / ?? false 금지) ──────
-      final data = result.data;
       if (!data.containsKey('items')) {
         throw StateError(
             'callableGetAdminAttendances: items 키 누락 (bizId=$id)');
@@ -986,35 +987,27 @@ class AdminStatsService {
   // 호출부는 독립 try/catch로 감싸 출근 통계를 보존함.
   Future<ReviewStatsDto> _queryReviewStatsMerged(
       List<String> ids, int year) async {
-    final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable('callableGetMonthlyReviewStatsByBiz',
-            options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
     final dtos = await Future.wait(ids.map((id) async {
       // per-business catch 없음 (FAIL-A)
-      final result = await callable.call({
+      final raw = await ApiTransport.instance.callRaw(ApiFns.callableGetMonthlyReviewStatsByBiz, {
         'businessId': id,
         'reviewYear': year,
       });
-      return ReviewStatsDto.fromMap(
-          Map<String, dynamic>.from(result.data as Map));
+      return ReviewStatsDto.fromMap(Map<String, dynamic>.from(raw as Map));
     }));
     return _mergeReviewStats(dtos);
   }
 
   Future<ReviewStatsDto> _queryMonthReviewStatsMerged(
       List<String> ids, int year, int month) async {
-    final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable('callableGetMonthlyReviewStatsByBiz',
-            options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
     final dtos = await Future.wait(ids.map((id) async {
       // per-business catch 없음 (FAIL-A)
-      final result = await callable.call({
+      final raw = await ApiTransport.instance.callRaw(ApiFns.callableGetMonthlyReviewStatsByBiz, {
         'businessId': id,
         'reviewYear': year,
         'reviewMonth': month,
       });
-      return ReviewStatsDto.fromMap(
-          Map<String, dynamic>.from(result.data as Map));
+      return ReviewStatsDto.fromMap(Map<String, dynamic>.from(raw as Map));
     }));
     return _mergeReviewStats(dtos);
   }
@@ -1093,9 +1086,6 @@ class AdminStatsService {
   }
 
   // ── 헬퍼 ─────────────────────────────────────────────────────
-
-  /// [UNKNOWN-ATTENDANCE] 판정은 모델 한 곳(`AttendanceModel.knownStatuses`) — 당일 근태 화면과 같다.
-  static const Set<String> knownAttendanceStatuses = AttendanceModel.knownStatuses;
 
   @visibleForTesting
   static bool isKnownAttendanceStatus(Object? raw) =>
@@ -1256,13 +1246,8 @@ class AdminStatsService {
   /// KST(UTC+9) 기준 [year-month-day] 자정을 UTC DateTime으로 반환.
   /// device timezone 독립적.
   /// 예: _kstBoundary(2026, 9, 1) → 2026-08-31T15:00:00.000Z
-  static DateTime _kstBoundary(int year, int month, int day) {
-    // DateTime.utc(year, month, day) = UTC midnight.
-    // KST midnight = UTC midnight - 9h.
-    // Dart DateTime.utc는 month overflow를 자동 정규화 (month=13 → 이듬해 1월).
-    return DateTime.utc(year, month, day)
-        .subtract(const Duration(hours: 9));
-  }
+  ///   월 넘침은 정규화된다(month=13 → 이듬해 1월).
+  static DateTime _kstBoundary(int year, int month, int day) => Kst.midnightOf(year, month, day);
 
   /// attendance의 KST 월(1~12)을 반환.
   /// yearMonth("YYYY-MM") 우선 — KST canonical이므로 timezone 무관.
@@ -1273,7 +1258,6 @@ class AdminStatsService {
     if (ym != null && ym.length >= 7) {
       return int.tryParse(ym.substring(5, 7)) ?? 0;
     }
-    // fallback: workDate UTC → +9h → KST month
-    return a.workDate.toUtc().add(const Duration(hours: 9)).month;
+    return Kst.wall(a.workDate).month;
   }
 }

@@ -68,8 +68,6 @@ class _Provider extends UserProvider {
   bool get isBusinessAdmin => true;
   @override
   String? get effectiveBusinessId => null;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
 }
 
 BusinessModel _biz(String id, String name,

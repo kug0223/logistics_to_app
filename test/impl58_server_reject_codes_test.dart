@@ -1,6 +1,5 @@
 // [impl_58 · server_296–298] 관리자 화면 — 서버 거절 코드 안내 · 입력 경계 · 연결(원문 핀).
 //   판정 = details['code'] 만(서버 문구 판별 0). 거절 자체(저장·처리 0)는 그대로 — 안내만 고른다.
-import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:cloud_functions/cloud_functions.dart';
@@ -13,11 +12,13 @@ import 'package:ALfit/utils/approve_review_error_message.dart';
 import 'package:ALfit/utils/id_card_helper.dart';
 import 'package:ALfit/utils/responsive_helper.dart';
 import 'package:ALfit/utils/server_reject_codes.dart';
+import 'support/app_source.dart';
+import 'support/perm_source.dart';
 
 FirebaseFunctionsException _fx(String httpCode, String? code, {String message = '서버 문구'}) =>
     FirebaseFunctionsException(message: message, code: httpCode, details: code == null ? null : <String, Object?>{'code': code});
 
-String _src(String p) => File(p).readAsStringSync().replaceAll('\r\n', '\n');
+String _src(String p) => readAppSource(p).replaceAll('\r\n', '\n');
 
 /// [anchor] 가 처음 나오는 곳부터 [len] 글자.
 String _slice(String s, String anchor, [int len = 4000]) {
@@ -72,10 +73,6 @@ void main() {
       expect(e.reload, isFalse);
       final other = ApproveReviewError.of(_fx('failed-precondition', null, message: '서버 사유'), canSetUp: true);
       expect(other.message, '서버 사유', reason: '그 밖의 사유는 서버 문장 그대로');
-    });
-    test('그 밖 실패 — 서버 문구 또는 기본(예외 문자열 0)', () {
-      expect(serverMessageOr(_fx('internal', null, message: '  서버  '), '기본'), '서버');
-      expect(serverMessageOr(Exception('Exception: raw'), '기본'), '기본');
     });
   });
 
@@ -286,8 +283,12 @@ void main() {
     });
     test('11 리뷰 — 권한 축 canManageWorkers · 입구 숨김 · 실행 시점 재확인', () {
       final wd = _src('lib/widgets/dialogs/worker_detail_dialog.dart');
-      expect(_slice(wd, 'PermissionCheck _reviewPermission({bool listen = false}) {', 400),
-          contains('.checkForBusiness(bizId, (p) => p.canManageWorkers)'));
+      // [R6-T1b J20·J21] 같은 축(canManageWorkers) · 같은 대상(이 창의 사업장)을 AdminPermissions 네 상태로 묻는다.
+      expect(_slice(wd, 'PermissionCheck _reviewPermission({bool listen = false}) =>', 400),
+          contains('_targetPerm(Perm.manageWorkers, listen: listen, businessId: widget.businessId'));
+      expect(_slice(wd, 'PermissionCheck _targetPerm(Perm perm, {bool listen = false, String? businessId}) =>', 300),
+          contains('AdminPermissions.of(context, listen: listen).check(perm, businessId ?? _targetBizId)'));
+      expect(permFlagOfField('manageWorkers'), 'canManageWorkers');
       expect(wd, contains('_reviewPermission(listen: true) == PermissionCheck.denied'));
       expect(wd, contains("label: '리뷰 권한 없음'"));
       final open = _slice(wd, 'Future<void> _openReviewDialog() async {', 900);

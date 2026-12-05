@@ -1,17 +1,24 @@
 import 'package:cloud_functions/cloud_functions.dart';
 
+import '../api/api_reason.dart';
+import '../api/api_result.dart';
+
 /// [POSTING-AUTH-45] 공고 작업 도중 권한이 회수돼 **앞 단계만 반영된** 거절인가.
 ///
 ///   서버(CloseSlots·DeleteSlots·DeleteTO)는 앞 단계 커밋 뒤 권한 확인이 막히면
 ///   permission-denied 와 함께 details.code = PERMISSION_REVOKED_MIDWAY 를 보낸다.
 ///   메시지는 일반 권한 거절과 같아서, 화면이 그 말만 띄우고 목록을 그대로 두면
 ///   이미 종료된 날짜·정리된 지원서가 보이지 않는다("변화 0"으로 읽힌다).
-///   code 로만 판정한다 — 문구로 판별하지 않는다.
-bool isPostingPartialRevoke(Object error) {
-  if (error is! FirebaseFunctionsException) return false;
-  if (error.code != 'permission-denied') return false;
+///   code 로만 판정한다 — 문구로 판별하지 않는다. 오류 종류는 ApiError 표로 본다(서버는 이 사유를
+///   permission-denied 로만 보낸다 — posting/shared.ts srvRethrowPartialDenied).
+bool isPostingPartialRevoke(Object error) =>
+    _serverReason(error, ApiErrorKind.denied) == ApiReason.permissionRevokedMidway;
+
+/// FirebaseFunctions 거절이 [kind] 종류일 때 details.code(서버 사유). 아니면 null.
+Object? _serverReason(Object error, ApiErrorKind kind) {
+  if (error is! FirebaseFunctionsException || ApiError.from(error).kind != kind) return null;
   final details = error.details;
-  return details is Map && details['code'] == 'PERMISSION_REVOKED_MIDWAY';
+  return details is Map ? details['code'] : null;
 }
 
 /// 부분 반영 거절 안내. 다시 시도하라고 하지 않는다 — 권한이 없어 재시도도 거절된다.
@@ -29,22 +36,16 @@ const String postingPartialRevokeMessage =
 ///   (변화 0 으로 읽힌다) 다시 시도할 이유도 모른다. code 로만 판정한다 — 문구로 판별하지 않는다.
 const Set<String> postingIncompleteCodes = {'CLOSE_SLOTS_INCOMPLETE', 'CLEANUP_INCOMPLETE'};
 
-bool isPostingIncomplete(Object error) {
-  if (error is! FirebaseFunctionsException) return false;
-  if (error.code != 'aborted') return false;
-  final details = error.details;
-  return details is Map && postingIncompleteCodes.contains(details['code']);
-}
+///   (서버는 두 사유를 aborted 로만 보낸다 — posting/slot_close.ts · posting/shared.ts.)
+bool isPostingIncomplete(Object error) =>
+    postingIncompleteCodes.contains(_serverReason(error, ApiErrorKind.transient));
 
-/// [POSTING-RACE-46 · 판정294] 관계 확인 뒤 새로 들어온 지원 때문에 삭제가 막혔다.
+/// 관계 확인 뒤 새로 들어온 지원 때문에 삭제가 막혔다.
 ///   그 사이 늦은 지원서 정리(대기 거절 등)는 반영됐을 수 있어 목록을 새로 읽어야 한다.
 ///   안내 문구는 서버 메시지(기존 '…기록이 있어 삭제할 수 없습니다 …종료를 이용해주세요')를 그대로 쓴다.
-bool isPostingRelationAfterCheck(Object error) {
-  if (error is! FirebaseFunctionsException) return false;
-  if (error.code != 'failed-precondition') return false;
-  final details = error.details;
-  return details is Map && details['code'] == 'RELATION_AFTER_CHECK';
-}
+///   (서버는 이 사유를 failed-precondition 으로만 보낸다 — posting/slot_close.ts · posting/to_write.ts.)
+bool isPostingRelationAfterCheck(Object error) =>
+    _serverReason(error, ApiErrorKind.invalid) == ApiReason.relationAfterCheck;
 
 /// CloseSlots 재시도 대상. 서버가 실패 슬롯을 알려 주면 그것만, 공고 상태 갱신만 남았거나 모르면 처음 요청 그대로.
 ///   서버는 이미 종료한 날짜를 다시 받아도 같은 값으로 기록하므로 처음 요청을 다시 보내도 안전하다.

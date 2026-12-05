@@ -177,7 +177,7 @@ void main() {
 
     test('OX-14 판정식은 바꾸지 않았다 — 절대 시각 비교 그대로', () {
       final c = _code('lib/services/auth_service.dart');
-      expect(c.contains('restrictedDate.isAfter(DateTime.now())'), isTrue,
+      expect(c.contains('restrictedUntilTs.toDate().isAfter(AppClock.now())'), isTrue,
           reason: '표시만 고친다. 차단 조건은 기존 계약이다');
       expect(c.contains('await _auth.signOut();'), isTrue);
     });

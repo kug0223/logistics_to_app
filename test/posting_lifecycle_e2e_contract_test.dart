@@ -34,13 +34,15 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
+import 'support/api_source.dart';
 
 const _fnsPath = 'functions/src/index.ts';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -276,7 +278,7 @@ void main() {
       for (final p in ['lib/screens/user/my_applications_screen.dart',
         'lib/screens/common/job_posting_screen.dart']) {
         final s = _flat(_codeOf(_src(p)));
-        expect(s.contains("httpsCallable('callableAcceptTOInvitation')"), true,
+        expect(hasApiCall(s, 'callableAcceptTOInvitation'), true, // [R2] 창구 꼴 허용 · 같은 서버 함수
             reason: '$p 가 알림 payload만 보고 상태를 바꾸면 안 된다');
       }
     });

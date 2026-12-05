@@ -7,6 +7,7 @@ import 'ocr_verification_helper.dart';
 import 'responsive_helper.dart';
 import 'image_helper.dart';
 import 'toast_helper.dart';
+import '../theme/app_colors.dart';
 
 /// 📄 서류 업로드 통합 헬퍼
 ///
@@ -79,49 +80,7 @@ class DocumentPickResult {
           'identifierCandidates': identifierCandidates,
       };
 
-  /// 비교 기준이 없어 아무것도 판정하지 못한 제출.
-  ///
-  /// 최초 외국인 가입이 여기에 해당한다 — 등록번호 OCR 값이 곧 신원의
-  /// source이므로 그 값으로 자기 자신을 검증할 수 없다(INV-3).
-  /// 그 사실을 **보내지 않는 것**과 **없다고 말하는 것**은 다르다.
-  static Map<String, dynamic> unassessedSelfCheck({bool ocrFailed = false}) => {
-        'selfCheckVersion': 2,
-        'name': DocFieldOutcome.unassessed.wire,
-        'identifier': DocFieldOutcome.unassessed.wire,
-        'ocrFailed': ocrFailed,
-        'overridden': false,
-      };
-
-  /// [FULL13-REEVAL.2] 외국인 가입 업로드의 근거.
-  ///
-  ///   번호는 근로자가 **직접 입력**한다(OCR 값으로 칸을 채우지 않는다). 그래서
-  ///   같은 사진에서 OCR 이 읽은 번호를 후보로 보내면 서버가 입력 번호의 지문과
-  ///   대조할 수 있다 — 자기 대조가 아니다.
-  ///
-  ///   - 수집이 꺼져 있으면 지금처럼 무판정 근거만 보낸다(새 전송 없음).
-  ///   - [FULL13-REEVAL.3] 이름도 직접 입력이다. [nameOutcome] 은 입력 이름 ↔ 같은
-  ///     사진의 OCR 이름 비교 결과(`ForeignIdOcrService.compareTypedLegalName`).
-  ///     비교하지 않았으면 UNASSESSED 로 남고, 서버는 MATCHED 를 적지 않는다.
-  ///   - OCR 이 예외로 끝났으면 ocrFailed. 돌았지만 번호를 못 읽었으면 빈 후보.
-  static Map<String, dynamic> foreignSignupSelfCheck({
-    required bool collectionEnabled,
-    required bool ocrAttempted,
-    required bool ocrThrew,
-    String? ocrForeignIdRaw,
-    DocFieldOutcome nameOutcome = DocFieldOutcome.unassessed,
-  }) {
-    if (!collectionEnabled || !ocrAttempted) return unassessedSelfCheck();
-    if (ocrThrew) return unassessedSelfCheck(ocrFailed: true);
-    final digits = (ocrForeignIdRaw ?? '').replaceAll(RegExp(r'\D'), '');
-    return {
-      'selfCheckVersion': 2,
-      'name': nameOutcome.wire,
-      'identifier': DocFieldOutcome.unassessed.wire,
-      'ocrFailed': false,
-      'overridden': false,
-      'identifierCandidates': digits.length == 13 ? [digits] : const <String>[],
-    };
-  }
+  // [L1 · 12-04] 옛 외국인 가입 전용 근거(unassessedSelfCheck · foreignSignupSelfCheck)는 그 화면과 함께 지웠다.
 }
 
 class DocumentUploadHelper {
@@ -134,7 +93,7 @@ class DocumentUploadHelper {
         child: Container(
           padding: ResponsiveHelper.cardPadding(context),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppColors.surface,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Column(

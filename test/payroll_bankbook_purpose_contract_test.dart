@@ -15,6 +15,7 @@
 
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _codeOf(String src) => src
     .split('\n')
@@ -70,10 +71,10 @@ void main() {
   late String screen;
 
   setUpAll(() {
-    cf = _codeOf(File('functions/src/index.ts').readAsStringSync());
-    screen = _codeOf(File(
+    cf = _codeOf(readRepoSource('functions/src/index.ts'));
+    screen = _codeOf(readRepoSource(
       'lib/screens/business_admin/payroll/payroll_payment_dashboard_screen.dart',
-    ).readAsStringSync());
+    ));
   });
 
   // ───────────────────────────────────────────────────────────
@@ -178,8 +179,8 @@ void main() {
 
     test('§13 권한은 기존 급여 자격을 그대로 쓴다', () {
       final g = _after(cf, 'async function srvAssertPayrollDocumentAccess(', 700);
-      expect(g.contains('assertBizAdmin('), isTrue);
-      expect(g.contains('canManageWage'), isTrue);
+      // [R6-T2 J01] 관계 + canManageWage = 공용 인가 한 줄.
+      expect(g.contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageWage"});'), isTrue);
       // 새 capability 를 만들지 않았다.
       for (final bad in <String>['canViewBankbook', 'canManageDocument']) {
         expect(cf.contains(bad), isFalse, reason: bad);
@@ -291,7 +292,7 @@ void main() {
       expect(cf.contains('function srvIsNonPayableZero('), isTrue);
       expect(cf.contains('function srvPayableForTransfer('), isTrue);
       final m = _codeOf(
-          File('lib/models/core/attendance_model.dart').readAsStringSync());
+          readRepoSource('lib/models/core/attendance_model.dart'));
       expect(m.contains('bool get isPayableForTransfer =>'), isTrue);
     });
   });

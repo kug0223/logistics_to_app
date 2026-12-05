@@ -6,8 +6,9 @@
 //   당일→주급으로 바꾸면 이미 일한 사람의 지급일까지 따라 바뀌었다.
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _src() => File('functions/src/index.ts').readAsStringSync();
+String _src() => readRepoSource('functions/src/index.ts');
 
 /// 주석으로 시작하는 줄만 제거한다 (JSDoc 은 남는다).
 String _codeOf(String raw) => raw

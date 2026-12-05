@@ -464,12 +464,12 @@ void main() {
   });
 
   // ══════════════════════════════════════════════════════════
-  // U1 — 추천 카드 이미지용 사업장 문서 읽기(홈 :725–736)가 throw 하면 바깥 catch(:737–746)로 간다
-  //   [현행 관측] 단언은 **지금 동작**이다. 제품 기대(이미지 읽기 실패는 홈 실패가 아니다)는 패키지 보고 §3 에 따로 적었다.
-  //   제품 수정이 승인되면 U1-1 · U1-2 의 [현행 관측] 단언은 같은 fixture 로 기대 단언이 된다.
+  // U1 — 추천 카드 이미지용 사업장 문서 읽기가 throw 해도 홈 실패가 아니다
+  //   [J14 · CLEANUP_4a 판정 · R6 C1] 예전 [현행 관측](바깥 catch 로 번져 stale 띠·계약해지 모름·오류 카드)은
+  //   제품 기대(이미지 읽기 실패는 홈 실패가 아니다)로 바뀌었다 — 같은 fixture · 사업장 실패는 그 카드의 사진·이름만 생략(err-ok).
   // ══════════════════════════════════════════════════════════
 
-  testWidgets('U1-1 [현행 관측] 지원이 있을 때 사업장 읽기 실패는 stale 띠와 계약해지 모름으로 번진다', (tester) async {
+  testWidgets('U1-1 [J14] 지원이 있을 때 사업장 읽기 실패는 stale 띠·계약해지 모름으로 번지지 않는다', (tester) async {
     final r = _Reads(apps: _two(), tos: [_recTo()])..biz = 'throw';
     await _pump(tester, reads: r.build());
 
@@ -480,36 +480,39 @@ void main() {
     expect(_stats(), {'검토 중': '2', '확정': '0', '계약 대기': '0'});
     expect(find.text('가나 센터 · 피킹'), findsOneWidget);
     expect(find.text('다라 센터 · 피킹'), findsOneWidget);
-    // [현행 관측] 이미지용 읽기 하나가 홈 실패 상태로 번진다(PARTIAL 표면 · 계약해지 모름 · 약속 0 숨김)
-    expect(find.text(_kStale), findsOneWidget);
-    expect(find.text(_kTermUnknown), findsOneWidget);
-    expect(findVisibleText(_kPromiseEmpty), findsNothing);
+    // [J14] 이미지용 읽기 하나는 홈 실패 상태가 아니다(예전: stale 띠 · 계약해지 모름 · 약속 0 숨김)
+    expect(find.text(_kStale), findsNothing);
+    expect(find.text(_kTermUnknown), findsNothing);
+    expect(findVisibleText(_kPromiseEmpty), findsOneWidget);
     expect(find.text(_kAppsErr), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('U1-2 [현행 관측] 지원 0건 성공이어도 사업장 읽기 실패면 지원 현황 오류 카드가 선다', (tester) async {
+  testWidgets('U1-2 [J14] 지원 0건 성공이면 사업장 읽기 실패여도 지원 현황 오류 카드가 서지 않는다', (tester) async {
     final r = _Reads(tos: [_recTo()])..biz = 'throw';
     await _pump(tester, reads: r.build());
 
     expect(r.n('apps'), 1);
     expect(r.bizIds, [_biz]);
-    // [현행 관측] 지원 읽기는 성공(0건)했지만 화면은 못 불러왔다고 말한다 — 이전 값이 없어 stale 이 아니라 ERROR 표면이다
-    expect(find.text(_kAppsErr), findsOneWidget);
-    expect(find.text(_kAppsEmpty), findsNothing);
+    // [J14] 지원 읽기 성공(0건)은 그대로 0건이다(예전: 사업장 사진 읽기 실패로 ERROR 표면 · 계약해지 모름)
+    expect(find.text(_kAppsErr), findsNothing);
+    expect(find.text(_kAppsEmpty), findsOneWidget);
     expect(find.text(_kStale), findsNothing);
-    expect(find.text(_kTermUnknown), findsOneWidget);
+    expect(find.text(_kTermUnknown), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('U1-3 사업장 읽기 실패 뒤 stale 띠 다시 시도 → 사업장 읽기 성공이면 stale 과 계약해지 모름이 걷힌다', (tester) async {
+  // [J14] 예전 U1-3 은 '실패가 만든 stale 띠의 다시 시도' 회복을 봤다 — 이제 띠가 서지 않으므로
+  //   같은 회복 뜻(다음 로드에서 사업장을 다시 읽고 홈은 정상)을 resume 재조회로 본다.
+  testWidgets('U1-3 [J14] 사업장 읽기 실패 뒤 resume 재조회 → 사업장을 다시 읽고 홈은 계속 정상', (tester) async {
     final r = _Reads(apps: _two(), tos: [_recTo()])..biz = 'throw';
     await _pump(tester, reads: r.build());
-    expect(find.text(_kStale), findsOneWidget);
-    expect(find.text(_kTermUnknown), findsOneWidget);
+    expect(find.text(_kStale), findsNothing);
+    expect(find.text(_kTermUnknown), findsNothing);
 
     r.biz = 'ok';
-    await _tapOwnedRetry(tester, find.text(_kStale), 'stale 띠(U1)', _Scope.row, GestureDetector);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await _settle(tester);
 
     expect(r.n('apps'), 2);
     expect(r.bizIds, [_biz, _biz]);

@@ -15,7 +15,6 @@
 //
 //   앞의 둘은 지원 전이므로 현재 기준이고, 뒤의 둘은 이미 맺힌 약속이므로
 //   그 시점에 고정된 값이다. 아래 §TRUTH 가 이 구분을 실제 렌더로 가른다.
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
@@ -50,6 +49,7 @@ import 'package:ALfit/services/tax_identity_service.dart';
 import 'package:ALfit/screens/user/my_applications_screen.dart';
 import 'package:ALfit/utils/attendance_policy_disclosure.dart';
 import 'package:ALfit/widgets/dialogs/apply/apply_confirm_dialog.dart';
+import 'support/app_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // 공통 — Firebase 가짜 코어 · 기준 설정값 · 렌더 매트릭스
@@ -959,7 +959,7 @@ void main() {
 
     test('I-3 계약 목록이 상태와 무관하게 상세로 보낸다', () {
       final s =
-          File('lib/screens/user/user_contracts_screen.dart').readAsStringSync();
+          readAppSource('lib/screens/user/user_contracts_screen.dart');
       // '서명 완료' 탭이 있다.
       expect(s.contains('ContractStatus.completed'), isTrue,
           reason: '완료 계약을 고를 탭이 없으면 재조회 경로가 없다');
@@ -972,8 +972,7 @@ void main() {
     });
 
     test('I-4 재조회도 snapshot 을 읽는다 — 현재 사업장 설정이 아니다', () {
-      final sign = File('lib/screens/contract/contract_sign_screen.dart')
-          .readAsStringSync();
+      final sign = readAppSource('lib/screens/contract/contract_sign_screen.dart');
       expect(sign.contains('snapshot.attendancePolicy'), isTrue);
       expect(sign.contains('attendanceRules'), isFalse,
           reason: '재조회가 현재 설정을 읽으면 당시 약속과 달라진다');
@@ -1056,7 +1055,7 @@ void main() {
         'lib/screens/contract/contract_sign_screen.dart',
         'lib/screens/contract/contract_pdf_builder.dart',
       ]) {
-        final s = File(p).readAsStringSync();
+        final s = readAppSource(p);
         // [.29-A1] 공고·초대·계약·PDF 는 '근태 인정 기준' 공용 생성(attendanceRuleGuide), 지원 확인은 기존 줄 목록.
         final shared = s.contains('attendancePolicyGroups(') ||
             s.contains('attendancePolicyLines(') ||
@@ -1071,19 +1070,17 @@ void main() {
 
     test('T-2 지원 전은 현재 기준 · 지원 후는 snapshot 을 읽는다', () {
       final posting =
-          File('lib/screens/common/job_posting_screen.dart').readAsStringSync();
+          readAppSource('lib/screens/common/job_posting_screen.dart');
       expect(posting.contains('_business!.attendanceRules'), isTrue,
           reason: '공고 상세가 사업장 현재 기준을 읽지 않는다');
 
-      final mine = File('lib/screens/user/my_applications_screen.dart')
-          .readAsStringSync();
+      final mine = readAppSource('lib/screens/user/my_applications_screen.dart');
       expect(mine.contains('offerApp.attendancePolicySnapshot'), isTrue,
           reason: '내 지원이 snapshot 을 읽지 않는다');
       expect(mine.contains('attendanceRules'), isFalse,
           reason: '내 지원이 사업장 현재 기준을 읽는다 — 수락 뒤 계산과 달라진다');
 
-      final sign = File('lib/screens/contract/contract_sign_screen.dart')
-          .readAsStringSync();
+      final sign = readAppSource('lib/screens/contract/contract_sign_screen.dart');
       expect(sign.contains('snapshot.attendancePolicy'), isTrue);
       expect(sign.contains('attendanceRules'), isFalse,
           reason: '계약 서명이 사업장 현재 기준을 읽는다');

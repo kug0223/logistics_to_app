@@ -1,4 +1,3 @@
-import 'package:connectivity_plus/connectivity_plus.dart';
 
 /// 서비스 레이어에서 네트워크 상태 확인용 싱글톤
 ///
@@ -24,14 +23,6 @@ class NetworkChecker {
     }
   }
 
-  /// 실시간 검사 (connectivity_plus 직접 호출)
-  static Future<bool> checkNow() async {
-    final results = await Connectivity().checkConnectivity();
-    return results.any((r) =>
-        r == ConnectivityResult.mobile ||
-        r == ConnectivityResult.wifi ||
-        r == ConnectivityResult.ethernet);
-  }
 }
 
 class NetworkOfflineException implements Exception {

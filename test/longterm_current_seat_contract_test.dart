@@ -24,8 +24,9 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/models/core/application_model.dart';
+import 'support/server_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readRepoSource(p);
 
 // [R7-APPLICATION-LIFECYCLE.1C.1] 장기 약속 날짜 규칙의 canonical 위치.
 const _cdPath = 'functions/src/commitment_dates.ts';
@@ -294,7 +295,6 @@ void main() {
     test('LCS-W4 UNKNOWN != ZERO 계약 유지 (§12)', () {
       for (final path in [
         'lib/widgets/admin/cards/admin_to_group_card.dart',
-        'lib/widgets/admin/cards/admin_to_item_card.dart',
       ]) {
         expect(_codeOf(_read(path)), contains('stats == null'),
             reason: '$path — DEVICE.1A 계약이 풀렸다');

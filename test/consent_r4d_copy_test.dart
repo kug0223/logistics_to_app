@@ -32,6 +32,7 @@ import 'package:ALfit/theme/app_colors.dart';
 import 'package:ALfit/widgets/dialogs/apply/document_access_consent.dart';
 
 import 'support/visible_text.dart';
+import 'support/server_source.dart';
 
 const _v4 = '2026-11-18-v4';
 const _inv2 = '2026-11-18-invite-v2';
@@ -42,7 +43,13 @@ const _registry = 'test/fixtures/consent_r4/consent_legacy_registry.json';
 /// [DU629c · 판정216 D1 (a) · D7] H1 후보 위에 StyledDialogInfoCard 중립 팩토리 `.notice`(새 갈래 `_neutral`)만 더한 후보의 전체 지문 —
 ///   의미색 팩토리 5 · 생성자 기본값 · 공용 `.info` 정의는 그대로(공용 위젯 전역 색 치환 0).
 /// [F629c-WARN-ICON · 판정251 Q4] 현재 A(DU629c 수용 db060a85) 위에 경고 카드 아이콘 색만 warningDark 로 잇는(_iconColor) 경고 아이콘 한정 교정 후보의 전체 지문 — 다른 의미색 아이콘 · 면 · 선 · 글 그대로.
-const _styledDialogSha = '340c35afd78550c2f0ad6420e2ba78d24a1c2de0aa6fe72d41e5f810fd97ce05';
+// [R5 정리 · 12-04 조정자 재고정] 승인 지문 340c35af… 원문에서 Colors.white 6곳 → AppColors.surface/textOnDark(둘 다 0xFFFFFFFF · 같은 값)
+//   + 주석 정리만 바뀜. 주석 밖 차이 = 그 6줄뿐(문구·아이콘·다른 색 0). 증거 D:/AlFit-evidence/refactor/r4/pre_tests/ · Codex 묶음에 기록.
+// [R6-C1 · J38 · 12-05 재고정] 34fee65a… 에서 _getShade 의 섞기 끝값 2줄만 Colors.black/white → AppColors.shadeMixTarget/
+//   tintMixTarget(같은 ARGB 0xFF000000/0xFFFFFFFF · Color.lerp 결과 같음) + 그 두 줄의 판정 대기 꼬리 주석 삭제.
+//   주석 밖 차이 = 그 2줄뿐 · 문구·판본·가드·다른 색 변경 0. 증거 D:/AlFit-evidence/refactor/r6c1/styled_dialog_j38.diff
+//   (전 34fee65a… → 후 f707ed38…).
+const _styledDialogSha = 'f707ed389548e3146c01f41cc0dba2131bf37d57ba81d51cba57be4f016287ef';
 /// [외부 고정] 후보 전문 지문 — tools/copy_stats_r4b.py 가 후보 Dart 원문을 풀어 계산한 값
 ///   (manifests/copy_stats_r4b.json · copy_fulltext_<판본>.txt). 문장이 바뀌면 이 값도 바뀌어야 한다.
 const _fullSha = {
@@ -56,7 +63,7 @@ const _retiredSha = {
 };
 const _action = '아래 지원·동의·수락 버튼을 누르면 신분증·급여계좌·통장사본이 관리자에게 보여지는 데 동의합니다.';
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readRepoSource(p);
 
 void main() {
   group('C-A 판본', () {
@@ -263,7 +270,7 @@ void main() {
 
   group('C-F 은퇴 판본 registry', () {
     test('C-F1 registry 원문 지문 = 밖에서 고정한 값(자기 일치만 보지 않는다)', () {
-      final reg = jsonDecode(File(_registry).readAsStringSync()) as Map<String, dynamic>;
+      final reg = jsonDecode(readRepoSource(_registry)) as Map<String, dynamic>;
       final entries = (reg['entries'] as List).cast<Map<String, dynamic>>();
       expect(entries.map((e) => e['version']).toSet(), _retiredSha.keys.toSet());
       for (final e in entries) {
@@ -275,7 +282,7 @@ void main() {
       }
     });
     test('C-F2 새 토큰은 옛 문장을 가리키지 않는다 · 옛 토큰은 현재 상수가 아니다', () {
-      final reg = jsonDecode(File(_registry).readAsStringSync()) as Map<String, dynamic>;
+      final reg = jsonDecode(readRepoSource(_registry)) as Map<String, dynamic>;
       for (final e in (reg['entries'] as List).cast<Map<String, dynamic>>()) {
         final v = e['version'] as String;
         expect(v == DocumentAccessConsent.version || v == DocumentAccessConsent.inviteVersion, isFalse, reason: v);

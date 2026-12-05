@@ -11,9 +11,9 @@
 //   - per-business 실패 시 전체 load ERROR — silent partial list 금지.
 
 import 'package:cloud_firestore/cloud_firestore.dart'; // Timestamp (cfHydrate)
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 
+import '../api/alfit_api.dart';
 import '../models/core/application_model.dart';
 import '../models/core/user_model.dart';
 import 'firestore_service.dart';
@@ -72,14 +72,10 @@ class SupportReviewQueueService {
   /// [CR-01 FIX] Firestore direct query 제거 → callableGetPendingApplicationsForReview.
   /// catch→[] 없음 — 실패는 rethrow되어 loadPendingApplications → caller까지 전파.
   Future<List<ApplicationModel>> _fetchPerBusiness(String bizId) async {
-    final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-        .httpsCallable(
-          'callableGetPendingApplicationsForReview',
-          options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
-        );
-    final result = await callable.call<Map<String, dynamic>>({'businessId': bizId});
+    final data = await AlfitApi.instance.application
+        .getPendingApplicationsForReview({'businessId': bizId}, const ApiCallOptions(timeout: Duration(seconds: 30)));
 
-    final raw = (result.data['applications'] as List? ?? []).whereType<Map>().toList();
+    final raw = (data['applications'] as List? ?? []).whereType<Map>().toList();
     return raw.map((e) {
       final hydrated = _cfHydrate(Map<String, dynamic>.from(e));
       final id = hydrated.remove('id') as String? ?? '';
@@ -118,7 +114,7 @@ class SupportReviewQueueService {
         businessId: primaryBizId,
         purpose: FirestoreService.purposeApplicantReview,
       );
-    } catch (e) {
+    } catch (e) { // err-ok: J14 실패 = null → 소비부가 UNKNOWN(확인 불가) 표시 — 빈 사용자로 접지 않음(판정 A unknown 보존)
       debugPrint('[SupportReviewQueue] 사용자 배치 로드 실패: $e');
       return null;
     }

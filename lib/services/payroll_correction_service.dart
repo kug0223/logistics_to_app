@@ -1,4 +1,4 @@
-import 'package:cloud_functions/cloud_functions.dart';
+import '../api/alfit_api.dart';
 import 'package:flutter/foundation.dart';
 
 import '../utils/transfer_export_plan.dart';
@@ -92,8 +92,6 @@ class DocumentCorrectionSurface {
   static const DocumentCorrectionSurface failed =
       DocumentCorrectionSurface._(<DocumentCorrectionTask>[], true);
 
-  bool get hasTasks => tasks.isNotEmpty;
-
   /// 지급 때문에 막힌 할 일을 먼저 보여준다 — 돈이 걸려 있다.
   DocumentCorrectionTask? get primary {
     if (tasks.isEmpty) return null;
@@ -110,11 +108,8 @@ class PayrollCorrectionService {
 
   static Future<DocumentCorrectionSurface> loadMine() async {
     try {
-      final res = await FirebaseFunctions.instanceFor(
-              region: 'asia-northeast3')
-          .httpsCallable('callableGetMyDocumentCorrections')
-          .call<Map<String, dynamic>>();
-      final raw = (res.data['requests'] as List<dynamic>?) ?? <dynamic>[];
+      final res = await AlfitApi.instance.profile.getMyDocumentCorrections();
+      final raw = (res['requests'] as List<dynamic>?) ?? <dynamic>[];
       final tasks = raw
           .whereType<Map>()
           .map((e) => DocumentCorrectionTask.fromMap(

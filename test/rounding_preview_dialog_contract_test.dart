@@ -6,9 +6,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
-String _code(String path) => File(path)
-    .readAsStringSync()
+String _code(String path) => readAppSource(path)
     .split('\n')
     .where((l) => !l.trimLeft().startsWith('//'))
     .join('\n');

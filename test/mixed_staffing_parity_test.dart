@@ -17,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/models/ui/day_staffing_row.dart';
 import 'package:ALfit/models/ui/invite_capacity_state.dart';
 import 'package:ALfit/utils/format_helper.dart';
+import 'support/server_source.dart';
 
 const _cfPath = 'functions/src/index.ts';
 // [R7-APPLICATION-LIFECYCLE.1C.1] 장기 약속 날짜 규칙의 canonical 위치.
@@ -32,7 +33,7 @@ String _src(String p) {
   //   작업트리가 CRLF 로 체크아웃되면 앵커의 줄바꿈이 어긋나 실패한다.
   //   읽는 자리에서 정규화한다 — 제품 수정이 아니라 **대조 방식**의 문제다
   //   (renewal_decision_surface_test.dart 의 선례와 같은 처리).
-  return f.readAsStringSync().replaceAll('\r\n', '\n');
+  return readRepoSource(p).replaceAll('\r\n', '\n');
 }
 
 String _codeOf(String s) =>
@@ -422,7 +423,6 @@ void _vocabulary() {
 
   const surfaces = [
     'lib/widgets/admin/cards/admin_to_group_card.dart',
-    'lib/widgets/admin/cards/admin_to_item_card.dart',
     'lib/widgets/inputs/filter_dialog.dart',
     'lib/widgets/user/cards/user_to_card.dart',
     'lib/screens/user/my_schedule_screen.dart',

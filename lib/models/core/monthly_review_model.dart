@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import '../../time/time.dart';
 import '../../utils/firestore_helper.dart';
 
 enum ReviewType {
@@ -147,13 +148,13 @@ class MonthlyReviewModel {
       improvementTags: List<String>.from(data['improvementTags'] ?? []),
       comment: data['comment'],
       isPublished: data['isPublished'] ?? false,
-      publishAt: (data['publishAt'] as Timestamp?)?.toDate().toLocal(),
-      publishedAt: (data['publishedAt'] as Timestamp?)?.toDate().toLocal(),
+      publishAt: (data['publishAt'] as Timestamp?)?.toDate(),
+      publishedAt: (data['publishedAt'] as Timestamp?)?.toDate(),
       requestId: data['requestId'],
       businessResponse: data['businessResponse'],
       businessRespondedAt:
-          (data['businessRespondedAt'] as Timestamp?)?.toDate().toLocal(),
-      createdAt: createdAtTs.toDate().toLocal(),
+          (data['businessRespondedAt'] as Timestamp?)?.toDate(),
+      createdAt: createdAtTs.toDate(),
     );
   }
 
@@ -269,7 +270,7 @@ class MonthlyReviewModel {
   String get publishStatusText {
     if (isPublished) return '공개됨';
     if (publishAt == null) return '공개 대기';
-    final diff = publishAt!.difference(DateTime.now());
+    final diff = publishAt!.difference(AppClock.now());
     if (diff.inDays > 0) return '${diff.inDays}일 후 공개';
     if (diff.inHours > 0) return '${diff.inHours}시간 후 공개';
     return '곧 공개';

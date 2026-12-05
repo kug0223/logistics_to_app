@@ -25,6 +25,8 @@ import 'package:ALfit/theme/role_theme.dart';
 import 'package:ALfit/utils/navigation_key.dart';
 import 'package:ALfit/widgets/dialogs/worker_detail_dialog.dart';
 
+import 'support/perm_facts_double.dart'; // [R6-T1b] 권한 사실 대역
+
 class _FakeApp extends Fake with MockPlatformInterfaceMixin implements FirebaseAppPlatform {
   @override
   String get name => defaultFirebaseAppName;
@@ -45,35 +47,22 @@ const _biz = 'biz1';
 const _worker = 'w9';
 
 /// 서브관리자 — 이 사업장 권한 중 canManageWorkers 만 [workers] 로 둔다(나머지 허용). checkForBusiness 는 실제 판정식으로 평가한다.
-class _Sub extends UserProvider {
+// [R6-T1b J20] 권한은 AdminPermissions 사실 입구(배정 · 권한 값 · 구독 verified · 하이드레이션)로 준다 — 같은 뜻.
+class _Sub extends UserProvider with PermFactsDouble {
   _Sub(this.workers);
   final bool workers;
   MemberPermissions get _p => MemberPermissions(
       canManageTo: true, canManageWorkers: workers, canManageWage: true, canManageContract: true, canCancelTransfer: true);
   @override
-  UserModel? get currentUser => UserModel(
+  UserModel? get factUser => UserModel(
       uid: 'sub1', username: 'sub1', name: '김부관리', email: 'sub1@alfit.local', role: UserRole.USER,
       subAdminBusinessIds: const [_biz]);
   @override
+  MemberPermissions? factPermsFor(String businessId) => businessId == _biz ? _p : null;
+  @override
   bool get isSubAdmin => true;
   @override
-  String? get effectiveBusinessId => _biz;
-  @override
-  bool get subAdminPermissionsLoaded => true;
-  @override
   PermissionWatchState get currentBusinessPermissionHealth => PermissionWatchState.verified;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) =>
-      check(_p) ? PermissionCheck.allowed : PermissionCheck.denied;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => check(_p);
-  @override
-  bool canForAnyBusiness(bool Function(MemberPermissions p) check, {required bool whenUnknown}) => check(_p);
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => check(_p);
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) =>
-      check(_p) ? PermissionCheck.allowed : PermissionCheck.denied;
   @override
   VoidCallback watchBusinessPermissions(String businessId) => () {};
 }

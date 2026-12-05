@@ -3,12 +3,13 @@
 // 기기(Pixel 5, 11-02): 저장값이 없는데 내장값을 저장값처럼 보였고, 연도 목록이 '2026/년'으로 갈렸다.
 // 서버 확정(callableCalculateAndConfirmWage 00099)은 저장값을 형식·범위 검사 없이 쓴다 — 앱이 저장하는 값의 범위를
 //   앱 계산 상한과 맞춘다(서버 후보 INS 는 별도).
-import 'dart:io';
 
 import 'support/visible_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/app_source.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
@@ -176,7 +177,7 @@ void main() {
   }
 
   test('[IR59-g] 로그인 뒤 보험료율을 다시 읽는다(최저시급과 같은 자리) — 소스 계약', () {
-    final src = File('lib/providers/user_provider.dart').readAsStringSync();
+    final src = readAppSource('lib/providers/user_provider.dart');
     final i = src.indexOf('if (loaded != null) unawaited(WageCalculator.loadMinimumWages());');
     final j = src.indexOf('if (loaded != null) unawaited(InsuranceRateService.loadRates());');
     expect(i, greaterThan(0));

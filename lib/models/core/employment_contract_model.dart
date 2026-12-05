@@ -4,6 +4,8 @@ import 'business_model.dart' show AttendanceRules;
 import 'contract_template_model.dart';
 import 'insurance_rate_model.dart';
 import '../../utils/firestore_helper.dart';
+import '../../presentation/money_format.dart' show Money;
+import '../../presentation/status_tables.dart' show StatusPresentations;
 
 // ─── 상태 ─────────────────────────────────────────────────────
 
@@ -24,14 +26,8 @@ extension ContractStatusX on ContractStatus {
     }
   }
 
-  String get label {
-    switch (this) {
-      case ContractStatus.pendingEmployer:  return '사업주 서명 대기';
-      case ContractStatus.pendingWorker:    return '근무자 서명 대기';
-      case ContractStatus.completed:        return '계약 완료';
-      case ContractStatus.voided:           return '무효';
-    }
-  }
+  /// 관리자 기준 상태 이름 — 표(StatusPresentations.contract)에서 읽는다(R4-T1 · A7 · 문구 동일).
+  String get label => StatusPresentations.ofContract(this).label;
 
   static ContractStatus fromString(String v) {
     switch (v) {
@@ -47,8 +43,6 @@ extension ContractStatusX on ContractStatus {
 // ─── 근무 슬롯 (계약서 내 개별 근무 일정) ──────────────────────
 
 class ContractSlot {
-  static final _commaRe = RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))');
-
   final String applicationId; // 해당 슬롯의 지원서 ID
   final String workDate;      // 'yyyy-MM-dd'
   final String startTime;     // 'HH:mm'
@@ -92,20 +86,12 @@ class ContractSlot {
     }
   }
 
-  String get formattedWage {
-    final s = wage.toString().replaceAllMapped(
-      _commaRe,
-      (m) => '${m[1]},',
-    );
-    return '$s원';
-  }
+  String get formattedWage => Money.won(wage);
 }
 
 // ─── 계약서 스냅샷 (서명 시점 데이터 고정) ────────────────────
 
 class ContractSnapshot {
-  static final _commaRe = RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))');
-
   // 사업주 정보
   final String businessName;
   final String businessNumber;
@@ -303,13 +289,7 @@ class ContractSnapshot {
     }
   }
 
-  String get formattedWage {
-    final s = wage.toString().replaceAllMapped(
-      _commaRe,
-      (m) => '${m[1]},',
-    );
-    return '$s원';
-  }
+  String get formattedWage => Money.won(wage);
 
   String get workPeriodText {
     if (contractStart != null && contractEnd != null) {
@@ -346,17 +326,7 @@ class ContractSnapshot {
   String get formattedHourlyWage {
     final hw = hourlyWage;
     if (hw == null) return '-';
-    return '${_fmt(hw)}원/시간';
-  }
-
-  String _fmt(int n) {
-    final s = n.toString();
-    final buf = StringBuffer();
-    for (int i = 0; i < s.length; i++) {
-      if (i > 0 && (s.length - i) % 3 == 0) buf.write(',');
-      buf.write(s[i]);
-    }
-    return buf.toString();
+    return Money.per(hw, '시간');
   }
 
   int _timeDiff(String s, String e) {
@@ -423,7 +393,7 @@ class EmploymentContractModel {
   final String? pdfUrl;
   final String? pdfStoragePath;
 
-  /// [R8P6-PDF-REMEDIATION.2] CF 목록 응답이 알려주는 "PDF 가 있다" 표식.
+  /// CF 목록 응답이 알려주는 "PDF 가 있다" 표식.
   ///
   ///   목록 CF 는 경로를 내려주지 않는다(접근 근거가 되면 안 된다). 그래서
   ///   신규 계약은 응답에 pdfUrl·pdfStoragePath 가 둘 다 없고, 이 boolean 만
@@ -507,7 +477,7 @@ class EmploymentContractModel {
 
   // ── 알림/배너용 최소 context ─────────────────────────────────────
   //
-  // [PREDEVICE-CONTRACT-CONTEXT] "미서명 계약서 3건"만으로는 어떤 근무의
+  // "미서명 계약서 3건"만으로는 어떤 근무의
   // 계약인지 알 수 없어, 근로자가 목록을 열어 다시 찾아야 했다. 어느 날
   // 어느 사업장인지는 이미 계약서 안에 있으므로 여기서 꺼내 쓴다.
 
@@ -549,7 +519,7 @@ class EmploymentContractModel {
     return EmploymentContractModel.fromMap(raw as Map<String, dynamic>, doc.id);
   }
 
-  // [SCHEMA-09] 역직렬화 실패 격리
+  // 역직렬화 실패 격리
   static EmploymentContractModel? tryFromFirestore(DocumentSnapshot doc) {
     try {
       return EmploymentContractModel.fromFirestore(doc);
@@ -581,7 +551,7 @@ class EmploymentContractModel {
       isLongTerm: d['isLongTerm'] ?? false,
       toId: d['toId'] ?? '',
       workDetailId: d['workDetailId'] ?? '',
-      // [CRASH-GUARD] whereType<Map>()은 Dart에서 LinkedHashMap 등 모든 Map 구현체 포함 — 안전
+      // whereType<Map>은 Dart에서 LinkedHashMap 등 모든 Map 구현체 포함 — 안전
       slots: rawSlots != null
           ? rawSlots.whereType<Map>()
               .map((s) { try { return ContractSlot.fromMap(Map<String, dynamic>.from(s)); } catch (e) { debugPrint('[ContractSlot] 파싱 실패 (contractId=$id): $e'); return null; } })

@@ -51,7 +51,7 @@ class BusinessSelectorSheet extends StatelessWidget {
                 .copyWith(fontWeight: FontWeight.bold),
           ),
         ),
-        // [DU297 BS1] 사업장 목록만 스크롤한다(제목 고정).
+        // 사업장 목록만 스크롤한다(제목 고정).
         //   이전: 스크롤 없음 — B320 2.0 사업장 5개에서 아래 168px 넘침, 마지막 사업장에 닿지 못했다.
         Flexible(
           child: SingleChildScrollView(
@@ -69,7 +69,7 @@ class BusinessSelectorSheet extends StatelessWidget {
                               color: theme.primaryColor, size: 20)
                           : null,
                     ),
-                    // [DU297 BS2] 사업장 이름은 낱말 단위(identity), 읽기 이름 원문
+                    // 사업장 이름은 낱말 단위(identity), 읽기 이름 원문
                     title: Text(
                       TextLayout.identity(name),
                       semanticsLabel: name,

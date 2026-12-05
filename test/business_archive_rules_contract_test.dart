@@ -19,8 +19,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readRepoSource(p);
 
 /// `match /<path> {` 블록에서 delete 규칙 한 줄을 꺼낸다(주석 제외).
 String _deleteRule(String rules, String matchHead) {

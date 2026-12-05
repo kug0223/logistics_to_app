@@ -10,6 +10,8 @@
 
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/perm_source.dart';
+import 'support/server_source.dart';
 
 String _codeOf(String src) => src
     .split('\n')
@@ -69,11 +71,11 @@ void main() {
   late Set<String> parsed;
 
   setUpAll(() {
-    cfRaw = File('functions/src/index.ts').readAsStringSync();
+    cfRaw = readRepoSource('functions/src/index.ts');
     model = _codeOf(
-        File('lib/models/core/notification_model.dart').readAsStringSync());
+        readRepoSource('lib/models/core/notification_model.dart'));
     router = _codeOf(
-        File('lib/screens/common/notification_screen.dart').readAsStringSync());
+        readRepoSource('lib/screens/common/notification_screen.dart'));
     emitted = serverEmittedTypes(cfRaw);
     parsed = parserRecognized(model);
   });
@@ -135,11 +137,13 @@ void main() {
     });
 
     test('A2 목적지는 기존에 검증된 관리자 경로 그대로다', () {
+      // [R2-T2] 손 람다 (p) => p.canManageX → 같은 플래그를 그대로 읽는 공용 장치 Perm.X.flagOf.
+      expect(permFlagOfField('manageWorkers'), 'canManageWorkers');
       final i = router.indexOf('case NotificationType.scheduleChangeRequested:');
       expect(i, greaterThan(-1));
       final body = router.substring(i, i + 900);
       expect(body.contains('_validateAdminNotificationAccess'), isTrue);
-      expect(body.contains('p.canManageWorkers'), isTrue,
+      expect(body.contains('Perm.manageWorkers.flagOf'), isTrue,
           reason: '현재 권한으로 다시 판정한다 — payload 를 믿지 않는다');
     });
 

@@ -1263,9 +1263,10 @@ void main() {
     test('J-02 CONTRACT_PENDING → "계약 대기"', () => expect(_base(status: 'CONTRACT_PENDING').statusText, '계약 대기'));
     test('J-03 CONFIRMED → "확정"', () => expect(_base(status: 'CONFIRMED').statusText, '확정'));
     test('J-04 REJECTED → "거절"', () => expect(_base(status: 'REJECTED').statusText, '거절'));
-    test('J-05 CANCELED → "취소됨"', () => expect(_base(status: 'CANCELED').statusText, '취소됨'));
-    test('J-06 AUTO_CANCELED → "자동 취소됨"', () => expect(_base(status: 'AUTO_CANCELED').statusText, '자동 취소됨'));
-    test('J-07 unknown → "알 수 없음"', () => expect(_base(status: 'UNKNOWN').statusText, '알 수 없음'));
+    // [R6-B J31 · A7 §5] 상태 이름 = 상태 표(의도된 기대 변경)
+    test('J-05 CANCELED → "취소"', () => expect(_base(status: 'CANCELED').statusText, '취소'));
+    test('J-06 AUTO_CANCELED → "자동 취소"', () => expect(_base(status: 'AUTO_CANCELED').statusText, '자동 취소'));
+    test('J-07 unknown → "확인 필요"', () => expect(_base(status: 'UNKNOWN').statusText, '확인 필요'));
     test('J-08 originalWorkType null → isWorkTypeChanged false', () {
       expect(_base(originalWorkType: null).isWorkTypeChanged, false);
     });

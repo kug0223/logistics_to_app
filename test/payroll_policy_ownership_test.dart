@@ -53,11 +53,12 @@ import 'package:ALfit/services/business_posting_readiness.dart';
 import 'package:ALfit/utils/attendance_rounding_helper.dart';
 import 'package:ALfit/utils/posting_readiness_reason.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _code(String s) => s
@@ -562,7 +563,8 @@ void main() {
       // 값이 바뀌거나 명시적 확인이 있을 때만 CF 를 부른다.
       expect(form.contains('if (!policyChanged && !_confirmPolicyNow) return;'),
           isTrue);
-      expect(form.contains("httpsCallable('callableConfirmAttendancePolicy')"),
+      // [R1-T1 이전 · R1-T2 시험 갱신] 호출은 A2 장치 AlfitApi(attendance.confirmAttendancePolicy = callableConfirmAttendancePolicy).
+      expect(form.contains("AlfitApi.instance.attendance.confirmAttendancePolicy({'businessId': businessId})"),
           isTrue);
       // 클라이언트가 확인 필드를 직접 **쓰지** 않는다(읽기는 표시용으로 한다).
       expect(form.contains("'attendancePolicyConfirmation'"), isFalse,

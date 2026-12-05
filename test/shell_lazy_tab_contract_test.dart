@@ -7,6 +7,7 @@
 //   숨기는 것이 목적이 아니라 로드를 미루는 것이 목적이다.
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 String _shell() => File(
     'lib/screens/business_admin/business_admin_shell.dart').readAsStringSync();
@@ -45,7 +46,8 @@ void main() {
 
     test('SL-13 다섯 탭 전부 lazy 경로를 쓴다', () {
       for (final t in [
-        '_lazyTab(0, () => const BusinessAdminHomeScreen())',
+        // [U304b-D] 홈도 공유 공고 controller 를 받는다(공고 현황 = 공고 탭과 같은 목록).
+        '_lazyTab(0, () => BusinessAdminHomeScreen(postingController: _postingController))',
         '_lazyTab( 1, () => JobsRootScreen(postingController: _postingController))',
         '_lazyTab(2, () => WorkforceRootScreen(postingController: _postingController))',
         '_lazyTab(3, () => const PayrollOverviewScreen())',
@@ -110,8 +112,7 @@ void main() {
     //   이제 기다리지 않으므로(운영 화면 gate 제거) 근무 탭은 공고 목록을 부르지 않는다 — 영구 스피너도, 중복 조회도 없다.
     test('SL-40 근무 첫 방문은 공고 controller 를 기다리지도 부르지도 않는다', () {
       expect(wff.contains('_controller.load('), isFalse);
-      final ops = File('lib/screens/business_admin/workforce_management/workforce_operational_view.dart')
-          .readAsStringSync();
+      final ops = readAppSource('lib/screens/business_admin/workforce_management/workforce_operational_view.dart');
       expect(ops.contains('!controller.hasLoadedOnce'), isFalse, reason: '영구 스피너 gate 가 돌아왔다');
     });
 

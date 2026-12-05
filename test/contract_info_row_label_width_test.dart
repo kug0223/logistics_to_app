@@ -72,6 +72,16 @@ Future<void> _loadBundledFonts() async {
         Future.value(ByteData.view(b.buffer, b.offsetInBytes, b.length)));
     await loader.load();
   }
+  // [F2 · F-P1 원인] [DU1 VQ] 로 ResponsiveHelper.smallStyle 이 fontFamily: 'NotoSansKR' 를 명시한다 — 'NKR' 테마만
+  //   걸면 계약 정보 행(라벨·값)은 등록되지 않은 'NotoSansKR' 을 찾다가 시험 기본 글꼴(글자마다 정사각 · 한글 약 30% 넓음)로
+  //   그려졌다. 그래서 '근무 장소' 가 최소폭을 넘어 값 시작이 5.5px 어긋났고, '기본 근무 시간' 은 상한을 넘어 위아래 배치로
+  //   바뀌었다(제품 결함 아님 · 측정 글꼴 문제). 같은 번들 글꼴을 앱이 쓰는 이름으로도 등록한다(du1_vq_capture.vqLoadFonts 와 같은 방식).
+  final nk = FontLoader('NotoSansKR');
+  for (final f in const ['assets/fonts/NotoSansKR-Regular.ttf', 'assets/fonts/NotoSansKR-Bold.ttf']) {
+    final b = File(f).readAsBytesSync();
+    nk.addFont(Future.value(ByteData.view(b.buffer, b.offsetInBytes, b.length)));
+  }
+  await nk.load();
 }
 
 // ── Firebase 가짜 코어 ──────────────────────────────────────────────────

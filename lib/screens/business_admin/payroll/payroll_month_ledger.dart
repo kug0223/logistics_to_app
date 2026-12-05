@@ -4,6 +4,8 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../../models/core/attendance_model.dart';
+import '../../../time/time.dart';
+import '../../../api/api_code.dart';
 
 /// [PAYROLL-ANNUAL-READ.48] 급여 개요의 미확정·미이체를 **달마다 따로** 읽는다.
 ///
@@ -144,7 +146,7 @@ Future<void> loadMonthLedgers({
   int concurrency = 3,
   Duration budget = const Duration(seconds: 30),
 }) async {
-  final deadline = DateTime.now().add(budget);
+  final deadline = AppClock.now().add(budget);
   final queue = List<int>.of(months);
 
   MonthLedgerState fail(int month, MonthLedgerFailure f) {
@@ -153,7 +155,7 @@ Future<void> loadMonthLedgers({
   }
 
   Future<T> bounded<T>(Future<T> f) {
-    final left = deadline.difference(DateTime.now());
+    final left = deadline.difference(AppClock.now());
     if (left <= Duration.zero) return Future<T>.error(TimeoutException('budget'));
     return f.timeout(left);
   }
@@ -161,7 +163,7 @@ Future<void> loadMonthLedgers({
   final cap = capability ?? MonthLedgerCountsCapability();
 
   bool isMissing(Object e) =>
-      e is FirebaseFunctionsException && (e.code == 'not-found' || e.code == 'unimplemented');
+      e is FirebaseFunctionsException && (e.code == ApiCode.notFound || e.code == ApiCode.unimplemented);
 
   Future<MonthLedgerState> one(int month) async {
     final ym = yearMonthOf(month);

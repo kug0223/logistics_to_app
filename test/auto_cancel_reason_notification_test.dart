@@ -40,11 +40,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/application_model.dart';
+import 'support/server_source.dart';
 
 String _read(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('없는 파일: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 const _kFn = 'functions/src/index.ts';
@@ -117,8 +118,9 @@ void main() {
     });
 
     test('R4 모르는/없는 이유는 generic fallback 이다', () {
-      expect(_app(cancelReason: null).statusText, '자동 취소됨');
-      expect(_app(cancelReason: 'SOME_LEGACY_CODE').statusText, '자동 취소됨');
+      // [R6-B J31 · A7 §5] 상태 이름 = 상태 표(의도된 기대 변경) — generic 자동 취소 = 표 '자동 취소'
+      expect(_app(cancelReason: null).statusText, '자동 취소');
+      expect(_app(cancelReason: 'SOME_LEGACY_CODE').statusText, '자동 취소');
       expect(_app(cancelReason: null).workerEndReasonSentence, '취소된 지원이에요');
       expect(_app(cancelReason: 'SOME_LEGACY_CODE').workerEndReasonSentence,
           '취소된 지원이에요');

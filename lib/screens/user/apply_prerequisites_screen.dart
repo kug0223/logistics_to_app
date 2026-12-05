@@ -121,7 +121,7 @@ class _ApplyPrerequisitesScreenState extends State<ApplyPrerequisitesScreen> {
                       icon: Icons.block,
                       color: AppColors.errorDark, // [DU251] 글자용 진한 토큰(옅은 바탕 위 ≥4.5)
                       background: AppColors.errorBg,
-                      // [DU582b · 판정156 Q4] isBlacklisted = '계정 이용 차단'(운영자 S052 · 공고 상세와 같은 말) · 자동 만료 없음 = '해제 전까지'('영구' 0).
+                      // isBlacklisted = '계정 이용 차단'(운영자 S052 · 공고 상세와 같은 말) · 자동 만료 없음 = '해제 전까지'('영구' 0).
                       message: '계정 이용 차단 상태라 해제 전까지 지원할 수 없어요.',
                     ),
                     SizedBox(height: ResponsiveHelper.spacing(context, 12)),
@@ -130,7 +130,7 @@ class _ApplyPrerequisitesScreenState extends State<ApplyPrerequisitesScreen> {
                       icon: Icons.timer_off_outlined,
                       color: AppColors.warningDark, // [DU251]
                       background: AppColors.warningBg,
-                      // [DU582c · 판정171 §4 · 판정166 결정②] 이미 확정된 근무도 출근 체크가 막힌다(callableCheckIn 이 restrictedUntil 을 먼저 거절)는 효과를 이 배너(읽는 안내)에 둔다 — 끝 시각 = 같은 restrictedUntil 표기 · 공고 상세 비활성 버튼 글에는 넣지 않는다 · 근무 취소 같은 효과는 말하지 않는다.
+                      // 이미 확정된 근무도 출근 체크가 막힌다(callableCheckIn 이 restrictedUntil 을 먼저 거절)는 효과를 이 배너(읽는 안내)에 둔다 — 끝 시각 = 같은 restrictedUntil 표기 · 공고 상세 비활성 버튼 글에는 넣지 않는다 · 근무 취소 같은 효과는 말하지 않는다.
                       message: _restrictedUntilLabel != null
                           ? '$_restrictedUntilLabel까지 이용이 제한돼 지원할 수 없어요.\n이미 확정된 근무도 제한이 끝날 때까지 출근 체크를 할 수 없어요.'
                           : '이용 제한(기한 없음) 상태라 지원할 수 없어요.\n이미 확정된 근무도 해제 전까지 출근 체크를 할 수 없어요.',
@@ -142,7 +142,7 @@ class _ApplyPrerequisitesScreenState extends State<ApplyPrerequisitesScreen> {
                   Container(
                     width: double.infinity,
                     padding: EdgeInsets.all(ResponsiveHelper.spacing(context, 16)),
-                    // [DU615b F199-AP-HEADER-TOKENS] 안내 상자 = 앱 토큰 직접(판정199 §3 :54): 면 brandSurface · 선 brand α0.2(이전 선 강도 그대로) · 아이콘 brand.
+                    // 안내 상자 = 앱 토큰 직접(판정199 §3 :54): 면 brandSurface · 선 brand α0.2(이전 선 강도 그대로) · 아이콘 brand.
                     //   이전 theme.primaryColor α0.08 면과 불투명 brandSurface 는 같은 색이 아니다(동등 주장 0). 전역 theme/AppColors 변경 0 · 크기/반경/여백 그대로.
                     decoration: BoxDecoration(
                       color: AppColors.brandSurface,
@@ -159,7 +159,7 @@ class _ApplyPrerequisitesScreenState extends State<ApplyPrerequisitesScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              // [DU615b F199-AP-PREP-WORDS] 큰 글자에서 낱말 단위로만 줄을 바꾼다(B '준비사 / 항' 음절 끊김 · 판정199 §3 :54). 읽기 도구에는 원문.
+                              // 큰 글자에서 낱말 단위로만 줄을 바꾼다(B '준비사 / 항' 음절 끊김 · 판정199 §3 :54). 읽기 도구에는 원문.
                               //   문구 · 가변 개수 · 글 크기/배율 · 폭 · 배치 그대로(같은 파일 배너 · 준비 항목 카드와 같은 opt-in 짝).
                               Text(TextLayout.keepWords('지원 전 준비사항'),
                                   semanticsLabel: '지원 전 준비사항',
@@ -281,7 +281,7 @@ class _ApplyPrerequisitesScreenState extends State<ApplyPrerequisitesScreen> {
                           label: const Text('지원하기'),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: theme.primaryColor,
-                            foregroundColor: Colors.white,
+                            foregroundColor: AppColors.textOnDark,
                             // [DU251] 비활성이어도 무엇을 못 하는지 읽힌다(이전 grey300 + 기본 흐린 글자).
                             disabledBackgroundColor: AppColors.grey200,
                             disabledForegroundColor: AppColors.textSecondary,
@@ -310,7 +310,7 @@ class _ApplyPrerequisitesScreenState extends State<ApplyPrerequisitesScreen> {
       width: double.infinity,
       padding: EdgeInsets.all(ResponsiveHelper.spacing(context, 14)),
       decoration: BoxDecoration(
-        // [DU251 v2] 겹침 8% 대신 정해진 옅은 바탕 토큰 — 화면 바탕 위 겹침은 경고 글자를 4.41 로 떨어뜨렸다.
+        // 겹침 8% 대신 정해진 옅은 바탕 토큰 — 화면 바탕 위 겹침은 경고 글자를 4.41 로 떨어뜨렸다.
         color: background,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: color.withValues(alpha: 0.3)),
@@ -386,7 +386,7 @@ class _ApplyPrerequisitesScreenState extends State<ApplyPrerequisitesScreen> {
                             color: AppColors.textSecondary)), // [DU251] 이전 grey500
                     SizedBox(width: ResponsiveHelper.spacing(context, 4)),
                     Flexible(
-                      // [DU251 v3] 큰 글자에서 낱말 단위로만 줄을 바꾼다. 읽기 도구에는 원문.
+                      // 큰 글자에서 낱말 단위로만 줄을 바꾼다. 읽기 도구에는 원문.
                       child: Text(TextLayout.keepWords(title),
                           semanticsLabel: title,
                           style: ResponsiveHelper.bodyStyle(context,
@@ -471,7 +471,7 @@ class _ApplyPrerequisitesScreenState extends State<ApplyPrerequisitesScreen> {
 
 /// 지원 전 요구사항 충족 여부 순수 체크 함수.
 /// 다이얼로그 없이 bool만 반환 — UI 결정은 호출자가 담당.
-/// [PII-B4-R1.4 §39] 세무 축을 포함한 지원 준비 판정.
+/// 세무 축을 포함한 지원 준비 판정.
 ///
 ///   [taxStatus]는 서버가 아는 사실이므로 호출자가 조회해 넘긴다.
 ///   **null이면 막지 않는다** — 모르는 것을 미등록으로 읽으면 조회 한 번

@@ -1,4 +1,5 @@
 import 'format_helper.dart';
+import '../time/time.dart';
 
 /// [R7-P1-2 DEVICE.1D] 공고 카드가 "무엇을 묻는 화면인가"를 한 곳에서 정한다.
 ///
@@ -48,7 +49,7 @@ PostingPresentationMode resolvePostingPresentationMode({
   DateTime? now,
 }) {
   if (operationEnd != null) {
-    final today = FormatHelper.toKstDate(now ?? DateTime.now());
+    final today = FormatHelper.toKstDate(now ?? AppClock.now());
     final end = FormatHelper.toKstDate(operationEnd);
     // 마지막 근무일 당일은 아직 운영 중이다. 그 다음 날부터 끝난 것이다.
     if (end.isBefore(today)) return PostingPresentationMode.pastEnded;
@@ -65,6 +66,4 @@ extension PostingPresentationModeX on PostingPresentationMode {
   ///   내리는 것**이다 — 원래 필요 인원과 사람 이력은 그대로 남는다.
   bool get showsCurrentStaffing => this != PostingPresentationMode.pastEnded;
 
-  /// 끝난 공고의 대표 문구.
-  bool get isTerminal => this == PostingPresentationMode.pastEnded;
 }

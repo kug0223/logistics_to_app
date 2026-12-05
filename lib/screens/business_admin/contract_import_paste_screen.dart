@@ -192,7 +192,7 @@ class _ContractImportPasteScreenState
               style: ElevatedButton.styleFrom(
                 backgroundColor: Theme.of(context).primaryColor,
                 disabledBackgroundColor: AppColors.grey200,
-                foregroundColor: Colors.white,
+                foregroundColor: AppColors.textOnDark,
                 padding: EdgeInsets.symmetric(
                     vertical: ResponsiveHelper.spacing(context, 16)),
                 shape: RoundedRectangleBorder(
@@ -202,7 +202,7 @@ class _ContractImportPasteScreenState
               child: Text(
                 '조항으로 나누기',
                 style: ResponsiveHelper.bodyStyle(context).copyWith(
-                  color: _hasText ? Colors.white : AppColors.textSecondary, // [DU337] 비활성 글자 grey400(1.62) → textSecondary
+                  color: _hasText ? AppColors.textOnDark : AppColors.textSecondary, // [DU337] 비활성 글자 grey400(1.62) → textSecondary
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -367,7 +367,7 @@ class _ParseFailureSheet extends StatelessWidget {
                     : null,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Theme.of(context).primaryColor,
-                  foregroundColor: Colors.white,
+                  foregroundColor: AppColors.textOnDark,
                   padding: EdgeInsets.symmetric(
                       vertical: ResponsiveHelper.spacing(context, 14)),
                   shape: RoundedRectangleBorder(
@@ -380,7 +380,7 @@ class _ParseFailureSheet extends StatelessWidget {
                   semanticsLabel: '전체 내용을 하나의 조항으로 가져오기',
                   textAlign: TextAlign.center,
                   style: ResponsiveHelper.bodyStyle(context)
-                      .copyWith(color: Colors.white),
+                      .copyWith(color: AppColors.textOnDark),
                 ),
               ),
             ),
@@ -407,7 +407,7 @@ class _ParseFailureSheet extends StatelessWidget {
             ),
             SizedBox(height: ResponsiveHelper.spacing(context, 8)),
 
-            // [UX-P3-01] 이 버튼은 시트만 닫고 붙여넣은 원문은 그대로 남긴다.
+            // 이 버튼은 시트만 닫고 붙여넣은 원문은 그대로 남긴다.
             //   '취소'는 "가져오기 전체 취소"로 읽혀 실제 동작과 어긋났다.
             Center(
               child: TextButton(

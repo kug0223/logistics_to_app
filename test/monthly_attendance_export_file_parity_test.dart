@@ -89,11 +89,10 @@ class _CapturingShare extends SharePlatform with MockPlatformInterfaceMixin {
 /// [ADMIN-STATS-CLOSEOUT] 월 상세는 내보내기 직전 급여 권한을 본다 — 사업주는 허용.
 class _Owner extends UserProvider {
   @override
-  UserModel? get currentUser => UserModel(uid: 'o1', username: 'o1', name: '사업주', email: 'o@alfit.local', role: UserRole.BUSINESS_ADMIN);
+  UserModel? get currentUser => UserModel(uid: 'o1', username: 'o1', name: '사업주', email: 'o@alfit.local', role: UserRole.BUSINESS_ADMIN,
+        managedBusinessIds: const ['bizA', 'bizB']) /* [R6 J25] 사장 = 관리 목록 안 사업장 */;
   @override
   bool get isBusinessAdmin => true;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
 }
 
 class _FakeStats extends AdminStatsService {

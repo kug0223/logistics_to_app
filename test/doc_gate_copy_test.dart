@@ -1,5 +1,4 @@
 // [CONFIRM-CANCEL-COPY · CONSENT-PENDING-COPY] 10-23 문구 정정 — 확정 취소 창 · 동의 전 안내.
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +6,7 @@ import 'support/visible_text.dart'; // [DU255] keepWords 문구는 보이는 글
 
 import 'package:ALfit/services/applicant_document_review_service.dart';
 import 'package:ALfit/utils/dialog_helper.dart';
+import 'support/app_source.dart';
 
 Future<void> _open(WidgetTester t, Future<String?> Function(BuildContext) show) async {
   await t.pumpWidget(MaterialApp(
@@ -82,9 +82,13 @@ void main() {
     });
     test('ID-2 두 호출부 모두 같은 확인창을 쓴다(거절 writer 는 그대로)', () {
       for (final f in ['lib/screens/user/my_applications_screen.dart', 'lib/screens/common/job_posting_screen.dart']) {
-        final s = File(f).readAsStringSync();
+        final s = readAppSource(f);
         expect(s.contains('DialogHelper.showDeclineInviteConfirm(context)'), isTrue, reason: f);
-        expect(s.contains("httpsCallable('callableDeclineTOInvitation')"), isTrue, reason: f);
+        // [R2-T1] 공고 상세는 서버 호출 창구(AlfitApi)로 옮겼다 — 같은 writer(callableDeclineTOInvitation).
+        // R4-T1: 내 지원 화면도 창구로 옮겼다(ApiTransport.callRaw · 같은 writer).
+        expect(s.contains("httpsCallable('callableDeclineTOInvitation')") || s.contains('.application.declineTOInvitation(') ||
+                s.contains('callRaw(ApiFns.callableDeclineTOInvitation'),
+            isTrue, reason: f);
         expect(RegExp(r"showCancelConfirm\(\s*context,\s*title: '초대 거절'").hasMatch(s), isFalse, reason: f);
       }
     });

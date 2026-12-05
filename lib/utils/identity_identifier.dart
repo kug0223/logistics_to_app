@@ -63,9 +63,6 @@ class ExpectedIdentifier {
   /// `"YYMMDD-G"` 형식. 비교할 수 없으면 null.
   final String? prefix;
 
-  /// 비교 기준이 존재하는가. false면 결과는 [DocFieldOutcome.unassessed]다.
-  bool get assessable => prefix != null;
-
   const ExpectedIdentifier(this.prefix);
 
   static const ExpectedIdentifier none = ExpectedIdentifier(null);

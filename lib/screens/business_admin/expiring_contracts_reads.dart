@@ -15,7 +15,7 @@ class ExpiringContractsReads {
   final Future<List<RenewalProposalModel>> Function(String businessId)
       pendingRenewalProposals;
 
-  /// [PII-DOC-R0.1 / INV-1] 계약 만료 화면 — 이름만 쓴다. 목적은 이 경계가 workerDirectory 로 고정한다.
+  /// 계약 만료 화면 — 이름만 쓴다. 목적은 이 경계가 workerDirectory 로 고정한다.
   final Future<Map<String, UserModel>> Function(
     List<String> uids, {
     required String businessId,

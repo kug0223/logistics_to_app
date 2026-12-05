@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:table_calendar/table_calendar.dart';
 import '../../theme/app_colors.dart';
-import '../../utils/format_helper.dart';
+import '../../time/kst.dart';
 import '../../utils/responsive_helper.dart';
 import '../../utils/text_layout.dart';
 
@@ -82,8 +82,8 @@ class AppCalendar extends StatelessWidget {
     //
     //   `isSameDay` 는 연·월·일 **성분만** 비교하므로(패키지 51행),
     //   KST 날짜의 성분을 그대로 넘기면 기기 시간대와 무관하게 맞는다.
-    final kstToday = FormatHelper.toKstDate(DateTime.now());
-    final today = DateTime(kstToday.year, kstToday.month, kstToday.day);
+    //   [R6-B J27] 오늘 = Kst.today()(근무일 키 · 성분 = KST 달력일).
+    final today = Kst.today();
 
     return TableCalendar(
       locale: 'ko_KR',
@@ -163,7 +163,7 @@ class AppCalendar extends StatelessWidget {
           shape: BoxShape.circle,
         ),
         selectedTextStyle: const TextStyle(
-          color: Colors.white,
+          color: AppColors.textOnDark,
           fontWeight: FontWeight.bold,
         ),
       ),

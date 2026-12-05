@@ -16,13 +16,14 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) {
     throw StateError('소스를 찾지 못했다: $p');
   }
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// 주석을 뺀 실행 코드만 — 계약은 주석에 대한 것이 아니다.
@@ -91,8 +92,9 @@ void main() {
 
   group('SUB-2x 클라이언트 연결', () {
     test('SUB-20 업로드 전에 순번을 받는다', () {
-      expect(screen, contains("httpsCallable('callableBeginIdDocumentSubmission')"));
-      expect(screen, contains("final seq = (begin.data['attemptSeq'] as num?)?.toInt();"));
+      // [R2-T2] 호출 창구 = ApiTransport(ApiFns) — 같은 함수 · 응답(raw)의 attemptSeq 를 그대로 읽는다.
+      expect(screen, contains('ApiFns.callableBeginIdDocumentSubmission'));
+      expect(screen, contains("final seq = ((begin as Map)['attemptSeq'] as num?)?.toInt();"));
     });
 
     test('SUB-21 finalize 에 순번을 함께 보낸다', () {

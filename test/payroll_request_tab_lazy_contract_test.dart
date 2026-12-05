@@ -14,10 +14,9 @@
 //   새 구조에 맞춰 다시 건다.
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
-String _src() => File(
-    'lib/screens/business_admin/payroll/payroll_payment_dashboard_screen.dart')
-    .readAsStringSync();
+String _src() => readAppSource('lib/screens/business_admin/payroll/payroll_payment_dashboard_screen.dart');
 
 /// 주석으로 시작하는 줄만 제거한다 (문서 주석은 남는다).
 String _codeOf(String raw) => raw
@@ -121,8 +120,8 @@ void main() {
     });
 
     test('RT-32 중간정산 탭도 같다', () {
-      final tab = _sliceOf(code, 'Widget _buildSettlementTab() {',
-          'class _NavArrow extends StatelessWidget');
+      // [R3-T1] 탭 그리기가 part(_tabs) 로 옮겨 _NavArrow 뒤에 이어 붙는다 — 이 메서드 끝(2칸 들여쓴 `}`)까지 자른다.
+      final tab = _sliceOf(code, 'Widget _buildSettlementTab() {', '\n  }\n');
       final tf = _flat(tab);
       expect(tab.indexOf('if (!_settlementsLoaded)'), greaterThan(-1));
       expect(tf, contains('중간정산 요청 불러오는 중'));

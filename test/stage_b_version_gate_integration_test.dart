@@ -21,7 +21,9 @@ import 'package:ALfit/screens/common/forced_update_screen.dart';
 import 'package:ALfit/screens/common/splash_screen.dart';
 import 'package:ALfit/services/app_version_service.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+import 'support/app_source.dart';
+
+String _read(String p) => readAppSource(p); // 본 파일 + part
 
 /// 주석을 지운다 — 설명에 인용한 옛 코드가 스캔에 걸린다.
 String _codeOf(String dart) => dart
@@ -152,6 +154,7 @@ void main() {
       final callers = <String>[];
       for (final f in Directory('lib').listSync(recursive: true)) {
         if (f is! File || !f.path.endsWith('.dart')) continue;
+        if (f.path.replaceAll(Platform.pathSeparator, '/').startsWith('lib/api/')) continue; // [A2] 서버 호출 창구(명세·생성)는 호출부가 아니다
         final c = _codeOf(f.readAsStringSync());
         if (c.contains('callableGetContractPdfSignedUrl') ||
             c.contains('callableGetContractSignatureUrl')) {

@@ -46,11 +46,12 @@ import 'package:ALfit/models/core/business_model.dart';
 import 'package:ALfit/utils/attendance_policy_disclosure.dart';
 import 'package:ALfit/utils/attendance_rounding_helper.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _code(String s) => s
@@ -240,8 +241,10 @@ void main() {
           isTrue);
       for (final body in [confirmCf, ackCf]) {
         expect(body.contains('request.data as {actorRole'), isFalse);
-        expect(body.contains('= request.auth.uid;'), isTrue);
+        // [R3-T2] 인증 확인은 손 꼴 또는 공용 장치 requireAuth(request) — 장치가 돌려주는 값도 request.auth.uid 다(common/guard.ts).
+        expect(body.contains('= request.auth.uid;') || body.contains('= requireAuth(request);'), isTrue);
       }
+      expect(File('functions/src/common/guard.ts').readAsStringSync().contains('return request.auth.uid;'), isTrue);
     });
 
     test('ACT-8 증거는 CF 전용 immutable', () {

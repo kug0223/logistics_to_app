@@ -34,6 +34,7 @@ import 'package:ALfit/screens/user/user_root_screen.dart';
 import 'package:ALfit/services/payroll_correction_service.dart';
 import 'package:ALfit/utils/format_helper.dart';
 import 'support/checkin_contract_fixture.dart';
+import 'support/visible_text.dart'; // [F2]
 
 class _FakeApp extends Fake
     with MockPlatformInterfaceMixin
@@ -199,12 +200,13 @@ Future<Map<String, int?>> _traceHome(WidgetTester t, _HomeTrace tr, _Lat lat) as
   ));
   int? first, main, full;
   void probe() {
-    first ??= find.textContaining('김근로').evaluate().isNotEmpty ? _now : null;
+    // [F2 · 인사말 이름·카드 제목이 TextLayout(U+2060) 을 품는다 — 보이는 글자로 찾는다(같은 시점 판정)]
+    first ??= findVisibleTextContaining('김근로').evaluate().isNotEmpty ? _now : null;
     main ??= (find.byType(LinearProgressIndicator).evaluate().isEmpty &&
             tr.reqs.isNotEmpty)
         ? _now
         : null;
-    full ??= find.textContaining('물류센터 상하차 지원').evaluate().isNotEmpty ? _now : null;
+    full ??= findVisibleTextContaining('물류센터 상하차 지원').evaluate().isNotEmpty ? _now : null;
   }
   probe();
   await _advance(t, 4000, probe);

@@ -12,11 +12,11 @@
 //   성능 최적화가 아니라 운영 정합성 수정이다.
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _src() => File(
-    'lib/screens/business_admin/payroll/payroll_payment_dashboard_screen.dart')
-    .readAsStringSync();
-String _fn() => File('functions/src/index.ts').readAsStringSync();
+String _src() => readRepoSource(
+    'lib/screens/business_admin/payroll/payroll_payment_dashboard_screen.dart');
+String _fn() => readRepoSource('functions/src/index.ts');
 
 /// 주석으로 시작하는 줄만 제거한다 (문서 주석은 남는다).
 String _codeOf(String raw) => raw

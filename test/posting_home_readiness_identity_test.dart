@@ -22,6 +22,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/services/business_posting_readiness.dart';
+import 'support/server_source.dart';
 
 const _homePath =
     'lib/screens/business_admin/business_admin_home_screen.dart';
@@ -32,7 +33,7 @@ const _createToPath =
 String _source(String p) {
   final f = File(p);
   expect(f.existsSync(), true, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// 주석을 제외한 실제 코드만 본다 — 설명 주석에도 같은 식별자가 등장한다.
@@ -483,7 +484,9 @@ void main() {
       expect('_reads.postingReadiness'.allMatches(body).length, 1);
       expect('_reads.contractTemplates'.allMatches(body).length, 1);
       final seam = _codeOf('lib/screens/business_admin/admin_home_reads.dart');
-      expect('BusinessPostingReadiness.forBusinesses('.allMatches(seam).length, 1);
+      // [BUNDLE1] 사업장마다 묶음 원자료(fromBundleFacts) 또는 직접 읽기(forBusiness) — 매핑은 각각 한 곳.
+      expect('BusinessPostingReadiness.forBusiness('.allMatches(seam).length, 1);
+      expect('BusinessPostingReadiness.fromBundleFacts('.allMatches(seam).length, 1);
       expect('templateSvc.getTemplates'.allMatches(seam).length, 1);
       expect(body.contains('httpsCallable'), false);
     });

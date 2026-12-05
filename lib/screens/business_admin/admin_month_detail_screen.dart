@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../models/core/attendance_model.dart';
+import '../../presentation/presentation.dart';
 import '../../providers/user_provider.dart';
 import '../../services/admin_stats_service.dart';
 import '../../theme/app_colors.dart';
@@ -205,11 +206,9 @@ class _AdminMonthDetailScreenState extends State<AdminMonthDetailScreen> {
   // ─── Excel 내보내기 ──────────────────────────────────────────
 
   // [R7-PRE1A.1] 근로자번호를 넣고 성별·연락처를 뺀다.
-  //
   //   이 파일의 목적은 **월 근태 기록**이다. 사람을 구분할 수단이 이름뿐이라
   //   연락처가 사실상 식별자로 쓰이고 있었는데, 그건 PII 를 identity 로 쓰는
   //   모양이다. 번호가 그 일을 대신하면 연락처는 이 파일에 있을 이유가 없다.
-  //
   //   당일명단 PDF 의 연락처는 남긴다 — 그쪽은 현장에서 사람에게 전화하려고
   //   들고 다니는 문서다. 목적이 다른 파일을 같은 PII 정책으로 묶지 않는다.
   static final _excelHeaders = [
@@ -352,7 +351,7 @@ class _AdminMonthDetailScreenState extends State<AdminMonthDetailScreen> {
       }
       await file.writeAsBytes(bytes);
 
-      // [BUG-수정] Share 예외 발생 시에도 임시 파일이 반드시 삭제되도록 try-finally 적용 (D-H-1)
+      // Share 예외 발생 시에도 임시 파일이 반드시 삭제되도록 try-finally 적용 (D-H-1)
       try {
         await Share.shareXFiles([XFile(file.path)], subject: fileName);
       } finally {
@@ -396,7 +395,7 @@ class _AdminMonthDetailScreenState extends State<AdminMonthDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // [DESIGN-PATCH-2] GradientScaffold → AppPageScaffold — 관리자 정산 화면 flat admin 정렬
+    // GradientScaffold → AppPageScaffold — 관리자 정산 화면 flat admin 정렬
     // onRefresh 자동 버튼 제거 → AppBar refresh action + body RefreshIndicator 유지
     return AppPageScaffold(
       // [STATS-TO-ATTENDANCE.27] 사업장명까지 제목에 넣어 '2026년 10…' 로 잘렸다 — 제목은 기간만,
@@ -484,7 +483,6 @@ class _AdminMonthDetailScreenState extends State<AdminMonthDetailScreen> {
       );
     }
 
-    // [SECURITY-ADMIN-STATS-ATTENDANCE-COMPLETENESS 2026-09-05]
     // AVAILABLE + 0 records = genuine empty month (not a failure)
     if (data.attendanceStatsState == AttendanceStatsState.available &&
         data.totalAttendanceCount == 0) {
@@ -545,7 +543,6 @@ class _AdminMonthDetailScreenState extends State<AdminMonthDetailScreen> {
   // ─── 근태 요약 ────────────────────────────────────────────
 
   Widget _buildAttendanceSummary(MonthDetailData data) {
-    // [SECURITY-ADMIN-STATS-ATTENDANCE-COMPLETENESS 2026-09-05]
     // UNAVAILABLE: 출근 수치를 0으로 표시하면 관리자 오인 위험
     if (data.attendanceStatsState == AttendanceStatsState.unavailable) {
       return Container(
@@ -688,7 +685,7 @@ class _AdminMonthDetailScreenState extends State<AdminMonthDetailScreen> {
                     // [ADMIN-STATS-CLOSEOUT] 확정 근무가 있는데 합이 0원이면 '0원' — '-' 는 확정 근무가 없을 때만.
                     data.totalWage == 0 && data.settledCount > 0
                         ? '0원'
-                        : _fmtWageFull(data.totalWage),
+                        : Money.wonOrDash(data.totalWage, zeroAsDash: true),
                     style: ResponsiveHelper.bodyStyle(context)
                         .copyWith(fontWeight: FontWeight.bold),
                   ),
@@ -700,7 +697,7 @@ class _AdminMonthDetailScreenState extends State<AdminMonthDetailScreen> {
             ],
           ),
 
-          // 리뷰 요약 — [SECURITY-ADMIN-REVIEW-STATS-AGGREGATE 2026-09-05]
+          // 리뷰 요약 —
           // AVAILABLE: 기존 UI 유지 / SUPPRESSED·UNAVAILABLE: 인라인 텍스트 / NODATA: 숨김
           if (data.reviewStatsState == ReviewStatsState.available &&
               (data.avgRating > 0 ||
@@ -783,7 +780,6 @@ class _AdminMonthDetailScreenState extends State<AdminMonthDetailScreen> {
   // ─── 직원별 요약 ──────────────────────────────────────────
 
   Widget _buildWorkerSection(MonthDetailData data) {
-    // [SECURITY-ADMIN-STATS-ATTENDANCE-COMPLETENESS 2026-09-05]
     // UNAVAILABLE: 0명으로 표시하면 "이달 근무자 없음"으로 오인 위험
     if (data.attendanceStatsState == AttendanceStatsState.unavailable) {
       return Container(
@@ -917,23 +913,12 @@ class _AdminMonthDetailScreenState extends State<AdminMonthDetailScreen> {
         borderRadius: BorderRadius.circular(14),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
+            color: AppColors.shadow04,
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),
         ],
       );
-
-  String _fmtWageFull(int wage) {
-    if (wage == 0) return '-';
-    final s = wage.toString();
-    final buf = StringBuffer();
-    for (int i = 0; i < s.length; i++) {
-      if (i > 0 && (s.length - i) % 3 == 0) buf.write(',');
-      buf.write(s[i]);
-    }
-    return '$buf원';
-  }
 
   List<MapEntry<String, int>> _topTags(Map<String, int> freq, int n) {
     final entries = freq.entries.toList()

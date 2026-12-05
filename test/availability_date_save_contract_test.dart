@@ -17,12 +17,14 @@
 //   정하고, 가능일 선택 범위도 기기 날짜로 잘렸다. 서버는 KST day key 로
 //   자르므로 기기 시간대에 따라 **저장되지 않을 날짜를 열어 주게** 된다.
 //   이제 둘 다 KST 오늘을 쓴다.
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/worker_availability_model.dart';
+import 'package:ALfit/time/kst.dart';
 import 'package:ALfit/utils/format_helper.dart';
+
+import 'support/server_source.dart';
 
 /// KST day key — 기기 시간대와 무관하다.
 String _kstKey(DateTime instant) => WorkerAvailabilityModel.dateKeyFrom(instant);
@@ -133,8 +135,9 @@ void main() {
   });
 
   group('[DS-C] 화면이 같은 자를 쓴다', () {
+    // [R4-T2] 일정 화면은 본 파일 + _sections part 로 나뉘었다 — 나눈 화면은 합친 원문으로 읽는다.
     String src(String p) =>
-        File(p).readAsStringSync().replaceAll('\r\n', '\n');
+        readRepoSource(p).replaceAll('\r\n', '\n');
 
     test('DS-16 배너·달력·수정·payload 가 모두 유효 집합을 쓴다', () {
       final s = src('lib/screens/user/my_schedule_screen.dart');
@@ -178,11 +181,22 @@ void main() {
       final cal = src('lib/widgets/calendar/app_calendar.dart');
       expect(cal.contains('currentDay: today'), isTrue,
           reason: 'TableCalendar 기본값(DateTime.now)을 쓰면 기기 날짜가 된다');
-      expect(cal.contains('FormatHelper.toKstDate(DateTime.now())'), isTrue);
+      // [R3-T2] 지금은 공용 시계 AppClock.now()(운영 = DateTime.now() · 시험 고정 가능)를 읽는다 — 같은 KST 자.
+      // [R6 닫기 · J27] R6-B 가 두 달력의 오늘을 공용 장치 Kst.today()(= Kst.dayOf(AppClock.now())) 로 옮겼다.
+      //   FormatHelper.toKstDate 는 Kst.dayOf 위임이라 같은 값이다 — 아래에서 값으로도 같은지 확인한다.
+      expect(cal.contains('final today = Kst.today();'), isTrue);
 
       final sc = src('lib/widgets/calendar/schedule_calendar.dart');
-      expect(sc.contains('FormatHelper.toKstDate(DateTime.now())'), isTrue,
+      expect(sc.contains('final todayOnly = Kst.today();'), isTrue,
           reason: '선택 가능 범위도 서버와 같은 KST 기준이어야 한다');
+      // [R6 닫기 · J27] 달력 칸(civil 성분)은 Kst.dayOfCivil 로 근무일 키를 만든다 — 오늘 키와 같은 자로 비교.
+      expect(sc.contains('Kst.dayOfCivil(day)'), isTrue);
+      // [R6 닫기 · J27] Kst.today() 는 공용 시계의 KST 날짜(옛 식 FormatHelper.toKstDate(AppClock.now()))와 같은 값이다.
+      //   KST 자정 직전·직후(UTC 14:59 / 15:00) 두 시각에서 날짜가 넘어가는 경계까지 같다.
+      for (final now in [DateTime.utc(2026, 10, 13, 14, 59), DateTime.utc(2026, 10, 13, 15, 0)]) {
+        expect(Kst.today(now: now), FormatHelper.toKstDate(now));
+      }
+      expect(Kst.today(now: DateTime.utc(2026, 10, 13, 15, 0)), DateTime.utc(2026, 10, 14));
       // 주석 줄은 제외한다 — 설명문이 자기 자신을 잡는다.
       final scCode = sc
           .split('\n')
@@ -196,8 +210,7 @@ void main() {
 
   group('[DS-D] 조회 실패 보호가 유지된다', () {
     test('DS-21 유효 0일과 조회 실패는 다른 상태다', () {
-      final s = File('lib/screens/user/my_schedule_screen.dart')
-          .readAsStringSync()
+      final s = readRepoSource('lib/screens/user/my_schedule_screen.dart')
           .replaceAll('\r\n', '\n');
       // 직전 Phase 의 _AvailLoad 계약이 그대로 있다.
       expect(s.contains('_AvailLoad.loading'), isTrue);

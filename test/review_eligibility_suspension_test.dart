@@ -11,6 +11,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'package:ALfit/models/core/review_request_model.dart';
@@ -168,7 +169,7 @@ void main() {
 
     entries.forEach((relPath, label) {
       test('RER-C4 $label 이 보류를 확인한다', () {
-        final src = File(relPath).readAsStringSync();
+        final src = readAppSource(relPath); // [R2-T2] part 포함 읽기(알림 화면 분할 · 같은 글)
         expect(src.contains('isEligibilitySuspended'), isTrue,
             reason: '$relPath 에 보류 확인이 없다');
         expect(src.contains('eligibilitySuspendedMessage'), isTrue,
@@ -196,7 +197,8 @@ void main() {
           greaterThanOrEqualTo(2),
           reason: '관리자·지원자 두 작성 경로 모두에 선행 검사가 있어야 한다');
       // Rules 거부의 원인을 확인하는 경로도 양쪽에 있다.
-      expect("e.code == 'permission-denied'".allMatches(src).length, 2);
+      expect('e.code == ApiCode.permissionDenied'.allMatches(src).length, 1, reason: '[J15·J18] 두 경로가 공통 판정 rejectedWriteMessage 하나를 쓴다');
+      expect('rejectedWriteMessage(e, () => _isEligibilitySuspended(requestId))'.allMatches(src).length, 2);
     });
   });
 }

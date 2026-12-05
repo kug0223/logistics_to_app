@@ -6,10 +6,15 @@
 //
 //   이 파일은 서버 소스 계약을 고정한다 — 인가가 반올림보다 먼저 오고,
 //   인가의 기준은 약속 snapshot 이며, 관리자 경로는 별개라는 것.
+//
+//   [N8 · 대표 11-18 · 판정302] 하한을 근무일 당일 0시까지 넓혔다(같은 날 이른 출근은 기록 · 기준대로 반올림).
+//   하한 = srvCheckInAdmitFromMs = min(근무일 KST 0시, 약속 시작 − earlyWindow) — 전날로 넘어오는 punch 만 예전 경계.
+//   그래서 '약속 시작 − earlyWindow 이전 거절' 원문 핀을 공용 하한 helper 핀으로 좁혀 바꿨다(순서·권위·관리자 경로 핀은 그대로).
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _src() => File('functions/src/index.ts').readAsStringSync();
+String _src() => readRepoSource('functions/src/index.ts');
 
 /// 주석으로 시작하는 줄만 제거한다 (JSDoc 은 남는다).
 String _codeOf(String raw) => raw
@@ -36,10 +41,20 @@ void main() {
   final flat = _flat(code);
 
   group('TA-1 — 근로자 self check-in 에 시각 게이트가 있다', () {
-    test('TA-10 약속 시작 - earlyWindow 이전이면 거절한다', () {
-      expect(flat, contains('const admitFromMs = committedStartMs -'));
-      expect(flat, contains('admitRules.earlyWindow'));
+    test('TA-10 [N8] 하한(근무일 0시와 시작 − earlyWindow 중 이른 쪽) 이전이면 거절한다', () {
+      expect(flat, contains('const admitFromMs = srvCheckInAdmitFromMs(workDateMs, serverStartTime, serverRules);'));
       expect(flat, contains('if (Date.now() < admitFromMs)'));
+      // 예전 하한(시작 − earlyWindow 만)은 남지 않는다 — 당일 이른 출근을 막던 식
+      expect(flat.contains('const admitFromMs = committedStartMs -'), isFalse);
+      expect(flat.contains('admitRules.earlyWindow'), isFalse);
+    });
+
+    test('TA-10b [N8] 공용 하한 helper = min(근무일 KST 0시, 시작 − earlyWindow) · self·일괄 같은 식', () {
+      final h = _flat(_codeOf(_sliceOf(raw, 'function srvCheckInAdmitFromMs(', '/**')));
+      expect(h, contains('const windowFromMs = committedStartMs - _clampAttendanceRules(rules).earlyWindow! * 60000;'));
+      expect(h, contains('return Math.min(srvKstDayStartMs(workDateMs), windowFromMs);'));
+      final gate = _flat(_codeOf(_sliceOf(raw, 'async function srvBatchCheckInTimeGate(', 'function _processCheckin(')));
+      expect(gate, contains('const admitFromMs = srvCheckInAdmitFromMs(workDateMs, startTime, rules);'));
     });
 
     test('TA-11 거절은 domain rejection 이다 — INTERNAL/UNKNOWN 아님', () {
@@ -78,7 +93,7 @@ void main() {
     });
 
     test('TA-22 게이트는 반올림된 값이 아니라 raw 현재시각으로 판단한다', () {
-      final gate = _sliceOf(code, 'const admitRules', 'if (Date.now() < admitFromMs)');
+      final gate = _sliceOf(code, 'const admitFromMs', 'if (Date.now() < admitFromMs)');
       expect(gate, isNot(contains('_processCheckin')));
       expect(gate, isNot(contains('effectiveCheckIn')));
     });
@@ -135,7 +150,8 @@ void main() {
 
     test('TA-41 게이트는 worker 와 같은 약속 권위를 쓴다', () {
       expect(_flat(gCode), contains('await srvCommittedStartTime('));
-      expect(_flat(gCode), contains('_clampAttendanceRules(rules).earlyWindow'));
+      // [N8] earlyWindow 는 공용 하한 helper 안에서 읽는다(TA-10b).
+      expect(_flat(gCode), contains('srvCheckInAdmitFromMs(workDateMs, startTime, rules)'));
       expect(_flat(gCode), contains('if (checkInMs < admitFromMs) return "beforeCommittedWindow"'));
     });
 

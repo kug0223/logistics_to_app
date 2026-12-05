@@ -14,6 +14,7 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/models/core/attendance_model.dart';
+import 'support/server_source.dart';
 
 /// 주석을 걷어낸 코드만 본다. 마커가 주석에만 있으면 계약이 아니다.
 String _codeOf(String src) => src
@@ -106,10 +107,10 @@ void main() {
   late String client;
 
   setUpAll(() {
-    code = _codeOf(File('functions/src/index.ts').readAsStringSync());
-    client = _codeOf(File(
+    code = _codeOf(readRepoSource('functions/src/index.ts'));
+    client = _codeOf(readRepoSource(
       'lib/screens/business_admin/payroll/payroll_payment_dashboard_screen.dart',
-    ).readAsStringSync());
+    ));
   });
 
   // ───────────────────────────────────────────────────────────
@@ -286,7 +287,6 @@ void main() {
       //   (신뢰점수·근무통계의 "실제 근무였나"는 금액을 보지 않는 별개
       //    판정이다 — 같은 식으로 묶지 않는다.)
       for (final owner in <String>[
-        'export const callableGetNotTransferredCount',
         'export const callableRepairPayrollSummaries',
         'export const onAttendanceWageChanged',
       ]) {
@@ -342,15 +342,6 @@ void main() {
           reason: '지급일이 붙은 노쇼 0원이 Task 로 남으면 안 된다');
     });
 
-    test('P1-35 count callable 이 같은 판정을 쓴다', () {
-      final f = _fn(code, 'export const callableGetNotTransferredCount');
-      expect(f.contains('srvPayableForTransfer('), isTrue);
-      expect(f.contains('.count()'), isFalse,
-          reason: '집계 쿼리로는 두 필드를 같이 보는 판정을 할 수 없다');
-      expect(f.contains('return {count}'), isTrue,
-          reason: '단위는 그대로 attendance 문서 수다');
-    });
-
     test('P1-36 repair 가 트리거와 같은 식으로 제외한다', () {
       final f = _fn(code, 'export const callableRepairPayrollSummaries');
       expect(f.contains('srvIsNonPayableZero('), isTrue);
@@ -365,24 +356,13 @@ void main() {
       final around = code.substring(i - 400, i);
       expect(around.contains('srvIsNonPayableZero('), isTrue);
     });
-
-    test('P1-38 [.6-P3] count 권한이 급여 자격으로 올라갔다', () {
-      // .6-P1 때는 권한이 .6-P3 소관이라 membership-only 를 그대로 뒀다.
-      //   .6-P3 에서 canonical wage 자격으로 교체했고, population 은 그대로다.
-      final f = _fn(code, 'export const callableGetNotTransferredCount');
-      expect(f.contains('srvAssertWageAuthority('), isTrue);
-      expect(f.contains('assertBizAdmin(request.auth.uid, businessId)'),
-          isFalse);
-      expect(f.contains('srvPayableForTransfer('), isTrue,
-          reason: 'population 은 .6-P1 그대로다');
-    });
   });
 
   // ───────────────────────────────────────────────────────────
   group('P1-4x 클라이언트 배선', () {
     test('P1-40 모델이 canonical getter 를 노출하고 한 식에 위임한다', () {
       final m = _codeOf(
-          File('lib/models/core/attendance_model.dart').readAsStringSync());
+          readRepoSource('lib/models/core/attendance_model.dart'));
       expect(m.contains('bool get isNonPayableZero =>'), isTrue);
       expect(m.contains('bool get isPayableForTransfer =>'), isTrue);
       // 인스턴스 getter 는 static 판정에 위임한다 — 식이 두 벌이 되지 않게.
@@ -421,14 +401,14 @@ void main() {
     });
 
     test('P1-43 overview 월별 집계도 같은 식을 쓴다', () {
-      final ov = _codeOf(File(
+      final ov = _codeOf(readRepoSource(
         'lib/screens/business_admin/payroll/payroll_overview_screen.dart',
-      ).readAsStringSync());
+      ));
       // [PAYROLL-ANNUAL-READ.48] 월별 집계는 개요가 부르는 MonthLedgerCounts(payroll_month_ledger.dart)
       //   하나로 옮겼다 — 같은 식을 쓰는지는 그 파일에서, 개요가 그 계산을 쓰는지는 개요에서 본다.
-      final ledger = _codeOf(File(
+      final ledger = _codeOf(readRepoSource(
         'lib/screens/business_admin/payroll/payroll_month_ledger.dart',
-      ).readAsStringSync());
+      ));
       expect(ledger.contains('AttendanceModel.isNonPayableZeroOf('), isTrue);
       expect(ov.contains('MonthLedgerCounts.fromItems('), isTrue);
       expect(ov.contains('return loadMonthLedgers('), isTrue);

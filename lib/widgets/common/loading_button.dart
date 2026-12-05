@@ -126,7 +126,7 @@ class LoadingButton extends StatefulWidget {
       style: LoadingButtonStyle.elevated,
       icon: icon,
       backgroundColor: AppColors.success,
-      foregroundColor: Colors.white,
+      foregroundColor: AppColors.textOnDark,
       expand: expand,
       isLoading: isLoading,
       disabled: disabled,
@@ -150,7 +150,7 @@ class LoadingButton extends StatefulWidget {
       style: LoadingButtonStyle.elevated,
       icon: icon,
       backgroundColor: AppColors.error,
-      foregroundColor: Colors.white,
+      foregroundColor: AppColors.textOnDark,
       expand: expand,
       isLoading: isLoading,
       disabled: disabled,
@@ -259,7 +259,7 @@ class _LoadingButtonState extends State<LoadingButton> {
 
   Widget _buildElevatedButton(BuildContext context, ThemeData theme) {
     final bgColor = widget.backgroundColor ?? theme.primaryColor;
-    final fgColor = widget.foregroundColor ?? Colors.white;
+    final fgColor = widget.foregroundColor ?? AppColors.textOnDark;
 
     if (widget.icon != null) {
       return ElevatedButton.icon(
@@ -419,121 +419,5 @@ class _LoadingButtonState extends State<LoadingButton> {
         vertical: ResponsiveHelper.spacing(context, widget.verticalPadding ?? 8),
       ),
     );
-  }
-}
-
-/// 아이콘만 있는 로딩 버튼
-/// 
-/// 사용 예시:
-/// ```dart
-/// LoadingIconButton(
-///   icon: Icons.save,
-///   onPressed: () async {
-///     await saveData();
-///   },
-/// )
-/// ```
-class LoadingIconButton extends StatefulWidget {
-  final IconData icon;
-  final Future<void> Function()? onPressed;
-  final Color? color;
-  final Color? backgroundColor;
-  final double? size;
-  final bool? isLoading;
-  final bool disabled;
-  final String? tooltip;
-
-  const LoadingIconButton({
-    super.key,
-    required this.icon,
-    this.onPressed,
-    this.color,
-    this.backgroundColor,
-    this.size,
-    this.isLoading,
-    this.disabled = false,
-    this.tooltip,
-  });
-
-  @override
-  State<LoadingIconButton> createState() => _LoadingIconButtonState();
-}
-
-class _LoadingIconButtonState extends State<LoadingIconButton> {
-  bool _internalLoading = false;
-
-  bool get _isLoading => widget.isLoading ?? _internalLoading;
-  bool get _isDisabled => widget.disabled || widget.onPressed == null;
-
-  Future<void> _handlePressed() async {
-    if (_isLoading || _isDisabled) return;
-
-    setState(() => _internalLoading = true);
-
-    try {
-      await widget.onPressed?.call();
-    } finally {
-      if (mounted) {
-        setState(() => _internalLoading = false);
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final iconSize = widget.size ?? ResponsiveHelper.iconSize(context, 24);
-    final color = widget.color ?? theme.primaryColor;
-
-    Widget child;
-    
-    if (_isLoading) {
-      child = SizedBox(
-        width: iconSize,
-        height: iconSize,
-        child: CircularProgressIndicator(
-          strokeWidth: 2,
-          color: color,
-        ),
-      );
-    } else {
-      child = Icon(
-        widget.icon,
-        size: iconSize,
-        color: _isDisabled ? color.withValues(alpha: 0.5) : color,
-      );
-    }
-
-    Widget button;
-    
-    if (widget.backgroundColor != null) {
-      button = Material(
-        color: widget.backgroundColor,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          onTap: (_isLoading || _isDisabled) ? null : _handlePressed,
-          borderRadius: BorderRadius.circular(8),
-          child: Padding(
-            padding: EdgeInsets.all(ResponsiveHelper.spacing(context, 8)),
-            child: child,
-          ),
-        ),
-      );
-    } else {
-      button = IconButton(
-        onPressed: (_isLoading || _isDisabled) ? null : _handlePressed,
-        icon: child,
-        iconSize: iconSize,
-      );
-    }
-
-    if (widget.tooltip != null) {
-      return Tooltip(
-        message: widget.tooltip!,
-        child: button,
-      );
-    }
-
-    return button;
   }
 }

@@ -21,6 +21,7 @@ import '../models/core/business_model.dart';
 // [R7-PREDEVICE-STABILIZATION.1A] 고지의 사례 숫자는 계산 모듈에서 온다.
 //   순환 없음 — rounding_helper 는 이 파일을 모른다.
 import 'attendance_rounding_helper.dart';
+import '../time/time.dart';
 
 /// 근태·급여 기준 한 줄 — 라벨과 값.
 class AttendancePolicyLine {
@@ -219,12 +220,15 @@ AttendanceRuleGuide attendanceRuleGuide(
       _hhmm.hasMatch(endHHmm) &&
       startHHmm != endHHmm;
   // 날짜는 결과에 영향이 없다(분 단위 산술). 종료가 시작보다 이르면 다음 날 종료.
-  final day = DateTime(2026, 1, 1);
+  // [R6 J27] 고정 자리 날짜 = KST 근무일 키 · 계약 시각은 그 날 KST + HH:mm(instant) · 표시는 KST 벽시계.
+  final day = DateTime.utc(2026, 1, 1);
   final start = known ? contractStartAt(day, startHHmm) : null;
   final end = known ? contractEndAt(day, startHHmm, endHHmm) : null;
-  String hm(DateTime t) =>
-      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-  String endLabel(DateTime t) => t.day != day.day ? '다음 날 ${hm(t)}' : hm(t);
+  String hm(DateTime t) {
+    final w = Kst.wall(t);
+    return '${w.hour.toString().padLeft(2, '0')}:${w.minute.toString().padLeft(2, '0')}';
+  }
+  String endLabel(DateTime t) => Kst.dayOf(t) != day ? '다음 날 ${hm(t)}' : hm(t);
 
   AttendanceRuleExample inEx(int offset) {
     final at = start!.add(Duration(minutes: offset));

@@ -35,6 +35,16 @@ class DayStaffingRow {
   ///   그래서 이 술어를 이름으로 두고, 세는 쪽과 그리는 쪽이 같이 쓴다.
   bool get seedsGroup => !isClosed || inviteOpen;
 
+  /// [U304b-A] 홈 `오늘의 근무` 가 이 row 를 **업무 1건**으로 세는가.
+  ///
+  ///   홈 카드의 숫자는 `업무별 현황`(일자별 인력 현황 다이얼로그)이 본문에 그리는
+  ///   그룹과 같은 기준이어야 한다(대표 지적 · 판정304b §6 U304b-A). 다이얼로그는
+  ///   [seedsGroup] 인 row 와, 지원·확정 사람이 있어 그룹이 이미 선 row 를 그린다.
+  ///   그래서 종료된 단위라도 확정·대기 사람이 있으면 센다(유효 약속 보존 · 304 §3.1).
+  ///   종료됐고 사람도 초대 여지도 없는 단위만 세지 않는다 — 다이얼로그 본문에도 없다.
+  bool get countsAsDayUnit =>
+      seedsGroup || confirmedCount > 0 || pendingCount > 0;
+
   /// [INVITE-TERMINAL] 지금 이 단위에 **새 초대**를 보낼 수 있는가 — 서버가 읽은
   /// 시각 기준(근무 시작 전 · 초대 효력 종료 아님 · 단위 자리 있음).
   ///
@@ -68,7 +78,8 @@ class DayStaffingRow {
     required int workUnitCount,
   }) {
     if (rowsUnknown) return dateLabel;
-    if (postingIds.isEmpty || workUnitCount == 0) return dateLabel;
+    // [BUNDLE1 · 다중 사업장] 확인된 0 도 같은 자리에 적는다 — 사업장을 바꾸면 머리 줄이 사라져 '못 읽었는지/없는지'
+    //   구별이 안 되고 화면 높이가 흔들렸다(실측 사업장 B). 못 읽은 경우(rowsUnknown)만 날짜만 남긴다.
     return '$dateLabel · 공고 ${postingIds.length}개 · 업무 $workUnitCount개';
   }
 
@@ -77,7 +88,7 @@ class DayStaffingRow {
   /// 장기에는 슬롯이라는 개념이 없어 [slotId]가 빈 문자열이다. 그것은
   /// "식별할 수 없다"가 아니라 "그런 것이 존재하지 않는다"는 뜻이다.
   ///
-  /// ── [R7-P1R.1 RESIDUAL-B] 장기의 canonical identity ────────────────
+  /// ── 장기의 canonical identity ────────────────
   ///
   /// R7-P1R 보고서는 `CONTRACT = toId × wdId`라고 적었다. **틀렸다.**
   ///

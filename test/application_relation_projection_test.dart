@@ -515,13 +515,14 @@ void main() {
       expect(findVisibleText('선택'), findsNothing);
     });
 
-    testWidgets('ARP-32 INVITED 업무는 초대 확인으로 보여준다', (tester) async {
+    testWidgets('ARP-32 INVITED 업무는 근무 초대로 보여준다', (tester) async {
       await _pump(
         tester,
         details: [_wd(wdId: 'wdA')],
         myApps: [_app(status: AppStatus.invited, wdId: 'wdA')],
       );
-      expect(find.text('초대 확인'), findsOneWidget,
+      // [R6-B J31 · A7 §5] 상태 이름 = 상태 표(의도된 기대 변경) — '초대 확인' → 근로자 표 '근무 초대'(A7 §5-8)
+      expect(find.text('근무 초대'), findsOneWidget,
           reason: '초대는 지원완료와 다른 사건이다');
       expect(findVisibleText('선택'), findsNothing,
           reason: '서버가 초대받은 근무의 재지원을 막는다');
@@ -826,13 +827,14 @@ void main() {
           reason: '이미 지원한 업무에 지원 CTA 를 주지 않는다');
     });
 
-    testWidgets('ARP-52 INVITED → 지원 버튼 없음 + 초대 확인', (tester) async {
+    testWidgets('ARP-52 INVITED → 지원 버튼 없음 + 근무 초대', (tester) async {
       await pumpDialog(
         tester,
         works: [_wd(wdId: 'wdA')],
         myApps: [_app(status: AppStatus.invited, wdId: 'wdA')],
       );
-      expect(find.text('초대 확인'), findsWidgets,
+      // [R6-B J31 · A7 §5] 상태 이름 = 상태 표(의도된 기대 변경) — '초대 확인' → 근로자 표 '근무 초대'(A7 §5-8)
+      expect(find.text('근무 초대'), findsWidgets,
           reason: '초대는 수락·거절로 답하는 사건이다');
       expect(find.widgetWithText(InkWell, '지원'), findsNothing,
           reason: '서버가 초대받은 근무의 재지원을 막는다');

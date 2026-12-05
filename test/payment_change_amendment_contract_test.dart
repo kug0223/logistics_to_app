@@ -8,8 +8,9 @@
 //   원래 약속은 덮지 않는다. 승인된 요청이 그 위에 얹히는 수정이다.
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _src() => File('functions/src/index.ts').readAsStringSync();
+String _src() => readRepoSource('functions/src/index.ts');
 
 /// 주석으로 시작하는 줄만 제거한다 (JSDoc 은 남는다).
 String _codeOf(String raw) => raw
@@ -153,7 +154,8 @@ void main() {
     test('PA-61 승인 permission 은 canManageWage 그대로다', () {
       final ap = _sliceOf(raw, 'export const callableApprovePaymentChangeRequest = onCall(',
           'export const callableRejectPaymentChangeRequest');
-      expect(_flat(_codeOf(ap)), contains('memberPerms.canManageWage !== true'));
+      // [R6-T2 J01] 관계 + canManageWage = 공용 인가 한 줄.
+      expect(_flat(_codeOf(ap)), contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageWage"});'));
     });
 
     test('PA-62 REJECTED 경로는 손대지 않았다', () {

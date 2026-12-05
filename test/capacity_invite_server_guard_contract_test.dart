@@ -11,8 +11,9 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _src(String p) => File(p).readAsStringSync().replaceAll('\r\n', '\n');
+String _src(String p) => readRepoSource(p).replaceAll('\r\n', '\n');
 
 String _slice(String src, String start, String end) {
   final i = src.indexOf(start);

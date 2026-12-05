@@ -19,14 +19,15 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/services/business_posting_readiness.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), isTrue, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync().replaceAll('\r\n', '\n');
+  return readRepoSource(p).replaceAll('\r\n', '\n');
 }
 
-String _fns() => File('functions/src/index.ts').readAsStringSync();
+String _fns() => readRepoSource('functions/src/index.ts');
 
 /// 다섯 축을 모두 갖춘 사업장.
 BusinessPostingReadiness _ready({
@@ -184,7 +185,8 @@ void main() {
       final s = _src('lib/services/firestore/business_firestore.dart');
       final i = s.indexOf('Future<bool> deleteBusinessWorkType(');
       expect(i, greaterThan(-1));
-      final body = s.substring(i, i + 1800);
+      // [A0 2026-12-03] 뒤쪽 안 쓰는 메서드 삭제로 파일이 짧아졌다 — 창을 파일 끝에서 자른다.
+      final body = s.substring(i, (i + 1800).clamp(0, s.length));
       expect(body.contains(".update({'isActive': false})"), isTrue);
       expect(body.contains('.delete()'), isFalse,
           reason: '문서를 지우면 과거 공고·지원의 업무 참조가 끊긴다');

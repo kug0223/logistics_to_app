@@ -21,11 +21,12 @@ import 'package:ALfit/models/core/employment_contract_model.dart';
 import 'package:ALfit/screens/contract/contract_pdf_builder.dart';
 import 'package:ALfit/utils/attendance_policy_disclosure.dart';
 import 'package:ALfit/widgets/common/common_widgets.dart';
+import 'support/server_source.dart';
 
 String _read(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 AttendanceRules _rules({int unit = 30, int grace = 5}) =>

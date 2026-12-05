@@ -15,32 +15,7 @@ class WorkTypeIcon {
     final iconColor = color ??
         (workType.color != null
             ? FormatHelper.parseColor(workType.color!)
-            : Colors.white);
-
-    if (workType.icon.isEmpty) {
-      return Text(
-        workType.name.isNotEmpty ? workType.name.characters.first : '?',
-        style: TextStyle(
-          color: iconColor,
-          fontSize: size,
-          fontWeight: FontWeight.bold,
-        ),
-      );
-    }
-
-    return buildFromString(workType.icon, color: iconColor, size: size);
-  }
-
-  /// 아이콘 또는 이모지를 렌더링 (작은 사이즈 - 드롭다운용)
-  static Widget buildSmall(
-    BusinessWorkTypeModel workType, {
-    Color? color,
-    double size = 16,
-  }) {
-    final iconColor = color ??
-        (workType.color != null
-            ? FormatHelper.parseColor(workType.color!)
-            : Colors.white);
+            : AppColors.textOnDark);
 
     if (workType.icon.isEmpty) {
       return Text(
@@ -59,7 +34,7 @@ class WorkTypeIcon {
   /// 문자열로부터 아이콘 렌더링 (공통)
   static Widget buildFromString(
     String iconString, {
-    Color color = Colors.white,
+    Color color = AppColors.textOnDark,
     double size = 20,
   }) {
     // 이모지 체크 (유니코드 범위)
@@ -163,7 +138,7 @@ class WorkTypeIcon {
           iconString,
           color: iconColor != null
               ? FormatHelper.parseColor(iconColor)
-              : Colors.white,
+              : AppColors.textOnDark,
           size: size,
         ),
       ),

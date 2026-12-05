@@ -47,7 +47,7 @@ class NotificationBadge extends StatelessWidget {
                 ? '읽지 않은 알림 ${count > 99 ? 99 : count}건 이상'
                 : '읽지 않은 알림 $count건';
         final style = TextStyle(
-          color: Colors.white,
+          color: AppColors.textOnDark,
           fontSize: ResponsiveHelper.tinyStyle(context).fontSize,
           fontWeight: FontWeight.bold,
         );

@@ -22,13 +22,14 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/application_model.dart';
+import 'support/server_source.dart';
 
 const _cfPath = 'functions/src/index.ts';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 /// 주석 줄을 지운 본문. 마커는 주석이 아니라 **코드**여야 한다.
@@ -274,13 +275,15 @@ void main() {
 
     test('05-b 날짜 문자열은 KST에서 만든다', () {
       final ci = _after(cf, 'export const callableCheckIn', 25000);
-      expect(ci.contains('const KST_OFFSET_MS = 9 * 60 * 60 * 1000;'), true);
-      expect(
-        ci.contains('const workDateKST = new Date(workDateMs + KST_OFFSET_MS);'),
-        true,
-      );
+      // [R3-T2] 손 계산(+9h 뒤 getUTC* 로 YYYYMMDD)이 공용 장치 kstYmdCompact(common/kst.ts)로 — 같은 식.
+      expect(ci.contains('const dateStr = kstYmdCompact(workDateMs);'), true);
+      final kst = File('functions/src/common/kst.ts').readAsStringSync();
+      // [R5-T2] 옛 common/time.ts 는 common/kst.ts 에 그대로 흡수됐다(선언 글자 그대로).
+      expect(kst.contains('const SRV_KST_MS = 9 * 3600 * 1000;'), true);
+      expect(kst.contains('const k = new Date(srvInstantMs(t) + SRV_KST_MS);'), true);
       // getUTC*()로 KST 구성요소를 읽는다 — 서버 로컬 타임존에 의존하지 않는다.
-      expect(ci.contains('workDateKST.getUTCFullYear()'), true);
+      expect(kst.contains('return {year: k.getUTCFullYear(), month: k.getUTCMonth() + 1, day: k.getUTCDate(),'), true);
+      expect(kst.contains(r'return `${w.year}${srvKstPad2(w.month)}${srvKstPad2(w.day)}`;'), true);
     });
 
     test('05-c 중복 출근은 거절된다', () {
@@ -467,7 +470,8 @@ void main() {
 
     test('09-b 마감된 공고가 기존 지원서를 건드리지 않는다', () {
       // FULL/CLOSED는 모집 상태다 — 이미 선 약속을 끝내지 않는다.
-      final c = _after(cf, 'export const callableCloseTOManually', 4000);
+      // [R4-T2] 4000자 창이 함수 끝(`\n);`)을 넘어 다음 원문 파일(합친 서버 원문)까지 먹지 않게 함수 끝에서 자른다.
+      final c = _after(cf, 'export const callableCloseTOManually', 4000).split('\n);').first;
       expect(c.contains('isManualClosed: true'), true);
       expect(c.contains('status: "CLOSED"'), true);
       // applications를 건드리는 write가 이 callable 안에 없다.

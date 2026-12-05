@@ -34,7 +34,10 @@ class PostingQuotaSummaryBar extends StatelessWidget {
   /// 화면 읽기용 한 문장 — 숫자·남은 수·공용 범위를 한 번에 읽는다.
   @visibleForTesting
   static String sentenceOf(PostingQuotaScope s, {bool withShared = true}) {
-    final head = '진행 중 공고 ${s.used} / ${s.limit}개';
+    // 이 숫자는 서버 한도 모집단(소유자 전체 · 모집 중 + 인원이 모두 찬 공고)이다.
+    //   같은 화면의 '진행중 (N)' 탭은 렌더 카드 수(인원이 찬 공고는 마감됨 탭)라 모집단이 다르다 —
+    //   같은 말 '진행 중' 으로 두 숫자를 부르지 않는다. 기준은 ⓘ 안내(포함/제외)가 말한다.
+    final head = '공고 한도 ${s.used} / ${s.limit}개';
     final String tail;
     if (s.isOverLimit) {
       tail = '한도가 낮아져 새 공고는 등록할 수 없어요';

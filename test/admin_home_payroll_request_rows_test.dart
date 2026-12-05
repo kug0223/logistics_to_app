@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
+import 'support/perm_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // AH-V2-02A EXISTING-PENDING-ROWS-CONNECTION
@@ -21,7 +23,8 @@ const _readsPath = 'lib/screens/business_admin/admin_home_reads.dart';
 const _dtoPath = 'lib/models/ui/admin_home_summary_model.dart';
 const _indexPath = 'functions/src/index.ts';
 
-String _src(String path) => File(path).readAsStringSync();
+// [R6-T2] 관리자 홈 게이트는 Perm 꼴 → 옛 원문 꼴로 보이게(perm_source.homeGateView · 플래그 대응 확인 포함).
+String _src(String path) => homeGateView(path, readRepoSource(path));
 
 /// 주석 줄을 제거한 사본. 설명 주석이 배선 스캔에 잡히는 것을 막는다.
 String _codeOf(String body) => body
@@ -362,7 +365,7 @@ void main() {
       //   집합 크기 3 · 순서 단언은 그대로 — 이름만 정본으로 바뀌었다.
       expect(titles, {'오늘의 근무', '다가오는 근무', '처리할 일'},
           reason: '섹션이 늘거나 줄지 않았다');
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     // [AH-V2-03 갱신] 향후 7일 empty copy는 두 상태로 분리됐다.
     // AH-V2-02A가 staffing을 건드리지 않았다는 사실은 유효하다.
@@ -373,12 +376,12 @@ void main() {
       expect(home.contains('향후 인력 현황을 불러오지 못했어요'), isTrue);
       expect(home.contains('처리할 업무가 없어요'), isTrue);
       expect(home.contains('인력 정보를 불러오지 못했어요'), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('AH-V2-01의 ERROR≠ZERO 배선이 유지된다', () {
       expect(home.contains('businessesByIds: svc.getBusinessesByIdsOrThrow'), isTrue);
       final att = _bodyOf(home, 'Future<void> _loadTodayAttendance(');
       expect(att.contains('_todayCheckedIn      = null'), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
   });
 }

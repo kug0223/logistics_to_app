@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 /// [R8 O05] 후보 조회가 `invalid-argument` 로 거절될 때 화면이 하는 일.
 ///
@@ -14,7 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 ///   눌러도 안 되는 버튼은 무한 재시도가 된다. 서버가 준 구체적인 안내를
 ///   일반 문구로 덮지도 않는다.
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readRepoSource(p);
 String _codeOf(String b) => b
     .split('\n')
     .where((l) => !l.trimLeft().startsWith('//') && !l.trimLeft().startsWith('*'))

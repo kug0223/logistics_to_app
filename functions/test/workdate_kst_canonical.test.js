@@ -27,12 +27,12 @@
 //   ② 정규화 **식 자체의 성질**을 같은 구현으로 고정한다. 실제 배포본의
 //   런타임 동작은 DEV 배포 후 별도 검증 대상이다(이번 Phase 범위 밖).
 'use strict';
+const {readServerSource, readServerLib} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const SRC = fs.readFileSync(
-    path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+const SRC = readServerSource();
 
 /** 주석을 뺀 코드 — 설명문이 자기 자신을 잡지 않도록. */
 const CODE = SRC.split('\n')
@@ -52,8 +52,7 @@ const KST_MS = 9 * 3600 * 1000;
  *   코드 자체다.
  */
 function loadProductionHelper() {
-  const lib = fs.readFileSync(
-      path.join(__dirname, '..', 'lib', 'index.js'), 'utf8');
+  const lib = readServerLib();
   const konst = lib.match(/const SRV_KST_MS = [^;]+;/);
   const fn = lib.match(/function srvKstDayStartMs\(ms\) \{[\s\S]*?\n\}/);
   assert.ok(konst, 'lib/index.js 에서 SRV_KST_MS 를 찾지 못했다');

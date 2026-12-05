@@ -24,7 +24,6 @@ import 'package:ALfit/screens/super_admin/review_tags_settings_screen.dart';
 import 'package:ALfit/screens/super_admin/to_limit_settings_screen.dart';
 import 'package:ALfit/screens/super_admin/system_settings_screen.dart';
 import 'package:ALfit/widgets/common/app_page_scaffold.dart';
-import 'package:ALfit/widgets/common/gradient_scaffold.dart';
 
 /// [R7-P1-6 P16-M·P16-A] 관리자 shell 전환을 **실제 위젯으로** 확인한다.
 ///
@@ -92,13 +91,7 @@ class _RoleProvider extends UserProvider {
   @override
   bool get subAdminPermissionsLoaded => true;
 
-  @override
-  PermissionCheck checkCurrentBusiness(
-          bool Function(MemberPermissions p) check) =>
-      PermissionCheck.allowed;
 
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
 }
 
 Future<void> _pump(
@@ -172,7 +165,6 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.byType(AppPageScaffold), findsOneWidget);
-    expect(find.byType(GradientScaffold), findsNothing);
     expect(findVisibleText('관리'), findsWidgets);
     // 프로필 블록이 사라지지 않았다 — body 최상단 카드로 내려왔다.
     expect(findVisibleText('김의관'), findsWidgets);
@@ -186,7 +178,6 @@ void main() {
     // [R7-P3-4] 갱신. 예전에는 지원자 경로가 그라디언트로 남아 있어야 PASS 였다.
     //   P3-4 에서 지원자 경로도 flat 으로 옮겼으므로 기대값을 새 사실로 바꾼다.
     //   역할 차이는 사라지지 않았다 — 제목·우상단 액션·계약 바가 갈린다(SHU-5/6).
-    expect(find.byType(GradientScaffold), findsNothing);
     expect(find.byType(AppPageScaffold), findsOneWidget);
     expect(findVisibleText('설정'), findsWidgets);
   });
@@ -230,7 +221,6 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.byType(AppPageScaffold), findsOneWidget);
-    expect(find.byType(GradientScaffold), findsNothing);
     expect(findVisibleText('시스템 설정'), findsWidgets);
   });
 
@@ -323,7 +313,6 @@ testWidgets('ACM-4 정상 0건은 실패와 다른 문구다', (tester) async {
       tester.takeException(); // 각 화면의 자체 조회 실패는 대상이 아니다
 
       expect(find.byType(AppPageScaffold), findsOneWidget, reason: entry.key);
-      expect(find.byType(GradientScaffold), findsNothing, reason: entry.key);
       expect(find.byType(TabBar), findsOneWidget, reason: entry.key);
 
       // 흰 라벨을 밝은 배경에 그대로 두지 않았다.
@@ -365,7 +354,6 @@ testWidgets('ACM-4 정상 0건은 실패와 다른 문구다', (tester) async {
       tester.takeException();
 
       expect(find.byType(AppPageScaffold), findsOneWidget, reason: entry.key);
-      expect(find.byType(GradientScaffold), findsNothing, reason: entry.key);
       // 헤더가 그려 주던 새로고침이 actions 로 옮겨져 **여전히 접근 가능**하다.
       expect(find.byIcon(Icons.refresh_rounded), findsOneWidget, reason: entry.key);
       await tester.tap(find.byIcon(Icons.refresh_rounded));

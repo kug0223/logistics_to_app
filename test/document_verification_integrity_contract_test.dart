@@ -25,11 +25,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/users_create_rule.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -277,8 +278,11 @@ void main() {
 
   group('R0 — 사람의 판정', () {
     test('검토는 SUPER_ADMIN만', () {
-      expect(review, contains('!== "SUPER_ADMIN"'));
-      expect(review, contains('문서 검토 권한이 없습니다'));
+      // [R2-T2] 공용 장치 requireSuperAdmin(uid, 거절 문구) — 장치 본문이 role === "SUPER_ADMIN" 아니면 permission-denied.
+      expect(review, contains('await requireSuperAdmin(reviewerUid, "문서 검토 권한이 없습니다.");'));
+      final guard = File('functions/src/common/guard.ts').readAsStringSync();
+      expect(guard, contains('return callerData?.role === "SUPER_ADMIN";'));
+      expect(guard, contains('if (!isSuperAdmin(data)) throw new HttpsError("permission-denied", deniedMessage);'));
     });
 
     test('반려·재등록 요구는 지원 자격도 내린다', () {

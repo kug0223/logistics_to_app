@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/utils/format_helper.dart';
+import 'support/app_source.dart';
 
 /// [R7-P1-3] 당일명단이 다루는 **날짜 하나**의 계약.
 ///
@@ -24,7 +25,7 @@ import 'package:ALfit/utils/format_helper.dart';
 ///   만들어 낼 instant 를 그대로 구성한다). B 군은 화면이 한 번만 정규화하는
 ///   계약을 소스에서 고정한다 — 실행 증거와 소스 계약을 섞지 않는다.
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readAppSource(p);
 
 const _dialog = 'lib/screens/business_admin/dialogs/attendance_status_dialog.dart';
 
@@ -102,7 +103,9 @@ void main() {
     test('B-1 정규화 필드가 있고, 성분을 KST 달력일로 못박는다', () {
       // [P13-W] 성분→키 변환을 `FormatHelper` 로 옮겼다(같은 규칙을 근무 탭도 쓴다).
       expect(code.contains('FormatHelper.kstDayKeyOfCivil(widget.date)'), isTrue);
-      expect(code.contains('DateTime get _todayKst => FormatHelper.toKstDate(DateTime.now());'),
+      // [R3-T1] DateTime.now → AppClock.now(같은 '지금' · 시험 고정 가능).
+      expect(code.contains('DateTime get _todayKst => FormatHelper.toKstDate(DateTime.now());') ||
+              code.contains('DateTime get _todayKst => FormatHelper.toKstDate(AppClock.now());'),
           isTrue);
     });
 

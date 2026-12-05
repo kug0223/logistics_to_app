@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import '../models/core/insurance_rate_model.dart';
+import '../time/time.dart';
 
 /// [.59] 저장 직전 서버값이 화면을 연 뒤 바뀌었다.
 class InsuranceRatesChangedException implements Exception {
@@ -58,7 +59,7 @@ class InsuranceRateService {
       }
       debugPrint('⚠️ 보험료율 Firestore 데이터 없음, 로컬 백업 사용');
       return true;
-    } catch (e) {
+    } catch (e) { // err-ok: J14 실패 = false 반환(호출부가 실패를 안다) + 로컬 백업 요율 — 기존 정책 유지(판정 A · 새 강화 0)
       debugPrint('⚠️ 보험료율 로드 실패, 로컬 백업 사용: $e');
       return false;
     }
@@ -90,7 +91,7 @@ class InsuranceRateService {
   }
 
   /// 현재 연도 보험료율
-  static InsuranceRateModel get current => getRates(DateTime.now().year);
+  static InsuranceRateModel get current => getRates(AppClock.now().year);
 
   /// 슈퍼관리자: 연도별 보험료율 저장
   ///
@@ -121,16 +122,6 @@ class InsuranceRateService {
     debugPrint('✅ ${rates.year}년 보험료율 저장 완료');
   }
 
-  /// 슈퍼관리자: 저장된 모든 연도 목록 (캐시 기준)
-  static List<int> get cachedYears {
-    final years = <int>{
-      ..._localDefaults.keys,
-      ...?_cached?.keys,
-    }.toList()
-      ..sort((a, b) => b.compareTo(a));
-    return years;
-  }
-
   /// [.59] 슈퍼관리자 설정 화면용 — **서버에 저장된 연도만** 돌려준다. 읽기 실패는 던진다.
   ///   [fetchAll] 은 실패하면 내장값을 돌려줘서, 화면이 내장값을 저장값처럼 보이고 그대로 저장할 수 있었다.
   static Future<Map<int, InsuranceRateModel>> fetchStored() async {
@@ -151,33 +142,4 @@ class InsuranceRateService {
   /// 앱 내장 기본값(연도별). 설정 화면이 '저장값 없음' 을 알리며 보여 준다.
   static Map<int, InsuranceRateModel> get builtinDefaults => Map.unmodifiable(_localDefaults);
 
-  /// 슈퍼관리자: Firestore에서 전체 연도 데이터 조회 (설정 화면용)
-  static Future<Map<int, InsuranceRateModel>> fetchAll() async {
-    try {
-      final doc = await FirebaseFirestore.instance
-          .collection(_collection)
-          .doc(_doc)
-          .get();
-
-      final result = Map<int, InsuranceRateModel>.from(_localDefaults);
-
-      if (doc.exists) {
-        final raw = doc.data()?[_field];
-        if (raw is Map) {
-          raw.forEach((key, value) {
-            final year = int.tryParse(key.toString());
-            if (year != null && value is Map) {
-              result[year] = InsuranceRateModel.fromMap(
-                Map<String, dynamic>.from(value),
-              );
-            }
-          });
-        }
-      }
-      return result;
-    } catch (e) {
-      debugPrint('⚠️ 보험료율 전체 조회 실패: $e');
-      return Map<int, InsuranceRateModel>.from(_localDefaults);
-    }
-  }
 }

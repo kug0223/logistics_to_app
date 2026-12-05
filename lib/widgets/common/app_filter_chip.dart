@@ -98,7 +98,7 @@ class AppFilterChip extends StatelessWidget {
                   '${count!}',
                   style: ResponsiveHelper.tinyStyle(
                     context,
-                    color: Colors.white,
+                    color: AppColors.textOnDark,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -112,7 +112,7 @@ class AppFilterChip extends StatelessWidget {
 
   Widget _buildSolid(BuildContext context, Color activeColor) {
     final bgColor = isSelected ? activeColor : Theme.of(context).cardColor;
-    final contentColor = isSelected ? Colors.white : AppColors.grey500;
+    final contentColor = isSelected ? AppColors.textOnDark : AppColors.grey500;
     final hasTrailing = isSelected && onClear != null;
 
     return GestureDetector(

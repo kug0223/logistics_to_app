@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../models/core/attendance_model.dart';
 import '../../providers/user_provider.dart';
+import '../../permissions/admin_permissions.dart';
 import '../../services/admin_stats_service.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/format_helper.dart';
@@ -12,7 +13,7 @@ import '../../utils/toast_helper.dart';
 import '../../widgets/common/app_empty_state.dart';
 import '../../widgets/common/app_page_scaffold.dart';
 import '../../widgets/common/loading_widget.dart';
-import 'dialogs/attendance_status_dialog.dart';
+import '../../business_scope/admin_scoped_dialogs.dart';
 
 /// [STATS-TO-ATTENDANCE.27] 통계에서 본 숫자의 **바로 그 근무들**.
 ///
@@ -151,9 +152,7 @@ class _StatsAttendanceListScreenState extends State<StatsAttendanceListScreen> {
       return;
     }
     // 통계는 급여 권한으로 열렸다. 근태 화면은 근무자 관리 권한이 따로 필요하다 — 새로 주지 않는다.
-    final access = context
-        .read<UserProvider>()
-        .checkForBusiness(r.businessId, (p) => p.canManageWorkers);
+    final access = AdminPermissions.fromUserProvider(context.read<UserProvider>()).check(Perm.manageWorkers, r.businessId); // [R6 J25] 사장 목록 밖 = 모름 · 읽기 실패 = 확인 실패
     if (access != PermissionCheck.allowed) {
       ToastHelper.showWarning(access == PermissionCheck.denied
           ? '이 사업장의 근태 관리 권한이 없어요'
@@ -163,15 +162,12 @@ class _StatsAttendanceListScreenState extends State<StatsAttendanceListScreen> {
     final open = widget.debugOpenAttendance;
     final Future<bool?> pending = open != null
         ? open(r)
-        : showDialog<bool>(
-            context: context,
-            barrierDismissible: false,
-            builder: (_) => AttendanceStatusDialog(
-              date: FormatHelper.toKstDate(r.workDate),
-              businessIds: [r.businessId],
-              initialBusinessId: r.businessId,
-              initialApplicationId: r.applicationId,
-            ),
+        : AdminScopedDialogs.openAttendance(
+            context,
+            date: FormatHelper.toKstDate(r.workDate),
+            targetBusinessId: r.businessId,
+            businessIds: [r.businessId],
+            applicationId: r.applicationId,
           );
     final changed = await pending;
     if (!mounted || changed != true) return; // 취소·변경 없음 — 다시 읽지 않는다.
@@ -295,7 +291,7 @@ class _StatsAttendanceListScreenState extends State<StatsAttendanceListScreen> {
       info?.name ?? '이름 확인 불가',
       if (info?.personNo != null) info!.personNo!,
     ].join(' · ');
-    // [DU427 · DU428] 머리줄은 날짜(요일 포함)와 업무명을 Wrap 의 따로 항목으로 둔다 — 장식 '·' 없이(다음 줄이 '·' 로 시작하지 않고
+    // 머리줄은 날짜(요일 포함)와 업무명을 Wrap 의 따로 항목으로 둔다 — 장식 '·' 없이(다음 줄이 '·' 로 시작하지 않고
     //   '10/5 / (월)' 처럼 날짜가 갈리지 않게). 시각 줄은 구분점 뒤 · 낱말 사이에서만 줄을 바꾼다. 화면 읽기는 원문.
     final date = FormatHelper.formatDate(r.workDate);
     final timesLine = _multiBusiness.length > 1 ? '$times · ${r.businessName}' : times;
@@ -391,7 +387,7 @@ class _StatsAttendanceListScreenState extends State<StatsAttendanceListScreen> {
     );
   }
 
-  // [DU425 · DU426 · DU427] 상태 칩 글자는 같은 상태의 Bg 토큰 바탕(_statusBg) 위 12px 굵은 글자다 — 글자는 진한 짝(warningDark · textSecondary · errorDark),
+  // 상태 칩 글자는 같은 상태의 Bg 토큰 바탕(_statusBg) 위 12px 굵은 글자다 — 글자는 진한 짝(warningDark · textSecondary · errorDark),
   //   확인 필요는 purple(약 5.1:1 · 통계 · 월 상세 배지와 같은 색). 막대 · 범례 점 같은 채움은 기본색 그대로다. 분류 · 의미 · 문구는 그대로다.
   Color _statusColor(AttendanceModel r) {
     switch (AdminStatsService.bucketOf(r)) {

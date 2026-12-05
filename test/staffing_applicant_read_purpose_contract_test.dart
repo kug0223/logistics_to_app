@@ -20,8 +20,9 @@
 
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readRepoSource(p);
 
 String _codeOf(String dart) => dart
     .split('\n')
@@ -85,9 +86,12 @@ void main() {
 
     test('SAP-C owner / adminIds / SUPER_ADMIN 은 통과한다', () {
       final full = _slice(getApps, 'const appsIsFullAccess =', 'if (!appsIsFullAccess)');
-      expect(full, contains('"SUPER_ADMIN"'));
-      expect(full, contains('appsAdminIds.includes(callerUid)'));
-      expect(full, contains('appsOwnerId === callerUid'));
+      // [R4-T2] 전체 접근 = 공용 장치 srvBizRelationOf(슈퍼관리자 · 소유자 · adminIds) !== null — 같은 셋.
+      expect(full, contains('srvBizRelationOf(callerUid, appsCallerData, appsBizData) !== null'));
+      final guard = File('functions/src/common/guard.ts').readAsStringSync();
+      expect(guard, contains('if (callerData?.role === "SUPER_ADMIN") return "superAdmin";'));
+      expect(guard, contains('if (bizData?.ownerId === callerUid) return "owner";'));
+      expect(guard, contains('if (adminIds.includes(callerUid)) return "admin";'));
     });
 
     test('SAP-D/E membership 을 먼저 확인한다', () {
@@ -134,7 +138,7 @@ void main() {
       expect(loader, contains('_reads.applications('));
       expect(loader, contains('slotId: widget.toItem.slot?.id,'));
       expect(loader, contains('purpose: FirestoreService.purposeApplicantReview,'));
-      final reads = File('lib/screens/business_admin/dialogs/work_applicants_reads.dart').readAsStringSync();
+      final reads = readRepoSource('lib/screens/business_admin/dialogs/work_applicants_reads.dart');
       expect(reads, contains('getApplicationsBySlotId('));
       expect(reads, contains('getApplicationsByTOId('));
       expect('purpose: purpose'.allMatches(reads).length, greaterThanOrEqualTo(2),

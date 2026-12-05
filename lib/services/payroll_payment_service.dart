@@ -24,13 +24,16 @@ import '../models/core/interim_settlement_request_model.dart';
 import '../utils/format_helper.dart';
 import '../utils/payroll_due_scope.dart';
 import '../utils/server_reject_codes.dart';
+import 'read_bundle_hub.dart';
+import '../time/time.dart';
+import '../api/alfit_api.dart';
 
-/// [PAYROLL-BANNER-COMPLETENESS] 미이체 조회를 끝까지 하지 못했다 — "0건"도 "N건"도 아니다.
+/// 미이체 조회를 끝까지 하지 못했다 — "0건"도 "N건"도 아니다.
 class PayrollQueryIncomplete implements Exception {
   const PayrollQueryIncomplete(this.reason, {this.unreadable = const []});
   final String reason;
 
-  /// [PAYROLL-INCOMPLETE-STALE-ACTION] 읽지 못한 급여 기록 — 근태 문서 id 와 오류 **유형**만.
+  /// 읽지 못한 급여 기록 — 근태 문서 id 와 오류 **유형**만.
   ///   값·이름·계좌는 담지 않는다. 재시도로 풀리지 않는 데이터 오류를 찾는 재료다.
   final List<({String id, String type})> unreadable;
 
@@ -85,9 +88,6 @@ class PayrollPaymentService {
   factory PayrollPaymentService() => _instance;
   PayrollPaymentService._internal();
 
-  final _db = FirebaseFirestore.instance;
-  final _cf = FirebaseFunctions.instanceFor(region: 'asia-northeast3');
-
   /// [PERF-A1.F] 급여 근태 **읽기** 한 번을 기다리는 최대 시간.
   ///
   ///   `HttpsCallableOptions(timeout:)` 은 연결이 성립하지 않는 동안에는 적용되지
@@ -97,13 +97,53 @@ class PayrollPaymentService {
   ///   읽기 전용이다. 쓰기(이체·정산)에는 쓰지 않는다 — 결과 불명을 실패로 단정하지 않는다.
   static const readWait = Duration(seconds: 30);
 
-  Future<HttpsCallableResult<Map<String, dynamic>>> _readAttendances(
+  /// [bundle3] 급여 탭 첫 진입 읽기 묶음이 같은 인자로 미리 받았으면 그 응답을 쓴다(나머지는 원래 호출).
+  Future<({Map<String, dynamic> data})> _readAttendances(
           Map<String, dynamic> data) =>
-      _cf
-          .httpsCallable('callableGetAdminAttendances',
-              options: HttpsCallableOptions(timeout: readWait))
-          .call<Map<String, dynamic>>(data)
+      ReadBundleHub.instance
+          .takeOr('callableGetAdminAttendances', data,
+              () => AlfitApi.instance.attendance.getAdminAttendances(
+                  data, const ApiCallOptions(timeout: readWait, viaBundle: false)))
+          .then((d) => (data: d))
           .timeout(readWait);
+
+  /// [bundle3] 미이체 전체 조회의 '지금' — 읽기 묶음이 첫 쪽 인자를 만든 순간을 15초 동안 한 번만 빌려 쓴다
+  ///   (같은 구간 경계 = 같은 인자 → 미리 받은 응답을 그대로 쓴다). 없거나 지났으면 지금 시각.
+  static final Map<String, DateTime> _outstandingAnchors = {};
+
+  static List<(DateTime, DateTime)> _outstandingRanges(DateTime now) {
+    final farPast = Kst.midnightOf(2020, 1, 1); // [R6 J27 D4] 시작 = KST 2020-01-01 00:00(기기 시간대 무관)
+    final tomorrow = now.add(const Duration(days: 1));
+    // 730일 = CF TWO_YEARS_MS(2*365*24*60*60*1000ms)와 정확히 일치.
+    // 서버 조건이 > 이므로 730일 == TWO_YEARS_MS는 통과.
+    const chunkDuration = Duration(days: 730);
+    final ranges = <(DateTime, DateTime)>[];
+    DateTime chunkStart = farPast;
+    while (chunkStart.isBefore(tomorrow)) {
+      DateTime chunkEnd = chunkStart.add(chunkDuration);
+      if (chunkEnd.isAfter(tomorrow)) {
+        chunkEnd = tomorrow;
+      }
+      ranges.add((chunkStart, chunkEnd));
+      chunkStart = chunkEnd; // half-open: next start = previous end
+    }
+    return ranges;
+  }
+
+  /// [bundle3] 급여 탭 첫 진입 읽기 묶음 — 미이체 전체 조회([getAllOutstandingWages])의 구간별 **첫 쪽** 인자.
+  static List<Map<String, dynamic>> outstandingFirstPageParams(String businessId) {
+    final now = AppClock.now();
+    _outstandingAnchors[businessId] = now;
+    return [
+      for (final r in _outstandingRanges(now))
+        {
+          'businessId': businessId,
+          'startMs': r.$1.millisecondsSinceEpoch,
+          'endMs': r.$2.millisecondsSinceEpoch,
+          'wageStatus': AttendanceModel.wageConfirmed,
+        },
+    ];
+  }
 
   // ══════════════════════════════════════════════════════════
   // 송금 처리 (이체 완료 처리) — CF callableMarkTransferredBatch 경유
@@ -125,7 +165,7 @@ class PayrollPaymentService {
     int? finalWage,
     String? applicationId,
   }) async {
-    // [PAYROLL-V3-NAME · O1] 이름은 알림 문구의 장식일 뿐 수신자·대상이 아니다.
+    // 이름은 알림 문구의 장식일 뿐 수신자·대상이 아니다.
     //   이름을 모르면 알림을 빼지 않고 이름 칸만 뺀다 — 화면 대체 문구('이름 확인 불가')나
     //   uid 를 사람 이름처럼 서버로 보내지 않는다. 문구는 서버가 이름 유무로 고른다.
     final name = workerName?.trim();
@@ -146,7 +186,7 @@ class PayrollPaymentService {
           ]
         : null;
 
-    final result = await _cf.httpsCallable('callableMarkTransferredBatch').call({
+    final raw = await ApiTransport.instance.callRaw(ApiFns.callableMarkTransferredBatch, {
       'businessId': businessId,
       'attendanceIds': [attendanceId],
       if (transferNote != null && transferNote.isNotEmpty) 'transferNote': transferNote,
@@ -157,7 +197,7 @@ class PayrollPaymentService {
     //   예전에는 여기서 lockedBySettlement만 봤다. 그래서 다른 이유로
     //   제외된 건은 아무것도 바뀌지 않았는데 화면이 "1건 이체 완료 처리되었습니다"를
     //   띄웠다. legacy를 fail-close하는 순간 이 침묵은 곧바로 거짓말이 된다.
-    final data = result.data as Map<dynamic, dynamic>? ?? {};
+    final data = raw as Map<dynamic, dynamic>? ?? {};
     final skipped = (data['skipped'] as List?)?.cast<String>() ?? [];
     final already = (data['alreadyTransferred'] as List?)?.cast<String>() ?? [];
     final blocked = (data['blocked'] as Map?) ?? {};
@@ -186,7 +226,7 @@ class PayrollPaymentService {
   //   ② 알림을 그 호출에서 실제 처리한 attendanceId 로만 거른다(index.ts callableMarkTransferredBatch).
   //   그래서 200건 넘게 고르면 모든 청크가 거절돼 이체 0건이 됐고, 둘째 청크 이후 근태의 알림은 걸러져 발송 0이었다.
   //   이제 각 청크가 자기 근태의 알림(≤ 200)만 보내고, 서버가 그 청크에서 처리한 건만 발송한다 — 문구·수신자·필드 그대로.
-  /// [PAY-08] [반환값] CF 처리 결과 — skip 원인 구분 포함
+  /// [반환값] CF 처리 결과 — skip 원인 구분 포함
   Future<MarkTransferResult> markTransferredBatch({
     required List<String> attendanceIds,
     required String businessId,
@@ -195,7 +235,7 @@ class PayrollPaymentService {
   }) async {
     Map<String, Object> toPayload(TransferNotificationInfo n) => {
               'userId': n.workerUserId,
-              // [PAYROLL-V3-NAME · O1] 모르는 이름은 보내지 않는다(단건 경로와 같은 규칙).
+              // 모르는 이름은 보내지 않는다(단건 경로와 같은 규칙).
               if (n.workerName != null && n.workerName!.trim().isNotEmpty)
                 'workerName': n.workerName!.trim(),
               'businessName': n.businessName,
@@ -209,30 +249,30 @@ class PayrollPaymentService {
     final List<String> chunkErrors = [];
     Object? firstChunkError; // [impl_59] 화면 안내용 — 첫 실패 예외(코드로 안내를 고른다 · 문자열을 띄우지 않는다)
     final List<String> allSkipped = [];             // 전체 skip attendanceId
-    final List<String> allLockedBySettlement = [];  // [PAY-08] ISR lock으로 skip된 ID
-    // [PREDEVICE-TRANSFER-TRUTH] 이미 이체돼 있던 건 — 새로 처리한 것이 아니다.
+    final List<String> allLockedBySettlement = [];  // ISR lock으로 skip된 ID
+    // 이미 이체돼 있던 건 — 새로 처리한 것이 아니다.
     final List<String> allAlreadyTransferred = [];
     // [PII-DOC-R0.2] attendanceId → 제외 사유 토큰
     final Map<String, String> allBlocked = {};
-    // [GAP-PAYROLL-BATCH-PARTIAL-FEEDBACK-01] 서버 성공 응답을 받은 청크의 처리 건수 누적
+    // 서버 성공 응답을 받은 청크의 처리 건수 누적
     // 실패 청크는 0건으로 처리 (클라이언트에서 추정 불가)
     int confirmedCount = 0;
     for (int i = 0; i < attendanceIds.length; i += 200) {
       final chunk = attendanceIds.skip(i).take(200).toList();
       // [impl_32] 이 청크 근태의 알림만 — 실패한 청크의 알림은 어디에도 실리지 않는다(허위 이체 완료 알림 0 · 예전 [FIX] 의 뜻 유지).
-      //   [BUG-FIX] 빈 목록이면 키 자체를 보내지 않는다(0건 알림 0 — 예전과 같다).
+      //   빈 목록이면 키 자체를 보내지 않는다(0건 알림 0 — 예전과 같다).
       final chunkNotifs = notificationInfos == null
           ? const <Map<String, Object>>[]
           : notificationsForChunk(notificationInfos, chunk).map(toPayload).toList();
       try {
-        final result = await _cf.httpsCallable('callableMarkTransferredBatch').call({
+        final raw = await ApiTransport.instance.callRaw(ApiFns.callableMarkTransferredBatch, {
           'businessId': businessId,
           'attendanceIds': chunk,
           if (transferNote != null && transferNote.isNotEmpty) 'transferNote': transferNote,
           if (chunkNotifs.isNotEmpty) 'notifications': chunkNotifs,
         });
-        // [PAY-08] CF 응답에서 skip 원인 구분 수집
-        final data = result.data as Map<dynamic, dynamic>? ?? {};
+        // CF 응답에서 skip 원인 구분 수집
+        final data = raw as Map<dynamic, dynamic>? ?? {};
         final skipped = (data['skipped'] as List?)?.cast<String>() ?? [];
         final locked = (data['lockedBySettlement'] as List?)?.cast<String>() ?? [];
         allSkipped.addAll(skipped);
@@ -242,7 +282,7 @@ class PayrollPaymentService {
         blocked.forEach((k, v) {
           if (k is String && v is String) allBlocked[k] = v;
         });
-        // [PREDEVICE-TRANSFER-TRUTH] 서버가 실제로 바꾼 건수를 그대로 쓴다.
+        // 서버가 실제로 바꾼 건수를 그대로 쓴다.
         //   예전에는 chunk 크기에서 skip을 뺐는데, 이미 이체돼 있던 건은
         //   skip도 아니어서 새로 처리한 것처럼 세어졌다. 같은 목록을 다시
         //   보내도 늘 "N건 처리"로 보이던 이유다.
@@ -259,7 +299,7 @@ class PayrollPaymentService {
       }
     }
     if (chunkErrors.isNotEmpty) {
-      // [GAP-PAYROLL-BATCH-PARTIAL-FEEDBACK-01] 부분 성공 정보를 포함한 예외로 throw
+      // 부분 성공 정보를 포함한 예외로 throw
       // confirmedCount > 0이면 이전 청크가 성공 완료됨 — caller가 구분하여 표시
       throw PartialBatchException(
         confirmedProcessedCount: confirmedCount,
@@ -267,7 +307,7 @@ class PayrollPaymentService {
         firstError: firstChunkError,
       );
     }
-    // [PAY-08] bank skip = allSkipped에서 locked 제외
+    // bank skip = allSkipped에서 locked 제외
     final bankSkipped = allSkipped.where((id) => !allLockedBySettlement.contains(id)).toList();
     return MarkTransferResult(
       bankSkipped: bankSkipped,
@@ -297,12 +337,7 @@ class PayrollPaymentService {
     required String businessId,
     required String cancelNote,
   }) async {
-    await _cf
-        .httpsCallable(
-          'callableCancelTransfer',
-          options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
-        )
-        .call({
+    await ApiTransport.instance.callRaw(ApiFns.callableCancelTransfer, {
       'attendanceId': attendanceId,
       'businessId': businessId,
       'cancelNote': cancelNote,
@@ -322,7 +357,7 @@ class PayrollPaymentService {
   /// startAfterDocument(cursor)는 DocumentSnapshot을 커서로 사용하므로
   /// CF 반환값(직렬화된 Map)으로 커서를 재구성할 수 없어 CF 이전 불가.
   /// 단, businessId isEqualTo 단일 등호필터는 request.query.filters.businessId를
-  /// [CF 이전 2026-07-13] callableGetAdminAttendances (startMs/endMs + wageStatus)
+  /// callableGetAdminAttendances (startMs/endMs + wageStatus)
   /// cursor 기반 페이지네이션은 CF에서 미지원 → pageSize 단위 전체 조회 후 클라이언트 슬라이싱
   Future<PayrollPage<AttendanceModel>> getPayrollRecords({
     required String businessId,
@@ -333,8 +368,10 @@ class PayrollPaymentService {
     DocumentSnapshot? cursor,  // CF 이전 후 미사용 (하위 호환 유지)
   }) async {
     try {
-      final monthStart = DateTime(year, month, 1);
-      final monthEnd   = DateTime(year, month + 1, 1);
+      // [R6 J27 D4] KST 달 반열린 구간 [1일 00:00, 다음 달 1일 00:00) — 기기 시간대 무관.
+      final monthRange = Kst.monthRangeOf(year, month);
+      final monthStart = monthRange.start;
+      final monthEnd   = monthRange.end;
 
       final result = await _readAttendances({
         'businessId': businessId,
@@ -350,7 +387,7 @@ class PayrollPaymentService {
         return AttendanceModel.tryFromMap(raw, id);
       }).whereType<AttendanceModel>().toList();
 
-      // [FIX-MEDIUM-01] CF는 전체 레코드 반환 — cursor 기반 슬라이싱 제거
+      // CF는 전체 레코드 반환 — cursor 기반 슬라이싱 제거
       // 이전 버그: cursor!=null에서도 첫 페이지 재반환 → load more 시 중복 데이터 누적
       return PayrollPage(records: allRecords, hasMore: false);
     } catch (e) {
@@ -372,44 +409,34 @@ class PayrollPaymentService {
     required String businessId,
     DateTime? referenceDate,
   }) async {
-    try {
-      final records = await getAllOutstandingWages(businessId: businessId);
-      return PayrollDueScope.dueByToday(
-              records, referenceDate ?? PayrollDueScope.now())
-          .length;
-    } catch (e) {
-      debugPrint('❌ 오늘 지급 건수 조회 실패: $e');
-      return null; // 0 반환 시 지급 건 없는 것으로 오인 → null로 미조회 상태 구분
-    }
+    // 실패 = null(미조회) — 0 이면 지급 건 없는 것으로 오인한다.
+    final r = await ApiResult.guard(() => getAllOutstandingWages(businessId: businessId));
+    return r.when(
+      ok: (records) => PayrollDueScope.dueByToday(records, referenceDate ?? PayrollDueScope.now()).length,
+      failure: (e) {
+        debugPrint('❌ 오늘 지급 건수 조회 실패: $e');
+        return null;
+      },
+    );
   }
 
   /// 전체 미이체 근태 기록 조회 (홈 "급여 미이체" Action 진입용)
-  /// [PHASE-2C] 월 필터 없이 wageStatus=confirmed 전체 조회
+  /// 월 필터 없이 wageStatus=confirmed 전체 조회
   /// 기간: 2020-01-01 ~ 내일 (충분히 넓은 범위, 실제 미이체는 수개월 이내)
-  /// [PATCH-R1] CF TWO_YEARS_MS(730일) 제한 준수: 단일 oversized request →
+  /// CF TWO_YEARS_MS(730일) 제한 준수: 단일 oversized request →
   ///            730일 단위 sequential chunk + merge. calendar-year +2 금지.
   ///            half-open [start, end): next_start = previous_end → gap/duplicate 없음.
   Future<List<AttendanceModel>> getAllOutstandingWages({
     required String businessId,
   }) async {
     try {
-      final farPast = DateTime(2020, 1, 1);
-      final tomorrow = DateTime.now().add(const Duration(days: 1));
-      // 730일 = CF TWO_YEARS_MS(2*365*24*60*60*1000ms)와 정확히 일치.
-      // 서버 조건이 > 이므로 730일 == TWO_YEARS_MS는 통과.
-      const chunkDuration = Duration(days: 730);
-
-      // [PAYROLL-ALL-UNTRANSFERRED] 구간 경계는 예전과 같다 — 먼저 전부 정한다.
-      final ranges = <(DateTime, DateTime)>[];
-      DateTime chunkStart = farPast;
-      while (chunkStart.isBefore(tomorrow)) {
-        DateTime chunkEnd = chunkStart.add(chunkDuration);
-        if (chunkEnd.isAfter(tomorrow)) {
-          chunkEnd = tomorrow;
-        }
-        ranges.add((chunkStart, chunkEnd));
-        chunkStart = chunkEnd; // half-open: next start = previous end
-      }
+      // [PAYROLL-ALL-UNTRANSFERRED] 구간 경계는 예전과 같다 — 먼저 전부 정한다([_outstandingRanges] 한 곳).
+      // [bundle3] 읽기 묶음이 방금(15초 안) 같은 사업장 첫 쪽 인자를 만들었으면 그 '지금'을 한 번 쓴다.
+      final anchor = _outstandingAnchors.remove(businessId);
+      final now = (anchor != null && DateTime.now().difference(anchor) < const Duration(seconds: 15))
+          ? anchor
+          : AppClock.now();
+      final ranges = _outstandingRanges(now);
 
       // 구간끼리는 서로의 결과를 쓰지 않는다(사업장·구간·급여상태만 입력, 서버는
       //   workDate >= start AND < end). 그래서 함께 보낸다 — 예전에는 앞 구간
@@ -422,11 +449,11 @@ class PayrollPaymentService {
       return [for (final items in perRange) ...items];
     } catch (e) {
       debugPrint('[PayrollService] getAllOutstandingWages 실패: $e');
-      rethrow; // [ERROR-EMPTY-01] caller가 success-empty와 failure를 구분할 수 있도록
+      rethrow; // caller가 success-empty와 failure를 구분할 수 있도록
     }
   }
 
-  /// [PAYROLL-BANNER-COMPLETENESS] 한 구간을 **끝까지** 읽는다.
+  /// 한 구간을 **끝까지** 읽는다.
   ///
   ///   서버(callableGetAdminAttendances)는 workDate 오름차순으로 최대 10,000건을 주고,
   ///   더 있으면 `limitReached: true` 만 알린다(커서 없음). 예전에는 그 신호를 버려
@@ -494,64 +521,26 @@ class PayrollPaymentService {
   //   같은 '미이체' 를 **월 없이 전 기간**으로 세는 세 번째 정의였고, 호출부가
   //   하나도 없었다(홈 배지는 canonical summary 의 unpaidWage 로 옮겨간 뒤였다).
   //   남겨 두면 다음 호출부가 개요·월 상세와 다른 수를 같은 단어로 보여준다.
-  //   서버 `callableGetNotTransferredCount` 는 배포 범위라 그대로 두었다(사용 0).
+  //   서버 `callableGetNotTransferredCount` 도 A0(2026-12-03)에서 삭제했다(앱 호출 0).
 
   // ══════════════════════════════════════════════════════════
   // CSV 내보내기
   // ══════════════════════════════════════════════════════════
 
-  /// CSV Injection 방지: =, +, -, @ 시작 데이터에 작은따옴표 접두어 추가
-  /// [BUG-FIX] RFC 4180: 필드 내 큰따옴표(") → "" 이스케이프 추가
-  static String _sanitizeCsvField(String value) {
-    if (value.isEmpty) return value;
-    // RFC 4180: 큰따옴표를 포함하는 필드는 "" 로 이스케이프 (generateTransferCsv가 필드를 " "로 감싸므로 필수)
-    final escaped = value.replaceAll('"', '""');
-    final c = escaped[0];
-    if (c == '=' || c == '+' || c == '-' || c == '@') return "'$escaped";
-    return escaped;
-  }
-
-  /// 이체 목록 CSV 생성 (미이체 근무자만)
-  /// 형식: 은행, 계좌번호, 예금주, 금액, 메모
-  static String generateTransferCsv(List<TransferRow> rows) {
-    final buf = StringBuffer();
-    buf.writeln('이름,은행명,계좌번호,예금주,이체금액,메모');
-    for (final r in rows) {
-      buf.writeln(
-          '"${_sanitizeCsvField(r.workerName)}","${_sanitizeCsvField(r.bankName)}","${r.accountNumber}",'
-          '"${_sanitizeCsvField(r.accountHolder)}",${r.netAmount},"${_sanitizeCsvField(r.memo)}"');
-    }
-    return buf.toString();
-  }
-
   // ══════════════════════════════════════════════════════════
   // 지급방식 변경 요청
   // ══════════════════════════════════════════════════════════
 
-  /// 지급방식 변경 요청 생성 (근무자 또는 관리자 대신)
-  Future<String> createPaymentChangeRequest(
-      PaymentChangeRequestModel req) async {
-    final ref = _db.collection('payment_change_requests').doc();
-    final data = req.toMap()
-      ..['createdAt'] = FieldValue.serverTimestamp();
-    await ref.set(data);
-    return ref.id;
-  }
-
-  // [RULE-FIX-CF 2026-07-13] Firestore 직접 쿼리 → CF 이전
+  // Firestore 직접 쿼리 → CF 이전
   // filters.businessId null 반환 PERMISSION_DENIED 방지
   Future<List<PaymentChangeRequestModel>> getPendingChangeRequests(
       String businessId) async {
     try {
-      final callable = _cf.httpsCallable(
-        'callableGetPaymentChangeRequests',
-        options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
-      );
-      final result = await callable.call<Map<String, dynamic>>({
+      final result = await AlfitApi.instance.wage.getPaymentChangeRequests({
         'businessId': businessId,
         'status': PaymentChangeRequestModel.statusPending,
       });
-      final rawItems = (result.data['items'] as List? ?? []);
+      final rawItems = (result['items'] as List? ?? []);
       return rawItems
           .whereType<Map>()
           .map((m) {
@@ -562,7 +551,7 @@ class PayrollPaymentService {
           .whereType<PaymentChangeRequestModel>()
           .toList();
     } catch (e) {
-      // [impl_24 · R8-P7.2 같은 꼴] 예전 `return []` — 조회 실패가 '지급방식 변경 요청이 없습니다'로 보여,
+      // 예전 `return []` — 조회 실패가 '지급방식 변경 요청이 없습니다'로 보여,
       //   처리해야 할 요청이 화면에서 사라졌다(중간정산 목록은 이미 rethrow). 유일한 호출자(급여 지급 현황)는
       //   실패를 '불러오지 못했습니다 · 다시 시도'로 그린다.
       debugPrint('❌ 변경 요청 조회 실패: $e');
@@ -576,12 +565,7 @@ class PayrollPaymentService {
     required String requestId,
     required String businessId,
   }) async {
-    await _cf
-        .httpsCallable(
-          'callableApprovePaymentChangeRequest',
-          options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
-        )
-        .call<Map<String, dynamic>>({
+    await ApiTransport.instance.callRaw(ApiFns.callableApprovePaymentChangeRequest, {
       'businessId': businessId,
       'requestId':  requestId,
     });
@@ -594,12 +578,7 @@ class PayrollPaymentService {
     required String businessId,
     required String rejectReason,
   }) async {
-    await _cf
-        .httpsCallable(
-          'callableRejectPaymentChangeRequest',
-          options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
-        )
-        .call<Map<String, dynamic>>({
+    await ApiTransport.instance.callRaw(ApiFns.callableRejectPaymentChangeRequest, {
       'businessId':   businessId,
       'requestId':    requestId,
       'rejectReason': rejectReason,
@@ -610,11 +589,11 @@ class PayrollPaymentService {
   // 중간정산 요청
   // ══════════════════════════════════════════════════════════
 
-  // [CF-MIGRATION 2026-08-10] createInterimSettlementRequest 제거
+  // createInterimSettlementRequest 제거
   // → 관리자 직접 정산은 callableAdminDirectInterimSettlement CF 경유
   // → 근로자 요청은 callableRequestInterimSettlement CF 경유 (requestInterimSettlement 참고)
 
-  /// 중간정산 요청 생성 (CF 경유) — [SECURITY-1 수정] 서버사이드 ownership 검증
+  /// 중간정산 요청 생성 (CF 경유) — 서버사이드 ownership 검증
   Future<String> requestInterimSettlement({
     required String applicationId,
     required String businessId,
@@ -625,11 +604,7 @@ class PayrollPaymentService {
     required DateTime periodStart,
     required DateTime periodEnd,
   }) async {
-    final callable = _cf.httpsCallable(
-      'callableRequestInterimSettlement',
-      options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
-    );
-    final result = await callable.call<Map<String, dynamic>>({
+    final result = await AlfitApi.instance.wage.requestInterimSettlement({
       'applicationId': applicationId,
       'businessId': businessId,
       'attendanceIds': attendanceIds,
@@ -640,7 +615,7 @@ class PayrollPaymentService {
       'periodStart': periodStart.toIso8601String(),
       'periodEnd': periodEnd.toIso8601String(),
     });
-    return result.data['settlementRequestId'] as String;
+    return result['settlementRequestId'] as String;
   }
 
   /// 내 중간정산 요청 목록 조회 (근로자용 CF 경유)
@@ -648,14 +623,10 @@ class PayrollPaymentService {
     String? businessId,
   }) async {
     try {
-      final callable = _cf.httpsCallable(
-        'callableGetMyInterimSettlements',
-        options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
-      );
-      final result = await callable.call<Map<String, dynamic>>({
+      final result = await AlfitApi.instance.wage.getMyInterimSettlements({
         if (businessId != null) 'businessId': businessId,
       });
-      final rawItems = (result.data['items'] as List? ?? []);
+      final rawItems = (result['items'] as List? ?? []);
       return rawItems
           .whereType<Map>()
           .map((m) {
@@ -681,11 +652,7 @@ class PayrollPaymentService {
     required DateTime scheduledTransferDate,
     String? transferNote,
   }) async {
-    final callable = _cf.httpsCallable(
-      'callableApproveInterimSettlement',
-      options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
-    );
-    await callable.call({
+    await ApiTransport.instance.callRaw(ApiFns.callableApproveInterimSettlement, {
       'settlementRequestId': req.id,
       'businessId': req.businessId,
       // CF는 YYYY-MM-DD 형식만 허용 (시간대 혼선 방지)
@@ -702,28 +669,20 @@ class PayrollPaymentService {
     required InterimSettlementRequestModel req,
     String? transferNote,
   }) async {
-    final callable = _cf.httpsCallable(
-      'callableProcessInterimSettlement',
-      options: HttpsCallableOptions(timeout: const Duration(seconds: 60)),
-    );
-    await callable.call({
+    await ApiTransport.instance.callRaw(ApiFns.callableProcessInterimSettlement, {
       'settlementRequestId': req.id,
       'businessId': req.businessId,
       if (transferNote != null && transferNote.isNotEmpty) 'transferNote': transferNote,
     });
   }
 
-  // [RULE-FIX-CF 2026-07-13] Firestore 직접 쿼리 → CF 이전
+  // Firestore 직접 쿼리 → CF 이전
   // PENDING+APPROVED 병렬 쿼리 → CF 서버사이드 병합으로 교체
   Future<List<InterimSettlementRequestModel>> getPendingSettlementRequests(
       String businessId) async {
     try {
-      final callable = _cf.httpsCallable(
-        'callableGetInterimSettlements',
-        options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
-      );
-      final result = await callable.call<Map<String, dynamic>>({'businessId': businessId});
-      final rawItems = (result.data['items'] as List? ?? []);
+      final result = await AlfitApi.instance.wage.getInterimSettlements({'businessId': businessId});
+      final rawItems = (result['items'] as List? ?? []);
       return rawItems
           .whereType<Map>()
           .map((m) {
@@ -741,12 +700,12 @@ class PayrollPaymentService {
     }
   }
 
-  // [CF-MIGRATION 2026-08-10] approveInterimSettlement 제거
+  // approveInterimSettlement 제거
   // → 관리자 직접 정산 경로는 adminDirectSettlement()로 일원화
   // → 근로자 요청 승인 경로는 PayrollPaymentDashboard에서 callableApproveInterimSettlement 직접 호출
 
   /// 관리자 직접 중간정산 — CF callableAdminDirectInterimSettlement 경유
-  /// [Trust Boundary] attendance 이체 + 정산 문서 생성을 서버에서 원자적으로 처리
+  /// attendance 이체 + 정산 문서 생성을 서버에서 원자적으로 처리
   ///
   /// [판정294 F294-MONEY-01] 서버는 이번 거래에서 **실제로 이체한 근태만** 정산한다.
   ///   응답 `netAmount` = 그 근태의 실수령 합 · additive `requestedAmount`(서버 이름은 '세전'이지만 Σ finalWage =
@@ -762,11 +721,7 @@ class PayrollPaymentService {
     required List<String> attendanceIds,
     required int netAmount,
   }) async {
-    final callable = _cf.httpsCallable(
-      'callableAdminDirectInterimSettlement',
-      options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
-    );
-    final res = await callable.call<Map<String, dynamic>>({
+    final res = await ApiTransport.instance.callRaw(ApiFns.callableAdminDirectInterimSettlement, {
       'businessId':    businessId,
       'workerId':      workerId,
       'workerName':    workerName,
@@ -775,20 +730,16 @@ class PayrollPaymentService {
       'attendanceIds': attendanceIds,
       'netAmount':     netAmount,
     });
-    return DirectSettlementResult.fromResponse(res.data,
+    return DirectSettlementResult.fromResponse(res,
         requestedCount: attendanceIds.length);
   }
 
-  /// [PAY-08] APPROVED 중간정산 취소 — attendance lock 해제 + APPROVED → CANCELED
+  /// APPROVED 중간정산 취소 — attendance lock 해제 + APPROVED → CANCELED
   Future<void> cancelApprovedSettlement({
     required InterimSettlementRequestModel req,
     String? cancelReason,
   }) async {
-    final callable = _cf.httpsCallable(
-      'callableCancelApprovedInterimSettlement',
-      options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
-    );
-    await callable.call({
+    await ApiTransport.instance.callRaw(ApiFns.callableCancelApprovedInterimSettlement, {
       'settlementRequestId': req.id,
       'businessId': req.businessId,
       if (cancelReason != null && cancelReason.isNotEmpty) 'cancelReason': cancelReason,
@@ -801,12 +752,7 @@ class PayrollPaymentService {
     required InterimSettlementRequestModel req,
     required String rejectReason,
   }) async {
-    await _cf
-        .httpsCallable(
-          'callableRejectInterimSettlement',
-          options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
-        )
-        .call<Map<String, dynamic>>({
+    await ApiTransport.instance.callRaw(ApiFns.callableRejectInterimSettlement, {
       'businessId':   req.businessId,
       'requestId':    req.id,
       'rejectReason': rejectReason,
@@ -832,7 +778,7 @@ const Map<String, String> directSettlementExcludedReasonLabels = {
 ///   새 서버 여부는 `transferredAttendanceIds` 가 문자열 목록인지로만 가른다. 구서버의 `netAmount` 는
 ///   Σ finalWage(= 실수령) 이지만 **이미 이체된 근태까지 더해 부풀었을 수 있다**(F294-MONEY-01) — 이번 정산분으로
 ///   보이면 틀린다. 새 필드가 없거나 모양이 틀리면 금액·제외를 unknown 으로 두고 표시하지 않는다(0원·제외 0건으로 읽지 않는다).
-///   [AUD-3 M1 정정] 예전 주석의 '구서버 netAmount = 세전 합'은 틀렸다(finalWage 는 실수령 · 세전은 wageDetail.totalAmount).
+///   예전 주석의 '구서버 netAmount = 세전 합'은 틀렸다(finalWage 는 실수령 · 세전은 wageDetail.totalAmount).
 @immutable
 class DirectSettlementResult {
   /// 새 서버 분해 응답을 받았는가. false 면 아래 금액·목록은 서버가 말하지 않은 것(unknown)이다.
@@ -942,12 +888,12 @@ const String interimProcessAccountBlockMessage =
 /// 처리 실패 안내 한 줄. 계좌 스냅샷 거절은 위 안내 · 그 밖의 서버 거절은 서버 문구 그대로
 ///   (예: '승인 후 급여 금액이 변경되었습니다 … 다시 승인해 주세요') · 모르는 실패는 일반 문구(예외 문자열 0).
 String interimProcessErrorMessage(Object error) {
-  // [impl_58 · server_296 M2/A1] 근태 금액 형식 오류(WAGE_VALUE_INVALID · 승인·처리·직접 정산 공용) — 근태 id 가 섞인 서버 문구 대신
+  // 근태 금액 형식 오류(WAGE_VALUE_INVALID · 승인·처리·직접 정산 공용) — 근태 id 가 섞인 서버 문구 대신
   //   다음 할 일(급여 정정)을 말한다. 처리 0 은 그대로다.
   if (wageValueInvalidMessageOf(error) case final wv?) return wv;
   if (error is FirebaseFunctionsException) {
     final msg = error.message ?? '';
-    if (error.code == 'failed-precondition') {
+    if (error.code == ApiCode.failedPrecondition) {
       // [판정296 §2-7] 서버가 details.code(사유)를 싣는다 — 그 값을 먼저 쓴다. 없으면(구서버) 문구 끝 괄호의 사유로 돌아간다.
       final details = error.details;
       final structured = (details is Map && details['code'] is String) ? details['code'] as String : null;
@@ -966,7 +912,7 @@ String interimProcessErrorMessage(Object error) {
 
 // ─── 이체 처리 결과 ───────────────────────────────────────────────
 
-/// [GAP-PAYROLL-BATCH-PARTIAL-FEEDBACK-01] 일괄 이체 부분 실패 예외
+/// 일괄 이체 부분 실패 예외
 /// 일부 청크가 성공한 뒤 후속 청크가 실패할 때 throw.
 /// [confirmedProcessedCount] = 서버 성공 응답을 받은 청크에서 실제 처리된 건수 합계
 ///   (실패 청크 내부 결과는 클라이언트에서 알 수 없으므로 0으로 처리)
@@ -1008,14 +954,14 @@ class TransferBlockedException implements Exception {
       'TransferBlockedException($attendanceId, ${code ?? 'unknown'})';
 }
 
-/// [PAY-08] markTransferredBatch 처리 결과 — skip 원인 구분
+/// markTransferredBatch 처리 결과 — skip 원인 구분
 class MarkTransferResult {
   /// 계좌 정보 미확인으로 제외된 attendanceId 목록
   final List<String> bankSkipped;
-  /// 승인된 중간정산 lock으로 제외된 attendanceId 목록 [PAY-08]
+  /// 승인된 중간정산 lock으로 제외된 attendanceId 목록
   final List<String> settlementLocked;
 
-  /// [PREDEVICE-TRANSFER-TRUTH] 이번 호출에서 실제로 이체 처리된 건수.
+  /// 이번 호출에서 실제로 이체 처리된 건수.
   ///
   /// 선택 수에서 skip을 뺀 값이 아니다 — 이미 이체돼 있던 건은 skip도 아니라
   /// 그렇게 세면 재시도가 늘 새 이체처럼 보인다.
@@ -1053,7 +999,7 @@ class MarkTransferResult {
 }
 
 // ─── 이체 완료 알림 정보 ──────────────────────────────────────────
-// [BUG-수정] 급여 이체 완료 후 지원자 알림 발송
+// 급여 이체 완료 후 지원자 알림 발송
 
 /// markTransferredBatch 알림 발송용 개별 근무자 정보
 class TransferNotificationInfo {
@@ -1064,7 +1010,7 @@ class TransferNotificationInfo {
   final String businessId;
   final int finalWage;
   final String? applicationId;
-  // [MEDIUM-3] CF에서 실제 처리된 attendanceId에만 알림 발송하도록 필터링
+  // CF에서 실제 처리된 attendanceId에만 알림 발송하도록 필터링
   final String attendanceId;
 
   const TransferNotificationInfo({
@@ -1078,7 +1024,7 @@ class TransferNotificationInfo {
   });
 }
 
-/// [BUG-수정] 급여 이체 완료 후 지원자 알림 발송
+/// 급여 이체 완료 후 지원자 알림 발송
 /// markTransferredBatch에 전달할 알림 정보 목록을 생성하는 헬퍼
 /// - attendanceIds 리스트와 동일 순서로 반환
 /// - workerName은 호출 측에서 보유한 캐시(Map[uid, name])를 활용해 채운다
@@ -1091,7 +1037,7 @@ List<TransferNotificationInfo> buildTransferNotificationInfos({
     final net = wd?.effectiveNetWage ?? 0;
     return TransferNotificationInfo(
       workerUserId: r.userId,
-      // [PAYROLL-V3-NAME · O1] 예전: `?? r.userId` — 이름을 모르면 근로자 uid 가 알림 본문에 들어갔다.
+      // 예전: `?? r.userId` — 이름을 모르면 근로자 uid 가 알림 본문에 들어갔다.
       workerName: workerNameByUid[r.userId],
       businessName: r.businessName,
       businessId: r.businessId,
@@ -1100,79 +1046,4 @@ List<TransferNotificationInfo> buildTransferNotificationInfos({
       applicationId: r.applicationId,
     );
   }).toList();
-}
-
-// ─── CSV 이체 행 ──────────────────────────────────────────────────
-
-class TransferRow {
-  final String workerName;
-  final String bankName;
-  final String accountNumber;
-  final String accountHolder;
-  final int netAmount;
-  final String memo;
-
-  const TransferRow({
-    required this.workerName,
-    required this.bankName,
-    required this.accountNumber,
-    required this.accountHolder,
-    required this.netAmount,
-    required this.memo,
-  });
-}
-
-/// 출근기록 리스트 + 사용자 계좌 정보로 이체 행 생성
-@Deprecated(
-  '[PII-DOC-R0.1 / INV-2] 이 함수는 현재 User 프로필 계좌로 이체 행을 만든다. '
-  '확정된 급여의 지급 계좌는 Attendance 스냅샷이다. '
-  'buildTransferExportPlan(transfer_export_plan.dart)을 사용할 것.',
-)
-List<TransferRow> buildTransferRows(
-  List<AttendanceModel> records,
-  Map<String, Map<String, String>> userBankInfo, // uid → {bankName, accountNumber, accountHolder}
-) {
-  // 근무자별로 그룹화하여 합산
-  final grouped = <String, List<AttendanceModel>>{};
-  for (final r in records) {
-    (grouped[r.userId] ??= []).add(r);
-  }
-
-  final rows = <TransferRow>[];
-  for (final entry in grouped.entries) {
-    final uid = entry.key;
-    final recs = entry.value;
-    final bank = userBankInfo[uid];
-    if (bank == null) {
-      // [D-001] 은행정보 누락 — 해당 근무자 급여가 이체 목록에서 제외됨
-      if (kDebugMode) debugPrint('⚠️ [이체] 은행정보 없음 — uid 해시: ${uid.hashCode}, 급여 ${recs.length}건 제외');
-      continue;
-    }
-
-    final totalNet = recs.fold<int>(0, (acc, r) {
-      final wd = r.wageDetail;
-      if (wd == null) return acc;
-      return acc + wd.effectiveNetWage;
-    });
-
-    if (totalNet <= 0) continue;
-
-    // [MEDIUM-3-FIX] CF 반환 순서에 의존하지 않도록 workDate 오름차순 정렬
-    recs.sort((a, b) => a.workDate.compareTo(b.workDate));
-    final firstName = recs.first;
-    final dateRange = recs.length == 1
-        ? FormatHelper.formatDateDot(recs.first.workDate)
-        : '${FormatHelper.formatDateDot(recs.first.workDate)}~'
-            '${FormatHelper.formatDateDot(recs.last.workDate)}';
-
-    rows.add(TransferRow(
-      workerName: bank['name'] ?? uid,
-      bankName: bank['bankName'] ?? '',
-      accountNumber: bank['accountNumber'] ?? '',
-      accountHolder: bank['accountHolder'] ?? '',
-      netAmount: totalNet,
-      memo: '${firstName.businessName} 급여 $dateRange',
-    ));
-  }
-  return rows;
 }

@@ -24,8 +24,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/models/core/application_model.dart';
 import 'package:ALfit/services/contract_service.dart';
+import 'support/server_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readRepoSource(p);
 
 /// 주석을 지운다 — 왜 바꿨는지 적은 문장에 옛 표현이 남아 있다.
 String _codeOf(String dart) => dart
@@ -129,8 +130,9 @@ void main() {
     });
 
     test('RR-07 서비스가 실패한 청크를 unresolved 로 모은다 (배선)', () {
+      // [R4-T2] 끝 표지 'static final _fn'(옛 직접 호출 필드)이 호출 창구 이전으로 사라졌다 — 다음 메서드 머리로 자른다.
       final batch = _slice(svc, 'Future<ContractStatusBatch> getContractStatusBatch',
-          'static final _fn');
+          'Future<({List<EmploymentContractModel> items, String? lastDocId, bool hasMore})>');
       expect(_flat(batch), contains('unresolved.addAll(chunk);'));
       expect(_flat(batch), contains('if (raw is! List)'),
           reason: '응답 모양 이상도 "0건"이 아니다');
@@ -258,7 +260,7 @@ void main() {
       final unsent = _slice(reader,
           'Future<List<ApplicationModel>> getUnsentApplicationsByBusiness',
           'Future<List<ApplicationModel>> getApplicationsByBusinessId');
-      expect(_flat(unsent), contains("httpsCallable('callableGetUnsentApplicationsByBiz'"));
+      expect(_flat(unsent), contains('AlfitApi.instance.application.getUnsentApplicationsByBiz(')); // [R4-T2] 호출 창구(같은 함수)
       expect(_flat(unsent), contains('rethrow;'),
           reason: '빈 목록으로 삼키면 보내야 할 계약이 화면에서 사라진다');
       // 화면은 그 실패를 ERROR 로 표현한다.
@@ -269,8 +271,10 @@ void main() {
     test('RR-32 서버가 권한을 재검증한다 (canManageContract)', () {
       final cf = _slice(fn, 'export const callableGetUnsentApplicationsByBiz',
           '// Step 1');
-      expect(cf, contains('await assertBizAdmin(callerUid, businessId);'));
-      expect(cf, contains('memberPerms["canManageContract"] !== true'));
+      // [R6-T2 J01] 관계 + canManageContract = 공용 인가 한 줄(거절 = guard 의 플래그 판정).
+      expect(cf, contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageContract"});'));
+      expect(File('functions/src/common/guard.ts').readAsStringSync(),
+          contains('if (flags[p] !== true) throw new HttpsError("permission-denied", opts.deniedMessage ?? SRV_BIZ_PERM_DENIED[p]);'));
     });
 
     test('RR-33 발행 성공 후 목록에서 빠진다 (기존 refresh 유지)', () {

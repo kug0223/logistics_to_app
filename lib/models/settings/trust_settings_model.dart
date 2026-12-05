@@ -155,6 +155,7 @@ class TrustSettingsModel {
   /// 노쇼 누적 횟수별 증분 감점 조회 (1회=-5, 2회=-8, 3회+=-10).
   ///
   /// TrustScoreHelper 공식의 누진 계산과 동일한 값을 반환한다.
+  // 판정 대기 J42: 시험 전용(앱 호출 0)
   int getNoshowPenalty(int noshowCount) {
     switch (noshowCount) {
       case 1:
@@ -342,7 +343,8 @@ class BadgeModel {
       workType: map['workType'],
       isActive: map['isActive'] ?? true,
       order: (map['order'] as num?)?.toInt() ?? 0,
-      createdAt: (map['createdAt'] as Timestamp?)?.toDate().toLocal() ?? DateTime(2024, 1, 1),
+      // clock-ok: 없는 createdAt 의 표시용 고정 자리값(날짜 계산 아님) · toDate() 는 이미 기기 local 표현(옛 .toLocal() 같은 값)
+      createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime(2024, 1, 1),
       minWorkDaysRequired: (map['minWorkDaysRequired'] as num?)?.toInt(),
       maxNoShowAllowed: (map['maxNoShowAllowed'] as num?)?.toInt(),
       minRatingRequired: (map['minRatingRequired'] as num?)?.toDouble(),
@@ -373,7 +375,7 @@ class BadgeModel {
   static List<BadgeModel>? _defaultBadgesCache;
   static List<BadgeModel> defaultBadges() => _defaultBadgesCache ??= _buildDefaultBadges();
   static List<BadgeModel> _buildDefaultBadges() {
-    final now = DateTime(2024, 1, 1);
+    final now = DateTime(2024, 1, 1); // clock-ok: 기본 배지 표시용 고정 자리값(날짜 계산 아님)
     return [
       // ── 레벨 배지 (신뢰도 + 복합 조건) ───────────────────────
       BadgeModel(

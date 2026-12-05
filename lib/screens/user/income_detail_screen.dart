@@ -17,6 +17,8 @@ import '../../utils/worker_wage_status.dart';
 import '../../widgets/common/viewport_fill_surface.dart';
 import '../../widgets/section_header.dart';
 import 'wage_detail_screen.dart';
+import '../../time/app_clock.dart';
+import '../../time/kst.dart';
 
 /// [.6-P2] 근무 내역 한 줄.
 ///
@@ -38,7 +40,6 @@ class _IncomeRow {
   /// 실제 근무·급여의 canonical 출처. 예정 줄에는 없다.
   final AttendanceModel? att;
 
-  bool get isHistorical => att != null;
 }
 
 /// 수입 상세 화면
@@ -91,7 +92,7 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
 
   /// 일했지만 금액이 아직 확정되지 않은 근무 건수 (이 달 기준).
   int get _settlementPending => CalendarHelper.settlementPendingCount(
-      _attendances, DateTime(_year, _month));
+      _attendances, DateTime.utc(_year, _month)); // [R6-B J27] 달 = civil 월 키
 
   @override
   void initState() {
@@ -168,7 +169,7 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
   }
 
   void _nextMonth() {
-    final now = FormatHelper.toKstDate(DateTime.now()); // KST 달력월 기준
+    final now = FormatHelper.toKstDate(AppClock.now()); // KST 달력월 기준
     if (_year == now.year && _month >= now.month) return; // 미래 이동 방지
     setState(() {
       if (_month == 12) {
@@ -182,7 +183,7 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
   }
 
   bool get _isCurrentOrFuture {
-    final now = FormatHelper.toKstDate(DateTime.now()); // KST 달력월 기준
+    final now = FormatHelper.toKstDate(AppClock.now()); // KST 달력월 기준
     return _year > now.year || (_year == now.year && _month >= now.month);
   }
 
@@ -192,7 +193,7 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
   /// pending/검토중 지원서는 "확정 근무"가 아니므로 제외.
   /// 반환 형식: {'2026-9', '2026-11', '2027-2', ...}
   Set<String> get _confirmedFutureYearMonths {
-    final now = FormatHelper.toKstDate(DateTime.now()); // KST 달력월 기준
+    final now = FormatHelper.toKstDate(AppClock.now()); // KST 달력월 기준
     final result = <String>{};
     for (final app in _allApplications) {
       if (!AppStatus.confirmedStatuses.contains(app.status)) continue;
@@ -209,7 +210,7 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
   /// 기간 선택에서 이동할 수 있는 최대 연도
   /// = 현재 연도 또는 확정 미래 근무가 있는 가장 먼 연도 중 큰 값
   int get _maxAccessibleYear {
-    final now = FormatHelper.toKstDate(DateTime.now()); // KST 달력월 기준
+    final now = FormatHelper.toKstDate(AppClock.now()); // KST 달력월 기준
     int maxYear = now.year;
     for (final app in _allApplications) {
       if (!AppStatus.confirmedStatuses.contains(app.status)) continue;
@@ -229,7 +230,7 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
   //   월 선택 즉시 적용 — 확인 버튼 없음
   //   useRootNavigator: true — AppBar/BottomNavBar 포함 전체 Dim 처리
   Future<void> _showMonthPicker() async {
-    final now = FormatHelper.toKstDate(DateTime.now()); // KST 달력월 기준
+    final now = FormatHelper.toKstDate(AppClock.now()); // KST 달력월 기준
     final futureActive = _confirmedFutureYearMonths; // 미리 계산 (불변)
     final maxYear = _maxAccessibleYear;
 
@@ -370,7 +371,7 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
                             color: !selectable
                                 ? AppColors.textTertiary
                                 : isSelected
-                                    ? Colors.white
+                                    ? AppColors.textOnDark
                                     : AppColors.textPrimary,
                           ),
                         ),
@@ -404,13 +405,13 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
 
   /// 이번 달 지원서 목록 (CalendarHelper 사용)
   List<ApplicationModel> get _monthApps {
-    final focusedDay = DateTime(_year, _month, 1);
+    final focusedDay = DateTime.utc(_year, _month, 1); // [R6-B J27] 달 = civil 월 키
     return CalendarHelper.getThisMonthApplications(_allApplications, focusedDay);
   }
 
   /// 근무 완료 = 관리자 임금 확정/지급 처리된 출근기록 합계
   int get _wageCompleted {
-    final focusedDay = DateTime(_year, _month, 1);
+    final focusedDay = DateTime.utc(_year, _month, 1); // [R6-B J27] 달 = civil 월 키
     return CalendarHelper.getConfirmedIncome(_attendances, focusedDay);
   }
 
@@ -427,7 +428,7 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
     for (final a in _monthApps
         .where((a) => AppStatus.confirmedStatuses.contains(a.status))
         .where((a) => CalendarHelper.isScheduledIncome(a, _attendances,
-            now: DateTime.now()))) {
+            now: AppClock.now()))) {
       final w = CalendarHelper.expectedShiftWage(a);
       if (w == null) {
         unknown++;
@@ -449,7 +450,7 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
   /// 이 달에 실제로 일한 근태. 지원서 상태를 보지 않는다.
   List<AttendanceModel> get _workedThisMonth => _attendances
       .where((a) =>
-          FormatHelper.isSameKstMonth(a.workDate, DateTime(_year, _month)) &&
+          Kst.isInMonth(a.workDate, _year, _month) && // [R6-B J27] 근무일의 KST 달
           _isActualWork(a))
       .toList();
 
@@ -535,7 +536,7 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
           padding: const EdgeInsets.all(14), // 48dp 터치 영역 확보
           onPressed: () => Navigator.pop(context),
         ),
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface,
         foregroundColor: AppColors.textPrimary,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
@@ -559,7 +560,7 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
             children: [
               // ── 월 네비게이터 ─────────────────────────────────────
               Container(
-                color: Colors.white,
+                color: AppColors.surface,
                 padding: EdgeInsets.symmetric(vertical: 10 * s),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -618,7 +619,7 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
 
               // ── 수입 요약 카드 ─────────────────────────────────────
               Container(
-                color: Colors.white,
+                color: AppColors.surface,
                 padding: EdgeInsets.all(16 * s),
                 child: Container(
                   padding: EdgeInsets.all(16 * s),
@@ -681,7 +682,7 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
 
               // ── 근무 내역 ─────────────────────────────────────────
               Container(
-                color: Colors.white,
+                color: AppColors.surface,
                 padding:
                     EdgeInsets.fromLTRB(20 * s, 20 * s, 20 * s, 12 * s),
                 child: SectionHeader(
@@ -690,7 +691,7 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
               ),
               if (_isLoading)
                 Container(
-                  color: Colors.white,
+                  color: AppColors.surface,
                   padding: EdgeInsets.symmetric(vertical: 48 * s),
                   child: const Center(child: CircularProgressIndicator()),
                 )
@@ -701,7 +702,7 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
                 _buildLoadErrorState(s)
               else if (_incomeRows.isEmpty)
                 Container(
-                  color: Colors.white,
+                  color: AppColors.surface,
                   padding: EdgeInsets.symmetric(
                       horizontal: 20 * s, vertical: 56 * s),
                   child: Column(
@@ -731,7 +732,7 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
                 )
               else
                 Container(
-                  color: Colors.white,
+                  color: AppColors.surface,
                   child: Column(
                     children: [
                       // 이전 데이터는 남기고, 지금 것이 최신이 아님을 말한다.
@@ -833,7 +834,7 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
   // wageStatus = 'paid' 상수 추가 후 아래 분기에 추가 예정.
   /// [.6-P2] 조회 자체가 실패한 상태 — 비어 있는 것과 구분해 그린다.
   Widget _buildLoadErrorState(double s) => Container(
-        color: Colors.white,
+        color: AppColors.surface,
         padding:
             EdgeInsets.symmetric(horizontal: 20 * s, vertical: 48 * s),
         child: Column(
@@ -952,7 +953,7 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
       statusColor = AppColors.textSecondary; // 급여 미처리 → 중립 회색
     } else if (app != null &&
         AppStatus.confirmedStatuses.contains(app.status) &&
-        app.hasShiftEndedAt(DateTime.now())) {
+        app.hasShiftEndedAt(AppClock.now())) {
       // [DEVICE-MISMATCH-FIX] 출근 기록 없이 예정 시간이 끝났다 — 위 요약의
       //   `근무 예정`에서 빠진 근무를 이 행만 `근무 예정 12,000원`으로 말하면
       //   두 숫자가 어긋난다(DEV 실측 Zdn7). 벌 예정 금액을 말하지 않는다.

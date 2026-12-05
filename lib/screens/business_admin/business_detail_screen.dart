@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/services.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 
 // Models
@@ -22,6 +21,7 @@ import '../../widgets/maps/kakao_map_widget.dart';
 import '../../widgets/maps/full_map_dialog.dart';
 
 // Screen
+import 'business_detail_reads.dart';
 import 'business_form_screen.dart';
 import '../../utils/navigation_helper.dart';
 import '../../theme/app_colors.dart';
@@ -59,15 +59,11 @@ class _BusinessDetailScreenState extends State<BusinessDetailScreen> {
     try {
       debugPrint('🔄 사업장 데이터 재조회 시작: ${_currentBusiness.id}');
       
-      final doc = await FirebaseFirestore.instance
-          .collection('businesses')
-          .doc(_currentBusiness.id)
-          .get(const GetOptions(source: Source.server));
-      
-      final docData = doc.data();
-      if (doc.exists && docData != null && mounted) {
+      final businessId = _currentBusiness.id;
+      final docData = await BusinessDetailReads.businessDataFromServer(businessId);
+      if (docData != null && mounted) {
         setState(() {
-          _currentBusiness = BusinessModel.fromMap(docData, doc.id);
+          _currentBusiness = BusinessModel.fromMap(docData, businessId);
           _hasChanges = true;  // 변경 발생 표시
         });
         debugPrint('✅ 사업장 데이터 업데이트 완료!');
@@ -87,7 +83,7 @@ class _BusinessDetailScreenState extends State<BusinessDetailScreen> {
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) {
-          // [DESIGN-PATCH-5] GradientScaffold.onBack → PopScope 전환
+          // GradientScaffold.onBack → PopScope 전환
           // AppPageScaffold에 onBack 파라미터 없음 → back 제스처를 가로채
           // _hasChanges 결과값을 부모(business_list_screen)에 전달
           Navigator.of(context).pop(_hasChanges);
@@ -272,8 +268,8 @@ class _BusinessDetailScreenState extends State<BusinessDetailScreen> {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: _currentImageIndex == index
-                        ? Colors.white
-                        : Colors.white.withValues(alpha: 0.4),
+                        ? AppColors.textOnDark
+                        : AppColors.textOnDark.withValues(alpha: 0.4),
                   ),
                 ),
               ),
@@ -539,7 +535,7 @@ class _BusinessDetailScreenState extends State<BusinessDetailScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // [R7-PAYROLL-POLICY.4] 급여 영향이 드러나는 이름으로 통일한다.
+        // 급여 영향이 드러나는 이름으로 통일한다.
         CommonWidgets.sectionHeader(
           context: context,
           title: '근태 및 급여 처리 기준',
@@ -592,7 +588,7 @@ class _BusinessDetailScreenState extends State<BusinessDetailScreen> {
           ),
         ),
         SizedBox(height: ResponsiveHelper.spacing(context, 8)),
-        // [R7-PAYROLL-POLICY.4] 값의 출처와 **확인 행위**는 다른 사실이다.
+        // 값의 출처와 **확인 행위**는 다른 사실이다.
         //   기본값을 그대로 쓰기로 한 것도 사업장의 결정이므로 확인 증거가
         //   따로 필요하다. 미확인이면 공고·확정이 막히므로 여기서 말해 둔다.
         _buildPolicyConfirmationStatus(context),
@@ -737,7 +733,7 @@ class _BusinessDetailScreenState extends State<BusinessDetailScreen> {
                             Clipboard.setData(ClipboardData(text: fullAddress));
                             ToastHelper.showSuccess('주소가 복사되었습니다');
                           },
-                          // [DU1 구현91 S012] 실측 터치 68.2×19.0 — 공통 최소 48 높이 미만. 모양(아이콘+글자)은 그대로, 받는 높이만 48.
+                          // 실측 터치 68.2×19.0 — 공통 최소 48 높이 미만. 모양(아이콘+글자)은 그대로, 받는 높이만 48.
                           child: ConstrainedBox(
                             constraints: const BoxConstraints(minHeight: 48),
                             child: Row(
@@ -930,7 +926,7 @@ class _BusinessDetailScreenState extends State<BusinessDetailScreen> {
           icon: Icons.warning_amber_outlined,
         ),
         SizedBox(height: ResponsiveHelper.spacing(context, 12)),
-        // [DU321] S033 업무 상세 '준비사항'과 같은 형식 — 흰 카드 · 경고 아이콘(warningDark) · 본문색 · 낱말 단위.
+        // S033 업무 상세 '준비사항'과 같은 형식 — 흰 카드 · 경고 아이콘(warningDark) · 본문색 · 낱말 단위.
         //   이전(DU1 구현91)은 공용 infoCard 의 카키 면 · 정보 아이콘 · yellowWarnText 라 같은 '준비사항'이 두 화면에서 달랐다.
         Container(
           width: double.infinity,
@@ -939,7 +935,7 @@ class _BusinessDetailScreenState extends State<BusinessDetailScreen> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // [DU452] 위 여백 1 · 고정 크기라 큰 글자에서 아이콘이 첫 줄 가운데보다 위에 떴다(B ≈ 13).
+              // 위 여백 1 · 고정 크기라 큰 글자에서 아이콘이 첫 줄 가운데보다 위에 떴다(B ≈ 13).
               //   공용 FirstLineIcon 으로 본문(같은 스타일 · 줄 높이 1.5) 첫 줄 가운데에 둔다 — 크기는 그대로(DU361).
               FirstLineIcon(
                 Icons.warning_amber_rounded,

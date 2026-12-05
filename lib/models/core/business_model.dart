@@ -1,18 +1,20 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../presentation/money_format.dart' show DisplayFormat;
+
 /// Firestore 직접 읽기(Timestamp)와 Cloud Function 응답({_seconds, _nanoseconds} Map)
 /// 모두 처리하는 Timestamp 파싱 헬퍼.
 DateTime? _parseTimestamp(dynamic value) {
   if (value == null) return null;
-  if (value is Timestamp) return value.toDate().toLocal();
+  if (value is Timestamp) return value.toDate();
   if (value is Map) {
     final s = value['_seconds'] ?? value['seconds'];
     if (s == null) return null;
     final ns = (value['_nanoseconds'] ?? value['nanoseconds'] ?? 0) as num;
     return DateTime.fromMillisecondsSinceEpoch(
       (s as num).toInt() * 1000 + ns.toInt() ~/ 1000000,
-    ).toLocal();
+    );
   }
   return null;
 }
@@ -41,7 +43,7 @@ class AttendanceRules {
   /// 규칙 마지막 변경자 UID
   final String? rulesUpdatedBy;
 
-  /// [R7-PAYROLL-POLICY.3] 이 숫자를 **누가 정했는가**.
+  /// 이 숫자를 **누가 정했는가**.
   ///
   ///   이 값들은 근태 상태 판정뿐 아니라 **급여 인정시각 계산**에 쓰인다.
   ///   그래서 "사업장이 정한 기준" 인지 "ALfit 기본값" 인지 구별되어야
@@ -55,7 +57,7 @@ class AttendanceRules {
 
   static const String sourceAlfitDefault = 'alfit_default';
   static const String sourceAdminSelected = 'admin_selected';
-  static const String sourceLegacy = 'legacy';
+  static const String sourceLegacy = 'legacy'; // 판정 대기 J42: 시험 전용
 
   const AttendanceRules({
     this.earlyWindow      = 30,
@@ -147,7 +149,7 @@ class AttendanceRules {
       '출근 $earlyWindow분 이내 정시 · 지각 유예 $lateGrace분 · $lateUnit분 단위 처리';
 }
 
-/// [R7-PAYROLL-POLICY.4] 사업장이 근태·급여 기준을 **확인했다**는 증거.
+/// 사업장이 근태·급여 기준을 **확인했다**는 증거.
 ///
 ///   [AttendanceRules.policySource] 는 값의 **출처**일 뿐 확인 행위가 아니다.
 ///   ALfit 기본값을 그대로 쓰기로 한 것도 사업장의 결정이므로, 출처와 별개로
@@ -176,7 +178,7 @@ class AttendancePolicyConfirmation {
     this.actorRole,
   });
 
-  /// [R7-PAYROLL-POLICY.4B] 사업장 측 행위자 — 유일하게 인정되는 종류.
+  /// 사업장 측 행위자 — 유일하게 인정되는 종류.
   static const String actorBusinessAdmin = 'business_admin';
 
   final int earlyWindow;
@@ -193,7 +195,7 @@ class AttendancePolicyConfirmation {
   /// 실제 확인한 관리자 uid. 소유자 uid 가 아니다.
   final String? confirmedBy;
 
-  /// [R7-PAYROLL-POLICY.4B] 이 기록을 만든 행위자의 **종류**.
+  /// 이 기록을 만든 행위자의 **종류**.
   ///
   ///   "이 기능을 실행할 수 있다" 와 "사업장이 이 정책을 채택했다" 는 다른
   ///   사실이다. 플랫폼 운영자의 행위를 사업장의 선택으로 읽으면 책임 귀속이
@@ -201,7 +203,7 @@ class AttendancePolicyConfirmation {
   ///   값이 없으면(이 Phase 이전 기록) 사업장 측이었음을 증명할 수 없다.
   final String? actorRole;
 
-  /// [R7-PAYROLL-POLICY.4A] 지원서별 확인 기록 — 같은 모양, 다른 키 이름.
+  /// 지원서별 확인 기록 — 같은 모양, 다른 키 이름.
   ///
   ///   `attendancePolicyAcknowledgement` 는 "관리자가 **이 지원서의** 기준을
   ///   확인했다" 는 기록이다. 담는 그릇이 다르므로 actor·시각 이름도 다르다.
@@ -325,7 +327,7 @@ class BusinessModel {
   /// 슈퍼관리자 또는 단독 관리자 탈퇴로 비활성화된 시각
   final DateTime? deactivatedAt;
 
-  /// [BUSINESS-ARCHIVE] 소유자가 운영을 종료한 시각(callableArchiveOwnBusiness 전용).
+  /// 소유자가 운영을 종료한 시각(callableArchiveOwnBusiness 전용).
   ///   읽기 전용 — toMap 에 넣지 않는다(클라이언트 쓰기 대상이 아니다).
   ///   재활성화 뒤에도 이력으로 남으므로 "지금 종료 상태"는 [isClosedByOwner] 로 본다.
   final DateTime? archivedAt;
@@ -334,7 +336,7 @@ class BusinessModel {
   /// null이면 AttendanceRules.defaults() 로 폴백
   final AttendanceRules? attendanceRules;
 
-  /// [R7-PAYROLL-POLICY.4] 이 기준을 사업장이 확인했다는 증거. CF 전용 필드.
+  /// 이 기준을 사업장이 확인했다는 증거. CF 전용 필드.
   final AttendancePolicyConfirmation? attendancePolicyConfirmation;
 
   /// 지금 저장된 기준이 **확인된 기준**인가.
@@ -356,10 +358,10 @@ class BusinessModel {
 
   bool get isDeactivated => deactivatedAt != null;
 
-  /// [BUSINESS-ARCHIVE] 지금 소유자가 운영을 종료한 상태인가(재활성화되면 false).
+  /// 지금 소유자가 운영을 종료한 상태인가(재활성화되면 false).
   bool get isClosedByOwner => isDeactivated && archivedAt != null;
 
-  /// [BUSINESS-ARCHIVE] 목록·배지용 상태 이름. `isApproved:false` 를 승인 대기로
+  /// 목록·배지용 상태 이름. `isApproved:false` 를 승인 대기로
   ///   뭉뚱그리지 않는다 — 운영 종료·운영 중지·승인 대기는 다른 사건이다.
   String get operationStatusLabel => isClosedByOwner
       ? '운영 종료'
@@ -573,17 +575,13 @@ class BusinessModel {
       'sealType': sealType,
       'deactivatedAt': deactivatedAt != null ? Timestamp.fromDate(deactivatedAt!) : null,
       if (attendanceRules != null) 'attendanceRules': attendanceRules!.toMap(),
-      // [R7-PAYROLL-POLICY.4] attendancePolicyConfirmation 은 **쓰지 않는다** —
+      // attendancePolicyConfirmation 은 **쓰지 않는다** —
       //   CF 전용 필드이고 rules 가 클라이언트 쓰기를 차단한다. 읽기만 한다.
       if (businessLicenseImageUrl != null) 'businessLicenseImageUrl': businessLicenseImageUrl,
     };
   }
-  String get formattedBusinessNumber {
-    if (businessNumber.length == 10) {
-      return '${businessNumber.substring(0, 3)}-${businessNumber.substring(3, 5)}-${businessNumber.substring(5)}';
-    }
-    return businessNumber;
-  }
+  /// [J33] 표시 규칙은 DisplayFormat.businessNumber 한 곳 — 정상 10자리 · 부분 입력 하이픈 · 10자리 초과 원문 그대로.
+  String get formattedBusinessNumber => DisplayFormat.businessNumber(businessNumber);
 
   // copyWith 메서드
   BusinessModel copyWith({

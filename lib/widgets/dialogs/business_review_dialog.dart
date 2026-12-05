@@ -185,7 +185,7 @@ class _BusinessReviewDialogState extends State<BusinessReviewDialog> {
               StyledDialogButton.primary(
                 text: '확인',
                 onPressed: () {
-                  // [FC-10 FIX] 중첩 다이얼로그 확인 — pop 전 unfocus (_commentController 보호)
+                  // 중첩 다이얼로그 확인 — pop 전 unfocus (_commentController 보호)
                   FocusManager.instance.primaryFocus?.unfocus();
                   Navigator.pop(resultContext);
                 },
@@ -367,7 +367,7 @@ class _BusinessReviewDialogState extends State<BusinessReviewDialog> {
         // [.62] 392·2.0 에서 '싶으신가/요?' 로 음절이 끊겼다 — 섹션 제목 도우미가 낱말 단위로 바꾼다.
         _sectionTitle(context, '다시 근무하고 싶으신가요?', required: true),
         SizedBox(height: ResponsiveHelper.spacing(context, 12)),
-        // [DU268 r3] 큰 글자에서 '네, / 좋아요' 만 두 줄이 되어 두 선택지 높이가 달랐다(108 vs 65) — 같은 높이로 맞춘다.
+        // 큰 글자에서 '네, / 좋아요' 만 두 줄이 되어 두 선택지 높이가 달랐다(108 vs 65) — 같은 높이로 맞춘다.
         IntrinsicHeight(
           child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,

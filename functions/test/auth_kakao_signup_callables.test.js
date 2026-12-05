@@ -3,7 +3,7 @@
  *
  *   실행:  npm --prefix functions run build && node --test --test-concurrency=1 test/auth_kakao_signup_callables.test.js
  *
- *   무엇을 실행하나: **컴파일된 원문** lib/auth_kakao.js 의 createAuthKakao(deps) 에 가짜 의존을 주입한다.
+ *   무엇을 실행하나: **컴파일된 원문** lib/auth/auth_kakao.js 의 createAuthKakao(deps) 에 가짜 의존을 주입한다.
  *     · Firestore = test/consent_r4d_fakestore.js(거래 버퍼·create 충돌·커밋 훅)
  *     · Firebase Auth = 가짜(getUser/createUser/createCustomToken · 실패 주입 · 호출 순서 기록)
  *     · 카카오 토큰 검증·PortOne 조회 = 가짜 어댑터(실제 외부 호출 0 — http/https/net/dns/fetch 차단)
@@ -25,8 +25,8 @@ globalThis.fetch = () => { NET.push('fetch'); throw new Error('[차단] fetch');
 const assert = require('assert');
 const path = require('path');
 const {createFakeFirestore} = require('./consent_r4d_fakestore');
-const {createAuthKakao} = require(path.join(__dirname, '..', 'lib', 'auth_kakao.js'));
-const CORE = require(path.join(__dirname, '..', 'lib', 'signup_core.js'));
+const {createAuthKakao} = require(path.join(__dirname, '..', 'lib', 'auth', 'auth_kakao.js'));
+const CORE = require(path.join(__dirname, '..', 'lib', 'auth', 'signup_core.js'));
 
 const MIN = 60e3;
 const DAY = 24 * 3600e3;

@@ -41,6 +41,7 @@ import 'package:ALfit/screens/user/my_applications_reads.dart';
 import 'package:ALfit/screens/user/my_applications_screen.dart';
 import 'package:ALfit/services/tax_identity_service.dart';
 import 'package:ALfit/utils/format_helper.dart';
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake
     with MockPlatformInterfaceMixin
@@ -363,7 +364,7 @@ void main() {
     // 배너는 건별 시각을 모른다(초대 개수만 안다). 그래서 **규칙**을
     //   말해야 하고, 한쪽 경계만 말하면 다른 쪽이 먼저 끝나는 경우를 숨긴다.
     final src =
-        File('lib/screens/user/user_home_screen.dart').readAsStringSync();
+        readAppSource('lib/screens/user/user_home_screen.dart');
 
     test('IDL-16 두 경계를 함께 말한다', () {
       expect(src.contains('초대 후 24시간과 근무 시작 중 빠른 때까지 수락할 수 있어요'),

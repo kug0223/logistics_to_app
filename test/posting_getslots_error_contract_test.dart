@@ -32,6 +32,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/slot_model.dart';
 import 'package:ALfit/services/firestore_service.dart';
+import 'support/server_source.dart';
 
 const _toPath = 'lib/services/firestore/to_firestore.dart';
 const _svcPath = 'lib/services/firestore_service.dart';
@@ -45,7 +46,7 @@ const _editToPath =
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), true, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>

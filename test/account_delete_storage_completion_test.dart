@@ -27,11 +27,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String src) => src
@@ -221,11 +222,11 @@ void main() {
     test('ACC-DEL-30 클라이언트가 Final 응답을 **읽는다**', () {
       final c = _flat(client());
       expect(c, contains(
-          'final finalResult = await deleteFinalCallable.call<Map<String, dynamic>>({});'));
+          'final finalData = await AlfitApi.instance.profile.deleteAccountFinal({});'));
       expect(c, contains("if (finalData['success'] != true) {"));
       // 예전처럼 응답을 버리지 않는다.
       expect(c, isNot(contains(
-          'await deleteFinalCallable.call<Map<String, dynamic>>({}); } on FirebaseFunctionsException')),
+          'await AlfitApi.instance.profile.deleteAccountFinal({}); } on FirebaseFunctionsException')),
           reason: '응답을 읽지 않으면 미완료가 성공으로 보인다');
     });
 

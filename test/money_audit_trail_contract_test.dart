@@ -13,6 +13,7 @@
 
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _codeOf(String src) => src
     .split('\n')
@@ -38,8 +39,8 @@ void main() {
   late String rules;
 
   setUpAll(() {
-    code = _codeOf(File('functions/src/index.ts').readAsStringSync());
-    rules = _codeOf(File('firestore.rules').readAsStringSync());
+    code = _codeOf(readRepoSource('functions/src/index.ts'));
+    rules = _codeOf(readRepoSource('firestore.rules'));
   });
 
   // ───────────────────────────────────────────────────────────
@@ -229,7 +230,8 @@ void main() {
         'export const callableCancelFinalConfirmation',
       ]) {
         final f = _fn(code, name);
-        final perm = f.indexOf('assertBizAdmin(');
+        // [R6-T2 J01·J02] 권한 판정 = 공용 인가 authorizeBusiness(관계 + canManageWage 계열).
+        final perm = f.indexOf('await authorizeBusiness(');
         final audit = f.indexOf('srvWriteMoneyAudit(');
         expect(perm, greaterThan(-1), reason: name);
         expect(audit, greaterThan(perm), reason: name);

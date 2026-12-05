@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // R7-PRE0  UNCLOSED-EFFECTIVE-START-PARITY
@@ -29,7 +30,7 @@ const _rosterPath =
     'lib/screens/business_admin/dialogs/attendance_status_dialog.dart';
 const _applySheetPath = 'lib/widgets/dialogs/apply/longterm_apply_sheet.dart';
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readRepoSource(p);
 
 /// 주석은 계약이 아니다 — 코드 줄만 남긴다.
 String _codeOf(String b) => b

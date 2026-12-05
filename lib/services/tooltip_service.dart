@@ -16,11 +16,8 @@ class TooltipService {
 
   /// 툴팁 키 목록
   static const String firstApplication = 'first_application';      // 첫 지원
-  static const String firstCheckIn = 'first_check_in';            // 첫 출근
   static const String firstReview = 'first_review';               // 첫 리뷰 작성
-  static const String firstToCreate = 'first_to_create';          // 첫 TO 등록
   // [5A.2B] trustScoreInfo 제거 — trustScore 시스템 폐기
-  static const String scheduleChange = 'schedule_change';         // 일정 변경 요청
 
   /// 툴팁이 이미 표시되었는지 확인
   static Future<bool> wasShown(String key) async {
@@ -103,7 +100,7 @@ class TooltipService {
 
 /// 툴팁 다이얼로그 위젯
 ///
-/// [DU433 · 시안 · Standards §12.2 DU308 선례] 넓은 그라데이션 머리 띠 · 흰 제목을 걷었다.
+/// 넓은 그라데이션 머리 띠 · 흰 제목을 걷었다.
 ///   - 머리: 흰 바탕 · 작은 의미색 타일 · 진한 제목.
 ///   - 본문: 그림자 없는 팁 묶음.
 ///   - 버튼: 브랜드 주 행동(CommonWidgets.primaryButton).
@@ -279,22 +276,6 @@ class TooltipContents {
     );
   }
 
-  /// 첫 출근 시 (지원자)
-  static void showFirstCheckIn(BuildContext context) {
-    TooltipService.showOnce(
-      context,
-      key: TooltipService.firstCheckIn,
-      title: '📍 첫 출근이시네요!',
-      message: '근무지 100m 이내에서\n출근 버튼을 눌러주세요.',
-      tips: [
-        'GPS 위치가 확인되어야 출근이 가능해요.',
-        '시작 시간 10분 전부터 출근 가능합니다.',
-      ],
-      icon: Icons.location_on,
-      iconColor: AppColors.success,
-    );
-  }
-
   /// 첫 리뷰 작성 시 (관리자)
   static void showFirstReview(BuildContext context) {
     TooltipService.showOnce(
@@ -314,34 +295,4 @@ class TooltipContents {
     );
   }
 
-  /// 첫 TO 등록 시 (관리자)
-  static void showFirstToCreate(BuildContext context) {
-    TooltipService.showOnce(
-      context,
-      key: TooltipService.firstToCreate,
-      title: '📋 첫 공고 등록이시네요!',
-      message: '공고를 등록하면 지원자들이\n자동으로 모여요!',
-      tips: [
-        '공개 일시를 설정하면 예약 공개가 가능해요.',
-        '마감일 전까지 지원을 받을 수 있습니다.',
-      ],
-      icon: Icons.post_add,
-    );
-  }
-
-  /// 일정 변경 요청 시 (지원자)
-  static void showScheduleChange(BuildContext context) {
-    TooltipService.showOnce(
-      context,
-      key: TooltipService.scheduleChange,
-      title: '📅 일정 변경 안내',
-      message: '일정 변경을 요청하면\n관리자 승인이 필요합니다.',
-      tips: [
-        '사유를 명확히 작성하면 승인 확률이 높아요.',
-        '당일 변경은 어려울 수 있습니다.',
-      ],
-      icon: Icons.event_note,
-      iconColor: AppColors.info,
-    );
-  }
 }

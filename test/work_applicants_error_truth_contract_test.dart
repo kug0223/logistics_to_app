@@ -18,8 +18,9 @@
 
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+String _read(String p) => readAppSource(p);
 
 String _codeOf(String dart) => dart
     .split('\n')
@@ -287,7 +288,8 @@ void main() {
     test('WAE-R1 권한 게이트 그대로', () {
       expect(src, contains('_canManageTo()'));
       expect(src, contains('_canManageContract()'));
-      expect(src, contains('canForBusiness'));
+      // [R6-T1b J20·J21] 옛 canForBusiness 대신 같은 대상(공고 사업장) 네 상태 판정 — AdminPermissions.check.
+      expect(src, contains('perms.check(perm, widget.toItem.to.businessId)'));
     });
 
     test('WAE-R2 정원 UNKNOWN 표면 그대로', () {

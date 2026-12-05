@@ -35,12 +35,13 @@ process.on('exit', () => {
     process.exitCode = 1;
   }
 });
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const ts = require('typescript');
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8');
+const SRC = readServerSource();
 
 // ── 원문 추출 ────────────────────────────────────────────────────────────
 function balancedFrom(src, start, open, close) {
@@ -116,7 +117,9 @@ const CONSTS = ['SRV_KST_MS', 'CONFIRMED_STATUSES', 'DOC_MATCH_MISSING',
   // [INVITE-LIFECYCLE] 동의·검토·수락 공통 모집 종료 판정
   'SRV_INTAKE_AUTO_UNIT_REASON', 'SRV_INTAKE_AUTO_TO_REASONS',
   'SRV_INVITE_RECRUIT_ENDED_MESSAGE'];
-const FNS = ['srvDocumentVersionsOf', 'srvBuildMatchingProvenance',
+const FNS = [
+  // [R1-T2] callableGiveApplicationDocumentConsent 가 인증 확인을 장치(common/guard.ts requireAuth)로 옮겼다 — 같이 잘라 온다.
+  'requireAuth', 'srvDocumentVersionsOf', 'srvBuildMatchingProvenance',
   'srvAssertNotDeletingAccount', 'srvConsentVersionReject', 'srvPrevConsentEvidence',
   // [CONSENT-R4b] 같은 세대 유효 판정(동의 전용 writer 중복 판정)
   'srvConsentAtValidMs', 'srvConsentValidSameGeneration',

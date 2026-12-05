@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:provider/provider.dart';
+import '../../api/alfit_api.dart';
 import '../../models/core/business_work_type_model.dart';
 import '../../providers/user_provider.dart';
+import '../../permissions/admin_permissions.dart';
+import '../../services/business_work_type_writes.dart';
 import '../../services/firestore_service.dart';
+import '../../time/time.dart';
 import '../../widgets/common/loading_widget.dart';
 import '../../widgets/pickers/add_work_type_sheet.dart';
 import '../../widgets/work_type_icon.dart';
@@ -128,7 +130,7 @@ class _WorkTypeManagementScreenState extends State<WorkTypeManagementScreen> {
     if (saved != true || !mounted) return;
 
     final result = draftUsed ?? const <String, dynamic>{};
-    // [MOUNTED-02 수정] addBusinessWorkType await 후 mounted 체크를 &&로만 처리하면
+    // addBusinessWorkType await 후 mounted 체크를 &&로만 처리하면
     // newId == null일 때 mounted 미체크 — 명시적 가드로 통일
     if (!mounted) return;
     if (newId != null) {
@@ -148,7 +150,7 @@ class _WorkTypeManagementScreenState extends State<WorkTypeManagementScreen> {
           color: result['iconColor'] as String? ?? '#FFFFFF',
           backgroundColor: result['backgroundColor'] as String?,
           displayOrder: _workTypes.length,
-          createdAt: DateTime.now(),
+          createdAt: AppClock.now(),
         ),
       );
 
@@ -197,15 +199,12 @@ class _WorkTypeManagementScreenState extends State<WorkTypeManagementScreen> {
     if (_isDeleting) return;
     setState(() => _isDeleting = true);
     try {
-      // [CF 이전 2026-07-13] callableGetTOsByBiz — statuses 배열로 서버 whereIn 처리
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableGetTOsByBiz',
-              options: HttpsCallableOptions(timeout: const Duration(seconds: 20)));
-      final result = await callable.call<Map<String, dynamic>>({
+      // callableGetTOsByBiz — statuses 배열로 서버 whereIn 처리
+      final result = await AlfitApi.instance.posting.getTOsByBiz({
         'businessId': widget.businessId,
         'statuses': [TOStatus.active, TOStatus.full, TOStatus.scheduled],
-      });
-      final activeTOsRaw = (result.data['tos'] as List? ?? [])
+      }, const ApiCallOptions(timeout: Duration(seconds: 20)));
+      final activeTOsRaw = (result['tos'] as List? ?? [])
           .whereType<Map>()
           .map((m) => Map<String, dynamic>.from(m))
           .toList();
@@ -249,25 +248,9 @@ class _WorkTypeManagementScreenState extends State<WorkTypeManagementScreen> {
   Future<void> _swapWorkTypeOrder(
       BusinessWorkTypeModel a, BusinessWorkTypeModel b) async {
     if (_isReordering) return;
-    final db = FirebaseFirestore.instance;
-    final batch = db.batch();
-    batch.update(
-        db
-            .collection('businesses')
-            .doc(widget.businessId)
-            .collection('workTypes')
-            .doc(a.id),
-        {'displayOrder': b.displayOrder});
-    batch.update(
-        db
-            .collection('businesses')
-            .doc(widget.businessId)
-            .collection('workTypes')
-            .doc(b.id),
-        {'displayOrder': a.displayOrder});
     setState(() => _isReordering = true);
     try {
-      await batch.commit();
+      await swapBusinessWorkTypeOrder(widget.businessId, a, b);
       if (!mounted) return;
       ToastHelper.showSuccess('순서가 변경되었습니다');
       _loadWorkTypes();
@@ -290,8 +273,11 @@ class _WorkTypeManagementScreenState extends State<WorkTypeManagementScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // [PERF-2026-07-16] bool 1개만 필요 → select으로 rebuild 범위 축소
-    final canEdit = context.select<UserProvider, bool>((p) => p.can((perm) => perm.canManageTo));
+    // bool 1개만 필요 → select으로 rebuild 범위 축소
+    // [R6 J20·J24] 이 화면의 사업장으로 네 상태 판정 — 구독 오류 = 닫힘 · 슈퍼관리자 = 허용(서버와 같음).
+    final canEdit = context.select<UserProvider, PermissionCheck>(
+            (p) => AdminPermissions.fromUserProvider(p).check(Perm.manageTo, widget.businessId)) ==
+        PermissionCheck.allowed;
 
     return AppPageScaffold(
       title: '업무 유형 관리',
@@ -401,7 +387,7 @@ class _WorkTypeManagementScreenState extends State<WorkTypeManagementScreen> {
             borderRadius: BorderRadius.circular(16),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.06),
+                color: AppColors.shadow06,
                 blurRadius: 10,
                 offset: const Offset(0, 2),
               ),
@@ -479,7 +465,7 @@ class _WorkTypeManagementScreenState extends State<WorkTypeManagementScreen> {
           ),
         ),
         SizedBox(height: ResponsiveHelper.spacing(context, 8)),
-        // [AUTHZ.2] canEdit=false(canManageTo 없음)이면 추가 버튼 미노출
+        // canEdit=false(canManageTo 없음)이면 추가 버튼 미노출
         if (canEdit) _buildListAddButton(),
         SizedBox(height: ResponsiveHelper.spacing(context, 16)),
       ],
@@ -622,9 +608,9 @@ class _WorkTypeManagementScreenState extends State<WorkTypeManagementScreen> {
   }
 }
 
-/// [DU325 seam] 업무 유형 삭제 1단계 — 진행 중 공고가 이 업무를 쓰면 묻는 창(표시만). 반환: 취소 false · 계속 true · 그 밖 null.
+/// 업무 유형 삭제 1단계 — 진행 중 공고가 이 업무를 쓰면 묻는 창(표시만). 반환: 취소 false · 계속 true · 그 밖 null.
 ///   조회 · 권한 · writer 는 호출자(_confirmDelete)에 있다. 시험이 이 창만 직접 띄워 본다.
-/// [DU325 스타일] 공용 셸(StyledDialog) — 바깥 탭으로 닫히지 않는다(barrierDismissible:false 유지). '계속'은 다음 확인으로 가는
+/// 공용 셸(StyledDialog) — 바깥 탭으로 닫히지 않는다(barrierDismissible:false 유지). '계속'은 다음 확인으로 가는
 ///   일반 진행이라 brand(이전 빨간 글자는 손실 실행처럼 보였다).
 Future<bool?> showWorkTypeActivePostingsDialog(BuildContext context, {required int affectedCount}) {
   final message = '이 업무를 사용하는 진행 중 공고가 $affectedCount개 있습니다.\n'
@@ -655,8 +641,8 @@ Future<bool?> showWorkTypeActivePostingsDialog(BuildContext context, {required i
   );
 }
 
-/// [DU325 seam] 업무 유형 삭제 2단계 — 최종 삭제 확인 창(표시만). 반환: 취소 false · 삭제 true · 그 밖 null.
-/// [DU325 스타일] 공용 셸(StyledDialog) — 최종 손실 행동 '삭제'만 errorDark(danger). 결과 안내는 읽기용 보조색(빨강 남발 금지).
+/// 업무 유형 삭제 2단계 — 최종 삭제 확인 창(표시만). 반환: 취소 false · 삭제 true · 그 밖 null.
+/// 공용 셸(StyledDialog) — 최종 손실 행동 '삭제'만 errorDark(danger). 결과 안내는 읽기용 보조색(빨강 남발 금지).
 ///   실제 효과는 isActive:false(호출자 writer) — 기존 공고 · 지원/확정 · 안내 보존 문구는 1단계와 이 창의 결과 안내에 그대로 있다.
 Future<bool?> showWorkTypeDeleteConfirmDialog(BuildContext context, {required String workTypeName}) {
   return showDialog<bool>(

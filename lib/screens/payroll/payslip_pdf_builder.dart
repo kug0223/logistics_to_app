@@ -17,6 +17,7 @@ import '../../utils/pdf_font_cache.dart';
 import '../../utils/wage_calculation_lines.dart';
 import 'payslip_period_helper.dart';
 import '../../utils/off_main.dart';
+import '../../presentation/money_format.dart';
 
 /// 임금명세서 생성에 필요한 데이터 묶음
 class PayslipData {
@@ -74,7 +75,7 @@ class PayslipData {
     String businessNumber = '',
     String businessAddress = '',
     String ownerName = '',
-    // [PAYSLIP-07] 지급일은 attendance에서 직접 파생 — 호출자 별도 전달 불필요
+    // 지급일은 attendance에서 직접 파생 — 호출자 별도 전달 불필요
   }) {
     // assert는 release 빌드에서 제거됨 → ArgumentError로 교체해 런타임 크래시 방지
     final wd = attendance.wageDetail;
@@ -111,10 +112,7 @@ class PayslipData {
 // ─── PDF 빌더 ────────────────────────────────────────────────────
 
 class PayslipPdfBuilder {
-  // [PERF-4 → L30] 폰트는 앱 세션 공용 캐시(PdfFontCache) 하나 — 계약서·근태 명단 PDF 와 같은 Font 를 쓴다.
-
-  // [PERF-9] 천단위 콤마 정규식 — 매 _fmtWon() 호출마다 생성 방지
-  static final _commaRe = RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))');
+  // 폰트는 앱 세션 공용 캐시(PdfFontCache) 하나 — 계약서·근태 명단 PDF 와 같은 Font 를 쓴다.
 
   /// 시험용 비압축(무작위 ID·생성 시각만 빼고 바이트 비교) — 기본은 예전 그대로 `pw.Document()`.
   static pw.Document _newDocument(bool debugUncompressed) => debugUncompressed
@@ -224,7 +222,7 @@ class PayslipPdfBuilder {
     //   confirmed   + null / 그 외       → 행 생략
     final List<pw.Widget> dateRows = [];
 
-    if (d.wageStatus == AttendanceModel.wageTransferred) {
+    if (d.wageStatus == AttendanceModel.wageTransferred) { // presentation-ok: 지급일 행 구성(PAYSLIP-07 업무 규칙) — 상태 이름 표시 아님
       if (d.actualPaymentDate != null) {
         dateRows.add(pw.Text(
           '임금지급일: ${FormatHelper.formatDateDot(d.actualPaymentDate!)}',
@@ -239,7 +237,7 @@ class PayslipPdfBuilder {
           style: ts(9.0, bold: true, color: PdfColor.fromHex('#D32F2F')),
         ));
       }
-    } else if (d.wageStatus == AttendanceModel.wageConfirmed &&
+    } else if (d.wageStatus == AttendanceModel.wageConfirmed && // presentation-ok: 지급 예정일 행 조건(PAYSLIP-07)
         d.scheduledPaymentDate != null) {
       dateRows.add(pw.Text(
         '지급 예정일: ${FormatHelper.formatDateDot(d.scheduledPaymentDate!)}',
@@ -400,7 +398,7 @@ class PayslipPdfBuilder {
     rows.add(_payRow(
       '기본급 ($wageLabel ${_fmtWon(wd.baseWage)})',
       _fmtWon(wd.baseAmount),
-      // [Q-02 fix] overtimeMinutes >= workMinutes 시 음수가 되어 '- 근무' 표시되는 것 방지
+      // overtimeMinutes >= workMinutes 시 음수가 되어 '- 근무' 표시되는 것 방지
       '${_fmtMin((wd.workMinutes - wd.overtimeMinutes).clamp(0, wd.workMinutes))} 근무',
       ts,
       fontSize: 9.0,
@@ -787,16 +785,8 @@ class PayslipPdfBuilder {
     );
   }
 
-  static String _fmtWon(int amount) {
-    // [Q-01 fix] 0원은 '-'가 아닌 '0원'으로 표시 — 실수령액 0인 경우 법적 명세 명확성 확보
-    if (amount == 0) return '0원';
-    final abs = amount.abs();
-    final formatted = abs.toString().replaceAllMapped(
-      _commaRe, // [PERF-9] static 캐시 사용
-      (m) => '${m[1]},',
-    );
-    return amount < 0 ? '-$formatted원' : '$formatted원';
-  }
+  // [Q-01] 0원은 '-'가 아닌 '0원'(실수령액 0 인 명세도 법적으로 분명하게) — Money.won 이 그대로 그렇게 쓴다.
+  static String _fmtWon(int amount) => Money.won(amount);
 
   static String _fmtMin(int minutes) {
     if (minutes <= 0) return '-';

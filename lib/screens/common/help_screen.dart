@@ -6,7 +6,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/user_provider.dart';
-import '../../models/core/user_model.dart';
+import '../../permissions/admin_permissions.dart';
 import '../../models/core/help_faq_model.dart';
 import '../../services/help_faq_service.dart';
 import '../../theme/app_colors.dart';
@@ -36,9 +36,9 @@ class _HelpScreenState extends State<HelpScreen> {
   void initState() {
     super.initState();
     final userProvider = context.read<UserProvider>();
-    final role = userProvider.currentUser?.role;
-    _isAdmin = role == UserRole.BUSINESS_ADMIN ||
-        role == UserRole.SUPER_ADMIN ||
+    final role = PermissionFacts.roleOf(userProvider.currentUser);
+    _isAdmin = role == AdminRole.owner ||
+        role == AdminRole.superAdmin ||
         (userProvider.isSubAdmin && userProvider.isAdminMode);
     _loadFaqs();
   }
@@ -78,7 +78,7 @@ class _HelpScreenState extends State<HelpScreen> {
             letterSpacing: -0.3,
           ),
         ),
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         iconTheme: const IconThemeData(color: AppColors.textPrimary),
@@ -284,7 +284,7 @@ class _HelpScreenState extends State<HelpScreen> {
       answer: '① 근무지 근처(GPS 반경 내)에 있는지 확인하세요.\n'
           '② 위치 권한이 "항상 허용"으로 설정됐는지 확인하세요.\n'
           '③ 블루투스가 켜져 있는지 확인하세요 (비콘 방식 사업장).\n'
-          '④ 출근 예정 시간 10분 전부터 체크 가능합니다.\n'
+          '④ 근무일 당일이면 시작 시간 전에도 출근 체크할 수 있어요(일찍 온 시간은 사업장 기준대로 인정).\n'
           '그래도 안 되면 관리자에게 수동 시간 조정을 요청하세요.',
     ),
     _FaqItem(

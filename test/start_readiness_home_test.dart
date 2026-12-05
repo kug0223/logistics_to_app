@@ -33,6 +33,7 @@ import 'package:ALfit/widgets/home/start_readiness_card.dart';
 
 import 'support/du1_vq_capture.dart';
 import 'support/visible_text.dart';
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake with MockPlatformInterfaceMixin implements FirebaseAppPlatform {
   @override
@@ -224,8 +225,7 @@ void main() {
       expect(find.text('완료'), findsOneWidget);
       await t.tap(findVisibleText('사업자등록증 올리기'));
       expect(taps, ['l']);
-      expect(StartReadinessCard.allDone(items), isFalse);
-      expect(StartReadinessCard.allDone([items.first]), isTrue);
+      // [R6-B J42] StartReadinessCard.allDone 삭제(앱 호출 0 · 숨김은 호출자 목록 판정)
     });
   });
 
@@ -239,7 +239,7 @@ void main() {
       expect(m, contains('const _HomeRegionRecoveryScreen(pushed: true)'));
     });
     test('SR-S2 카드 판정은 기존 값만(새 판정 0) · 검수 상태 읽기 0 · 홈 상단(날짜 Hero 위)', () {
-      final h = File('lib/screens/user/user_home_screen.dart').readAsStringSync();
+      final h = readAppSource('lib/screens/user/user_home_screen.dart');
       final a = h.indexOf('Widget _buildReadinessCard(');
       final card = h.substring(a, h.indexOf('\n  }\n', a));
       expect(card, contains('final hasRegion = user.homeRegion != null;'));

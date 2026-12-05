@@ -13,6 +13,7 @@ import '../../widgets/common/first_line_icon.dart';
 import '../../widgets/common/keep_words_text.dart';
 import '../../widgets/common/notification_badge.dart';
 import '../common/notification_screen.dart';
+import '../../time/time.dart';
 
 class ContractTemplateEditScreen extends StatefulWidget {
   final String businessId;
@@ -23,7 +24,7 @@ class ContractTemplateEditScreen extends StatefulWidget {
   final List<ContractArticle>? initialArticles;
   /// Import flow: 편집 화면 진입 시 미리 채울 템플릿 이름.
   final String? initialTemplateName;
-  /// [DU373 seam] 템플릿 서비스 주입 지점(시험 · 표시 검증용). null 이면 ContractTemplateService() — 기존과 같다.
+  /// 템플릿 서비스 주입 지점(시험 · 표시 검증용). null 이면 ContractTemplateService — 기존과 같다.
   final ContractTemplateService? templateService;
 
   const ContractTemplateEditScreen({
@@ -80,7 +81,7 @@ class _ContractTemplateEditScreenState
       e.contentCtrl.addListener(_onChanged);
     }
 
-    // [FIX-IMPORT-DIRTY] import flow에서 initialArticles를 전달받아 열린 경우
+    // import flow에서 initialArticles를 전달받아 열린 경우
     // 사용자가 아무 수정을 하지 않아도 _hasChanges=true로 시작해
     // 저장 없이 back 시 discard 확인이 표시되도록 한다.
     // initialArticles == null인 일반 신규/편집 케이스는 영향 없음.
@@ -171,7 +172,7 @@ class _ContractTemplateEditScreenState
             name: name,
             templateType: _templateType,
             articles: articles,
-            updatedAt: DateTime.now(),
+            updatedAt: AppClock.now(),
           ),
         );
       }
@@ -491,7 +492,7 @@ class _ArticleCard extends StatelessWidget {
             ),
             child: Row(
               children: [
-                // [UX-P2-01] 표시 전용 — 실제 PDF에서 custom 조항은 고정 제1~3조
+                // 표시 전용 — 실제 PDF에서 custom 조항은 고정 제1~3조
                 //   뒤에 놓이므로 첫 카드가 제4조 위치다. 배지에 index+1(1,2,3…)을
                 //   쓰면 제목의 "제4조"와 항상 어긋나 보인다.
                 //   title/content/Firestore/PDF는 일절 건드리지 않는다.

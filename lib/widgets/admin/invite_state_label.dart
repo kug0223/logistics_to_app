@@ -3,13 +3,10 @@ import 'package:flutter/material.dart';
 import '../../models/core/application_model.dart';
 import '../../models/ui/invite_capacity_state.dart';
 import '../../theme/app_colors.dart';
+import '../../presentation/presentation.dart' show StatusPresentations;
 
-/// [E2-INVITED-SEAT] 초대 행의 상태 문구 — 날짜별 명단과 업무별 창이 **같은 말**을 쓴다.
-///
-///   원래 `DayApplicantsDialog._inviteStateLabel` 이었다. 업무별 창은 초대 행을
-///   아예 그리지 않아 같은 초대가 진입 경로에 따라 `초대 중 · 서류 확인 가능` 이기도,
-///   `지원자가 없습니다` 이기도 했다. 식을 옮기기만 했다 — 문구·분기는 그대로다.
-///
+/// 초대 행의 상태 문구 — 날짜별 명단과 업무별 창이 **같은 말**을 쓴다(한 곳에서 만든다).
+///   문구는 지원 상태 이름이 아니라 '초대가 지금 어떻게 됐는가'를 말하는 맥락 문장이다(A7 표 밖).
 ///   초대의 현재 의미는 canonical status + 기존 signal 에서 읽는다(새 enum 없음).
 ///   INVITED 는 capacity 를 함께 봐야 의미가 정해진다. 자리가 찼는데도 `초대 중`
 ///   이라고 하면 관리자는 오지 않을 응답을 기다린다.
@@ -36,13 +33,15 @@ import '../../theme/app_colors.dart';
           return ('상태 확인 불가', AppColors.grey500);
       }
     case AppStatus.confirmed:
+    // presentation-ok: 초대 맥락 문장(수락 · 확정)
     case AppStatus.contractPending:
       // invitedAt 이 있어 이 목록에 들어왔다 — 관리자 초대를 근로자가 수락했다.
       return ('초대 수락 · 확정', AppColors.successDark);
+    // presentation-ok: 초대 맥락 문장(근로자가 초대를 거절)
     case AppStatus.rejected:
       return ('초대 거절', AppColors.grey600);
+    // presentation-ok: 초대 맥락 문장(철회 사유) — 사업장 쪽 종료로 서버가 철회한 초대는 사유를 말한다.
     case AppStatus.canceled:
-      // [INVITE-TERMINAL] 사업장 쪽 종료로 서버가 철회한 초대는 사유를 말한다.
       return (
         switch (app.cancelReason) {
           'RECRUIT_CLOSED' => '모집 마감으로 초대 종료',
@@ -53,7 +52,9 @@ import '../../theme/app_colors.dart';
         AppColors.grey600,
       );
     case AppStatus.expired:
-      return ('응답 만료', AppColors.grey600);
+      // [R6-B J31/J32 · A7 §5-9] '응답 만료' → 지원 표 '초대 만료'(neutral 글자).
+      return (StatusPresentations.ofApplication(AppStatus.expired).label, StatusPresentations.ofApplication(AppStatus.expired).fg);
+    // presentation-ok: 초대 맥락 문장(자동 종료 사유)
     case AppStatus.autoCanceled:
       return (
         switch (app.cancelReason) {

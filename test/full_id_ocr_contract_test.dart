@@ -13,11 +13,12 @@ import 'dart:io';
 import 'package:ALfit/utils/identity_identifier.dart';
 import 'package:ALfit/utils/ocr_verification_helper.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readAppSource(p);
 }
 
 String _codeOf(String b) =>
@@ -200,7 +201,7 @@ void main() {
       expect(sc, isNot(contains('extractedResidentNumber')));
       // 등록 payload도 같다.
       final svc = _codeOf(_src('lib/services/tax_identity_service.dart'));
-      final submit = _flat(_sliceOf(svc, 'await _fn.httpsCallable(name).call({', '});'));
+      final submit = _flat(_sliceOf(svc, 'await ApiTransport.instance.call(fn, {', '});'));
       expect(submit, contains("'documentMatch': documentMatch.wire"));
       expect(submit, contains("'rawIdentifier': rawIdentifier"));
     });

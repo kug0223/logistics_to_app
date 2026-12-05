@@ -10,6 +10,7 @@
 
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _codeOf(String src) => src
     .split('\n')
@@ -103,8 +104,8 @@ void main() {
 
   setUpAll(() {
     screen = _codeOf(
-        File('lib/screens/user/income_detail_screen.dart').readAsStringSync());
-    cf = _codeOf(File('functions/src/index.ts').readAsStringSync());
+        readRepoSource('lib/screens/user/income_detail_screen.dart'));
+    cf = _codeOf(readRepoSource('functions/src/index.ts'));
   });
 
   // ───────────────────────────────────────────────────────────
@@ -210,7 +211,7 @@ void main() {
     test('7 합계는 근태에서 나오므로 종료 전후가 같다', () {
       // getConfirmedIncome 은 attendance 만 본다 — 지원서 상태를 보지 않는다.
       final helper = _codeOf(
-          File('lib/utils/calendar_helper.dart').readAsStringSync());
+          readRepoSource('lib/utils/calendar_helper.dart'));
       final f = _fnOf(helper, 'static int getConfirmedIncome(', 700);
       expect(f.contains('attendances.where'), isTrue);
       expect(f.contains('app.status'), isFalse,
@@ -245,7 +246,7 @@ void main() {
       expect(f.contains('att.finalWage'), isFalse,
           reason: '확정 조건 없이 finalWage 를 직접 그리면 마감 취소된 금액이 보인다');
       final model = _codeOf(
-          File('lib/models/core/attendance_model.dart').readAsStringSync());
+          readRepoSource('lib/models/core/attendance_model.dart'));
       expect(
           model.contains(
               'int? get displayWage =>\n      (isWageConfirmed || isWageTransferred) ? finalWage : null;'),
@@ -255,7 +256,7 @@ void main() {
       //   옮겼다 — 그 판정도 근태 스냅샷(wageStatus)을 읽는다.
       expect(f.contains('WorkerWageStatus.of(att)'), isTrue);
       final util = _codeOf(
-          File('lib/utils/worker_wage_status.dart').readAsStringSync());
+          readRepoSource('lib/utils/worker_wage_status.dart'));
       expect(
           util.contains('att.wageStatus == AttendanceModel.wageTransferred'),
           isTrue);
@@ -305,8 +306,8 @@ void main() {
     });
 
     test('10c 리더가 실패를 빈 목록으로 바꾸지 않는다', () {
-      final att = _codeOf(File(
-          'lib/services/firestore/attendance_firestore.dart').readAsStringSync());
+      final att = _codeOf(readRepoSource(
+          'lib/services/firestore/attendance_firestore.dart'));
       // [WORKER-HOME-STARTUP.23] 진행 중 공유를 넣으며 실제 읽기는 _fetchMyMonthlyAttendances 로 나뉘었다.
       final entry = _fnOf(att, 'Future<List<AttendanceModel>> getMyMonthlyAttendances(', 2000);
       expect(entry.contains('_fetchMyMonthlyAttendances('), isTrue);

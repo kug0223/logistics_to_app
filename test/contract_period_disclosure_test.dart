@@ -22,6 +22,7 @@ import 'package:ALfit/utils/format_helper.dart';
 import 'package:ALfit/utils/period_revision_disclosure.dart';
 import 'package:ALfit/utils/period_revision_notice.dart';
 import 'package:ALfit/widgets/user/period_revision_notice_card.dart';
+import 'support/app_source.dart';
 
 /// KST 자정 기준 instant.
 DateTime _kst(int y, int m, int d) =>
@@ -119,8 +120,7 @@ void main() {
 
   // ── S. 출처 ────────────────────────────────────────────────────────
 
-  String _code(String p) => File(p)
-      .readAsStringSync()
+  String _code(String p) => readAppSource(p)
       .split('\n')
       .where((l) => !l.trimLeft().startsWith('//'))
       .join('\n');
@@ -142,8 +142,7 @@ void main() {
   });
 
   test('S3 클라이언트가 이 필드를 쓰지 않는다 (읽기 전용)', () {
-    final model = File('lib/models/core/application_model.dart')
-        .readAsStringSync();
+    final model = readAppSource('lib/models/core/application_model.dart');
     final i = model.indexOf('Map<String, dynamic> toMap()');
     final j = model.indexOf('\n  }', i);
     final toMap = model.substring(i, j);

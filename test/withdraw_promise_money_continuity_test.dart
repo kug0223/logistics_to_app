@@ -33,11 +33,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String src) => src
@@ -380,7 +381,8 @@ void main() {
       // 갱신은 canManageWage 관리자만, 그리고 readiness READY 일 때만이다.
       // 근로자 본인은 그것을 할 수 없다 — 그래서 Option A(선지급 후 탈퇴)다.
       final refresh = _flat(_fn(raw, 'callableRefreshWagePaymentSnapshot'));
-      expect(refresh, contains('if (!perms.canManageWage) {'));
+      // [R6-T2 J01] canManageWage 관리자만 = 공용 인가 한 줄.
+      expect(refresh, contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageWage"});'));
       expect(refresh, contains(r'if (d.wageStatus !== "confirmed") {'));
     });
   });

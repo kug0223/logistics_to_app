@@ -11,6 +11,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
+import 'support/api_source.dart';
 
 const _fnsPath = 'functions/src/index.ts';
 const _dialogPath =
@@ -22,7 +24,7 @@ const _svcPath = 'lib/services/firestore_service.dart';
 String _src(String p) {
   final f = File(p);
   expect(f.existsSync(), true, reason: '$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -353,7 +355,7 @@ void main() {
           'businessId: masterTO.businessId, slotIds: deleteSlotIds, );'), true);
       expect(cardDelete.contains('deleteTO('), false);
       final all = _codeOf(_src(_toFsPath));
-      expect(all.contains('callableDeleteSlots'), true);
+      expect(hasApiCall(all, 'callableDeleteSlots'), true); // [R2] 같은 callable · 창구 꼴 허용
       expect(all.contains('callableCleanup'), false,
           reason: '새 cleanup endpoint를 만들지 않는다');
     });
@@ -429,7 +431,8 @@ void main() {
           _bodyOf(fns, 'async function assertNoSlotRelations(')));
       expect(body.contains('let hasUndatedTarget = false;'), true);
       expect(
-          body.contains('if (d?.toMillis) targetDates.add(kstDateKey(d)); '
+          // [R2-T2] 지역 kstDateKey → 공용 장치 kstDayKey(같은 KST 'YYYY-MM-DD').
+          body.contains('if (d?.toMillis) targetDates.add(kstDayKey(d)); '
               'else hasUndatedTarget = true;'),
           true);
       expect(

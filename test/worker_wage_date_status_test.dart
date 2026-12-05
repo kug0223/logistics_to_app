@@ -281,7 +281,8 @@ void main() {
         reason: '노쇼로 0원이 된 근무는 지급될 돈이 아니다');
 
     expect(_rowTexts(t, '10/14(수)'), contains('지급 예정'));
-    expect(_rowTexts(t, '10/15(목)'), contains('이체 처리 완료'));
+    // [R6-B J31 · A7 §5] 상태 이름 = 상태 표(의도된 기대 변경) — '이체 처리 완료'→표 '이체 완료'(A7 §5-13)
+    expect(_rowTexts(t, '10/15(목)'), contains('이체 완료'));
 
     final rZero = _rowTexts(t, '10/16(금)');
     expect(rZero, contains('지급 예정'),
@@ -309,7 +310,7 @@ void main() {
     expect(texts, contains('지급 예정일'));
     expect(texts, contains('10월 18일(일)'));
     for (final s in texts) {
-      expect(s, isNot(contains('이체 처리 완료')));
+      expect(s, isNot(contains('이체 완료')));
       expect(s, isNot(contains('지급 완료')));
       expect(s, isNot(contains('입금')));
     }
@@ -332,7 +333,7 @@ void main() {
 
     await _pumpDetail(t, _aXfer, _tXfer);
     texts = _allTexts(t);
-    expect(texts, contains('이체 처리 완료'));
+    expect(texts, contains('이체 완료'));
     expect(texts, isNot(contains('지급 예정일')),
         reason: '이체가 끝난 건에 "예정"을 다시 말하지 않는다');
   });

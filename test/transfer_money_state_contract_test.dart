@@ -27,6 +27,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 const _fnsPath = 'functions/src/index.ts';
 const _svcPath = 'lib/services/payroll_payment_service.dart';
@@ -36,7 +37,7 @@ const _dashPath =
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _codeOf(String b) =>
@@ -235,7 +236,8 @@ void main() {
     test('이미 발송된 건을 실패로 세지 않는다', () {
       final d = _flat(_codeOf(_src(
           'lib/screens/business_admin/dialogs/day_applicants_dialog.dart')));
-      expect(d.contains("if (e.code == 'already-exists') {"), true);
+      // [R5-T2] 코드 문자열은 같은 값의 공용 상수 ApiCode.alreadyExists(= 'already-exists') — T1 R5 이동.
+      expect(d.contains('if (e.code == ApiCode.alreadyExists) {'), true);
       expect(d.contains('이미 계약서가 발송된 근무예요'), true,
           reason: '"다시 시도해주세요"라고 하면 없는 실패를 쫓게 된다');
     });

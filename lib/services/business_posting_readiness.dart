@@ -2,7 +2,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 
+import '../api/alfit_api.dart';
 import '../models/core/business_model.dart';
+import '../models/core/business_work_type_model.dart';
 import 'firestore_service.dart';
 
 /// [5D.2A] 공고 등록 준비 상태 — 서버 5D.1A assertBusinessPostingReady와 동일 정책.
@@ -86,15 +88,13 @@ class BusinessPostingReadiness {
     if (biz.businessLicenseImageUrl?.isNotEmpty == true) return true;
     final ownerId = biz.ownerId;
     if (ownerId.isEmpty) return false;
-    try {
-      final ownerSnap = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(ownerId)
-          .get();
-      return _ownerHasLicense(ownerSnap.data());
-    } catch (_) {
-      return false;
-    }
+    // [R6-B J14] owner 문서 읽기 실패는 '등록증 없음'(false)이 아니다 — 그대로 던진다.
+    //   호출부(공고 등록 사전 읽기 Future.wait)가 업무·템플릿 실패와 같은 실패 화면·다시 시도로 받는다.
+    final ownerSnap = await FirebaseFirestore.instance
+        .collection('users')
+        .doc(ownerId)
+        .get();
+    return _ownerHasLicense(ownerSnap.data());
   }
 
   /// [R7-P4.4E.3B] 고용주 날인 유무를 **서버에 묻는다.**
@@ -111,16 +111,15 @@ class BusinessPostingReadiness {
       _employerSealFromServer(businessId);
 
   static Future<bool?> _employerSealFromServer(String businessId) async {
-    try {
-      final res = await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableGetEmployerSealReadiness')
-          .call<Map<dynamic, dynamic>>({'businessId': businessId});
-      final ready = res.data['employerSealReady'];
-      return ready is bool ? ready : null;
-    } catch (e) {
-      debugPrint('⚠️ [readiness] 고용주 날인 조회 실패 [$businessId]: $e');
-      return null;
-    }
+    final r = await ApiResult.guard(
+        () => AlfitApi.instance.contract.getEmployerSealReadiness({'businessId': businessId}));
+    return r.when(
+      ok: (res) => res['employerSealReady'] is bool ? res['employerSealReady'] as bool : null,
+      failure: (e) {
+        debugPrint('⚠️ [readiness] 고용주 날인 조회 실패 [$businessId]: ${e.cause ?? e}');
+        return null; // 모름 — '날인 없음'(false)과 섞지 않는다
+      },
+    );
   }
 
   /// [R8-P5.1] owner 문서의 사업자등록증 보유 여부.
@@ -240,19 +239,42 @@ class BusinessPostingReadiness {
   ) =>
       readinessMap.values.any((r) => r.isReady);
 
-  /// 여러 사업장 readiness 병렬 조회.
-  /// 반환: bizId → BusinessPostingReadiness
-  static Future<Map<String, BusinessPostingReadiness>> forBusinesses(
-    List<BusinessModel> businesses,
-    FirestoreService firestoreService,
-  ) async {
-    final entries = await Future.wait(
-      businesses.map((biz) async {
-        final r = await forBusiness(biz, firestoreService);
-        return MapEntry(biz.id, r);
-      }),
+  /// [BUNDLE1] 관리자 홈 묶음이 서버에서 읽어 온 원자료(srvAhbReadinessFacts)로 같은 판정을 만든다.
+  ///   [forBusiness] 가 직접 읽던 것 — 사업주 문서(등록증 legacy · 날인) · 서버 날인 판정 · 활성 업무 — 를
+  ///   서버가 **같은 조건**(사업주 본인/SUPER_ADMIN 만 사업주 문서 · 그 밖은 서버 날인 판정)으로 읽어 온다.
+  ///   못 읽은 것은 모름으로 남긴다(날인 null → employerSealUnknown · 업무 ok:false → workTypesUnknown).
+  static BusinessPostingReadiness fromBundleFacts(BusinessModel biz, Map<dynamic, dynamic> facts) {
+    final isApproved = biz.isApproved;
+    final hasCanonicalLicense = biz.businessLicenseImageUrl?.isNotEmpty == true;
+    final seal = facts['employerSeal'];
+    var hasActiveWorkTypes = false;
+    var workTypesUnknown = false;
+    if (isApproved) {
+      final wt = facts['workTypes'];
+      if (wt is Map && wt['ok'] == true) {
+        hasActiveWorkTypes = (wt['docs'] as List? ?? const [])
+            .whereType<Map>()
+            .map((m) {
+              final raw = cfHydrateResponse(Map<String, dynamic>.from(m));
+              final id = raw.remove('id') as String? ?? '';
+              return BusinessWorkTypeModel.tryFromMap(raw, id);
+            })
+            .whereType<BusinessWorkTypeModel>()
+            .isNotEmpty;
+      } else {
+        workTypesUnknown = true;
+      }
+    }
+    return BusinessPostingReadiness(
+      bizId: biz.id,
+      isApproved: isApproved,
+      hasCanonicalLicense: hasCanonicalLicense,
+      hasOwnerLegacyLicense: !hasCanonicalLicense && facts['ownerLegacyLicense'] == true,
+      hasActiveWorkTypes: hasActiveWorkTypes,
+      workTypesUnknown: workTypesUnknown,
+      hasEmployerSeal: seal == true,
+      employerSealUnknown: seal is! bool,
     );
-    return Map.fromEntries(entries);
   }
 
   // ────────────────────────────────────────────────────
@@ -270,12 +292,10 @@ class BusinessPostingReadiness {
   /// 클라이언트는 businessId만 보내고 결과 상태를 받는다.
   static Future<BusinessApprovalRecheck> recheckApproval(String businessId) async {
     try {
-      final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableRecheckBusinessApproval');
-      final res = await callable.call<Map<String, dynamic>>({
+      final res = await AlfitApi.instance.business.recheckBusinessApproval({
         'businessId': businessId,
       });
-      final status = res.data['status'] as String?;
+      final status = res['status'] as String?;
       return BusinessApprovalRecheck.values.firstWhere(
         (e) => e.wireName == status,
         // 서버가 새 상태를 추가해도 클라이언트가 임의 해석하지 않는다.
@@ -284,10 +304,9 @@ class BusinessPostingReadiness {
     } on FirebaseFunctionsException catch (e) {
       debugPrint('❌ [recheckApproval] ${e.code}: ${e.message}');
       // 권한/입력 오류는 재시도로 풀리지 않으므로 구분해 올린다.
-      if (e.code == 'permission-denied' || e.code == 'unauthenticated') {
-        return BusinessApprovalRecheck.notPermitted;
-      }
-      if (e.code == 'not-found') return BusinessApprovalRecheck.notFound;
+      final err = ApiError.from(e);
+      if (err.isDenied) return BusinessApprovalRecheck.notPermitted;
+      if (err.isNotFound) return BusinessApprovalRecheck.notFound;
       return BusinessApprovalRecheck.temporaryCheckFailed;
     } catch (e) {
       debugPrint('❌ [recheckApproval] $e');
@@ -497,7 +516,7 @@ class FirstPostingReadinessResolver {
         ? <String, BusinessPostingReadiness>{}
         : await postingReadiness(approved);
 
-    // [P4.4B-TPL-01] 템플릿은 **사업장별**이다 — 합산하지 않는다.
+    // 템플릿은 **사업장별**이다 — 합산하지 않는다.
     //   공고를 낼 수 있는 사업장이 있으면 그 사업장의 템플릿을 본다(CreateTO
     //   가 실제로 쓰는 사실과 같게). 아직 없으면 진행도 표시로만 쓴다.
     var hasTemplate = false;
@@ -521,7 +540,7 @@ class FirstPostingReadinessResolver {
       }
     }
 
-    // [P4.4C-SEAL-02] `actor seal` 과 `employer seal readiness` 는 다르다.
+    // `actor seal` 과 `employer seal readiness` 는 다르다.
     //   사업장이 아직 없거나 전부 미승인이면 읽을 owner 가 없으므로, 그때만
     //   호출자를 예비 owner 로 보고 자기 날인으로 진행도를 표시한다.
     final sealReady = readinessMap.isEmpty
@@ -600,7 +619,7 @@ class FirstPostingReadinessSnapshot {
 
   bool get isResolved => status == FirstPostingReadinessStatus.resolved;
 
-  /// [PERF-L16 근본 수정] **화면에 그려도 되는 값.** resolved 의 값, 또는 다시 세는 중(loading)인데
+  /// **화면에 그려도 되는 값.** resolved 의 값, 또는 다시 세는 중(loading)인데
   ///   같은 계정·같은 사업장 집합의 이전 값을 들고 있으면 그 값(저장소는 scope 가 같을 때만 이전 값을
   ///   넘긴다 — `ensureLoaded`). idle · failed · 이전 값 없는 loading 은 null(모름).
   ///   화면마다 `isResolved ? value : null` 을 따로 쓰면 앱 복귀의 force 재조회 한 번에 아는 값이
@@ -631,7 +650,7 @@ class FirstPostingReadinessStore {
 
   static Future<void>? _inFlight;
 
-  /// [PERF impl_22 · Q31] 세는 차례 번호 — 새 scope 로 다시 세거나 [reset] 하면 올라간다.
+  /// 세는 차례 번호 — 새 scope 로 다시 세거나 [reset] 하면 올라간다.
   ///   앞 차례의 늦은 결과가 지금 값을 덮지 않게 하고(publish/markFailed 둘 다), 앞 차례의 정리가
   ///   지금 차례의 [_inFlight] 를 지우지 않게 한다.
   static int _generation = 0;
@@ -698,7 +717,7 @@ class FirstPostingReadinessStore {
       value: snap.matches(uid, scopeKey) ? snap.value : null,
     );
 
-    // [PERF impl_22 · Q31 뿌리] 예전 결함 2:
+    // 예전 결함 2:
     //   ① resolve 가 **동기로** 던지면 아래 async 본문이 반환 전에 끝나(finally 가 먼저 돈다) 끝난 future 가
     //      _inFlight 에 남았다 → 같은 scope 의 다음 요청이 그 끝난 future 에 합류해 다시 세지 않았다(실패가 굳음).
     //   ② finally 가 무조건 비워, 앞 scope 의 늦은 정리가 새 scope 의 진행 중 세기를 지웠고, 앞 scope 의 늦은

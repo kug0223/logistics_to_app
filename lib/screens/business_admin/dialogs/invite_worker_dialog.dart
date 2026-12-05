@@ -12,6 +12,8 @@ import '../../../utils/responsive_helper.dart';
 import '../../../utils/format_helper.dart';
 import '../../../utils/toast_helper.dart';
 import '../../../theme/app_colors.dart';
+import '../../../time/time.dart';
+import '../../../api/alfit_api.dart';
 import '../../../widgets/common/common_widgets.dart';
 import '../../../widgets/dialogs/styled_dialog.dart';
 import '../../../utils/e1_debug_fault.dart';
@@ -69,7 +71,7 @@ class InviteWorkerDialog extends StatefulWidget {
   final String? prefilledStartTime;
   final String? prefilledEndTime;
 
-  /// [R7-P1R §14] 장기 모집 단위의 약속 범위.
+  /// 장기 모집 단위의 약속 범위.
   ///
   ///   contextual 모드는 groupItem이 null이라 isLongTerm이 항상 false로
   ///   계산됐고, workEndDate·workDays를 싣는 분기는 groupItem에 의존했다.
@@ -80,10 +82,6 @@ class InviteWorkerDialog extends StatefulWidget {
   ///   null이면 단기다.
   final DateTime? prefilledWorkEndDate;
   final List<String>? prefilledWorkDays;
-
-  /// 이 contextual 초대가 장기 약속인가.
-  bool get isContextualLongTerm =>
-      isContextualMode && prefilledWorkEndDate != null;
 
   /// 컨텍스트 모드 여부 — [contextualToId] + [prefilledDate] 존재 시 true
   bool get isContextualMode =>
@@ -118,7 +116,7 @@ class InviteWorkerDialog extends StatefulWidget {
     String? workType,
     String? startTime,
     String? endTime,
-    // [R7-P1R §14] 장기면 둘을 함께 넘긴다. 없으면 단기다.
+    // 장기면 둘을 함께 넘긴다. 없으면 단기다.
     DateTime? workEndDate,
     List<String>? workDays,
   }) {
@@ -165,7 +163,7 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
   bool _searching = false;
   bool _sending = false;
 
-  // [E1-AMBIGUOUS-INVITE] 응답이 불명확했던 시도의 대상. 있으면 이 창은
+  // 응답이 불명확했던 시도의 대상. 있으면 이 창은
   //   "아무 일도 없었다"로 닫히지 않는다.
   InviteVerifyTarget? _ambiguousTarget;
   // 대상 지원서를 다시 읽는 중
@@ -193,7 +191,7 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
   DateTime? _startDate;
   DateTime? _endDate;
 
-  // [POSTING-V2-01A] 선택된 업무(workDetail) key — WorkDetailData.id
+  // 선택된 업무(workDetail) key — WorkDetailData.id
   // ('${workType}_${startTime}_$endTime'). 일반 모드 전용.
   String? _selectedWorkDetailKey;
 
@@ -268,12 +266,12 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
     if (_isLong) {
       // 장기 TO 기본값 설정 (일반 모드에서만 도달)
       final to = widget.groupItem!.masterTO;
-      final today = DateTime.now();
+      final today = AppClock.now();
       final toStart = to.rangeStart ?? today;
       _startDate = toStart.isAfter(today) ? toStart : today;
       _endDate = to.rangeEnd ?? to.postingExpiryDate;
     }
-    // [POSTING-V2-01A] 장기는 후보가 고정이라 여기서 1회 확정 가능.
+    // 장기는 후보가 고정이라 여기서 1회 확정 가능.
     // 단기는 날짜(슬롯) 선택 시점에 _syncWorkDetailSelection()을 다시 호출한다.
     if (!widget.isContextualMode) _syncWorkDetailSelection();
   }
@@ -356,7 +354,7 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
     if (_found == null || _busy || _unconfirmed) return false;
     // 컨텍스트 모드: date/workDetail pre-filled → 재선택 불필요
     if (widget.isContextualMode) return true;
-    // [POSTING-V2-01A] 업무(workDetail)가 확정되지 않으면 발송 금지.
+    // 업무(workDetail)가 확정되지 않으면 발송 금지.
     // 서버가 workType만으로 임의 resolve하지 않도록 클라이언트에서 먼저 막는다.
     if (_selectedWorkDetail == null) return false;
     if (_isLong) return _startDate != null && _endDate != null;
@@ -367,7 +365,7 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
     if (!_canSend) return;
     setState(() => _sending = true);
 
-    // [E1-AMBIGUOUS-INVITE] 이 시도의 대상 — 응답이 불명확하면 이걸 다시 읽는다.
+    // 이 시도의 대상 — 응답이 불명확하면 이걸 다시 읽는다.
     InviteVerifyTarget? target;
     try {
       final up = context.read<UserProvider>();
@@ -377,7 +375,7 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
         return;
       }
 
-      // [POSTING-V2-01A] 일반 모드 fail-closed:
+      // 일반 모드 fail-closed:
       // workDetail이 확정되지 않은 초대는 보내지 않는다. wage/wdId 없는
       // Application이 생성되면 급여 기준액이 0으로 떨어진다.
       final generalWd =
@@ -409,7 +407,7 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
           'workDate': widget.prefilledDate!.toIso8601String(),
           if (widget.prefilledSlotId != null && widget.prefilledSlotId!.isNotEmpty)
             'slotId': widget.prefilledSlotId,
-          // [R7-P1R §14] 장기는 하루가 아니라 **기간**에 대한 제안이다.
+          // 장기는 하루가 아니라 **기간**에 대한 제안이다.
           //   이 두 줄이 없어서 장기 공고에 하루짜리 지원서가 만들어졌고,
           //   그 때문에 장기 초대 CTA를 막아 두어야 했다. 일반 모드의
           //   장기 분기와 **같은 키·같은 의미**를 쓴다.
@@ -418,8 +416,8 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
           if (widget.prefilledWorkDays != null &&
               widget.prefilledWorkDays!.isNotEmpty)
             'workDays': widget.prefilledWorkDays,
-          // [6.1 INV-01/02] selectedWorkType → 서버가 wage/wageType 파생
-          // [Phase 8.1B.4] workDetailStartTime/End → 동일 workType 복수 시 정확한 WorkDetail 식별
+          // selectedWorkType → 서버가 wage/wageType 파생
+          // workDetailStartTime/End → 동일 workType 복수 시 정확한 WorkDetail 식별
           if (widget.prefilledWorkType != null && widget.prefilledWorkType!.isNotEmpty)
             'selectedWorkType': widget.prefilledWorkType,
           if (widget.prefilledStartTime != null && widget.prefilledStartTime!.isNotEmpty)
@@ -429,7 +427,7 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
         } else if (!_isLong) ...{
           'workDate': _selectedDate!.toIso8601String(),
           if (_selectedSlotId != null) 'slotId': _selectedSlotId,
-          // [POSTING-V2-01A] contextual 모드와 동일한 3중 매칭 payload
+          // contextual 모드와 동일한 3중 매칭 payload
           'selectedWorkType': generalWd!.workType,
           'workDetailStartTime': generalWd.startTime,
           'workDetailEndTime': generalWd.endTime,
@@ -437,7 +435,7 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
           'workDate': _startDate!.toIso8601String(),
           'workEndDate': _endDate!.toIso8601String(),
           'workDays': widget.groupItem!.masterTO.workDays,
-          // [POSTING-V2-01A] 장기도 동일 — TO.workDetails 기준 exact resolve
+          // 장기도 동일 — TO.workDetails 기준 exact resolve
           'selectedWorkType': generalWd!.workType,
           'workDetailStartTime': generalWd.startTime,
           'workDetailEndTime': generalWd.endTime,
@@ -458,7 +456,7 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
           '${e is FirebaseFunctionsException ? '${e.code} — ${e.message}' : e}');
       if (!mounted) return;
       final t = target;
-      // [E1-AMBIGUOUS-INVITE] 둘은 "저장됐을 수 있다"이다.
+      // 둘은 "저장됐을 수 있다"이다.
       //   (1) 응답이 불명확한 오류(시간 초과·연결 끊김·internal 등)
       //   (2) 불명확했던 바로 그 대상에 다시 보냈더니 already-exists —
       //       앞선 시도가 실제로 커밋됐을 가능성이 높다
@@ -488,15 +486,13 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
     if (fake != null) {
       await fake(payload);
     } else {
-      await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableInviteWorker')
-          .call(payload);
+      await AlfitApi.instance.application.inviteWorker(payload);
     }
-    // [E1-CANARY] 디버그 빌드 + 빌드 정의일 때만, 성공 뒤 1회 응답 유실을 흉내 낸다.
+    // 디버그 빌드 + 빌드 정의일 때만, 성공 뒤 1회 응답 유실을 흉내 낸다.
     E1DebugFault.afterInviteCommitted();
   }
 
-  /// [E1-AMBIGUOUS-INVITE] 대상 지원서를 다시 읽어 저장 여부를 정한다.
+  /// 대상 지원서를 다시 읽어 저장 여부를 정한다.
   ///   saved    → 성공으로 닫는다(상위 전파)
   ///   notSaved → 창을 유지한다. 다시 보내도 서버가 중복을 막는다
   ///   unknown  → 창을 유지하고 발송 대신 `다시 확인`만 허용한다
@@ -531,7 +527,7 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
   Future<void> _pickDate({required bool isStart}) async {
     // 일반 모드에서만 호출됨 — groupItem 보장
     final to = widget.groupItem!.masterTO;
-    final now = DateTime.now();
+    final now = AppClock.now();
     final toStart = to.rangeStart ?? now;
     final toEnd = to.rangeEnd ?? to.postingExpiryDate;
 
@@ -545,7 +541,8 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
       context: context,
       initialDate: initial.isBefore(first) ? first : initial,
       firstDate: first,
-      lastDate: last ?? DateTime(now.year + 2),
+      // [R6 J27 D11] 상한 대체값 = KST 연도 + 2 의 1월 1일(달력 성분 · showDatePicker 가 성분으로 날짜만 씀).
+      lastDate: last ?? DateTime.utc(Kst.wall(now).year + 2),
       locale: const Locale('ko'),
     );
     if (!mounted || picked == null) return;
@@ -576,7 +573,7 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
 
     return PopScope(
       canPop: false,
-      // [E1-AMBIGUOUS-INVITE] 뒤로 가기도 같은 닫힘 결과를 돌려준다 —
+      // 뒤로 가기도 같은 닫힘 결과를 돌려준다 —
       //   기본 pop 은 null 이라 "불명확한 시도"가 사라졌다.
       onPopInvokedWithResult: (didPop, _) {
         if (didPop || _busy) return;
@@ -610,7 +607,7 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
                     _isLong
                         ? _buildLongTermDateSection(theme, s)
                         : _buildShortTermSlotSection(theme, s),
-                    // [POSTING-V2-01A] 업무(시간대) 선택 — 단기는 날짜 확정 후 표시.
+                    // 업무(시간대) 선택 — 단기는 날짜 확정 후 표시.
                     // 날짜에 따라 슬롯 workDetails가 달라지므로 순서를 지킨다.
                     if (_isLong || _selectedDate != null) ...[
                       SizedBox(height: 12 * s),
@@ -754,7 +751,7 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
                     controller: _phoneCtrl,
                     inputFormatters: [_phoneFmt],
                     keyboardType: TextInputType.phone,
-                    // [E1-AMBIGUOUS-INVITE] 저장 여부를 모르는 동안 대상을
+                    // 저장 여부를 모르는 동안 대상을
                     //   바꾸지 않는다 — 확인할 사람이 바뀐다.
                     enabled: !_busy && !_unconfirmed,
                     style: ResponsiveHelper.bodyStyle(context),
@@ -789,7 +786,7 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
                         _searching || _busy || _unconfirmed ? null : _search,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: theme.primaryColor,
-                      foregroundColor: Colors.white,
+                      foregroundColor: AppColors.textOnDark,
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10)),
                       padding:
@@ -801,12 +798,12 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
                             width: 16 * s,
                             height: 16 * s,
                             child: const CircularProgressIndicator(
-                                strokeWidth: 2, color: Colors.white),
+                                strokeWidth: 2, color: AppColors.textOnDark),
                           )
                         : Text('검색',
                             style:
                                 ResponsiveHelper.smallStyle(context).copyWith(
-                              color: Colors.white,
+                              color: AppColors.textOnDark,
                               fontWeight: FontWeight.bold,
                             )),
                   ),
@@ -933,7 +930,7 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
                       : () => setState(() {
                             _selectedDate = entry.date;
                             _selectedSlotId = entry.slotId;
-                            // [POSTING-V2-01A] 슬롯이 바뀌면 업무 후보 집합도 바뀐다
+                            // 슬롯이 바뀌면 업무 후보 집합도 바뀐다
                             _syncWorkDetailSelection();
                           }),
                   child: Padding(
@@ -1062,7 +1059,7 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
                                 overflow: TextOverflow.ellipsis,
                               ),
                               SizedBox(height: 2 * s),
-                              // [F293-WAGE-01 · 판정293 §8] 초대 = 제안 자체의 시간·조건(이 업무)으로 계산한다 — 시급 업무는
+                              // 초대 = 제안 자체의 시간·조건(이 업무)으로 계산한다 — 시급 업무는
                               //   '하루 예상 N원 · 시급 N원' + '예상·세전', 계산할 수 없으면 '시급 N원 · 예상 금액 확인 필요'(0원 금지).
                               //   금액은 사실이라 말줄임하지 않는다 — 좁으면 구분점(·) 옆에서 줄을 바꾼다(조각 안은 붙임 공백).
                               Text(
@@ -1229,7 +1226,7 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
                 : (_canSend ? _send : null),
             style: ElevatedButton.styleFrom(
               backgroundColor: theme.primaryColor,
-              foregroundColor: Colors.white,
+              foregroundColor: AppColors.textOnDark,
               disabledBackgroundColor: AppColors.grey200,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12)),
@@ -1241,14 +1238,14 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
                     width: 18 * s,
                     height: 18 * s,
                     child: const CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white),
+                        strokeWidth: 2, color: AppColors.textOnDark),
                   )
                 : Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(_unconfirmed ? Icons.refresh : Icons.send_outlined,
                           size: ResponsiveHelper.iconSize(context, 16),
-                          color: Colors.white),
+                          color: AppColors.textOnDark),
                       SizedBox(width: 6 * s),
                       Text(
                         // 컨텍스트 모드: "근무 제안" / 일반 모드: "초대 발송"
@@ -1256,7 +1253,7 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
                             ? '다시 확인'
                             : (widget.isContextualMode ? '근무 제안' : '초대 발송'),
                         style: ResponsiveHelper.bodyStyle(context).copyWith(
-                          color: Colors.white,
+                          color: AppColors.textOnDark,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -1269,12 +1266,12 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
   }
 }
 
-/// [F293-WAGE-01] 초대 업무 선택 줄의 급여 — 공용 helper(제안 업무 자체 · `forWorkDetail`)와 공용 문구(시험이 직접 부른다).
+/// 초대 업무 선택 줄의 급여 — 공용 helper(제안 업무 자체 · `forWorkDetail`)와 공용 문구(시험이 직접 부른다).
 ///   시급이 아니면 예전 '일급 N원' 그대로.
 String inviteWorkWageLine(WorkDetailData wd) {
   final e = ExpectedDailyWage.forWorkDetail(wd);
   final c = ExpectedWageText.combined(e);
-  // [F294-WAGE-01 · C294-WAGE-C] 알려진 비시급(일급·월급)은 예전 '일급 N원' — 단가 누락(0 이하)은 '0원' 대신 '급여 확인 필요'.
+  // 알려진 비시급(일급·월급)은 예전 '일급 N원' — 단가 누락(0 이하)은 '0원' 대신 '급여 확인 필요'.
   if (c == null) return '${wd.wageTypeLabel} ${ExpectedWageText.rawWage(wd.wage)}';
   final glued = c.split(' · ').map((piece) => piece.replaceAll(' ', ' ')).join(' · ');
   return e.isEstimate ? '$glued ${ExpectedWageText.shortNote}' : glued;

@@ -85,9 +85,9 @@ class TOWorkDetailsSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // 헤더
-          // [DU1 구현48 C1 S031] 320·2.0 에서 제목+업무 추가 버튼 한 줄이 오른쪽으로 122px 넘쳤다 —
+          // 320·2.0 에서 제목+업무 추가 버튼 한 줄이 오른쪽으로 122px 넘쳤다 —
           //   폭이 모자라면 버튼을 다음 줄로 내린다(Wrap).
-          // [DU1 구현49 · 감사49 §2] 부모 Column 이 start 정렬이라 Wrap 이 내용 폭으로 접혀 넓은 한 줄에서 spaceBetween 이
+          // 부모 Column 이 start 정렬이라 Wrap 이 내용 폭으로 접혀 넓은 한 줄에서 spaceBetween 이
           //   양 끝으로 벌리지 못했다 — 전체 폭을 주어 넓은 폭은 기존처럼 양 끝(제목 왼쪽·버튼 오른쪽) 배치를 지킨다.
           SizedBox(
             width: double.infinity,

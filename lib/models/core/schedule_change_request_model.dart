@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../presentation/presentation.dart';
+
 /// 스케줄 변경 요청 타입
 enum RequestType {
   LEAVE,        // 지원자 → 관리자: 휴무 요청
@@ -115,19 +117,9 @@ class ScheduleChangeRequestModel {
     }
   }
 
-  /// 상태 한글
-  String get statusLabel {
-    switch (status) {
-      case RequestStatus.PENDING:
-        return '대기중';
-      case RequestStatus.APPROVED:
-        return '승인됨';
-      case RequestStatus.REJECTED:
-        return '거절됨';
-      case RequestStatus.CANCELED:
-        return '취소됨';
-    }
-  }
+  /// 상태 한글 — 일정 변경 요청 표(StatusPresentations.scheduleRequest).
+  ///   [R6-B J31 · A7 §5-3] '대기중' → 표 '대기 중'.
+  String get statusLabel => StatusPresentations.ofScheduleRequest(status).label;
 
   // ── Firestore 변환 ───────────────────────────────────────────
 
@@ -141,11 +133,11 @@ class ScheduleChangeRequestModel {
   }
 
   factory ScheduleChangeRequestModel.fromMap(Map<String, dynamic> map, String id) {
-    final targetDate = (map['targetDate'] as Timestamp?)?.toDate().toLocal();
+    final targetDate = (map['targetDate'] as Timestamp?)?.toDate();
     if (targetDate == null) {
       throw ArgumentError('ScheduleChangeRequestModel: targetDate is missing (id=$id)');
     }
-    final requestedAt = (map['requestedAt'] as Timestamp?)?.toDate().toLocal();
+    final requestedAt = (map['requestedAt'] as Timestamp?)?.toDate();
     if (requestedAt == null) {
       throw ArgumentError('ScheduleChangeRequestModel: requestedAt is missing (id=$id)');
     }
@@ -163,7 +155,7 @@ class ScheduleChangeRequestModel {
       reason: map['reason'],
       status: _statusFromString(map['status'] as String? ?? 'PENDING'),
       respondedByUid: map['respondedByUid'],
-      respondedAt: (map['respondedAt'] as Timestamp?)?.toDate().toLocal(),
+      respondedAt: (map['respondedAt'] as Timestamp?)?.toDate(),
       rejectReason: map['rejectReason'],
       affectsSalary: map['affectsSalary'] ?? true,
       wageAmount: (map['wageAmount'] as num?)?.toInt(),

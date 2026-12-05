@@ -269,10 +269,12 @@ void main() {
     // 정상 조회 + 결과 있음 → "확정된 근무자가 없습니다"(조회 0건)가 아니다.
     expect(findVisibleText('확정된 근무자가 없습니다'), findsNothing);
     expect(findVisibleText('명단을 확인하지 못했습니다'), findsNothing);
-    // 상단 통계가 **건** 으로 말한다(fixture: 확정 3 / 출근 2 / 미출근 1).
+    // 상단 통계가 **건** 으로 말한다(fixture: 확정 3 / 출근 2 / 출근 기록 없음 1).
+    // [DEFECT1-ROSTER] 선택일이 내일이라 출근 기록 없는 1명은 '시작 전' — 미출근으로 세지 않는다
+    //   (근무 탭과 같은 판정 · N 스모크 N7 '미출근 1' vs '미출근 0').
     expect(findVisibleText('3건'), findsWidgets);
     expect(findVisibleText('2건'), findsWidgets);
-    expect(findVisibleText('1건'), findsWidgets);
+    expect(findVisibleText('1건'), findsNothing);
     expect(findVisibleText('0/3건'), findsOneWidget);
     // 명단을 아는 상태이므로 명단 전제 행동이 열린다.
     expect(findVisibleText('명단 출력'), findsOneWidget);

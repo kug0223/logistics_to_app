@@ -342,8 +342,6 @@ class _Owner extends UserProvider {
   bool get isAdminMode => true;
   @override
   bool get permissionsLoaded => true;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => true;
 }
 
 // ───────────── [DU606b] 새로 쓴 부분 — 읽기 경계 · 그린 그대로 재기 · 사례 본문 ─────────────

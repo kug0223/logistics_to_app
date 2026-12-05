@@ -14,6 +14,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../models/core/application_model.dart';
 import '../models/core/user_model.dart';
+import '../presentation/money_format.dart' show DisplayFormat;
 import '../theme/app_colors.dart';
 import '../widgets/common/loading_widget.dart';
 import '../widgets/dialogs/styled_dialog.dart';
@@ -24,6 +25,7 @@ import 'responsive_helper.dart';
 import 'toast_helper.dart';
 import 'person_label.dart';
 import 'off_main.dart';
+import '../time/time.dart';
 
 /// 그룹(파트) 정렬 기준
 enum AttendanceGroupSort {
@@ -160,13 +162,13 @@ class AttendanceListPdf {
   }
 
   /// ✅ 폰트 미리 로딩 (외부에서 호출 가능)
-  ///   [PERF-L6] 홈 화면 진입에서는 부르지 않는다 — 큰 TTF 두 개를 메인 isolate 에서 해석한다.
+  ///   홈 화면 진입에서는 부르지 않는다 — 큰 TTF 두 개를 메인 isolate 에서 해석한다.
   ///   `generatePdf` 가 필요할 때 스스로 읽는다.
   static Future<void> preloadFonts() async {
     await _loadFonts();
   }
 
-  /// [PERF-L6] 실제 폰트 읽기가 시작된 횟수(이미 읽었거나 진행 중이면 세지 않는다).
+  /// 실제 폰트 읽기가 시작된 횟수(이미 읽었거나 진행 중이면 세지 않는다).
   static int _fontLoadStarts = 0;
 
   @visibleForTesting
@@ -287,7 +289,7 @@ class AttendanceListPdf {
     }
 
     // 출력일시
-    final now = DateTime.now();
+    final now = AppClock.now();
     final printTime = '출력일시: ${FormatHelper.formatDateDot(now)} ${FormatHelper.formatTime(now)}';
     _excelCell(sheet, row, 0, printTime, fontSize: 9);
 
@@ -586,7 +588,7 @@ class AttendanceListPdf {
 
   /// 하단 정보 (출력일시 + 서명란)
   static pw.Widget _buildFooter(pw.TextStyle bodyStyle) {
-    final now = DateTime.now();
+    final now = AppClock.now();
     final printTime = '${FormatHelper.formatDateDot(now)} ${FormatHelper.formatTime(now)}';
 
     return pw.Container(
@@ -724,21 +726,8 @@ class AttendanceListPdf {
   ///   번호가 없으면 이름만 — 괄호만 남은 이름을 만들지 않는다.
   static String _nameWithNo(AttendanceListItem w) =>
       w.personNo.isEmpty ? w.name : '${w.name} (${w.personNo})';
-  /// 전화번호 포맷 (010-1234-5678)
-  static String _formatPhone(String phone) {
-    if (phone.isEmpty) return '-';
-    
-    // 숫자만 추출
-    final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
-    
-    if (digits.length == 11) {
-      return '${digits.substring(0, 3)}-${digits.substring(3, 7)}-${digits.substring(7)}';
-    } else if (digits.length == 10) {
-      return '${digits.substring(0, 3)}-${digits.substring(3, 6)}-${digits.substring(6)}';
-    }
-    
-    return phone;
-  }
+  /// 전화번호 포맷 — [J33] 앱 공통 DisplayFormat.phone(02 9·10자리 포함) · 빈 값 '-'.
+  static String _formatPhone(String phone) => DisplayFormat.phoneOrDash(phone);
 
 }
 
@@ -985,7 +974,7 @@ class _PreviewBottomSheetWithBytesState
                 ),
                 if (_isRegenerating)
                   Container(
-                    color: Colors.white.withValues(alpha: 0.75),
+                    color: AppColors.surface.withValues(alpha: 0.75),
                     child: const Center(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -1158,11 +1147,11 @@ class _AttendancePdfViewerState extends State<_AttendancePdfViewer> {
                             margin: const EdgeInsets.only(bottom: 12),
                             width: pageWidth,
                             decoration: BoxDecoration(
-                              color: Colors.white,
+                              color: AppColors.surface,
                               boxShadow: [
                                 BoxShadow(
                                   color:
-                                      Colors.black.withValues(alpha: 0.08),
+                                      AppColors.shadow08, // [R6-B J38] 그림자 검정 0.08 = 토큰
                                   blurRadius: 10,
                                   offset: const Offset(0, 3),
                                 ),

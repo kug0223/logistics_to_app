@@ -22,8 +22,11 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _read(String p) => File(p).readAsStringSync();
+// [F2 · R1 분할로 work_applicants_dialog_batch.dart(part)가 CRLF 로 저장됐다 — 구간 끝 표지(닫는 중괄호 두 줄)가
+//   CR 때문에 맞지 않았다. 줄끝만 LF 로 맞춘다(내용 비교 그대로).]
+String _read(String p) => readRepoSource(p).replaceAll('\r\n', '\n');
 
 /// 주석을 지운다 — 왜 바꿨는지 적은 문장에 옛 표현이 남아 있다.
 String _codeOf(String dart) => dart
@@ -283,7 +286,10 @@ void main() {
   group('BER-5 — 실제 배선이 같은 판단을 쓴다', () {
     test('BER-40 settleFailure 가 원장을 먼저 본다', () {
       final probeAt = settleSrc.indexOf('probeIssuedContract(');
-      final readAt = settleSrc.indexOf("collection('applications')");
+      // [R4-T1 분할 · R4-T2 시험] 지원서 읽기는 WorkApplicantsReads.applicationFromServer(collection('applications') · 서버 원본).
+      final readAt = settleSrc.indexOf('WorkApplicantsReads.applicationFromServer(');
+      expect(_read('lib/screens/business_admin/dialogs/work_applicants_reads.dart'),
+          contains("FirebaseFirestore.instance.collection('applications').doc(appId).get(const GetOptions(source: Source.server));"));
       expect(probeAt, greaterThan(-1), reason: '원장 조회가 없다');
       expect(readAt, greaterThan(probeAt), reason: '원장보다 지원서를 먼저 읽었다');
     });
@@ -295,8 +301,11 @@ void main() {
       expect(_flat(settleSrc), contains("appData['staffingReleasedAt'] != null"));
       expect(_flat(settleSrc), contains("appData['terminationStatus']"));
       expect(_flat(settleSrc), contains("appData['resignStatus']"));
-      expect(_flat(settleSrc), contains('Source.server'),
+      // [R4-T2] 서버 원본 읽기는 WorkApplicantsReads.applicationFromServer(GetOptions(source: Source.server)).
+      expect(_flat(settleSrc), contains('WorkApplicantsReads.applicationFromServer('),
           reason: '캐시를 읽고 분류하면 낡은 상태로 판단한다');
+      expect(_read('lib/screens/business_admin/dialogs/work_applicants_reads.dart'),
+          contains('const GetOptions(source: Source.server)'));
     });
 
     test('BER-42 확정 상태 집합은 서버와 같은 한 벌이다', () {
@@ -408,7 +417,7 @@ void main() {
     test('BER-54 새 서버 함수를 만들지 않았다', () {
       final probe = _slice(svc, 'Future<ContractLedgerProbe> probeIssuedContract',
           'Future<ContractStatusBatch> getContractStatusBatch');
-      expect(_flat(probe), contains("httpsCallable('callableGetContractsByBiz'"));
+      expect(_flat(probe), contains('ApiTransport.instance.callRaw(ApiFns.callableGetContractsByBiz,')); // [R4-T2] 호출 창구(같은 함수)
       expect(fn.contains('callableRollbackApplication'), isFalse,
           reason: '새 rollback callable 금지');
     });
@@ -442,7 +451,7 @@ void main() {
       //   다시 던지며, 증명 못 한 불명확은 원래 code 를 가진 예외로 올라온다
       //   (일괄 발송은 그 code 로 '불명확' 분기를 탄다 — 확정을 되돌리지 않는다).
       final f = _flat(sign);
-      expect(f, contains('.call(cfData))'));
+      expect(f, contains('ApiTransport.instance.callRaw(ApiFns.callableFinalizeEmployerSignature, cfData)')); // [R4-T2] 호출 창구(같은 함수)
       expect(f, contains('on FirebaseFunctionsException catch (e) {'));
       expect(f, contains('if (!kEmployerSignatureIndeterminateCodes.contains(e.code)) rethrow;'));
       expect(f, contains("if (verdict != 'committed') {"));

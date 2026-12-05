@@ -36,41 +36,18 @@
  * (`node functions/test/commitment_dates.test.js`).
  */
 
+import {KST_OFFSET_MS, KST_WEEKDAY_KO, kstDateNum, kstWeekdayKo, utcDayNum} from "./kst_core";
+
 /** `Timestamp` 처럼 `toDate()` 를 주는 값. admin SDK 에 묶이지 않는다. */
 export interface DateLike {
   toDate(): Date;
 }
 
-export const KST_OFFSET_MS = 9 * 3600 * 1000;
-
-export const KST_WEEKDAY_KO = ["일", "월", "화", "수", "목", "금", "토"];
+// [R5-T2] KST 정본(오프셋 · 요일 표 · YYYYMMDD · 요일)은 kst_core.ts 로 옮겼다 — 같은 이름으로 다시 내보낸다.
+export {KST_OFFSET_MS, KST_WEEKDAY_KO, kstDateNum, kstWeekdayKo};
 
 /** 종료일을 **모르는** 약속의 방어적 상한 — 열린 구간으로 본다. */
 export const OPEN_ENDED_DAY_NUM = 99991231;
-
-/**
- * KST 달력일을 `YYYYMMDD` 정수로. 비교·저장에 쓰는 canonical 자(尺).
- * @param {Date} d 대상 instant
- * @return {number} KST 달력일 YYYYMMDD
- */
-export function kstDateNum(d: Date): number {
-  const kst = new Date(d.getTime() + KST_OFFSET_MS);
-  return (
-    kst.getUTCFullYear() * 10000 +
-    (kst.getUTCMonth() + 1) * 100 +
-    kst.getUTCDate()
-  );
-}
-
-/**
- * KST 달력일의 한글 요일.
- * @param {Date} d 대상 instant
- * @return {string} 한글 요일
- */
-export function kstWeekdayKo(d: Date): string {
-  const kst = new Date(d.getTime() + KST_OFFSET_MS);
-  return KST_WEEKDAY_KO[kst.getUTCDay()];
-}
 
 const asDate = (v: unknown): Date | undefined => {
   const t = v as DateLike | undefined;
@@ -230,9 +207,7 @@ function dayNumToUtcMs(n: number): number {
  * @return {number} 달력일 YYYYMMDD
  */
 function utcMsToDayNum(ms: number): number {
-  const d = new Date(ms);
-  return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 +
-    d.getUTCDate();
+  return utcDayNum(ms);
 }
 
 const DAY_MS = 24 * 3600 * 1000;

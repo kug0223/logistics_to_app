@@ -10,19 +10,26 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
-String _cf() => File('functions/src/index.ts').readAsStringSync();
+String _cf() => readRepoSource('functions/src/index.ts');
 String _resolver() =>
-    File('lib/services/business_posting_readiness.dart').readAsStringSync();
+    readRepoSource('lib/services/business_posting_readiness.dart');
 String _settings() =>
-    File('lib/screens/common/settings_screen.dart').readAsStringSync();
+    readRepoSource('lib/screens/common/settings_screen.dart');
 
 /// onCall export 의 **핸들러 본문**만 — 옵션 객체에서 멈추지 않게 센다.
 String _handler(String src, String name) {
   final start = src.indexOf('export const $name = onCall');
   expect(start, greaterThan(-1), reason: '$name 을 찾지 못했다');
-  final h = src.indexOf('async (request', start);
-  expect(h, greaterThan(start));
+  // [R3-T2] 핸들러를 이름 붙은 함수로 넘기는 꼴(`onCall(opts, srvHandleX)`)이면 그 함수 본문 —
+  //   예전에는 다음 파일의 다른 onCall 본문을 읽고 있었다(그 본문이 바뀌자 드러남).
+  final call = src.substring(start, src.indexOf(');', start));
+  final named = RegExp(r'\b(srvHandle\w+)\s*$').firstMatch(call.trimRight());
+  final h = named != null
+      ? src.indexOf('async function ${named.group(1)}(')
+      : src.indexOf('async (request', start);
+  expect(h, greaterThan(-1));
   final open = src.indexOf('{', h);
   var depth = 0;
   for (var i = open; i < src.length; i++) {
@@ -42,13 +49,28 @@ void main() {
 
   group('[R7-P4.4E.3B] 서버 — 권한', () {
     test('EMP-SEAL-READ-01 로그인하지 않으면 거부한다', () {
-      expect(body.contains('if (!request.auth)'), isTrue);
-      expect(body.contains('"unauthenticated"'), isTrue);
+      // [R4-T2] 공용 장치 requireAuth(request) — 장치 본문이 비로그인을 unauthenticated 로 거부한다(common/guard.ts).
+      expect(body.contains('const callerUid = requireAuth(request);'), isTrue);
+      expect(File('functions/src/common/guard.ts').readAsStringSync().contains('if (!request.auth) throw new HttpsError("unauthenticated", "로그인이 필요합니다.");'), isTrue);
     });
 
     test('EMP-SEAL-READ-02 관계없는 사업장이면 거부한다', () {
-      expect(body.contains('await assertBizAdmin(callerUid, businessId)'), isTrue,
+      // [R6-T2 J01] 소속+세부 권한이 공용 인가 authorizeBusiness(anyPerm canManageTo|canManageContract) 한 줄로 —
+      //   판정표(srvDecideBizAuthz)는 관계(슈퍼·owner·adminIds) 아니면 배정 두 필드 + 현재 members 행을 요구한다.
+      expect(body.contains('await authorizeBusiness(callerUid, businessId, {'), isTrue,
           reason: 'businessId 를 안다는 것만으로 읽히면 안 된다');
+      final g = File('functions/src/common/guard.ts').readAsStringSync();
+      expect(g.contains('if (adminIds.includes(callerUid)) return "admin";'), isTrue);
+      expect(g.contains('if (!srvAssignedSubAdminBusinessIds(callerData).includes(businessId) || !docs.memberExists) {'), isTrue,
+          reason: '후보(배정)만으로는 통과시키지 않는다 — 현재 멤버 행');
+      expect(g.contains('Array.isArray(callerData?.subAdminBusinessIds)'), isTrue);
+      expect(g.contains('bizRef.collection("members").doc(callerUid).get(),'), isTrue);
+      expect(g.contains('if (!docs.bizExists) throw new HttpsError("not-found", "사업장을 찾을 수 없습니다.");'), isTrue);
+    });
+
+    test('EMP-SEAL-READ-02-legacy 옛 소속 판정기(assertBizAdmin) 본문 고정', () {
+      // 옛 판정기는 다른 소비자를 위해 남아 있다 — 이 callable 은 더 쓰지 않는다.
+      expect(body.contains('assertBizAdmin'), isFalse);
       // 소속 판정기 자체는 owner·adminIds·subAdminBusinessIds 를 본다.
       final i = cf.indexOf('async function assertBizAdmin');
       final gate = cf.substring(i, i + 3000);
@@ -164,7 +186,8 @@ void main() {
     test('SEAL-READ-CLIENT-03 서버 실패만 모름이다', () {
       final i = _resolver().indexOf('static Future<bool?> _employerSealFromServer');
       final fn = _resolver().substring(i, i + 1200);
-      expect(fn.contains('return ready is bool ? ready : null;'), isTrue);
+      // [R2] 서버 호출이 AlfitApi 창구 + ApiResult 로 옮겨 갔다 — bool 이 아닌 답·실패는 모름(null) 그대로.
+      expect(fn.contains("ok: (res) => res['employerSealReady'] is bool ? res['employerSealReady'] as bool : null,"), isTrue);
       expect(fn.contains('return null;'), isTrue, reason: '예외는 모름으로');
     });
 
@@ -179,14 +202,11 @@ void main() {
 
     test('SEAL-READ-CLIENT-07 화면 build 에서 직접 부르지 않는다', () {
       // 호출은 readiness 적재 경로(forBusiness) 안에서만 일어난다.
-      expect(_settings().contains('callableGetEmployerSealReadiness'), isFalse);
-      expect(
-          File('lib/screens/business_admin/jobs_root_screen.dart')
-              .readAsStringSync()
-              .contains('callableGetEmployerSealReadiness'),
-          isFalse);
-      expect('callableGetEmployerSealReadiness'.allMatches(_resolver()).length, 1,
-          reason: '호출 지점은 한 곳이다');
+      // [R2] 창구 이름(AlfitApi …getEmployerSealReadiness)도 같은 호출로 센다.
+      final call = RegExp(r'callableGetEmployerSealReadiness|getEmployerSealReadiness\(');
+      expect(call.hasMatch(_settings()), isFalse);
+      expect(call.hasMatch(readRepoSource('lib/screens/business_admin/jobs_root_screen.dart')), isFalse);
+      expect(call.allMatches(_resolver()).length, 1, reason: '호출 지점은 한 곳이다');
     });
 
     test('SEAL-READ-CLIENT-08 새 listener·polling 을 만들지 않았다', () {
@@ -227,7 +247,7 @@ void main() {
 
     test('EMP-SEAL-READ-11 callableSaveSeal 은 건드리지 않았다', () {
       final save = _handler(_cf(), 'callableSaveSeal');
-      expect(save.contains('const uid = request.auth.uid;'), isTrue);
+      expect(save.contains('const uid = requireAuth(request);'), isTrue); // [R4-T2] 공용 장치(같은 uid)
       expect(save.contains('collection("users").doc(uid).update('), isTrue,
           reason: 'owner-target write API 로 넓히지 않았다');
     });
@@ -268,35 +288,40 @@ void main() {
     });
 
     test('EMP-SEAL-PERM-01/04 owner·관리자는 통과, 역할 없으면 세부 권한을 본다', () {
-      // BUSINESS_ADMIN·SUPER_ADMIN 은 세부 권한 개념이 없다 (기존 CF 와 동형).
-      expect(
-          body.contains('sealCallerRole !== "BUSINESS_ADMIN" &&'), isTrue);
-      expect(body.contains('sealCallerRole !== "SUPER_ADMIN"'), isTrue);
+      // [R6-T2 J01] 세부 권한 개념이 없는 쪽 = 사업장과의 **관계**(슈퍼관리자·owner·adminIds) — 역할 이름이 아니다.
+      final g = File('functions/src/common/guard.ts').readAsStringSync();
+      expect(g.contains('if (isSuperAdmin(callerData)) return {relation: "superAdmin", callerData, bizData, memberData: undefined};'), isTrue);
+      expect(g.contains('if (bizData?.ownerId === callerUid) return "owner";'), isTrue);
+      expect(g.contains('if (rel) return {relation: rel, callerData, bizData, memberData: undefined};'), isTrue);
     });
 
     test('EMP-SEAL-PERM-02/03 canManageTo 또는 canManageContract 면 통과', () {
-      expect(
-          body.contains(
-              'perms.canManageTo !== true && perms.canManageContract !== true'),
-          isTrue,
+      final flat = body.replaceAll(RegExp(r'\s+'), ' ');
+      expect(flat.contains('anyPerm: ["canManageTo", "canManageContract"],'), isTrue,
           reason: '둘의 합집합 — 하나로 좁히면 한쪽 소비자가 막힌다');
+      final g = File('functions/src/common/guard.ts').readAsStringSync();
+      expect(g.contains('if (any.length > 0 && !any.some((p) => flags[p] === true)) {'), isTrue);
     });
 
     test('EMP-SEAL-PERM-05/06 둘 다 없으면 거부한다', () {
       // 근무만·급여만 가진 하위관리자는 이 값을 쓰는 화면이 없다.
-      expect(body.contains('"permission-denied"'), isTrue);
+      // [R6-T2 J01] 거절(permission-denied)은 공용 판정표 anyPerm 분기 — 문구는 이 callable 의 deniedMessage.
+      expect(File('functions/src/common/guard.ts').readAsStringSync().contains(
+          'throw new HttpsError("permission-denied", opts.deniedMessage ?? SRV_BIZ_PERM_DENIED[any[0]]);'), isTrue);
+      expect(body.contains('deniedMessage: "공고 또는 계약 관리 권한이 필요합니다.",'), isTrue);
       expect(body.contains('canManageWorkers'), isFalse,
           reason: '쓸 일이 없는 권한으로 열지 않는다');
       expect(body.contains('canManageWage'), isFalse);
     });
 
     test('EMP-SEAL-PERM-07 권한은 그 사업장 member 문서에서 읽는다', () {
-      expect(
-          body.contains(
-              'db.collection("businesses").doc(businessId)'),
-          isTrue);
-      expect(body.contains('.collection("members").doc(callerUid).get()'), isTrue,
+      // [R6-T2 J01] 공용 인가가 대상 사업장(businessId)의 members/{callerUid} 를 읽고 그 행의 permissions 로 판정한다.
+      expect(body.contains('await authorizeBusiness(callerUid, businessId, {'), isTrue);
+      final g = File('functions/src/common/guard.ts').readAsStringSync();
+      expect(g.contains('const bizRef = db.collection("businesses").doc(businessId);'), isTrue);
+      expect(g.contains('bizRef.collection("members").doc(callerUid).get(),'), isTrue,
           reason: '다른 사업장 권한으로 통과할 수 없다');
+      expect(g.contains('const flags = (docs.memberData?.permissions as Record<string, boolean> | undefined) ?? {};'), isTrue);
     });
 
     test('EMP-SEAL-PERM-09 거부에도 내부 정보가 없다', () {
@@ -342,8 +367,7 @@ void main() {
 
     test('EMP-SEAL-PERM-11 Home 준비 카드는 하위관리자 소비자가 아니다', () {
       final home =
-          File('lib/screens/business_admin/business_admin_home_screen.dart')
-              .readAsStringSync();
+          readRepoSource('lib/screens/business_admin/business_admin_home_screen.dart');
       final i = home.indexOf('Widget _buildPostingSetupCard');
       expect(i, greaterThan(-1));
       expect(

@@ -82,14 +82,6 @@ class _Owner extends UserProvider {
   bool get isAdminMode => true;
   @override
   bool get permissionsLoaded => true;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => true;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
 }
 
 /// 확인된 거부 SubAdmin — checkCurrentBusiness·checkForBusiness·subAdminBusinessesFor 가 같은 판정(229 대역과 같다).
@@ -109,14 +101,6 @@ class _SubDenied extends UserProvider {
   String? get effectiveBusinessId => kBiz;
   @override
   Map<String, String> get subAdminBusinessNames => const {kBiz: 'QA 물류센터'};
-  @override
-  bool can(bool Function(MemberPermissions p) check) => false;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => false;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) => PermissionCheck.denied;
-  @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.denied;
   @override
   ({List<String> allowed, List<String> unresolved}) subAdminBusinessesFor(bool Function(MemberPermissions p) check) =>
       (allowed: const <String>[], unresolved: const <String>[]);
@@ -689,7 +673,7 @@ void main() {
         }
 
         final quotaShown = !const {'denied', 'setup'}.contains(state);
-        final quota = para('quota', firstOf(rich((p) => p.startsWith('진행 중 공고 1 / 10개'))));
+        final quota = para('quota', firstOf(rich((p) => p.startsWith('공고 한도 1 / 10개'))));
         if (quotaShown) need(quota['present'] == true, '한도 문단 누락');
 
         // ── 카드 변형: 캡처 전에 근무 줄을 화면에 올린다(최대 2회, 공개 스크롤) ──

@@ -14,6 +14,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../utils/format_helper.dart';
 import '../../utils/firestore_helper.dart';
+import '../../time/time.dart';
 
 class RenewalProposalStatus {
   static const pending = 'PENDING';
@@ -103,7 +104,7 @@ class RenewalProposalModel {
     if (t == null) return RenewalProposalStatus.pending;
     final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(t);
     if (m == null) return RenewalProposalStatus.pending;
-    final kstNow = now.toUtc().add(const Duration(hours: 9));
+    final kstNow = Kst.wall(now);
     final nowMinutes = kstNow.hour * 60 + kstNow.minute;
     final shiftMinutes =
         int.parse(m.group(1)!) * 60 + int.parse(m.group(2)!);

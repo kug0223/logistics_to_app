@@ -83,16 +83,6 @@ class _Owner extends UserProvider {
   @override
   PermissionWatchState get currentBusinessPermissionHealth => PermissionWatchState.verified;
   @override
-  PermissionCheck checkCurrentBusiness(bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
-  bool can(bool Function(MemberPermissions p) check) => true;
-  @override
-  bool canForAnyBusiness(bool Function(MemberPermissions p) check, {required bool whenUnknown}) => true;
-  @override
-  bool canForBusiness(String businessId, bool Function(MemberPermissions p) check) => true;
-  @override
-  PermissionCheck checkForBusiness(String businessId, bool Function(MemberPermissions p) check) => PermissionCheck.allowed;
-  @override
   VoidCallback watchBusinessPermissions(String businessId) {
     watched.add(businessId);
     return () {};

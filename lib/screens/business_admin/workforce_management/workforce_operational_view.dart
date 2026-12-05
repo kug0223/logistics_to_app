@@ -1,35 +1,34 @@
 // lib/screens/business_admin/workforce_management/workforce_operational_view.dart
 //
-// PHASE 5B.1 — 인력 탭 운영 UX
+// 근무 탭 운영 화면 — 선택 날짜의 근무 예정 근로자를 보여 주고 근태 처리로 바로 들어간다.
 //
-// 역할: 선택 날짜의 근무 예정 근로자를 직접 노출, 근태 처리로 빠른 진입
-//
-// IA: WeekStrip → DateHeader(일괄 근태) → DailySummaryFilter → WorkGroupSection × N
+// 구성: WeekStrip → DateHeader(일괄 근태) → DailySummaryFilter → WorkGroupSection × N
+//   (그리는 부분은 part 파일 workforce_operational_view_sections.dart · 자료 구조는 _types.dart)
 //
 // 데이터:
 //   applications: getConfirmedWorkersByDateAndBusiness (CF)
 //   attendances : getAttendanceByDate (CF)
-//   summary     : 위 두 데이터셋에서 in-memory aggregate — 신규 backend query ZERO
-//
-// 변경 금지:
-//   - Attendance authority / NoShow / Payroll / Contract lifecycle
-//   - AttendanceStatusDialog (기존 그대로 사용)
-//   - WorkforceController (기존 그대로 사용)
-//   - Firestore schema
+//   summary     : 위 두 결과를 메모리에서 집계 — 따로 조회하지 않는다
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../business_scope/business_scope.dart';
 import '../../../controllers/workforce_controller.dart';
 import '../../../models/core/application_model.dart';
 import '../../../models/core/attendance_model.dart';
 import '../../../models/core/business_model.dart';
 import '../../../models/core/user_model.dart';
+import '../../../permissions/admin_permissions.dart';
 import '../../../providers/user_provider.dart';
 import '../../../services/firestore_service.dart';
+import '../../../presentation/presentation.dart';
+import '../../../services/read_bundle_hub.dart';
 import '../../../theme/app_colors.dart';
+import '../../../time/time.dart';
 import '../../../utils/dialog_helper.dart';
 import '../../../utils/format_helper.dart';
+import '../../../utils/perf_log.dart';
 import '../../../utils/responsive_helper.dart';
 import '../../../utils/text_layout.dart';
 import '../../../utils/admin_tab_switcher.dart';
@@ -37,205 +36,9 @@ import '../../../utils/toast_helper.dart';
 import '../../../widgets/calendar/app_calendar.dart';
 import '../../../widgets/common/app_empty_state.dart';
 import '../../../widgets/common/loading_widget.dart';
-import '../dialogs/attendance_status_dialog.dart';
-import '../dialogs/day_applicants_dialog.dart';
-import '../dialogs/fixed_worker_management_dialog.dart';
 
-// ── 내부 데이터 구조 ────────────────────────────────────────────
-
-/// 선택 날짜 기준 근태 상태 (화면 표시용)
-enum _AttStatus {
-  notCheckedIn, // 미출근 — 체크인 없음
-  present,      // 출근
-  late,         // 지각
-  checkedOut,   // 퇴근
-  noShow,       // 노쇼
-  absent,       // 결근 (관리자 확정 absent)
-  /// [ADMIN-ATT-IDENTITY] 근태가 있지만 **어느 근무의 것인지 특정할 수 없다**
-  ///   (applicationId 없는 옛 근태 + 같은 날 같은 사람의 근무가 둘 이상).
-  ///   임의로 한 행에 붙이지 않고, 이 행에서 근태 수정도 열지 않는다.
-  unresolved,
-}
-
-/// [ADMIN-ATT-IDENTITY] 그 날 근태를 **그 지원서**에 붙인 결과.
-typedef WorkforceAttendanceLink = ({
-  Map<String, AttendanceModel> byApplicationId,
-  Set<String> unresolvedApplicationIds,
-});
-
-/// [ADMIN-ATT-IDENTITY] 근태 ↔ 근무 연결 — 근무 탭의 행·집계·버튼이 모두 쓴다.
-///
-///   예전에는 uid 로 묶었다. 같은 날 같은 근로자의 근무가 둘이면 한 사람의
-///   근태가 두 행 모두에 붙었다(DEV 10-20: RUBE 13:00~14:00 근태 1건이 근태
-///   없는 Zdn7 10:00~11:00 행에도 `13:00 출근 · 14:00 퇴근 · 퇴근 완료`로 보였고
-///   집계는 `출근 2 · 미출근 0`).
-///
-///   규칙(지원서 식별자가 기준이다 — 근태 문서 id 도 `{applicationId}_{KST일}`):
-///   1. `applicationId` 가 있으면 그 지원서에만 붙는다. 이 목록에 없는
-///      지원서의 근태(다른 날·다른 근무)는 어디에도 붙지 않는다.
-///   2. `applicationId` 가 없는 옛 근태는 같은 사업장·같은 근로자의 그 날
-///      근무가 **정확히 하나**일 때만 그 근무에 붙는다. 둘 이상이면 모호하다 —
-///      어느 행에도 붙이지 않고 후보 근무를 `unresolved` 로 표시한다.
-///   3. 한 지원서에 근태가 여럿이면 출근 시각이 가장 늦은 것을 쓴다(기존 규칙).
-///   4. 자기 근태가 명시적으로 연결된 근무는 모호 표시에서 뺀다.
-@visibleForTesting
-WorkforceAttendanceLink linkWorkforceAttendances(
-  List<ApplicationModel> apps,
-  List<AttendanceModel> atts,
-) {
-  final appIds = {for (final a in apps) a.id};
-  final byApp = <String, AttendanceModel>{};
-  final unresolved = <String>{};
-
-  void put(String appId, AttendanceModel att) {
-    final cur = byApp[appId];
-    if (cur == null) {
-      byApp[appId] = att;
-      return;
-    }
-    final curCI = cur.checkInAt?.millisecondsSinceEpoch ?? 0;
-    final newCI = att.checkInAt?.millisecondsSinceEpoch ?? 0;
-    if (newCI > curCI) byApp[appId] = att;
-  }
-
-  final legacy = <AttendanceModel>[];
-  for (final att in atts) {
-    if (att.applicationId.isNotEmpty) {
-      if (appIds.contains(att.applicationId)) put(att.applicationId, att);
-      continue;
-    }
-    legacy.add(att);
-  }
-  final explicit = byApp.keys.toSet();
-  for (final att in legacy) {
-    final candidates = apps
-        .where((a) => a.uid == att.userId && a.businessId == att.businessId)
-        .toList();
-    if (candidates.length == 1) {
-      if (!explicit.contains(candidates.single.id)) {
-        put(candidates.single.id, att);
-      }
-    } else if (candidates.length > 1) {
-      for (final c in candidates) {
-        if (!explicit.contains(c.id)) unresolved.add(c.id);
-      }
-    }
-  }
-  // 모호한 근무에는 근태를 붙이지 않는다(옛 단일 후보 연결이 겹쳤어도).
-  for (final id in unresolved) {
-    byApp.remove(id);
-  }
-  return (byApplicationId: byApp, unresolvedApplicationIds: unresolved);
-}
-
-/// 근로자 1명 행 데이터
-class _WorkerEntry {
-  final ApplicationModel application;
-  final AttendanceModel? attendance;
-
-  /// [ADMIN-ATT-IDENTITY] 근태가 이 근무의 것인지 특정할 수 없다.
-  final bool attendanceUnresolved;
-
-  _WorkerEntry({
-    required this.application,
-    this.attendance,
-    this.attendanceUnresolved = false,
-  });
-
-  String get name => application.applicantName ?? application.uid;
-  String get uid => application.uid;
-  bool get isContractPending => application.status == AppStatus.contractPending;
-
-  /// 출근 상태 계산 — AttendanceModel 실제 필드 기반
-  _AttStatus get attStatus {
-    if (attendanceUnresolved) return _AttStatus.unresolved;
-    final att = attendance;
-    if (att == null) return _AttStatus.notCheckedIn;
-    if (att.status == AttendanceModel.statusNoShow) return _AttStatus.noShow;
-    if (att.status == AttendanceModel.statusAbsent) return _AttStatus.absent;
-    if (att.checkOutAt != null) return _AttStatus.checkedOut;
-    if (att.status == AttendanceModel.statusLate) return _AttStatus.late;
-    if (att.checkInAt != null) return _AttStatus.present;
-    return _AttStatus.notCheckedIn;
-  }
-
-  /// 정렬 우선순위 — 미출근이 최상단
-  int get sortPriority {
-    switch (attStatus) {
-      case _AttStatus.unresolved:   return 0;
-      case _AttStatus.notCheckedIn: return 0;
-      case _AttStatus.late:         return 1;
-      case _AttStatus.noShow:       return 2;
-      case _AttStatus.present:      return 3;
-      case _AttStatus.absent:       return 4;
-      case _AttStatus.checkedOut:   return 5;
-    }
-  }
-}
-
-/// 업무 그룹
-///
-/// [5B.1B] group identity는 표시값(workType+time)이 아닌
-/// 실제 데이터 ID(businessId|toId|slotId|workDetailId) 기준.
-/// - businessId: non-nullable → cross-business merge 불가
-/// - toId: nullable(레거시 대비) → 없으면 workType_time fallback
-/// - slotId/workDetailId: nullable → 없으면 빈 문자열
-///
-/// 동일 사업장·동일 TO라도 slotId 또는 workDetailId가 다르면 별도 그룹.
-class _WorkGroup {
-  final String workType;
-  final String startTime;
-  final String endTime;
-  final String toTitle;      // UI 표시: TO 제목
-  final String businessName; // UI 표시: 사업장명
-  // ── identity fields ────────────────────────────────────────────
-  final String businessId;   // 항상 존재 — cross-business 분리 보장
-  final String? toId;        // cross-TO 분리 (null = 레거시)
-  final String? slotId;      // cross-slot 분리 (null = 장기/레거시)
-  final String? workDetailId; // cross-workDetail 분리 (null = 레거시)
-  // ───────────────────────────────────────────────────────────────
-  final bool isClosedTO;
-  final List<_WorkerEntry> workers;
-
-  _WorkGroup({
-    required this.workType,
-    required this.startTime,
-    required this.endTime,
-    required this.toTitle,
-    required this.businessName,
-    required this.businessId,
-    this.toId,
-    this.slotId,
-    this.workDetailId,
-    required this.isClosedTO,
-    required this.workers,
-  });
-
-  /// Canonical group key — [5B.1B]
-  ///
-  /// businessId + toId + slotId + workDetailId 조합.
-  /// toId가 없는 레거시 데이터는 workType_startTime_endTime을 toSegment로 사용해
-  /// 최소한 businessId로 cross-business 분리를 보장하고,
-  /// workType+time이 같은 레거시 간에는 자연스럽게 grouping.
-  String get key {
-    final toSeg = toId ?? '${workType}_${startTime}_$endTime';
-    final slotSeg = slotId ?? '';
-    final wdSeg = workDetailId ?? '';
-    return '$businessId|$toSeg|$slotSeg|$wdSeg';
-  }
-
-  int get workerCount => workers.length;
-}
-
-// ── 필터 열거형 ─────────────────────────────────────────────────
-
-enum _SummaryFilter { all, checkedIn, notCheckedIn, noShow }
-
-/// 달력 marker 하나를 뜻하는 sentinel.
-///
-/// [PREDEVICE-WORK-CALENDAR] marker의 의미는 "이 날짜에 볼 일이 있다" 하나뿐이다.
-/// 같은 날 업무가 셋이어도 dot은 하나다 — 개수나 상태별 색을 만들지 않는다.
-const Object _kWorkMarker = Object();
+part 'workforce_operational_view_types.dart';
+part 'workforce_operational_view_sections.dart';
 
 // ══════════════════════════════════════════════════════════════════
 // WorkforceOperationalView
@@ -244,7 +47,7 @@ const Object _kWorkMarker = Object();
 class WorkforceOperationalView extends StatefulWidget {
   const WorkforceOperationalView({super.key, this.onBusinessesResolved});
 
-  /// [PERF-L14] 이 화면이 읽은 사업장 목록(`_ensureBusinesses` 성공 결과)을 머리말에 알려 준다.
+  /// 이 화면이 읽은 사업장 목록(`_ensureBusinesses` 성공 결과)을 머리말에 알려 준다.
   ///   머리말의 사업장 이름 때문에 공고 controller 전체 로드를 기다리지 않게 하기 위해서다.
   final ValueChanged<List<BusinessModel>>? onBusinessesResolved;
 
@@ -261,14 +64,14 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
 
   // ── 데이터 상태 ────────────────────────────────────────────────
   List<ApplicationModel> _applications = [];
-  /// [ADMIN-ATT-IDENTITY] 근태 ↔ 지원서 연결 — 행과 집계가 같은 결과를 쓴다.
+  /// 근태 ↔ 지원서 연결 — 행과 집계가 같은 결과를 쓴다.
   static const WorkforceAttendanceLink _noLink =
       (byApplicationId: <String, AttendanceModel>{}, unresolvedApplicationIds: <String>{});
   WorkforceAttendanceLink _attLink = _noLink;
   bool _isLoadingData = false;
   String? _loadError;
 
-  /// [P4.2-SETUP-02] 관리 중인 사업장이 **하나도 없다.**
+  /// 관리 중인 사업장이 **하나도 없다.**
   ///
   ///   조회 실패(`_loadError`)도, 오늘 확정자가 0명인 것도 아니다 —
   ///   근무 관리 자체가 아직 시작되지 않은 상태다. 이 둘을 합치면
@@ -277,7 +80,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
   ///   오지 않은 것처럼 읽힌다. NOT_APPLICABLE 을 SUCCESS_ZERO 로 말하지 않는다.
   bool _noBusiness = false;
 
-  // [P2-WF-02] request generation counter — 최신 요청만 state 반영 (AdminStats 동일 패턴)
+  // request generation counter — 최신 요청만 state 반영 (AdminStats 동일 패턴)
   // 날짜 A 로드 중 날짜 B 선택 시 늦은 A 응답이 B 화면을 덮는 race 방지
   int _loadDayDataRequestId = 0;
 
@@ -286,7 +89,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
 
   // ── 사업장 캐시 ────────────────────────────────────────────────
   //
-  // [R8-P7.5] 이 필드 하나가 네 가지 상태를 나눠 가진다. 값의 의미를 흐리면
+  // 이 필드 하나가 네 가지 상태를 나눠 가진다. 값의 의미를 흐리면
   //   조회 실패가 "사업장 0개"가 되어 그 아래 모든 화면이 거짓말을 한다.
   //
   //     null + !_businessesStale : NOT_LOADED   (아직 안 읽었다)
@@ -294,20 +97,19 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
   //     빈 목록                  : LOADED_EMPTY (성공했고 정말 0개다)
   //     throw                    : ERROR        (캐시에 아무것도 쓰지 않는다)
   //
-  //   ERROR 를 LOADED_EMPTY 로 적는 순간 구분이 영원히 사라진다 —
-  //   캐시가 살아 있는 한 성공한 재조회조차 그 빈 목록을 덮지 못했다.
+  //   ERROR 를 LOADED_EMPTY 로 적으면 그 구분이 사라진다.
   List<BusinessModel>? _cachedBusinesses;
 
   /// 다음 조회에서 캐시를 다시 읽어야 하는가.
   ///
-  /// [R8-P7.5] _reload 가 캐시를 즉시 null 로 지우면, 그 직후의 갱신이
+  /// _reload 가 캐시를 즉시 null 로 지우면, 그 직후의 갱신이
   /// 실패했을 때 멀쩡히 갖고 있던 사업장 목록까지 함께 사라진다.
   /// 지우는 대신 stale 로 표시하고, **성공했을 때만** 교체한다.
   bool _businessesStale = false;
 
   /// 캐시가 어떤 사용자·사업장 범위에서 채워졌는가.
   ///
-  /// [R8-P7.5] 갱신 실패 시 이전 캐시를 살려 두기로 했으므로, 그 캐시가
+  /// 갱신 실패 시 이전 캐시를 살려 두기로 했으므로, 그 캐시가
   /// **지금과 같은 범위**의 것인지 확인해야 한다. SubAdmin 이 사업장을 바꾼
   /// 직후 갱신이 실패하면, 키가 없을 때는 이전 사업장 목록이 그대로 남는다.
   String? _cachedBusinessesScope;
@@ -324,7 +126,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
 
   // ── 달력 marker ────────────────────────────────────────────────
   //
-  // [PREDEVICE-WORK-CALENDAR] 어느 날짜에 볼 일이 있는지 날짜를 하나씩
+  // 어느 날짜에 볼 일이 있는지 날짜를 하나씩
   //   눌러보지 않고도 알 수 있게 한다.
   //
   //   marker의 뜻은 하나다 — "이 날짜에 운영할 근무자가 있다".
@@ -351,19 +153,77 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        _loadDayData(_selectedDay);
-        _loadMarkerRange(_selectedDay);
+        final perf = PerfScreen.begin('PERF_TAB', 'workforce');
+        final prefetch = _prefetchFirstEntry(); // 읽기 묶음 — 아래 loader 는 그대로
+        final day = _loadDayData(_selectedDay);
+        final marker = _loadMarkerRange(_selectedDay);
+        // 첫 내용 = 당일 명단 · 완료 = 명단 + 달력 표시 → 남은 미리 받기 버림
+        day.whenComplete(() => perf?.first()).ignore();
+        Future.wait([day, marker]).whenComplete(() {
+          perf?.done();
+          prefetch?.release();
+        }).ignore();
       }
     });
-    // [SYSTEM-INTEGRATION-R2.4 §14/§19] 다른 탭의 mutation을 받는다.
-    //
-    //   Home과 Jobs는 이미 dataRevision을 구독하는데 이 화면만 빠져 있었다.
-    //   Shell이 IndexedStack이라 이 화면은 계속 mount된 채 남으므로,
-    //   Home에서 지원자를 확정해도 근무 탭 명단은 예전 그대로였다 —
-    //   같은 날짜, 같은 사업장을 두고 두 탭이 다른 인원을 말하는 상태다.
-    //   Home·Jobs와 **같은 방식**을 쓴다. 새 listener 종류를 만들지 않는다.
+    // 다른 탭의 mutation을 받는다 — Shell 이 IndexedStack 이라 이 화면은 mount 된 채 남는다.
+    //   받지 않으면 Home 에서 확정해도 근무 탭 명단이 그대로다. Home·Jobs 와 같은 dataRevision 구독이다.
     WorkforceController.dataRevision.addListener(_onAdminMutation);
   }
+
+  /// 근무 탭 첫 진입 읽기 묶음 — 첫 loader 들이 부를 호출과 **같은 이름·같은 인자**만 넣는다.
+  ///   사업장 목록은 callableGetMyBusiness 결과를 기다리지 않고 계정의 관리 사업장 목록으로 미리 짐작한다 —
+  ///   짐작이 틀리면 그 항목은 쓰이지 않고(첫 읽기 뒤 release) 원래 개별 호출로 간다(결과 차이 0).
+  ReadBundleHandle? _prefetchFirstEntry() {
+    final up = context.read<UserProvider>();
+    final user = up.currentUser;
+    if (user == null) return null;
+    final eff = up.effectiveBusinessId;
+    final viaDoc = up.isSubAdmin && eff != null;
+    if (up.isSubAdmin && eff == null) return null;
+    // 관리자 셸은 사장·서브관리자만 연다 — 사장 범위 = 관리 사업장 목록(A1 범위 출처).
+    final ids = (viaDoc ? <String>[eff] : AdminScopeSnapshot.fromUserProvider(up).scopeIds).take(5).toList();
+    if (ids.isEmpty) return null;
+    final dayKey = FormatHelper.kstDayKeyOfCivil(_selectedDay);
+    final anchor = DateTime.utc(_selectedDay.year, _selectedDay.month, 1); // [R6 J27 D14] 월 앵커 = 근무일 키
+    final start = FormatHelper.kstDayKeyOfCivil(anchor.subtract(const Duration(days: 7)));
+    final end = FormatHelper.kstDayKeyOfCivil(
+        DateTime.utc(anchor.year, anchor.month + 1, 1).add(const Duration(days: 7)));
+    final items = <ReadBundleItem>[
+      if (!viaDoc) const ReadBundleItem('callableGetMyBusiness', {}),
+    ];
+    final derived = <ReadBundleDerived>[];
+    for (final id in ids) {
+      final roster = ApplicationFirestore.confirmedWorkersParams(date: dayKey, businessId: id)
+          .map((p) => ReadBundleItem('callableGetApplicationsByBiz', p))
+          .toList();
+      items
+        ..addAll(roster)
+        ..add(ReadBundleItem('callableGetAdminAttendances',
+            AttendanceFirestore.adminDayParams(businessId: id, date: dayKey)))
+        ..addAll(ApplicationFirestore.seatedRangeParams(start: start, end: end, businessId: id)
+            .map((p) => ReadBundleItem('callableGetApplicationsByBiz', p)));
+      derived.add(ReadBundleDerived('users:$id', 'workforceUsers', {'businessId': id}, fromItems: roster));
+    }
+    // 손잡이를 남겨 화면이 먼저 닫히면 dispose 에서 버린다(파생 주입 0).
+    return _firstEntryPrefetch = ReadBundleHub.instance.prefetch(items,
+        derived: derived,
+        perfCall: 'workforce/readBundle',
+        onDerived: (d) {
+          // 파생 이름은 사업장별 응답이다(personNo 등) — 그 사업장 칸에만 넣는다.
+          //   파생 이름 'users:<businessId>' 의 사업장 = 서버 workforceUsers 의 businessId(같은 사업장 명단 원천만 허용).
+          for (final e in d.entries) {
+            final users = e.value['users'];
+            if (users is Map && e.key.startsWith('users:')) {
+              _firestoreService.seedUsersBatch(users,
+                  businessId: e.key.substring('users:'.length),
+                  purpose: FirestoreService.purposeWorkerDirectory);
+            }
+          }
+        });
+  }
+
+  /// 첫 진입 읽기 묶음 손잡이 — 첫 읽기가 끝나거나 화면이 닫히면 release.
+  ReadBundleHandle? _firstEntryPrefetch;
 
   /// 자기 화면이 낸 mutation은 이미 자기 성공 콜백이 `_reload()`를 돌렸다.
   void _onAdminMutation() {
@@ -382,21 +242,21 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
   @override
   void dispose() {
     WorkforceController.dataRevision.removeListener(_onAdminMutation);
+    _firstEntryPrefetch?.release(); // 떠난 화면의 미리 받기·파생 이름 주입을 끝낸다
     _scrollController.dispose();
     super.dispose();
   }
 
   // ── 날짜 유틸 ──────────────────────────────────────────────────
 
-  /// [ADM-TZ] 이 화면의 '오늘'은 **KST 날짜**다.
+  /// 이 화면의 '오늘'은 **KST 날짜**다.
   ///
   ///   기기 날짜를 쓰면 KST 자정 근처에서 `_isToday`/`_isFuture` 가 하루
   ///   어긋나, 시각 비교를 바로잡아도 분기 자체가 틀린 날을 가리킨다.
-  ///   `_selectedDay` 와 같은 **civil 축**으로 돌려준다(달력 셀과 비교된다).
-  static DateTime _today() {
-    final k = FormatHelper.toKstDate(DateTime.now());
-    return DateTime(k.year, k.month, k.day);
-  }
+  ///   [R6 J27 D14] `_selectedDay` 와 같은 **근무일 키 축**(`DateTime.utc(y, m, d)` · 성분 = KST 달력일)으로 돌려준다.
+  ///   달력 셀(TableCalendar · 주간 strip)과는 성분(isSameDay)으로 비교하고, 대화상자에 넘기면 그 날 KST 09:00 시각이라
+  ///   kstDayRange 해석도 같은 날이다(예전 local 자정은 UTC+13 기기에서 전날로 읽혔다).
+  static DateTime _today() => Kst.today();
 
   bool get _isToday => DateUtils.isSameDay(_selectedDay, _today());
   bool get _isFuture => _selectedDay.isAfter(_today());
@@ -405,7 +265,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
   DateTime get _weekMonday {
     final d = _selectedDay;
     final diff = (d.weekday - DateTime.monday) % 7;
-    return DateTime(d.year, d.month, d.day - diff);
+    return DateTime.utc(d.year, d.month, d.day - diff); // [R6 J27 D14] 근무일 키(일 단위 정확 · 일광절약 영향 없음)
   }
 
   // ── 이름 해결 helpers (P0) ────────────────────────────────────
@@ -454,53 +314,46 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
   /// • 오늘 날짜 + scheduled startTime 미경과 → true
   /// • 과거 날짜 → false (미체크인 = 미출근)
   bool _isBeforeStart(ApplicationModel app) {
-    if (_isFuture) return true;      // [WF.1A] 미래 날짜: 전체 "출근 전/예정"
+    if (_isFuture) return true;      // 미래 날짜: 전체 "출근 전/예정"
     if (!_isToday) return false;     // 과거 날짜: 미출근으로 집계
-    // [ADM-TZ] 근무 시작은 **KST 벽시계**다. 예전에는 기기 local 날짜·시각
-    //   (`DateTime(now.year, now.month, now.day, h, m)`)에 결합해, KST 가
-    //   아닌 기기에서 기기 offset 만큼 어긋났다(GMT 기기에서 9시간).
-    //   서버(`srvShiftStartMsFrom`)는 **그 날 KST 자정 + 벽시계**로 본다 —
-    //   같은 자를 쓴다. `_selectedDay` 는 달력 civil 값이라 성분으로 키를
-    //   만든다(`kstDayKeyOfCivil`).
+    // 근무 시작은 **KST 벽시계**다 — 서버(`srvShiftStartMsFrom`)와 같이 그 날 KST 자정 + 벽시계로 본다.
+    //   `_selectedDay` 는 달력 civil 값이라 성분으로 키를 만든다(`kstDayKeyOfCivil`).
     //
-    //   시각을 못 읽으면 기존 동작대로 false — 시작 전이라고 단정하지 않는다.
+    //   시각을 못 읽으면 false — 시작 전이라고 단정하지 않는다.
     final start = FormatHelper.kstWallClockInstant(
         FormatHelper.kstDayKeyOfCivil(_selectedDay), app.startTime);
     if (start == null) return false;
-    return DateTime.now().isBefore(start);
+    return AppClock.now().isBefore(start);
   }
 
   // ── 데이터 로드 ────────────────────────────────────────────────
 
   /// 달력에 보이는 범위의 "일 있는 날짜"를 한 번에 가져온다.
   ///
-  /// [PREDEVICE-WORK-CALENDAR] 날짜마다 조회하지 않는다 — 사업장당 두 번만
+  /// 날짜마다 조회하지 않는다 — 사업장당 두 번만
   /// 읽고 판정은 메모리에서 한다. 주간 strip이 달 경계를 넘나들고 월 달력이
   /// 앞뒤 달 날짜까지 그리므로, 기준 달 앞뒤로 7일씩 넉넉히 덮는다.
   /// [force]는 mutation 후처럼 같은 범위를 다시 받아야 할 때 쓴다.
   Future<void> _loadMarkerRange(DateTime anchorDay, {bool force = false}) async {
-    final anchor = DateTime(anchorDay.year, anchorDay.month, 1);
+    final anchor = DateTime.utc(anchorDay.year, anchorDay.month, 1); // [R6 J27 D14] 월 앵커 = 근무일 키(캐시 키 == 비교도 UTC 끼리)
     if (!force && _markerRangeAnchor == anchor && _workDates != null) return;
 
     final requestId = ++_markerRequestId;
-    // [R7-P1-3 P13-W] 범위 양 끝도 KST 영업일 창을 만드는 쪽으로 간다
-    //   (`getSeatedWorkDatesInRange` → `kstDayRange`). 달력 연산으로 만든
-    //   civil day 를 그대로 넘기면 KST 가 아닌 기기에서 양 끝이 하루씩 밀린다.
-    //   `anchor` 는 캐시 키로만 쓰므로 그대로 둔다(내부 비교).
+    // 범위 양 끝은 KST 근무일 키로 넘긴다(`getSeatedWorkDatesInRange` → `kstDayRange`).
+    //   `anchor` 는 캐시 키로만 쓴다(내부 비교).
     final start = FormatHelper.kstDayKeyOfCivil(
         anchor.subtract(const Duration(days: 7)));
     final end = FormatHelper.kstDayKeyOfCivil(
-        DateTime(anchor.year, anchor.month + 1, 1)
+        DateTime.utc(anchor.year, anchor.month + 1, 1)
             .add(const Duration(days: 7)));
 
     try {
-      // [R8-P7.5] 사업장 조회를 try 안으로 들여왔다. 밖에 두면 실패가
-      //   빈 목록으로 내려와 아래 "일 없음" 분기를 그대로 통과한다.
+      // 사업장 조회도 try 안 — 실패가 빈 목록으로 내려와 아래 "일 없음" 분기를 타지 않게.
       final businesses = await _ensureBusinesses();
       if (!mounted || requestId != _markerRequestId) return;
       if (businesses.isEmpty) {
         // 여기 도달했으면 조회는 성공했고 사업장이 정말 0개다.
-        // [P4.2-SETUP-02] 달력 마커 쪽에서도 같은 사실을 세운다 —
+        // 달력 마커 쪽에서도 같은 사실을 세운다 —
         //   두 로더 중 무엇이 먼저 끝나든 화면이 같은 말을 하게 한다.
         setState(() {
           _workDates = const <DateTime>{};
@@ -512,18 +365,18 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
       }
 
       final sets = await Future.wait(businesses.map((b) =>
-          _firestoreService.getSeatedWorkDatesInRange(
+          PerfLog.timed('PERF_TAB.call', 'workforce/marker', () => _firestoreService.getSeatedWorkDatesInRange(
             start: start,
             end: end,
             businessId: b.id,
-          )));
+          ))));
       if (!mounted || requestId != _markerRequestId) return;
       setState(() {
         // 현재 사업장 scope 안에서만 합친다 — 다른 사업장 날짜가 섞이지 않는다.
         _workDates = sets.expand((s) => s).toSet();
         _markerFailed = false;
         _markerRangeAnchor = anchor;
-        // [P4.2-SETUP-02] 사업장이 있다 — SETUP 표면을 내린다.
+        // 사업장이 있다 — SETUP 표면을 내린다.
         _noBusiness = false;
       });
     } catch (e) {
@@ -547,13 +400,10 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
 
   Future<void> _loadDayData(DateTime day) async {
     if (!mounted) return;
-    // [R7-P1-3 P13-W] 이 화면의 날짜는 **달력에서 고른 날**(civil day)이다.
-    //   아래 조회는 `FormatHelper.kstDayRange` 로 KST 영업일 창을 만드는데
-    //   그 함수는 **instant** 를 기대한다. 기기 local 자정을 그대로 넘기면
-    //   KST 가 아닌 기기에서 창이 통째로 하루 어긋난다(그 함수 문서의 경고).
-    //   그래서 경계에서 canonical 키로 바꿔 넘긴다.
+    // 이 화면의 날짜는 **달력에서 고른 날**(civil day)이다. 조회는 KST 근무일 창을 쓰므로
+    //   경계에서 canonical 키로 바꿔 넘긴다.
     final dayKey = FormatHelper.kstDayKeyOfCivil(day);
-    // [P2-WF-02] 요청 번호 발급 — 이 함수가 반환하기 전 새 요청이 오면 현재 요청은 stale
+    // 요청 번호 발급 — 이 함수가 반환하기 전 새 요청이 오면 현재 요청은 stale
     final requestId = ++_loadDayDataRequestId;
 
     setState(() {
@@ -563,15 +413,12 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
     });
 
     try {
-      // [R8-P7.5] 사업장 조회를 try 안으로 들여왔다. 밖에 두면 실패가
-      //   빈 목록으로 내려와 아래 early return 을 타고 _loadError = null 로
-      //   덮였다 — 이 화면이 P7.2 에서 갖춘 오류 상태가 그 경로에서만
-      //   통째로 우회되고 있었다.
+      // 사업장 조회도 try 안 — 실패가 빈 목록으로 내려와 _loadError 를 우회하지 않게.
       final businesses = await _ensureBusinesses();
       if (!mounted || requestId != _loadDayDataRequestId) return;
       if (businesses.isEmpty) {
         // 여기 도달했으면 조회는 성공했고 사업장이 정말 0개다.
-        // [P4.2-SETUP-02] 그 사실을 그대로 들고 간다 — 빈 목록으로만 두면
+        // 그 사실을 그대로 들고 간다 — 빈 목록으로만 두면
         //   화면이 이것을 "오늘 확정자 0명"으로 그린다.
         setState(() {
           _applications = [];
@@ -584,12 +431,9 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
         return;
       }
 
-      // 사업장이 여러 개인 경우 병렬 조회, 결과 합산
-      // [R8-P7.2] 삼키는 변형 → OrThrow.
-      //   이 화면은 _loadError 를 갖고 있는데, 서비스가 실패를 빈 목록으로
-      //   바꿔 버려서 그 상태가 발동한 적이 없었다. 조회 실패와 "근무자 없음"은
-      //   같은 화면이 되면 안 된다.
-      // [P4.2-SETUP-02] 사업장이 생겼다 — SETUP 표면을 반드시 내린다.
+      // 사업장이 여러 개인 경우 병렬 조회, 결과 합산. 실패를 올리는 OrThrow 읽기 —
+      //   조회 실패와 "근무자 없음"을 다른 화면으로 그린다.
+      // 사업장이 생겼다 — SETUP 표면을 반드시 내린다.
       //   여기서 풀지 않으면 첫 사업장 등록 후에도 운영 화면이 돌아오지 않는다.
       if (_noBusiness) _noBusiness = false;
 
@@ -609,7 +453,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
         Future.wait(attFutures),
       ]);
 
-      // [P2-WF-02] 1차 stale guard — application/attendance fetch 이후
+      // 1차 stale guard — application/attendance fetch 이후
       if (!mounted || requestId != _loadDayDataRequestId) return;
 
       final apps = (results[0] as List<List<ApplicationModel>>)
@@ -619,7 +463,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
           .expand((l) => l)
           .toList();
 
-      // [ADMIN-ATT-IDENTITY] 근태는 uid 가 아니라 **지원서**에 붙인다 —
+      // 근태는 uid 가 아니라 **지원서**에 붙인다 —
       //   행·집계·버튼이 모두 이 한 결과를 쓴다(linkWorkforceAttendances).
       final link = linkWorkforceAttendances(apps, atts);
 
@@ -631,7 +475,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
                 link.unresolvedApplicationIds.contains(app.id),
           ));
 
-      // 업무 그룹 빌드 [5B.1B] canonical identity
+      // 업무 그룹 빌드 canonical identity
       // key = businessId|toId|slotId|workDetailId
       // — cross-business / cross-TO / cross-slot / cross-workDetail merge 방지
       final groupMap = <String, _WorkGroup>{};
@@ -665,26 +509,26 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
         g.workers.sort((a, b) => a.sortPriority.compareTo(b.sortPriority));
       }
 
-      // [P0] 사용자 이름 batch 조회 — UID 직접 노출 방지
+      // 사용자 이름 batch 조회 — UID 직접 노출 방지
       // businessId별로 UID를 그룹화하여 CF 권한 검증 통과
       final byBusiness = <String, List<String>>{};
       for (final app in apps) {
         byBusiness.putIfAbsent(app.businessId, () => []).add(app.uid);
       }
       final userMapResults = await Future.wait(
-        // [PII-DOC-R0.1 / INV-1] 인력 운영 뷰 — displayName만 쓴다.
-        byBusiness.entries.map((e) => _firestoreService.getUsersBatch(
+        // 인력 운영 뷰 — displayName만 쓴다.
+        byBusiness.entries.map((e) => PerfLog.timed('PERF_TAB.call', 'workforce/users', () => _firestoreService.getUsersBatch(
           e.value.toSet().toList(),
           businessId: e.key,
           purpose: FirestoreService.purposeWorkerDirectory,
-        )),
+        ))),
       );
       final resolvedUsers = <String, UserModel>{};
       for (final m in userMapResults) {
         resolvedUsers.addAll(m);
       }
 
-      // [P2-WF-02] 2차 stale guard — getUsersBatch 이후, setState 직전
+      // 2차 stale guard — getUsersBatch 이후, setState 직전
       if (!mounted || requestId != _loadDayDataRequestId) return;
       setState(() {
         _applications = apps;
@@ -695,7 +539,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
       });
     } catch (e) {
       debugPrint('❌ [WorkforceOperationalView] 데이터 로드 실패: $e');
-      // [P2-WF-02] stale error가 최신 날짜 화면을 덮지 않도록 guard
+      // stale error가 최신 날짜 화면을 덮지 않도록 guard
       if (!mounted || requestId != _loadDayDataRequestId) return;
       setState(() {
         _isLoadingData = false;
@@ -705,10 +549,10 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
   }
 
   Future<void> _reload() async {
-    // [R8-P7.5] 지우지 않고 stale 로 표시한다 — 갱신이 실패해도 이전에
+    // 지우지 않고 stale 로 표시한다 — 갱신이 실패해도 이전에
     //   정상으로 읽어 둔 사업장 목록은 남아야 한다.
     _businessesStale = true;
-    // [PREDEVICE-WORK-CALENDAR] marker도 같은 mutation에서 갱신한다 —
+    // marker도 같은 mutation에서 갱신한다 —
     //   확정 한 건으로 그 날짜에 일이 생겼는데 달력만 예전 그대로면
     //   marker와 목록이 서로 다른 현실이 된다. 새 listener는 만들지 않고
     //   기존 refresh 경로에 얹는다.
@@ -720,7 +564,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
 
   /// 사업장 목록을 확보한다. **조회 실패는 throw 한다.**
   ///
-  /// [R8-P7.5] 이 화면의 모든 조회가 이 목록을 전제로 돈다. 실패를 빈 목록으로
+  /// 이 화면의 모든 조회가 이 목록을 전제로 돈다. 실패를 빈 목록으로
   /// 바꿔 돌려주면 그 아래 전부가 "근무자 0 / 근무 없음 / 오늘 일정 없음"이 되고,
   /// 이 화면이 이미 갖고 있는 _loadError·_markerFailed 는 한 번도 서지 않는다.
   /// 호출부는 자기 자리에 맞는 오류 표현을 쓴다 — 삼키지 않는다.
@@ -737,23 +581,14 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
         _cachedBusinessesScope == scope ? _cachedBusinesses : null;
     if (cached != null && !_businessesStale) return cached;
 
-    // [P4.2B-PERF-01] 진행 중인 같은 조회에 올라탄다.
-    //
-    //   캐시는 await 가 **끝난 뒤에야** 채워진다. 그런데 initState 의
-    //   postFrame 콜백이 `_loadDayData` 와 `_loadMarkerRange` 를 같은
-    //   프레임에서 둘 다 깨우고, 둘 다 여기로 들어온다. 두 번째가 도착할 때
-    //   첫 번째는 아직 네트워크에 있으므로 캐시는 비어 있고, 그래서 이 탭을
-    //   처음 열 때마다 `getMyBusinessOrThrow` 가 **두 번** 나갔다.
-    //   첫 화면을 막는 조회라 그대로 첫 그림 지연이 된다.
-    //
-    //   같은 scope 의 in-flight future 를 들고 있다가 돌려주면 한 번으로
-    //   줄어든다. 결과·오류·캐시 정책은 아래 그대로다 — 두 호출자가 같은
-    //   성공을 보고, 실패도 같이 본다.
+    // 진행 중인 같은 조회에 올라탄다 — initState 의 두 로더(`_loadDayData` · `_loadMarkerRange`)가
+    //   같은 프레임에 들어와도 `getMyBusinessOrThrow` 는 한 번만 나간다(캐시는 await 뒤에야 채워진다).
+    //   두 호출자가 같은 성공·같은 실패를 본다.
     final inFlight =
         _inFlightScope == scope ? _inFlightBusinesses : null;
     if (inFlight != null) return inFlight;
 
-    final future = _fetchBusinesses(scope, cached);
+    final future = PerfLog.timed('PERF_TAB.call', 'workforce/businesses', () => _fetchBusinesses(scope, cached));
     _inFlightScope = scope;
     _inFlightBusinesses = future;
     try {
@@ -768,7 +603,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
     }
   }
 
-  /// [P4.2B-PERF-01] 같은 scope 로 이미 나가 있는 조회. 두 로더가 같은
+  /// 같은 scope 로 이미 나가 있는 조회. 두 로더가 같은
   /// 프레임에서 깨어날 때 하나로 접는다.
   Future<List<BusinessModel>>? _inFlightBusinesses;
   String? _inFlightScope;
@@ -792,7 +627,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
       }
     } catch (e) {
       debugPrint('❌ [Workforce] 사업장 조회 실패: $e');
-      // [R8-P7.5 §9] 이전에 정상으로 읽어 둔 목록이 있으면 그것을 지키고
+      // 이전에 정상으로 읽어 둔 목록이 있으면 그것을 지키고
       //   계속 쓴다. 갱신에 실패했다고 실재하는 사업장을 없애지 않는다.
       if (cached != null) {
         if (mounted) {
@@ -816,8 +651,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
 
   int get _totalScheduled => _applications.length;
 
-  // [ADMIN-ATT-IDENTITY] 집계도 행과 **같은 연결**(지원서 기준)을 쓴다.
-  //   예전에는 행은 uid 최신 체크인, 집계는 uid 첫 근태로 따로 묶었다.
+  // 집계도 행과 **같은 연결**(지원서 기준)을 쓴다.
   //   근태를 특정할 수 없는 근무(unresolved)는 출근·미출근 어느 쪽에도 세지
   //   않는다 — 모르는 것을 미출근으로 말하지 않는다.
   bool _isUnresolved(ApplicationModel app) =>
@@ -902,17 +736,12 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
 
   @override
   Widget build(BuildContext context) {
-    // [PERF-L14] 공고 controller 를 기다리지 않는다(구독도 하지 않는다).
-    //   예전에는 첫 공고 로드(GetAdminTOs + FLEX 공고마다 슬롯 preload)가 끝날 때까지 이 화면
-    //   전체가 '인력 정보를 불러오는 중...' 이었다. 그런데 이 화면이 controller 에서 쓰는 것은
-    //   **없었다** — 근무 명단·달력은 모두 자기 조회(_ensureBusinesses → 날짜 명단)로 그린다.
-    //   머리말의 사업장 이름도 이제 `_ensureBusinesses` 결과로 받는다(onBusinessesResolved).
-    //   [POSTING-V2-03P.1] 의 뜻(Jobs 새로고침이 이 탭을 비우지 않음)은 더 강하게 지켜진다 —
-    //   공고 notify 로 이 화면이 다시 그려지지도 않는다(watch 제거). 아래 자체 로딩/오류 표면은 그대로다.
+    // 공고 controller 를 기다리지도 구독하지도 않는다 — 근무 명단·달력은 자기 조회
+    //   (_ensureBusinesses → 날짜 명단)로 그리고, 머리말 사업장 이름도 그 결과로 넘긴다(onBusinessesResolved).
 
     final bottom = MediaQuery.paddingOf(context).bottom;
 
-    // [P4.2-SETUP-02] 사업장이 0개면 **운영 화면을 그리지 않는다.**
+    // 사업장이 0개면 **운영 화면을 그리지 않는다.**
     //   날짜 스트립·확정/출근/미출근/노쇼 칩은 "운영이 돌아가는 중"을 전제한
     //   표면이다. 그 위에 0을 얹으면 아무도 오지 않은 날처럼 읽힌다.
     //   여기서 말해야 할 것은 수치가 아니라 **아직 시작되지 않았다**는 사실이다.
@@ -929,8 +758,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
         const SliverToBoxAdapter(
           child: Divider(height: 1, color: AppColors.grey100),
         ),
-        // [DU1 구현63 · 감사63 §5] hasScrollBody:false — 남은 높이가 내용보다 작으면(320@2.0) 남은 높이에
-        //   고정돼 로딩 115px·오류 130px 가 넘쳤다. 내용 높이까지 늘어나 스크롤로 도달한다(남는 공간이면 그대로 채움).
+        // hasScrollBody:false — 남은 높이가 내용보다 작아도 내용 높이까지 늘어나 스크롤로 닿는다(넘침 방지).
         if (_isLoadingData)
           const SliverFillRemaining(
             hasScrollBody: false,
@@ -946,185 +774,11 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
     );
   }
 
-  // ── Week Strip ─────────────────────────────────────────────────
-
-  Widget _buildWeekStrip() {
-    final monday = _weekMonday;
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    // 360dp 미만: 요일 생략 (숫자만)
-    final showDayLabel = screenWidth >= 360;
-
-    return Container(
-      color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              // 7일 day chips
-              Expanded(
-                child: Row(
-                  children: List.generate(7, (i) {
-                    final day = monday.add(Duration(days: i));
-                    return Expanded(child: _buildDayChip(day, showDayLabel));
-                  }),
-                ),
-              ),
-              // 月 버튼 — [DU293 WM1] 누름 폭 36 → 48, 아이콘 grey500(2.68) → 보조색, 의미 이름
-              Semantics(
-                button: true,
-                label: '월 달력 열기',
-                child: GestureDetector(
-                  onTap: _openMonthCalendar,
-                  child: Container(
-                    width: 48,
-                    height: 52,
-                    alignment: Alignment.center,
-                    child: Icon(
-                      Icons.calendar_month_outlined,
-                      size: 20,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          // [PREDEVICE-WORK-CALENDAR] marker 조회만 실패했을 때.
-          //   dot이 하나도 없는 달력은 "이번 달에 일이 없다"로 읽힌다.
-          //   선택 날짜 명단은 따로 로드되므로 화면 전체를 오류로 만들지 않고,
-          //   marker만 모른다는 사실을 한 줄로 알리고 다시 시도할 길을 둔다.
-          if (_markerFailed)
-            GestureDetector(
-              // [DU1 구현66 · 감사66 §5] 재시도 터치 최소 높이 48 — 360@1.0 에서 줄 전체가 352×23 였다.
-              //   opaque 로 48 안의 빈 곳도 탭을 받는다. 글자·간격은 그대로(배율로 줄이지 않는 고정 하한).
-              behavior: HitTestBehavior.opaque,
-              onTap: () => _loadMarkerRange(_selectedDay, force: true),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 48),
-                child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-                child: Row(children: [
-                  Icon(Icons.cloud_off_rounded,
-                      size: 13, color: AppColors.grey500),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    // [DU236 J3] 큰 글자에서 '표시하지 못했 / 어요' 처럼 음절로 끊겼다 — 낱말 사이에서만 줄을 바꾼다.
-                    child: Text(
-                      TextLayout.keepWords('근무가 있는 날짜를 표시하지 못했어요'),
-                      semanticsLabel: '근무가 있는 날짜를 표시하지 못했어요',
-                      style: ResponsiveHelper.tinyStyle(context,
-                          color: AppColors.grey500),
-                    ),
-                  ),
-                  Text(
-                    '다시 시도',
-                    style: ResponsiveHelper.tinyStyle(context,
-                            color: AppColors.grey600)
-                        .copyWith(fontWeight: FontWeight.w700),
-                  ),
-                ]),
-              ),
-              ),
-            ),
-          const Divider(height: 1, color: AppColors.grey100),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDayChip(DateTime day, bool showDayLabel) {
-    final isSelected = DateUtils.isSameDay(day, _selectedDay);
-    final isTodayDay = DateUtils.isSameDay(day, _today());
-    final isSunday = day.weekday == DateTime.sunday;
-    final isSaturday = day.weekday == DateTime.saturday;
-
-    Color dayNumColor = AppColors.textPrimary;
-    if (isSunday) dayNumColor = AppColors.error;
-    if (isSaturday) dayNumColor = AppColors.info;
-
-    return GestureDetector(
-      onTap: () => _selectDay(day),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
-        curve: Curves.easeOut,
-        // [SCALE-BALANCE.34] 고정 52 → 최소 52. 글자 2.0 에서 요일+날짜가 29px 넘쳐 숫자가 잘렸다(기기).
-        constraints: const BoxConstraints(minHeight: 52),
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? Theme.of(context).primaryColor
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (showDayLabel)
-              Text(
-                _weekdayLabel(day.weekday),
-                style: TextStyle(
-                  fontSize: 12,
-                  color: isSelected
-                      ? Colors.white.withValues(alpha: 0.8)
-                      : AppColors.grey500,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            const SizedBox(height: 2),
-            Text(
-              '${day.day}',
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight:
-                    isSelected ? FontWeight.w700 : FontWeight.w400,
-                color: isSelected ? Colors.white : dayNumColor,
-              ),
-            ),
-            // 오늘 indicator + 근무 marker
-            //
-            // [PREDEVICE-WORK-CALENDAR] 선택된 날짜에서도 marker가 사라지지
-            //   않아야 한다 — 선택 배경 위에서는 흰 점으로 그린다.
-            //   모르는 상태(_workDates == null)에서는 아무것도 그리지 않는다.
-            //   "일이 없다"고 말하지 않기 위해서다.
-            const SizedBox(height: 2),
-            SizedBox(
-              height: 4,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (isTodayDay && !isSelected)
-                    _dot(Theme.of(context).primaryColor),
-                  if (isTodayDay && !isSelected && _hasWorkOn(day) == true)
-                    const SizedBox(width: 3),
-                  if (_hasWorkOn(day) == true)
-                    _dot(isSelected ? Colors.white : AppColors.grey600),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// 4px 원 — 오늘 표시와 근무 marker가 공유하는 최소 형태.
-  Widget _dot(Color color) => Container(
-        width: 4,
-        height: 4,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: color),
-      );
-
-  String _weekdayLabel(int weekday) {
-    const labels = ['', '월', '화', '수', '목', '금', '토', '일'];
-    return labels[weekday];
-  }
+  /// part 파일의 그리는 부분(extension)이 상태를 바꿀 때 쓴다 — setState 는 State 안에서만 부를 수 있다.
+  void _rebuild(VoidCallback fn) => setState(fn);
 
   void _selectDay(DateTime day) {
-    final normalized = DateTime(day.year, day.month, day.day);
+    final normalized = Kst.dayOfCivil(day); // [R6 J27 D14] 달력 칸(성분) → 근무일 키
     if (DateUtils.isSameDay(normalized, _selectedDay)) return;
     setState(() => _selectedDay = normalized);
     _loadDayData(normalized);
@@ -1183,7 +837,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 6,
               children: [
-                // [SCALE-BALANCE.34] 2.0 에서 '30|일' 로 끊겼다 — 구분점 뒤·낱말 사이에서만 줄바꿈.
+                // 큰 글자에서 숫자·단위가 끊기지 않게 구분점 뒤·낱말 사이에서만 줄바꿈.
                 Text(
                   TextLayout.phrases(dateLabel),
                   semanticsLabel: dateLabel,
@@ -1215,12 +869,13 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
             onTap: _openApplicantsDialog,
           ),
           // 고정 근로자 관리
-          // [CROSS-DOMAIN-R5.1F.1] read가 아니라 구독이다 — 권한이 회수되면
+          // read가 아니라 구독이다 — 권한이 회수되면
           //   누를 수 없는 버튼을 남기지 않는다.
-          // [CROSS-DOMAIN-R5.1F.5] 4상태를 구독한다 — 전송 상태만 바뀌는
+          // 4상태를 구독한다 — 전송 상태만 바뀌는
           //   전이도 선택값을 바꿔 여기까지 닿는다.
+          // [R6 J11·J20] 진입 버튼 = 지금 보는 사업장(focus) 기준 · 실제 열 사업장의 권한은 연 뒤 대상으로 다시 확인한다.
           if (context.select<UserProvider, PermissionCheck>(
-                  (p) => p.checkCurrentBusiness((x) => x.canManageWorkers)) ==
+                  (p) => AdminPermissions.fromUserProvider(p).checkFocus(Perm.manageWorkers)) ==
               PermissionCheck.allowed)
             _buildIconButton(
               icon: Icons.settings_outlined,
@@ -1228,15 +883,14 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
               onTap: _openFixedWorkerManagement,
             ),
     ];
-    // [DU236 K1·K3] 날짜와 행동을 한 줄에 두면 큰 글자에서 날짜가 행동에 밀려
-    //   '오늘 · / 11월 / 9일 / 월요일' 4줄로 갇혔다(230 B320). 한 줄에 다 들어가지 않으면
-    //   날짜를 첫 줄 전체 폭에, 행동을 둘째 줄 오른쪽에 둔다. 글자 크기·행동·순서·조건은 그대로다.
+    // 한 줄에 다 들어가지 않으면(큰 글자) 날짜를 첫 줄 전체 폭에, 행동을 둘째 줄 오른쪽에 둔다 —
+    //   날짜가 행동에 밀려 여러 줄로 갇히지 않게.
     //   320 = 배율 1.0 에서 날짜(약 150)·일괄 근태·두 아이콘(각 48)·간격을 한 줄에 두는 폭.
     final oneRow = TextLayout.fits(
         context, MediaQuery.sizeOf(context).width - padL - padR, 320);
 
     return Container(
-      color: Colors.white,
+      color: AppColors.surface,
       padding: EdgeInsets.fromLTRB(
         padL,
         ResponsiveHelper.spacing(context, 10),
@@ -1266,8 +920,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
   }
 
   Widget _buildBatchButton(ThemeData theme) {
-    // [DU236 K2] 누르는 자리 48×48 이상 — 높이가 29 였다(230 W360). 대표색 바탕·글자 크기는 그대로,
-    //   그 둘레의 빈 곳도 같은 동작을 받는다(opaque).
+    // 누르는 자리 48×48 이상 — 둘레의 빈 곳도 같은 동작을 받는다(opaque).
     return GestureDetector(
       onTap: _openAttendanceDialog,
       behavior: HitTestBehavior.opaque,
@@ -1286,7 +939,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: Colors.white,
+                color: AppColors.textOnDark,
               ),
             ),
           ),
@@ -1300,7 +953,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
     required String tooltip,
     required VoidCallback onTap,
   }) {
-    // [DU236 K2] 누르는 자리 48×48 이상 — 32×32 였다(230). 아이콘 그림 크기·색은 그대로다.
+    // 누르는 자리 48×48 이상.
     return Tooltip(
       message: tooltip,
       child: InkWell(
@@ -1319,576 +972,10 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
     );
   }
 
-  // ── Summary Filter ─────────────────────────────────────────────
-
-  Widget _buildSummaryFilter() {
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final use2x2 = screenWidth < 400;
-
-    final chips = [
-      _SummaryChipData(
-        filter: _SummaryFilter.all,
-        label: '확정',
-        count: _totalScheduled,
-        color: Theme.of(context).primaryColor, // spec: 확정 → brand primary
-      ),
-      _SummaryChipData(
-        filter: _SummaryFilter.checkedIn,
-        label: '출근',
-        count: _checkedInCount,
-        color: AppColors.successDark,
-      ),
-      _SummaryChipData(
-        filter: _SummaryFilter.notCheckedIn,
-        label: '미출근',
-        count: _notCheckedInCount,
-        color: AppColors.warningDark,
-      ),
-      _SummaryChipData(
-        filter: _SummaryFilter.noShow,
-        label: '노쇼',
-        count: _noShowCount,
-        color: AppColors.errorDark,
-      ),
-    ];
-
-    return Container(
-      color: Colors.white,
-      padding: EdgeInsets.fromLTRB(
-        ResponsiveHelper.spacing(context, 12),
-        ResponsiveHelper.spacing(context, 6),
-        ResponsiveHelper.spacing(context, 12),
-        ResponsiveHelper.spacing(context, 8),
-      ),
-      child: use2x2
-          ? Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(child: _buildSummaryChip(chips[0])),
-                    const SizedBox(width: 6),
-                    Expanded(child: _buildSummaryChip(chips[1])),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Expanded(child: _buildSummaryChip(chips[2])),
-                    const SizedBox(width: 6),
-                    Expanded(child: _buildSummaryChip(chips[3])),
-                  ],
-                ),
-              ],
-            )
-          : Row(
-              children: chips
-                  .map((c) => Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 3),
-                          child: _buildSummaryChip(c),
-                        ),
-                      ))
-                  .toList(),
-            ),
-    );
-  }
-
-  Widget _buildSummaryChip(_SummaryChipData data) {
-    final isSelected = _activeFilter == data.filter;
-    // [UI-SCREEN-CONSISTENCY.1] 0 에는 상태가 없다 — `0 미출근` 주황·`0 노쇼` 빨강이 문제처럼 보였다.
-    //   1 이상일 때만 의미색, 0 은 중립 숫자. 선택된 칸은 지금처럼 그 칸의 색으로 표시한다.
-    final countColor = (!_isLoadingData && data.count == 0 && !isSelected)
-        ? AppColors.grey500
-        : data.color;
-    return GestureDetector(
-      onTap: () => setState(() => _activeFilter = data.filter),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-        decoration: BoxDecoration(
-          color: isSelected ? data.color.withValues(alpha: 0.08) : Colors.transparent,
-          border: Border.all(
-            color: isSelected ? data.color : AppColors.grey200,
-            width: isSelected ? 1.5 : 1,
-          ),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              // [DU1 구현63 · 감사63 §5] 조회 실패도 '-' — 실패했는데 확정/출근/미출근/노쇼 0 으로
-              //   말했다(같은 화면 아래는 '데이터를 불러오지 못했습니다'). 모름을 0 으로 확정하지 않는다.
-              '${_isLoadingData || _loadError != null ? '-' : data.count}',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                color: countColor,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              data.label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                color: isSelected ? data.color : AppColors.grey500,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ── Worker List ────────────────────────────────────────────────
-
-  Widget _buildSliverWorkerList() {
-    final groups = _filteredGroups;
-
-    if (groups.isEmpty) {
-      return SliverFillRemaining(
-        // [DU1 구현63] 로딩/오류와 같은 이유 — 320@2.0 스크롤 위치에 따라 52px 넘침(after r2 관측).
-        hasScrollBody: false,
-        // [5B.2A] filter-aware empty state — all/filter 기준으로 다른 메시지
-        child: _buildEmptyState(filter: _activeFilter),
-      );
-    }
-
-    // 60명 수준 대응: SliverList lazy rendering
-    // 각 group은 section header + N worker rows
-    // item index → (groupIdx, workerIdx | -1 for header)
-    final items = <_ListItem>[];
-    for (final g in groups) {
-      items.add(_ListItemHeader(g));
-      for (final w in g.workers) {
-        items.add(_ListItemWorker(g, w));
-      }
-    }
-
-    return SliverPadding(
-      padding: EdgeInsets.symmetric(
-        horizontal: ResponsiveHelper.spacing(context, 0),
-        vertical: ResponsiveHelper.spacing(context, 8),
-      ),
-      sliver: SliverList(
-        delegate: SliverChildBuilderDelegate(
-          (ctx, i) {
-            final item = items[i];
-            if (item is _ListItemHeader) {
-              return _buildGroupHeader(item.group);
-            } else if (item is _ListItemWorker) {
-              return _buildWorkerRow(item.group, item.worker);
-            }
-            return const SizedBox.shrink();
-          },
-          childCount: items.length,
-        ),
-      ),
-    );
-  }
-
-  // ── Group Header ───────────────────────────────────────────────
-
-  Widget _buildGroupHeader(_WorkGroup group) {
-    return Container(
-      color: AppColors.grey50,
-      padding: EdgeInsets.fromLTRB(
-        ResponsiveHelper.spacing(context, 16),
-        ResponsiveHelper.spacing(context, 10),
-        ResponsiveHelper.spacing(context, 16),
-        ResponsiveHelper.spacing(context, 6),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 6,
-                  children: [
-                    Text(
-                      group.workType,
-                      style: TextStyle(
-                        fontSize: ResponsiveHelper.getFontSize(context, 13),
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    Text(
-                      '${group.startTime}–${group.endTime}',
-                      style: TextStyle(
-                        fontSize: ResponsiveHelper.getFontSize(context, 12),
-                        color: AppColors.grey600,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: AppColors.grey100,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        '${group.workerCount}명',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.grey600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          // TO 제목 secondary
-          // [DU236 J1] grey400 는 회색 머리 바탕에서 1.80:1 이었고, 1줄 말줄임이 공고를 가렸다
-          //   (B320 '송파 물류센터 평일 야간'까지만). 3순위 읽기색으로, 전문을 줄바꿈으로 보인다. 크기는 그대로다.
-          if (group.toTitle.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                group.toTitle,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textTertiary,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  // ── Worker Row ─────────────────────────────────────────────────
-
-  Widget _buildWorkerRow(_WorkGroup group, _WorkerEntry worker) {
-    final displayName = _workerDisplayName(worker);
-    final timeText = _workerTimeText(worker);
-
-    return Material(
-      color: Colors.white,
-      child: InkWell(
-        // [ADMIN-ATT-IDENTITY] 근태 미확인 행은 행 탭으로도 수정 창을 열지 않는다.
-        onTap: worker.attStatus == _AttStatus.unresolved
-            ? null
-            : () => _openAttendanceDialogForWorker(worker),
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: ResponsiveHelper.spacing(context, 16),
-            vertical: ResponsiveHelper.spacing(context, 10),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ── 이름 + 시간 + 상태 칩 ──
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      displayName,
-                      style: TextStyle(
-                        fontSize: ResponsiveHelper.getFontSize(context, 14),
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    if (timeText.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        timeText,
-                        style: TextStyle(
-                          fontSize: ResponsiveHelper.getFontSize(context, 12),
-                          color: AppColors.grey600,
-                        ),
-                      ),
-                    ],
-                    if (worker.isContractPending) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        '계약 미작성',
-                        style: TextStyle(
-                          fontSize: ResponsiveHelper.getFontSize(context, 12),
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.warningDark,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 6),
-                    _buildStatusChip(worker),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              // ── Action button (우측 상단 고정) ──
-              _buildWorkerAction(worker),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// 상태 칩 — 정보 표시 전용, InkWell 없음
-  /// status vs action 시각 구분: 작은 radius(6), soft bg, no elevation
-  Widget _buildStatusChip(_WorkerEntry worker) {
-    // 출근 전/예정 (미래 날짜 포함) → "출근 전" 표시
-    final isBeforeStart = worker.attStatus == _AttStatus.notCheckedIn &&
-        _isBeforeStart(worker.application);
-
-    final String pillText;
-    final Color pillColor;
-    final Color pillBg;
-
-    if (isBeforeStart) {
-      pillText = '출근 전';
-      // [DU236 J1] grey400 글자가 grey50 위 1.80:1 이었다 — 3순위 읽기색. 바탕·크기·의미는 그대로다.
-      pillColor = AppColors.textTertiary;
-      pillBg = AppColors.grey50;
-    } else {
-      pillText = _statusPillText(worker.attStatus);
-      pillColor = _statusPillColor(worker.attStatus);
-      pillBg = _statusPillBg(worker.attStatus);
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: pillBg,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: pillColor.withValues(alpha: 0.35), width: 1),
-      ),
-      child: Text(
-        pillText,
-        style: TextStyle(
-          fontSize: ResponsiveHelper.getFontSize(context, 12),
-          fontWeight: FontWeight.w600,
-          color: pillColor,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildWorkerAction(_WorkerEntry worker) {
-    if (_isFuture) return const SizedBox.shrink();
-
-    final status = worker.attStatus;
-    String label = '';
-    Color bg = Colors.transparent;
-    Color fg = AppColors.grey500;
-    bool isOutline = false;
-
-    // [ADMIN-ATT-IDENTITY] 근태가 이 근무의 것인지 특정할 수 없으면 근태 처리·
-    //   수정 입구를 열지 않는다 — 잘못된 근무의 근태를 고치게 되기 때문이다.
-    if (status == _AttStatus.unresolved) return const SizedBox.shrink();
-
-    if (_isToday) {
-      switch (status) {
-        case _AttStatus.unresolved:
-          return const SizedBox.shrink();
-        case _AttStatus.notCheckedIn:
-          label = '근태 처리';
-          bg = Theme.of(context).primaryColor;
-          fg = Colors.white;
-        case _AttStatus.late:
-        case _AttStatus.present:
-          label = '근태 확인';
-          isOutline = true;
-          fg = Theme.of(context).primaryColor;
-        case _AttStatus.checkedOut:
-          label = '확인';
-          isOutline = true;
-          fg = AppColors.grey600;
-        case _AttStatus.noShow:
-          // [UI-3] 보기 입구다 — 상태(노쇼)는 옆 배지가 빨강으로 이미 말한다.
-          //   입구까지 빨강이면 파괴적 행동처럼 읽힌다.
-          label = '상세';
-          isOutline = true;
-          fg = AppColors.grey600;
-        case _AttStatus.absent:
-          return const SizedBox.shrink();
-      }
-    } else {
-      // 과거
-      label = '수정';
-      isOutline = true;
-    }
-
-    return GestureDetector(
-      onTap: () => _openAttendanceDialogForWorker(worker),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(8),
-          border: isOutline
-              ? Border.all(color: fg)
-              : null,
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: ResponsiveHelper.getFontSize(context, 12),
-            fontWeight: FontWeight.w600,
-            color: fg,
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ── Status pill helpers ────────────────────────────────────────
-
-  String _statusPillText(_AttStatus s) {
-    switch (s) {
-      case _AttStatus.unresolved:   return '근태 미확인';
-      case _AttStatus.notCheckedIn: return '미출근';
-      case _AttStatus.present:      return '근무 중';
-      case _AttStatus.late:         return '지각';
-      case _AttStatus.checkedOut:   return '퇴근 완료';
-      case _AttStatus.noShow:       return '노쇼';
-      case _AttStatus.absent:       return '결근';
-    }
-  }
-
-  Color _statusPillColor(_AttStatus s) {
-    switch (s) {
-      case _AttStatus.unresolved:   return AppColors.warningDark;
-      case _AttStatus.notCheckedIn: return AppColors.grey500;
-      case _AttStatus.present:      return AppColors.successDark;
-      case _AttStatus.late:         return AppColors.warningDark;
-      case _AttStatus.checkedOut:   return AppColors.grey600;
-      case _AttStatus.noShow:       return AppColors.errorDark;
-      case _AttStatus.absent:       return AppColors.grey500;
-    }
-  }
-
-  Color _statusPillBg(_AttStatus s) {
-    switch (s) {
-      case _AttStatus.unresolved:   return AppColors.warningBg;
-      case _AttStatus.notCheckedIn: return AppColors.grey100;
-      case _AttStatus.present:      return AppColors.successBg;
-      case _AttStatus.late:         return AppColors.warningBg;
-      case _AttStatus.checkedOut:   return AppColors.grey100;
-      case _AttStatus.noShow:       return AppColors.errorBg;
-      case _AttStatus.absent:       return AppColors.grey100;
-    }
-  }
-
-  // ── Empty / Error States ───────────────────────────────────────
-
-  /// [P4.2-SETUP-02] 사업장이 0개 — SETUP_REQUIRED.
-  ///
-  ///   "오늘 확정된 인력이 없습니다" 와 다른 말을 한다. 그쪽은 운영 중인
-  ///   사업장에 오늘 아무도 확정되지 않았다는 뜻이고, 이쪽은 관리할 사업장
-  ///   자체가 아직 없다는 뜻이다. 다음 행동도 다르다 — 공고를 열 게 아니라
-  ///   준비를 이어가야 한다.
-  Widget _buildNoBusinessState() {
-    return AppEmptyState(
-      icon: Icons.storefront_outlined,
-      title: '아직 근무를 관리할 사업장이 없어요',
-      subtitle: '사업장을 등록하면 확정 인력과 출퇴근을 여기서 관리해요.',
-      subtitleColor: AppColors.textSecondary, // [DU236 J2] 기본 grey400 1.88:1 → 읽기색(호출부 opt-in)
-      action: TextButton(
-        onPressed: () =>
-            AdminTabSwitcher.instance.switchToTab(AdminTabSwitcher.homeTab),
-        // [P4.2B-CTA-01] 목적지(홈 = 준비 단계 목록)를 라벨이 가리킨다.
-        child: const Text('준비 단계 보기'),
-      ),
-    );
-  }
-
-  /// [5B.2A] filter-aware empty state.
-  /// filter == all  → 전체 데이터 없음 (날짜 기준 메시지)
-  /// filter != all  → 필터 결과 없음 (필터 기준 메시지)
-  Widget _buildEmptyState({_SummaryFilter filter = _SummaryFilter.all}) {
-    final String message;
-    if (filter == _SummaryFilter.all) {
-      message = _isToday
-          ? '오늘 확정된 인력이 없습니다.'
-          : '이 날짜에 확정된 인력이 없습니다.';
-    } else {
-      switch (filter) {
-        case _SummaryFilter.checkedIn:
-          message = '출근한 인원이 없습니다.';
-          break;
-        case _SummaryFilter.notCheckedIn:
-          message = '미출근 인원이 없습니다.';
-          break;
-        case _SummaryFilter.noShow:
-          // [DU604b · 판정156 Q2] 사람 수가 아니라 노쇼로 기록된 근무(지원서 한 건 · 위 칩 숫자와 같은 단위)를 말한다.
-          message = '노쇼로 기록된 근무가 없습니다.';
-          break;
-        default:
-          message = '해당 인원이 없습니다.';
-      }
-    }
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.people_outline,
-                size: 48, color: AppColors.grey300),
-            const SizedBox(height: 12),
-            // [DU604b] 큰 글자(320@2.0)에서 음절 사이로 줄이 끊기지 않게 낱말 사이에서만 바꾼다 — 화면 읽기는 원문(아래 오류 상태와 같은 꼴).
-            Text(
-              TextLayout.keepWords(message),
-              semanticsLabel: message,
-              style: TextStyle(
-                fontSize: ResponsiveHelper.getFontSize(context, 14),
-                color: AppColors.textSecondary, // [DU236 J2] grey500 2.68:1 → 읽기색
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildErrorState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.error_outline, size: 40, color: AppColors.grey400),
-            const SizedBox(height: 10),
-            // [DU236 J2·J3] grey500 2.68:1 → 읽기색. 큰 글자에서 '불러오지 못 / 했습니다' 로 음절이 끊겼다 —
-            //   낱말 사이에서만 줄을 바꾼다(화면 읽기는 원문). 문구·크기·재시도는 그대로다.
-            Text(
-              TextLayout.keepWords(_loadError ?? '오류가 발생했습니다.'),
-              semanticsLabel: _loadError ?? '오류가 발생했습니다.',
-              style:
-                  TextStyle(fontSize: 13, color: AppColors.textSecondary),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 14),
-            TextButton(
-              onPressed: _reload,
-              child: const Text('다시 시도'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   // ── Dialog 진입 ────────────────────────────────────────────────
 
   Future<void> _openAttendanceDialog() async {
-    // [R8-P7.5] 조회 실패를 '등록된 사업장이 없습니다'로 말하지 않는다.
+    // 조회 실패를 '등록된 사업장이 없습니다'로 말하지 않는다.
     final List<BusinessModel> businesses;
     try {
       businesses = await _ensureBusinesses();
@@ -1902,23 +989,18 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
       ToastHelper.showWarning('등록된 사업장이 없습니다');
       return;
     }
-    final up = context.read<UserProvider>();
-    final changed = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AttendanceStatusDialog(
-        date: _selectedDay,
-        businessIds: businesses.map((b) => b.id).toList(),
-        initialBusinessId: up.effectiveBusinessId,
-        businesses: businesses,
-      ),
+    // [R6 J11 D8] 대상 없는 일괄 근태 — 공통 규칙(지금 보는 사업장 → 단일 → 선택 시트 · 취소면 열지 않음).
+    final changed = await AdminScopedDialogs.openAttendance(
+      context,
+      date: _selectedDay,
+      businesses: businesses,
     );
     if (changed == true && mounted) _reload();
   }
 
   Future<void> _openAttendanceDialogForWorker(_WorkerEntry worker) async {
-    // [5B.2A] focused individual mode — worker의 applicationId를 전달해 해당 탭으로 자동 이동 + 행 강조
-    // [R8-P7.5] 조회 실패를 '등록된 사업장이 없습니다'로 말하지 않는다.
+    // focused individual mode — worker의 applicationId를 전달해 해당 탭으로 자동 이동 + 행 강조
+    // 조회 실패를 '등록된 사업장이 없습니다'로 말하지 않는다.
     final List<BusinessModel> businesses;
     try {
       businesses = await _ensureBusinesses();
@@ -1932,23 +1014,18 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
       ToastHelper.showWarning('등록된 사업장이 없습니다');
       return;
     }
-    final up = context.read<UserProvider>();
-    final changed = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AttendanceStatusDialog(
-        date: _selectedDay,
-        businessIds: businesses.map((b) => b.id).toList(),
-        initialBusinessId: up.effectiveBusinessId,
-        businesses: businesses,
-        initialApplicationId: worker.application.id,
-      ),
+    // [R6 J11 D9] 대상 = 근무자 지원서의 사업장 + 그 지원서 — 지금 보는 사업장(focus)과 무관 · 여는 것만으로 focus 변경 0.
+    final changed = await AdminScopedDialogs.openAttendance(
+      context,
+      date: _selectedDay,
+      targetBusinessId: worker.application.businessId,
+      applicationId: worker.application.id,
+      businesses: businesses,
     );
     if (changed == true && mounted) _reload();
   }
 
   Future<void> _openApplicantsDialog() async {
-    if (_selectedDay == DateTime(0)) return;
     try {
       final businesses = await _ensureBusinesses();
       if (businesses.isEmpty) {
@@ -1956,18 +1033,15 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
         return;
       }
       if (!mounted) return;
-      final changed = await showDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (ctx) => DayApplicantsDialog(
-          date: _selectedDay,
-          businessIds: businesses.map((b) => b.id).toList(),
-          businesses: businesses,
-        ),
+      // [R6 J11 D10] 대상 없는 지원 명단 — 공통 규칙(focus → 단일 → 선택 시트 · 취소면 열지 않음).
+      final changed = await AdminScopedDialogs.openDayApplicants(
+        context,
+        date: _selectedDay,
+        businesses: businesses,
       );
       if (changed == true && mounted) {
         _reload();
-        // [POSTING-V2-02B.2] 이 _reload는 자기 day data만 갱신한다.
+        // 이 _reload는 자기 day data만 갱신한다.
         //   확정·거절·초대는 공고 탭 카운터와 Home staffing에도 영향을 주므로 알린다.
         WorkforceController.notifyDataChanged(
           origin: AdminMutationOrigin.workforce,
@@ -1980,17 +1054,6 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
   }
 
   Future<void> _openFixedWorkerManagement() async {
-    final up = context.read<UserProvider>();
-    // [CROSS-DOMAIN-R5.1F.5] 확인된 허용에서만 연다. 확인 실패는 거부와
-    //   다른 말을 한다 — ERROR를 "권한 없음"으로 바꾸지 않는다.
-    final check = up.checkCurrentBusiness((p) => p.canManageWorkers);
-    if (check != PermissionCheck.allowed) {
-      // [CROSS-DOMAIN-R5.1F.1] 아무 일도 일어나지 않는 탭은 이유가 없다.
-      ToastHelper.showWarning(check == PermissionCheck.denied
-          ? '근로자 관리 권한이 없습니다'
-          : '권한 정보를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.');
-      return;
-    }
     try {
       final businesses = await _ensureBusinesses();
       if (businesses.isEmpty) {
@@ -1998,167 +1061,28 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
         return;
       }
       if (!mounted) return;
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (ctx) => FixedWorkerManagementDialog(
-          businessIds: businesses.map((b) => b.id).toList(),
-          businesses: businesses,
-          focusDate: _selectedDay,
-          onChanged: _reload,
-        ),
+      // [R6 J11 D11] 여는 사업장을 공통 규칙(focus → 단일 → 선택 시트)으로 먼저 정하고, **그 사업장**의 권한으로 연다.
+      //   확인된 허용에서만 연다 — 모름·오류를 "권한 없음"으로 말하지 않는다(취소면 열지 않음).
+      final s = await AdminScopedDialogs.resolveBusiness(context, businesses: businesses);
+      if (s == null || !mounted) return;
+      final check = AdminPermissions.of(context, listen: false).check(Perm.manageWorkers, s.businessId);
+      if (check != PermissionCheck.allowed) {
+        ToastHelper.showWarning(check == PermissionCheck.denied
+            ? '근로자 관리 권한이 없습니다'
+            : '권한 정보를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.');
+        return;
+      }
+      await AdminScopedDialogs.openFixedWorkers(
+        context,
+        onChanged: _reload,
+        targetBusinessId: s.businessId,
+        businessIds: s.businessIds,
+        businesses: businesses,
+        focusDate: _selectedDay,
       );
     } catch (e) {
       debugPrint('❌ 사업장 조회 실패: $e');
       if (mounted) ToastHelper.showError('사업장 정보를 불러올 수 없습니다');
     }
-  }
-}
-
-// ══════════════════════════════════════════════════════════════════
-// 내부 리스트 아이템 타입 (SliverList lazy rendering용)
-// ══════════════════════════════════════════════════════════════════
-
-abstract class _ListItem {}
-
-class _ListItemHeader extends _ListItem {
-  final _WorkGroup group;
-  _ListItemHeader(this.group);
-}
-
-class _ListItemWorker extends _ListItem {
-  final _WorkGroup group;
-  final _WorkerEntry worker;
-  _ListItemWorker(this.group, this.worker);
-}
-
-// ══════════════════════════════════════════════════════════════════
-// Summary Chip 데이터
-// ══════════════════════════════════════════════════════════════════
-
-class _SummaryChipData {
-  final _SummaryFilter filter;
-  final String label;
-  final int count;
-  final Color color;
-  const _SummaryChipData({
-    required this.filter,
-    required this.label,
-    required this.count,
-    required this.color,
-  });
-}
-
-// ══════════════════════════════════════════════════════════════════
-// 月 캘린더 Bottom Sheet
-// ══════════════════════════════════════════════════════════════════
-
-class _MonthCalendarSheet extends StatefulWidget {
-  final DateTime initialDay;
-  final void Function(DateTime) onDaySelected;
-
-  /// [PREDEVICE-WORK-CALENDAR] 주간 strip과 **같은 집합**을 받는다.
-  ///   월 달력이 자기 조회를 따로 하면 같은 날짜에 대해 두 화면이 다른 답을
-  ///   낼 수 있다. null은 "아직 모름" — marker를 그리지 않는다.
-  final Set<DateTime>? workDates;
-
-  /// 달을 넘길 때 그 범위를 불러오도록 요청한다 (호출부가 캐시·중복 방지 담당).
-  final void Function(DateTime anchor)? onMonthChanged;
-
-  const _MonthCalendarSheet({
-    required this.initialDay,
-    this.workDates,
-    this.onMonthChanged,
-    required this.onDaySelected,
-  });
-
-  @override
-  State<_MonthCalendarSheet> createState() => _MonthCalendarSheetState();
-}
-
-class _MonthCalendarSheetState extends State<_MonthCalendarSheet> {
-  late DateTime _focusedDay;
-  late DateTime _selectedDay;
-
-  @override
-  void initState() {
-    super.initState();
-    _focusedDay = widget.initialDay;
-    _selectedDay = widget.initialDay;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // Handle
-        Container(
-          margin: const EdgeInsets.only(top: 12, bottom: 8),
-          width: 36,
-          height: 4,
-          decoration: BoxDecoration(
-            color: AppColors.grey300,
-            borderRadius: BorderRadius.circular(2),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                '날짜 선택',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              IconButton(
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close, size: 20),
-                // [DU293 WM2] 닫기 아이콘 grey500(2.68) → 보조색
-                color: AppColors.textSecondary,
-              ),
-            ],
-          ),
-        ),
-        AppCalendar(
-          focusedDay: _focusedDay,
-          selectedDay: _selectedDay,
-          onDaySelected: (selectedDay, focusedDay) {
-            widget.onDaySelected(selectedDay);
-          },
-          onPageChanged: (focusedDay) {
-            setState(() => _focusedDay = focusedDay);
-            // 보이는 달이 바뀌면 그 범위의 marker를 요청한다.
-            widget.onMonthChanged?.call(focusedDay);
-          },
-          // [PREDEVICE-WORK-CALENDAR] 주간 strip과 같은 집합을 읽는다.
-          //   모르는 상태(null)면 빈 목록을 돌려 marker를 그리지 않는다 —
-          //   "일이 없다"와 구분하기 위해서다.
-          eventLoader: (day) {
-            final dates = widget.workDates;
-            if (dates == null) return const [];
-            return dates.contains(FormatHelper.kstDayKeyOfCivil(day))
-                ? const [_kWorkMarker]
-                : const [];
-          },
-          markerBuilder: (ctx, day, events) {
-            if (events.isEmpty) return null;
-            return Container(
-              width: 4,
-              height: 4,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppColors.grey600,
-              ),
-            );
-          },
-        ),
-        const SizedBox(height: 16),
-      ],
-    );
   }
 }

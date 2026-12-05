@@ -21,7 +21,7 @@ import '../../models/core/employment_contract_model.dart';
 import '../../providers/user_provider.dart';
 import '../../services/contract_service.dart';
 import '../../theme/app_colors.dart';
-import '../../utils/format_helper.dart';
+import '../../presentation/presentation.dart' show Money, StatusPresentations, StatusAudience;
 import '../../utils/toast_helper.dart';
 import '../../screens/contract/contract_sign_screen.dart';
 import '../../widgets/common/loading_widget.dart';
@@ -55,7 +55,7 @@ class _UserContractsScreenState extends State<UserContractsScreen> {
   List<EmploymentContractModel> _items = [];
   bool _isLoading = true;
 
-  /// [R5-R0.1 §19] 조회 실패 사유 — "계약 없음"과 다른 축이다.
+  /// 조회 실패 사유 — "계약 없음"과 다른 축이다.
   String? _loadError;
   bool _fetchInProgress = false;
   bool _isLoadingMore = false;
@@ -155,7 +155,7 @@ class _UserContractsScreenState extends State<UserContractsScreen> {
     } catch (e) {
       debugPrint('❌ 계약 목록 로드 실패: $e');
       if (mounted) {
-        // [R5-R0.1 §19] 실패를 화면 상태로 남긴다 — "계약 없음"과 갈린다.
+        // 실패를 화면 상태로 남긴다 — "계약 없음"과 갈린다.
         setState(() => _loadError = '계약서 목록을 불러오지 못했습니다.');
         ToastHelper.showError('계약서 목록을 불러오지 못했습니다');
       }
@@ -179,7 +179,7 @@ class _UserContractsScreenState extends State<UserContractsScreen> {
       return;
     }
     if (!mounted) return;
-    // [F-08-1 수정] await 전에 탭 인덱스를 캡처 — _load()와 동일한 race condition 방지 패턴
+    // await 전에 탭 인덱스를 캡처 — _load와 동일한 race condition 방지 패턴
     final tabIdx = _selectedTab;
     setState(() => _isLoadingMore = true);
     try {
@@ -189,7 +189,7 @@ class _UserContractsScreenState extends State<UserContractsScreen> {
         startAfter: _lastDocId,
       );
       if (!mounted) return;
-      // [F-08-1 수정] CF 응답 중 탭이 전환된 경우 stale 결과 폐기
+      // CF 응답 중 탭이 전환된 경우 stale 결과 폐기
       // 현재 탭 데이터에 이전 탭 결과가 append되는 오염 방지
       if (_selectedTab != tabIdx) return;
       setState(() {
@@ -223,7 +223,18 @@ class _UserContractsScreenState extends State<UserContractsScreen> {
       if (!mounted) return;
       // 단건 갱신: getById 완료 전까지 _isContractOpening=true 유지
       // (finally가 nav.push 직후 실행되면 getById 동안 중복 push 가능)
-      final updated = await _contractService.getById(c.id);
+      final EmploymentContractModel? updated;
+      try {
+        updated = await _contractService.getById(c.id);
+      } catch (e) {
+        // [R6 J14] 못 읽은 것을 '계약서 없음'(목록에서 빼기)으로 다루지 않는다 — 행은 그대로 두고 다른 탭 캐시만
+        //   버린 뒤 새로 고치라고 말한다(옛 상태를 최신처럼 확정하지 않음).
+        debugPrint('⚠️ 계약서 단건 갱신 실패: $e');
+        if (!mounted) return;
+        _tabCache.clear();
+        ToastHelper.showWarning('계약서 상태를 새로 확인하지 못했어요 · 목록을 새로 고쳐 주세요');
+        return;
+      }
       if (!mounted) return;
       setState(() {
         final idx = _items.indexWhere((item) => item.id == c.id);
@@ -277,7 +288,7 @@ class _UserContractsScreenState extends State<UserContractsScreen> {
             letterSpacing: -0.3,
           ),
         ),
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         iconTheme: const IconThemeData(color: AppColors.textPrimary),
@@ -338,7 +349,7 @@ class _UserContractsScreenState extends State<UserContractsScreen> {
 
   Widget _buildPillFilter() {
     return Container(
-      color: Colors.white,
+      color: AppColors.surface,
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -361,7 +372,7 @@ class _UserContractsScreenState extends State<UserContractsScreen> {
   // ── Empty State ──────────────────────────────────────────────────
 
   Widget _buildEmptyContent(BuildContext context) {
-    // [R5-R0.1 §19] 조회 실패를 "계약 없음"으로 단정하지 않는다.
+    // 조회 실패를 "계약 없음"으로 단정하지 않는다.
     final (icon, title, subtitle) = _loadError != null
         ? (
             Icons.cloud_off_outlined,
@@ -374,17 +385,17 @@ class _UserContractsScreenState extends State<UserContractsScreen> {
           '등록된 계약서가 없어요',
           '확정된 공고에서 계약서를 받을 수 있어요',
         ),
-      ContractStatus.pendingWorker => (
+      ContractStatus.pendingWorker => ( // presentation-ok: 필터별 빈 상태 안내 문장(상태 이름 아님)
           Icons.draw_outlined,
           '서명이 필요한 계약서가 없어요',
           '모든 계약서에 서명이 완료됐어요',
         ),
-      ContractStatus.completed => (
+      ContractStatus.completed => ( // presentation-ok: 필터별 빈 상태 안내 문장(상태 이름 아님)
           Icons.task_alt_outlined,
           '서명 완료된 계약서가 없어요',
           '양측 서명이 완료되면 여기에 표시돼요',
         ),
-      ContractStatus.voided => (
+      ContractStatus.voided => ( // presentation-ok: 필터별 빈 상태 안내 문장(상태 이름 아님)
           Icons.block_outlined,
           '무효 처리된 계약서가 없어요',
           '',
@@ -444,7 +455,7 @@ class _PillChip extends StatelessWidget {
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w600,
-            color: selected ? Colors.white : AppColors.textSecondary,
+            color: selected ? AppColors.textOnDark : AppColors.textSecondary,
             letterSpacing: -0.2,
           ),
         ),
@@ -477,7 +488,7 @@ class _ContractCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         // voided: 배경을 살짝 흐리게 — 비활성 시각 신호
-        color: isVoided ? AppColors.background : Colors.white,
+        color: isVoided ? AppColors.background : AppColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           // needSign: 파란 강조 테두리 — 첫눈에 행동이 필요함을 전달
@@ -628,7 +639,7 @@ class _ContractCard extends StatelessWidget {
     }
     // 단기계약
     if (contract.slots.isNotEmpty) {
-      // [FIX-LOW] 슬롯은 확정 순서로 저장 — 역순 방지를 위해 날짜순 정렬
+      // 슬롯은 확정 순서로 저장 — 역순 방지를 위해 날짜순 정렬
       final sorted = [...contract.slots]
         ..sort((a, b) => a.workDate.compareTo(b.workDate));
       final first = sorted.first.workDate;
@@ -657,7 +668,7 @@ class _ContractCard extends StatelessWidget {
 
   String _wageLabel() {
     final wage =
-        '${FormatHelper.formatNumber(contract.snapshot.wage)}원 · ${_wageTypeLabel()}';
+        '${Money.won(contract.snapshot.wage)} · ${_wageTypeLabel()}';
     // 장기계약은 급여 줄에 "장기 계약" 표기, 단기계약은 생략
     return contract.isLongTerm ? '$wage · 장기 계약' : wage;
   }
@@ -680,7 +691,7 @@ class _ContractCard extends StatelessWidget {
     final m = int.tryParse(parts[1]) ?? 0;
     final d = int.tryParse(parts[2]) ?? 0;
     final y = int.tryParse(parts[0]) ?? 2024;
-    return _koreanDateTime(DateTime(y, m, d));
+    return _koreanDateTime(DateTime.utc(y, m, d)); // 요일 계산용 달력 날짜(UTC 표현 · 같은 요일)
   }
 
   /// DateTime → 'M월 D일(요일)'
@@ -707,28 +718,10 @@ class _StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (label, bg, fg) = switch (status) {
-      ContractStatus.pendingEmployer => (
-          '계약서 준비 중',
-          AppColors.warningBg,
-          AppColors.warningDark,
-        ),
-      ContractStatus.pendingWorker => (
-          '서명 필요',
-          AppColors.infoBg,
-          AppColors.infoDark,
-        ),
-      ContractStatus.completed => (
-          '서명 완료',
-          AppColors.successBg,
-          AppColors.successDark,
-        ),
-      ContractStatus.voided => (
-          '무효',
-          AppColors.grey100,
-          AppColors.grey500,
-        ),
-    };
+    // [R6-B J31/J32 · A7 §5-15] 근로자 계약 배지 = 근로자 계약 표 한 곳 — 계약서 준비 중 brand · 서명 필요 warning(실제 서명할 일)
+    //   · 계약 완료 success('서명 완료' → '계약 완료') · 무효 neutral([R6 J35] 대표 12-04 · 위험색은 지금 처리할 문제에만).
+    final p = StatusPresentations.ofContract(status, audience: StatusAudience.worker);
+    final (label, bg, fg) = (p.label, p.bg, p.fg);
 
     if (label.isEmpty) return const SizedBox.shrink();
 

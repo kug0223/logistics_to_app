@@ -9,6 +9,7 @@
 //     · 선택 항목은 새 판이 나와도 자동 true 가 되지 않는다
 //     · 증명할 수 없는 옛 기록을 동의로 승격하지 않는다
 'use strict';
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -27,8 +28,7 @@ function t(id, fn) {
   }
 }
 
-const indexSrc = () => fs
-  .readFileSync(path.join(__dirname, '..', 'src', 'index.ts'), 'utf8')
+const indexSrc = () => readServerSource()
   .split('\n').filter((l) => !l.trimStart().startsWith('//')).join('\n');
 const rulesSrc = () => fs
   .readFileSync(path.join(__dirname, '..', '..', 'firestore.rules'), 'utf8')
@@ -123,8 +123,12 @@ t('P5 슈퍼관리자가 아니면 발행할 수 없다', () => {
   const s = indexSrc();
   const i = s.indexOf('export const callablePublishLegalRevision');
   const body = s.slice(i, i + 2000);
-  assert.ok(body.includes('!== "SUPER_ADMIN"'), '역할 검사가 없다');
-  assert.ok(body.includes('permission-denied'));
+  // [R1-T2] 슈퍼관리자 확인은 장치 requireSuperAdmin(common/guard.ts) — 아니면 permission-denied.
+  assert.ok(body.includes('await requireSuperAdmin(callerUid, "약관 발행 권한이 없습니다.");'), '역할 검사가 없다');
+  const END = String.fromCharCode(10) + '}' + String.fromCharCode(10);
+  const g = s.slice(s.indexOf('async function requireSuperAdmin('), s.indexOf(END, s.indexOf('async function requireSuperAdmin(')));
+  assert.ok(g.includes('if (!isSuperAdmin(data)) throw new HttpsError("permission-denied", deniedMessage);'), '역할 검사가 없다');
+  assert.ok(s.includes('return callerData?.role === "SUPER_ADMIN";'), '역할 검사가 없다');
 });
 
 t('P5b 형식이 깨진 id·버전·빈 본문은 발행하지 않는다', () => {

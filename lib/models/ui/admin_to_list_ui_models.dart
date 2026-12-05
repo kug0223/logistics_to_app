@@ -3,11 +3,12 @@ import '../core/slot_model.dart';
 import '../core/work_detail_data.dart';
 import '../../utils/close_state_utils.dart';
 import '../../utils/format_helper.dart';
+import '../../time/time.dart';
 
 /// 공고 리스트 아이템 (관리자용)
 ///
 /// 단일 TOModel을 래핑. flex 타입은 slots를 lazy-load.
-/// [Phase 3 리팩토링] groups 구조 제거, slots 구조로 전환.
+/// groups 구조 제거, slots 구조로 전환.
 class TOGroupItem {
   /// 공고 모델 (항상 non-null)
   final TOModel singleTO;
@@ -61,7 +62,6 @@ class TOGroupItem {
 
   // ── 기본 정보 ──────────────────────────────────────────
 
-  bool get isGrouped => false;
   String get id => singleTO.id;
   String get title => singleTO.title;
   String get businessName => singleTO.businessName;
@@ -75,7 +75,7 @@ class TOGroupItem {
   ///   - flex + 슬롯 미로드 → singleTO.isClosed (isManualClosed 포함) + 마지막 날짜 폴백
   ///   - contract → singleTO.isClosed (게시만료 포함) + rangeEnd 폴백
   bool get isClosed {
-    final now = DateTime.now();
+    final now = AppClock.now();
     final todayDay = FormatHelper.toKstDate(now);
 
     if (singleTO.isFlexType) {
@@ -130,7 +130,7 @@ class TOGroupItem {
   /// 슬롯 미로드(_groupTOs == null) 시 false 반환 → 메뉴 숨김.
   bool get hasReopenableManualSlots {
     if (_groupTOs == null) return false;
-    final today = FormatHelper.toKstDate(DateTime.now());
+    final today = FormatHelper.toKstDate(AppClock.now());
     return _groupTOs!.any((toItem) {
       final slot = toItem.slot;
       if (slot == null || !slot.isManualClosed) return false;
@@ -197,7 +197,7 @@ class TOGroupItem {
   DateTime get endDate =>
       singleTO.rangeEnd ?? singleTO.createdAt;
 
-  /// [R7-P1-2 DEVICE.1E §9] 이 공고의 **운영 마지막 날**. 모르면 null.
+  /// 이 공고의 **운영 마지막 날**. 모르면 null.
   ///
   ///   [isClosed] 가 이미 쓰는 source 선택을 그대로 따른다 — FLEX 는 실제
   ///   슬롯 날짜가 canonical 이고, master 의 `rangeEnd` 는 아니다(R8 에서
@@ -225,15 +225,6 @@ class TOGroupItem {
     return null;
   }
 
-  /// 날짜 범위 문자열
-  String get dateRangeString {
-    if (singleTO.isFlexType) {
-      final count = singleTO.totalSlots;
-      return count > 0 ? '$count일' : '';
-    }
-    return singleTO.contractPeriodDisplay;
-  }
-
   // ── 급여 ─────────────────────────────────────────────
 
   int? get minWage => singleTO.minWage;
@@ -248,10 +239,6 @@ class TOGroupItem {
   String? get description => singleTO.description;
   String get creatorUID => singleTO.creatorUID;
 
-  /// flex: 슬롯 수; contract: 1
-  int get actualDaysCount =>
-      singleTO.isFlexType ? singleTO.totalSlots : 1;
-
   int get workDetailCount => singleTO.workDetailCount;
 
   // ── TOItem 목록 (flex 전용 날짜별 아이템) ─────────────
@@ -262,8 +249,6 @@ class TOGroupItem {
     _groupTOs = items;
     isGroupDetailLoaded = true;
   }
-
-  bool get needsGroupDetailLoad => false;
 
   // flex TO 슬롯 날짜 (캘린더 필터용)
   List<DateTime> get slotDates => _slotDates ?? [];
@@ -371,9 +356,6 @@ class TOItem {
 
   /// 슬롯 날짜 (flex only)
   DateTime? get slotDate => slot?.date;
-
-  /// 슬롯 날짜가 오늘 이전인지 여부
-  bool get isSlotDatePast => slot?.isDatePast ?? false;
 
   // ── 통계 집계 ────────────────────────────────────────────
 
@@ -563,7 +545,7 @@ class TOItem {
       final p = entry.value['pending'] ?? 0;
       if (c > 0 || p > 0) return false;
     }
-    // [OPEN-DSE-CAPACITY-PROJECTION] 집계가 **전부 0** 인데 원장 카운터에는
+    // 집계가 **전부 0** 인데 원장 카운터에는
     //   사람이 있는 경우는 여기서 다루지 않는다.
     //
     //   DEV 실측(`ZujrV62Z2ctTDtdVZy9y` 10/12): `purpose: capacity` 응답에

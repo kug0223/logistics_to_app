@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:cloud_functions/cloud_functions.dart' show FirebaseFunctionsException;
+import '../../../api/alfit_api.dart';
+import '../../../time/time.dart';
+import 'payroll_worker_detail_reads.dart';
 
 import '../../../models/core/application_model.dart';
 import '../../../models/core/attendance_model.dart';
@@ -94,13 +96,15 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
   ///
   ///   실패해도 화면은 그대로다 — 번호가 없으면 파일명에서 빠질 뿐이다.
   String? _personNo;
+  /// [R6 J14] 번호를 읽지 못했다 — 머리말 번호 칸만 '번호 확인 불가'(파일명에서는 빠진다 · 다시 시도가 다시 읽는다).
+  bool _personNoFailed = false;
 
   Future<void> _loadPersonNo() async {
     try {
       if (PayrollWorkerDetailScreenTestHooks.personNo != null) {
         final no = await PayrollWorkerDetailScreenTestHooks.personNo!(widget.businessId, widget.workerId);
         if (!mounted || no == null) return;
-        setState(() => _personNo = no);
+        setState(() { _personNo = no; _personNoFailed = false; });
         return;
       }
       final users = await FirestoreService().getUsersBatch(
@@ -110,9 +114,10 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
       );
       final label = users[widget.workerId]?.personLabel;
       if (!mounted || label == null) return;
-      setState(() => _personNo = label);
-    } catch (e) {
+      setState(() { _personNo = label; _personNoFailed = false; });
+    } catch (e) { // err-ok: J14 선택 필드(근로자번호)만 '번호 확인 불가' — 명세·금액 그대로 · 파일명에서 생략 · 다시 시도가 다시 읽는다
       debugPrint('⚠️ 근로자번호 조회 실패 (파일명에서 생략): $e');
+      if (mounted) setState(() => _personNoFailed = true);
     }
   }
 
@@ -129,14 +134,13 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
     final keep = _keepRowsWhileLoading || (!_isLoading && _loadError == null);
     if (mounted) setState(() { _isLoading = true; _loadError = null; _keepRowsWhileLoading = keep; });
     try {
-      // [TZ-FIX] KST 월 경계 정규화 — device-local timezone 독립적
+      // KST 월 경계 정규화 — device-local timezone 독립적
       // attendance.workDate는 KST 자정을 UTC로 저장하므로 query boundary도 동일 기준 필요.
       // DateTime.utc(y,m,1).subtract(9h) = KST m월 1일 00:00:00의 UTC instant
       // Dart: DateTime.utc(year, 13, 1) → 자동 연도 올림 처리
-      final monthStart = DateTime.utc(widget.year, widget.month, 1)
-          .subtract(const Duration(hours: 9));
-      final monthEnd = DateTime.utc(widget.year, widget.month + 1, 1)
-          .subtract(const Duration(hours: 9));
+      final month = Kst.monthRangeOf(widget.year, widget.month);
+      final monthStart = month.start;
+      final monthEnd = month.end;
 
       // confirmed + transferred 모두 표시 (송금 완료된 레코드도 포함)
       // CF 경유: attendance allow list: if false 이후 서버사이드 권한 검증
@@ -150,11 +154,9 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
       if (PayrollWorkerDetailScreenTestHooks.attendance != null) {
         cfItems = await PayrollWorkerDetailScreenTestHooks.attendance!(payload);
       } else {
-        final callable = FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-            .httpsCallable('callableGetAdminAttendances',
-                options: HttpsCallableOptions(timeout: const Duration(seconds: 30)));
-        final cfResult = await callable.call<Map<String, dynamic>>(payload);
-        cfItems = (cfResult.data['items'] as List<dynamic>? ?? []);
+        final cfResult = await AlfitApi.instance.attendance
+            .getAdminAttendances(payload, const ApiCallOptions(viaBundle: false));
+        cfItems = (cfResult['items'] as List<dynamic>? ?? []);
       }
       const allowedStatuses = {
         AttendanceModel.wageConfirmed,
@@ -215,7 +217,7 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // [DESIGN-PATCH-1] GradientScaffold → AppPageScaffold — 관리자 Shell 정규화
+    // GradientScaffold → AppPageScaffold — 관리자 Shell 정규화
     // parent screens(PayrollOverviewScreen, PayrollMonthScreen)와 동일 flat admin language
     return AppPageScaffold(
       title: '${widget.workerName} · ${widget.month}월',
@@ -297,12 +299,12 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
           //   (이름만으로는 동명이인을 가를 수 없다). 번호를 모르면 이름·기간만.
           Text(
             TextLayout.phrases([
-              if (_personNo != null) _personNo!,
+              if (_personNo != null) _personNo! else if (_personNoFailed) '번호 확인 불가',
               widget.workerName,
               '${widget.year}년 ${widget.month}월',
             ].join(' · ')),
             semanticsLabel: [
-              if (_personNo != null) _personNo!,
+              if (_personNo != null) _personNo! else if (_personNoFailed) '번호 확인 불가',
               widget.workerName,
               '${widget.year}년 ${widget.month}월',
             ].join(' · '),
@@ -570,7 +572,7 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
           borderRadius: BorderRadius.circular(10),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
+              color: AppColors.shadow04,
               blurRadius: 4,
               offset: const Offset(0, 1),
             ),
@@ -616,16 +618,13 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
   Future<void> _openWageDetail(BuildContext context, AttendanceModel record) async {
     if (record.wageDetail == null) return;
 
-    // [RULES-FIX] users/{uid} GET은 isOwner || isSuperAdmin 전용 (SEC-FIX 2026-08-10).
+    // users/{uid} GET은 isOwner || isSuperAdmin 전용 (SEC-FIX 2026-08-10).
     // 관리자 경로에서 users 직접 get은 PERMISSION_DENIED → 두 read를 분리해 독립 처리.
     //
     // Step A: application read (필수) — isAdminOf / isSubAdminOf 허용
     ApplicationModel? app;
     try {
-      final appDoc = await FirebaseFirestore.instance
-          .collection('applications')
-          .doc(record.applicationId)
-          .get();
+      final appDoc = await readPayrollApplicationDoc(record.applicationId);
       if (!context.mounted) return;
       if (appDoc.exists) app = ApplicationModel.tryFromFirestore(appDoc);
     } catch (e) {
@@ -639,10 +638,7 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
     // WageDetailDialog: user?.name ?? '이름 없음'. wage 계산에는 user 불필요.
     UserModel? user;
     try {
-      final userDoc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(record.userId)
-          .get();
+      final userDoc = await readPayrollUserDoc(record.userId);
       if (!context.mounted) return;
       final userData = userDoc.data();
       if (userDoc.exists && userData != null) {
@@ -699,7 +695,7 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
         cancelText: '취소',
       );
       if (ok != true || !mounted) return;
-      // [CF-MIGRATION 2026-08-10] 클라이언트 직접 쓰기 → CF 경유로 전환
+      // 클라이언트 직접 쓰기 → CF 경유로 전환
       // attendance 이체 + 정산 문서 생성을 서버에서 원자적으로 처리
       final svc = PayrollPaymentService();
       final result = await svc.adminDirectSettlement(
@@ -712,7 +708,7 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
         netAmount:     totalNet,
       );
 
-      // [D-003] async gap 후 mounted 체크
+      // async gap 후 mounted 체크
       if (!mounted) return;
       // [판정294 F294-MONEY-01] 서버가 실제로 정산한 건수·실수령 합과 제외 사유를 그대로 알린다 —
       //   화면에서 고른 건수·금액(위 확인창의 예상치)을 결과로 단정하지 않는다. 제외가 있으면 경고 톤.
@@ -726,14 +722,14 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
       // [판정294] 서버 거절 안내(예: '이체 가능한 출근기록이 없습니다 …', 계좌 확인 필요)를 그대로 쓴다 —
       //   예외 객체 문자열(개발 용어)을 붙이지 않는다.
       if (mounted) {
-        // [impl_58 · server_296 M2/A1] 근태 금액 형식 오류(WAGE_VALUE_INVALID)는 다음 할 일(급여 정정)을 말한다.
+        // 근태 금액 형식 오류(WAGE_VALUE_INVALID)는 다음 할 일(급여 정정)을 말한다.
         final msg = wageValueInvalidMessageOf(e) ??
             ((e is FirebaseFunctionsException && (e.message?.isNotEmpty ?? false))
                 ? e.message!
                 : '처리에 실패했습니다. 잠시 뒤 다시 시도해 주세요.');
         ToastHelper.showError(msg);
       }
-      // [WARN-PAY-01] 이체 성공 + 상태 업데이트 실패 시 화면 갱신 — 재시도 시 zombie PENDING 방지
+      // 이체 성공 + 상태 업데이트 실패 시 화면 갱신 — 재시도 시 zombie PENDING 방지
       if (mounted) await _loadRecords();
     } finally {
       if (mounted) setState(() => _isSettling = false);
@@ -816,7 +812,7 @@ class _PayslipIssueSheetState extends State<_PayslipIssueSheet> {
   PayslipIssueType _issueType = PayslipIssueType.monthly;
   int _selectedWeekNo = 1;
   bool _isGenerating = false;
-  // [PERF-8] 주차 목록·카운트를 initState에서 1회만 계산 — build()마다 weeksOfMonth·filterByWeek 반복 방지
+  // 주차 목록·카운트를 initState에서 1회만 계산 — build마다 weeksOfMonth·filterByWeek 반복 방지
   late List<WeekPeriod> _weeks;
   late Map<int, int> _weekRecordCounts; // weekNo → records.length
 
@@ -859,8 +855,9 @@ class _PayslipIssueSheetState extends State<_PayslipIssueSheet> {
       year: widget.year,
       month: widget.month,
       weekNo: week?.weekNo,
-      periodStart: week?.start ?? DateTime(widget.year, widget.month, 1),
-      periodEnd: week?.end ?? DateTime(widget.year, widget.month + 1, 0),
+      // [R6 J27 D14] 명세 기간 = 근무일 키(주차 WeekPeriod 와 같은 축 · PDF 는 KST 날짜로 찍음).
+      periodStart: week?.start ?? DateTime.utc(widget.year, widget.month, 1),
+      periodEnd: week?.end ?? DateTime.utc(widget.year, widget.month + 1, 0),
     );
 
     setState(() => _isGenerating = true);
@@ -870,7 +867,7 @@ class _PayslipIssueSheetState extends State<_PayslipIssueSheet> {
           ? '$_fileNamePrefix${widget.month}월$_selectedWeekNo주차_임금명세서.pdf'
           : '$_fileNamePrefix${widget.year}년${widget.month}월_임금명세서.pdf';
       if (!mounted) return;
-      // [UX-FIX 2026-07-16] Navigator.pop을 sharePdf 이후로 이동
+      // Navigator.pop을 sharePdf 이후로 이동
       //   pop이 먼저 실행되면 위젯이 언마운트 → catch의 if(mounted) 항상 false → 에러 토스트 무음 소멸
       await Printing.sharePdf(bytes: bytes, filename: filename);
       if (!mounted) return;
@@ -889,7 +886,7 @@ class _PayslipIssueSheetState extends State<_PayslipIssueSheet> {
       top: false,
       child: Container(
         decoration: const BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         padding: EdgeInsets.fromLTRB(
@@ -950,7 +947,7 @@ class _PayslipIssueSheetState extends State<_PayslipIssueSheet> {
                 spacing: ResponsiveHelper.spacing(context, 8),
                 runSpacing: ResponsiveHelper.spacing(context, 8),
                 children: _weeks.map((w) {
-                  final cnt = _weekRecordCounts[w.weekNo] ?? 0; // [PERF-8] 캐시 사용
+                  final cnt = _weekRecordCounts[w.weekNo] ?? 0; // 캐시 사용
                   return _TypeChip(
                     label: '${w.weekNo}주차',
                     selected: _selectedWeekNo == w.weekNo,
@@ -974,12 +971,12 @@ class _PayslipIssueSheetState extends State<_PayslipIssueSheet> {
                     ? const SizedBox(
                         width: 16, height: 16,
                         child: CircularProgressIndicator(
-                            color: Colors.white, strokeWidth: 2))
+                            color: AppColors.textOnDark, strokeWidth: 2))
                     : const Icon(Icons.picture_as_pdf_outlined),
                 label: Text(_isGenerating ? '생성 중...' : 'PDF 생성 및 공유'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: theme.primaryColor,
-                  foregroundColor: Colors.white,
+                  foregroundColor: AppColors.textOnDark,
                   padding: EdgeInsets.symmetric(
                       vertical: ResponsiveHelper.spacing(context, 14)),
                   shape: RoundedRectangleBorder(
@@ -1020,7 +1017,7 @@ class _TypeChip extends StatelessWidget {
         ? AppColors.grey100
         : selected
             ? color.withValues(alpha: 0.12)
-            : Colors.white;
+            : AppColors.textOnDark;
     final borderColor = disabled
         ? AppColors.grey300
         : selected

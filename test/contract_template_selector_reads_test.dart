@@ -19,6 +19,7 @@ import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:ALfit/models/core/business_model.dart';
 import 'package:ALfit/models/core/contract_template_model.dart';
 import 'package:ALfit/widgets/dialogs/contract_template_selector_dialog.dart';
+import 'support/app_source.dart';
 
 class _FakeApp extends Fake
     with MockPlatformInterfaceMixin
@@ -282,5 +283,62 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('단기 기본'), findsOneWidget);
     expect(r.reads('A'), 2);
+  });
+  // [DEFECT1-TEMPLATE] N 스모크 B4 — 템플릿을 골라 발송했는데 employment_contracts.templateId 가 null.
+  //   시트가 조항만 돌려줘 호출부가 id 를 넘길 수 없었다. pick 은 조항과 id 를 함께 준다.
+  testWidgets('TS-T1 pick — 고른 템플릿의 id 와 조항을 함께 돌려준다 · 빈 계약서는 id null', (t) async {
+    final r = _Reads()..byBiz['A'] = [_tpl('A', '단기 기본')];
+    r.install();
+    ContractTemplatePick? picked;
+    var done = false;
+    t.view.physicalSize = const Size(1080, 2340);
+    t.view.devicePixelRatio = 2.625;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (ctx) => Scaffold(
+          body: Center(
+            child: TextButton(
+              onPressed: () async {
+                picked = await ContractTemplateSelectorDialog.pick(ctx, businessId: 'A');
+                done = true;
+              },
+              child: const Text('열기'),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await t.tap(find.text('열기'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('단기 기본'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('선택한 템플릿으로 계약서 작성'));
+    await t.pumpAndSettle();
+    expect(done, isTrue);
+    expect(picked!.templateId, 'A-단기 기본');
+    expect(picked!.articles.single.title, '단기 기본 조항');
+    expect(ContractTemplatePick.empty.templateId, isNull);
+    expect(ContractTemplatePick.empty.articles, isEmpty);
+  });
+
+  test('TS-T2 계약 생성 호출부는 모두 pick 을 쓰고 templateId 를 넘긴다(show 로 id 를 잃지 않는다)', () {
+    const files = [
+      'lib/screens/business_admin/admin_contract_management_screen.dart',
+      'lib/screens/business_admin/contract_dispatch_flow.dart',
+      'lib/screens/business_admin/dialogs/day_applicants_dialog.dart',
+      'lib/screens/business_admin/dialogs/fixed_worker_management_dialog.dart',
+      'lib/screens/business_admin/dialogs/work_applicants_dialog.dart',
+      'lib/widgets/dialogs/worker_detail_dialog.dart',
+    ];
+    for (final f in files) {
+      final s = readAppSource(f);
+      expect(s.contains('ContractTemplateSelectorDialog.show('), isFalse, reason: f);
+      final calls = RegExp(r'findOrCreateContract\(([^;]*?)\);', dotAll: true).allMatches(s).toList();
+      expect(calls, isNotEmpty, reason: f);
+      for (final m in calls) {
+        expect(m.group(1)!.contains('templateId:'), isTrue, reason: '$f — ${m.group(0)}');
+      }
+    }
   });
 }

@@ -14,11 +14,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 String _read(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('파일을 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readAppSource(p);
 }
 
 /// 주석을 지운 코드만 남긴다 — 표지를 주석에 두지 않기 위해.
@@ -298,19 +299,14 @@ void main() {
       expect(body.contains('if (!doc.exists)'), isTrue);
     });
 
-    test('GMB-7 기존 관대한 계약이 그대로 남아 있다 (다른 호출부 무회귀)', () {
+    test('GMB-7 관대한(삼키는) 변형은 삭제됐다 — 던지는 변형만 남는다 [R6-C2 · J14]', () {
+      // 호출부를 모두 OrThrow 로 옮긴 뒤 삭제(R6 J14 · C1 13 곳 + C2 2 곳). 실패를 '사업장 없음/0 개'로 접는 경로 0.
       final code = _flat(_codeOf(_read(bizSvc)));
-      expect(
-          code.contains(
-              'Future<List<BusinessModel>> getMyBusiness(String uid) async '
-              '{ try { return await getMyBusinessOrThrow(uid); }'),
-          isTrue,
-          reason: '삼키는 변형이 사라지면 27개 호출부가 한꺼번에 영향을 받는다');
-      expect(
-          code.contains(
-              'Future<BusinessModel?> getBusinessById(String businessId) async '
-              '{ try { return await getBusinessByIdOrThrow(businessId); }'),
-          isTrue);
+      expect(code.contains('Future<List<BusinessModel>> getMyBusiness(String uid)'), isFalse);
+      expect(code.contains('Future<BusinessModel?> getBusinessById(String businessId)'), isFalse);
+      expect(code.contains('Future<List<BusinessModel>> getBusinessesByIds('), isFalse);
+      expect(code.contains('Future<List<BusinessModel>> getMyBusinessOrThrow(String uid)'), isTrue);
+      expect(code.contains('Future<BusinessModel?> getBusinessByIdOrThrow(String businessId)'), isTrue);
     });
 
     test('GMB-7b OrThrow 사용처는 허용 목록 안에만 있다', () {
@@ -350,10 +346,49 @@ void main() {
         'create_to_screen.dart':
             '[impl_56 · AUD-4 H4] 공고 등록 — 조회 실패를 "사업장 없음/승인 필요" 사전조건 '
                 '화면으로 보내지 않는다',
-        'notification_screen.dart':
+        // [R2-T2 분할] 알림 화면을 part 로 나눠 이 사용처는 목적지 part 로 옮겼다(같은 사용처 · 이유 그대로).
+        'notification_screen_destinations.dart':
             '[impl_56 · AUD-4 H4] 알림 → 날짜별 지원자 — 조회 실패를 "등록된 사업장이 없습니다" 로 '
                 '말하지 않는다(기존 실패 안내)',
         // [impl_59 · 조정자 지시] impl_57(AUD-4 H4 같은 꼴) 수리 — 계약 템플릿 목록의 '다른 사업장 템플릿' 읽기.
+        // [R6 J14 · C1] 사업장 단건 읽기 호출부를 던지는 변형으로 옮겼다 — 모두 '실패 ≠ 사업장 없음'의 같은 수리다
+        //   (관대 변형 getBusinessById 의 삭제는 business_firestore 담당 셀 몫).
+        'contract_dispatch_flow.dart':
+            '[R6 J14] 계약 발송 — 사업장 조회 실패를 "사업장 정보 없음"이 아니라 계약서 준비 실패로 말한다',
+        'fixed_worker_management_requests.dart':
+            '[R6 J14] 계약 연장 — 실패를 계약서 없는 "연장되었습니다" 성공으로 끝내지 않는다',
+        'work_applicants_dialog_batch.dart':
+            '[R6 J14] 일괄 확정·계약 — 실패는 catch 의 오류 안내(없음 안내와 구분)',
+        'work_applicants_dialog_list.dart':
+            '[R6 J14] 일괄 신분증 요청 — 실패면 사업장 이름 없는 요청을 보내지 않는다',
+        'worker_detail_dialog_actions.dart':
+            '[R6 J14] 확정 뒤 계약서 생성 — 실패를 계약서 없는 확정 성공 안내로 접지 않는다',
+        'schedule_card.dart':
+            '[R6 J14] 급여 명세 사업장 이름 — 실패는 그 칸만 생략(err-ok)',
+        'admin_to_group_card_lines.dart':
+            '[R6 J14] 당일 명단 사업장 문서 — 실패를 빈 목록으로 접지 않고 다이얼로그 onError 로 넘긴다',
+        'attendance_reads.dart':
+            '[R6 J14] 당일 명단 반올림 정책 — 실패 = 정책 모름(표식 미기록 · 다음 회차 재조회)',
+        'job_posting_reads.dart':
+            '[R6 J14] 공고 상세 — 사업장 칸만 확인 불가 · 다시 시도',
+        'attendance_check_reads.dart':
+            '[R6 J14] 출퇴근 미리 읽기 — 실패는 삼키고 누를 때 새로 읽는다',
+        'attendance_check_screen_actions.dart':
+            '[R6 J14] 출퇴근 누를 때 — 실패를 "사업장 정보를 찾을 수 없습니다"(없음)로 말하지 않는다',
+        'user_home_reads.dart':
+            '[R6 J14] 홈 추천 카드 — 사업장별 실패는 그 카드 정보만 생략',
+        'schedule_detail_reads.dart':
+            '[R6 J14] 일정 상세 — 사업장 정보는 선택 정보(err-ok)',
+        'to_firestore.dart':
+            '[R6-C2 · J14] 활성 공고 수 — 실패를 0 개(한도 여유)로 접지 않고 fail-closed(999) · TO 생성 주소 조회는 기존 catch',
+        'member_management_screen.dart':
+            '[R6-C2 · J14] 멤버 관리 사업장 이름 — 실패는 기존 오류 본문/결과 띠(이름 대신 id 노출 0)',
+        'apply_work_reads.dart':
+            '[R6-C2 · J14] 지원 창 근태·급여 기준 — 실패 = 기준 ERROR(ABSENT 아님) · 소비부 기존 catch',
+        'contract_template_selector_dialog.dart':
+            '[R6-C2 · J14] 계약 템플릿 선택 — 내 사업장 조회 실패는 실패 화면·다시 시도',
+        'admin_contract_management_screen.dart':
+            '[R6-C2 · J14] 계약서 생성 — 사업장 조회 실패는 바깥 catch 의 생성 실패 안내',
         'contract_template_list_screen.dart':
             '[impl_57 · AUD-4 H4 같은 꼴] 계약 템플릿 — 내 사업장 조회 실패를 [] 로 '
                 '접으면 "다른 사업장 템플릿 없음" 으로 보인다(실패 화면으로 보낸다)',

@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
-// [R7-P1-6 P16-A] GradientScaffold(지원자 공통 레이아웃) → AppPageScaffold
+// GradientScaffold(지원자 공통 레이아웃) → AppPageScaffold
 //   (D0 관리자 표준 flat shell). 이 화면은 headerContent 를 쓰지 않고 헤더에
 //   TabBar 도 없으며 가로 스크롤 표도 없다 — 그래서 위젯 이름만 바뀐다.
 //   본문의 흰 카드는 flat 배경(grey100) 위에서 그대로 카드로 읽힌다.
 import 'package:flutter/services.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
-import 'package:provider/provider.dart';
+import 'package:cloud_functions/cloud_functions.dart' show FirebaseFunctionsException;
+import '../../api/alfit_api.dart';
+import '../../permissions/admin_permissions.dart';
+import '../../presentation/money_format.dart';
+import 'minimum_wage_settings_reads.dart';
 import '../../utils/responsive_helper.dart';
-import '../../providers/user_provider.dart';
 import '../../utils/toast_helper.dart';
 import '../../utils/format_helper.dart';
 import '../../utils/text_layout.dart';
@@ -19,6 +20,7 @@ import '../../widgets/common/loading_widget.dart';
 import '../../widgets/dialogs/styled_dialog.dart';
 import '../../utils/keep_content_refresh.dart';
 import '../../widgets/common/keep_content_body.dart';
+import '../../time/time.dart';
 
 /// [MW-52] 화면 값과 서버에서 불러온 값의 차이만 연도별 변경으로 만든다.
 ///   expected = 서버에서 불러온 그 연도의 값(없었으면 null) — 서버가 현재 값과 비교해 다르면 충돌로 거절한다.
@@ -47,8 +49,7 @@ class _MinimumWageSettingsScreenState extends State<MinimumWageSettingsScreen>
     with KeepContentRefreshMixin {
   /// [impl_28] 마지막으로 서버에서 읽어 보인 표 — 다시 읽는 동안 편집 중이던 값 대신 이것을 보인다(값 미리 표시 0).
   Map<int, int> _lastShownWages = const {};
-  final _firestore = FirebaseFirestore.instance;
-  final int _currentYear = DateTime.now().year;
+  final int _currentYear = AppClock.now().year;
 
   bool _isLoading = true;
   bool _isSaving = false;
@@ -63,7 +64,7 @@ class _MinimumWageSettingsScreenState extends State<MinimumWageSettingsScreen>
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (!context.read<UserProvider>().isSuperAdmin) {
+      if (AdminPermissions.of(context, listen: false).role != AdminRole.superAdmin) {
         Navigator.pop(context);
         return;
       }
@@ -85,9 +86,9 @@ class _MinimumWageSettingsScreenState extends State<MinimumWageSettingsScreen>
     });
     var shown = false;
     try {
-      final doc = await _firestore.collection('settings').doc('wage_config').get();
+      final config = await readWageConfig();
       if (!isCurrentContentLoad(t.gen)) return;
-      final raw = doc.data()?['minimumWages'];
+      final raw = config?['minimumWages'];
       // [MW-52] 양의 정수만 값으로 본다 — 손상된 값(문자열·소수)은 비어 있는 연도로 보이고, 서버도 '없음'과 같이 비교해 덮어쓸 수 있다.
       _serverWages = {
         if (raw is Map)
@@ -131,9 +132,7 @@ class _MinimumWageSettingsScreenState extends State<MinimumWageSettingsScreen>
     try {
       // [MW-52] 연도별 변경만 서버가 검증·저장한다(양의 정수·법정 최저임금 이상·충돌 확인·감사 기록).
       //   직접 쓰기는 규칙 후보가 막는다. 다른 연도·보험료율은 건드리지 않는다.
-      await FirebaseFunctions.instanceFor(region: 'asia-northeast3')
-          .httpsCallable('callableSetMinimumWages')
-          .call<Map<String, dynamic>>({'changes': changes});
+      await ApiTransport.instance.callRaw(ApiFns.callableSetMinimumWages, {'changes': changes});
       await WageCalculator.loadMinimumWages();
       if (!mounted) return;
       ToastHelper.showSuccess('저장되었습니다. 새 지원·초대부터 이 기준으로 판정합니다.');
@@ -143,7 +142,7 @@ class _MinimumWageSettingsScreenState extends State<MinimumWageSettingsScreen>
       if (!mounted) return;
       // 서버 문장(법정 최저임금 미만·충돌·권한)을 그대로 보인다. 충돌이면 최신 값으로 다시 그린다.
       ToastHelper.showError(TextLayout.keepWords(e.message ?? '저장하지 못했습니다.'));
-      if (e.code == 'aborted') await _load();
+      if (e.code == ApiCode.aborted) await _load();
     } catch (e) {
       debugPrint('⚠️ 최저시급 저장 실패: $e');
       if (mounted) ToastHelper.showError('저장 결과를 확인하지 못했습니다. 화면을 다시 열어 확인해 주세요.');
@@ -212,11 +211,11 @@ class _MinimumWageSettingsScreenState extends State<MinimumWageSettingsScreen>
             child: FilledButton.icon(
               onPressed: (_isSaving || _loadFailed || refreshingKeep) ? null : _save,
               icon: _isSaving
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.textOnDark))
                   : const Icon(Icons.save, size: 18),
               label: const Text('저장'),
               style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
+                backgroundColor: AppColors.surface,
                 foregroundColor: theme.primaryColor,
               ),
             ),
@@ -267,7 +266,7 @@ class _MinimumWageSettingsScreenState extends State<MinimumWageSettingsScreen>
                                   : null,
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.04),
+                              color: AppColors.shadow04,
                               blurRadius: 8,
                               offset: const Offset(0, 2),
                             ),
@@ -304,7 +303,7 @@ class _MinimumWageSettingsScreenState extends State<MinimumWageSettingsScreen>
                             ),
                           ),
                           title: Text(
-                            '${FormatHelper.formatNumber(wage)}원',
+                            Money.won(wage),
                             style: ResponsiveHelper.subtitleStyle(context).copyWith(fontWeight: FontWeight.bold),
                           ),
                           subtitle: isCurrentYear
@@ -342,7 +341,7 @@ class _MinimumWageSettingsScreenState extends State<MinimumWageSettingsScreen>
               icon: const Icon(Icons.add),
               label: const Text('연도 추가'),
               backgroundColor: theme.primaryColor,
-              foregroundColor: Colors.white,
+              foregroundColor: AppColors.textOnDark,
             ),
     );
   }

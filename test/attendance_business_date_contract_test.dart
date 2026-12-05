@@ -22,6 +22,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ALfit/utils/format_helper.dart';
+import 'support/app_source.dart';
 
 const _dialogPath =
     'lib/screens/business_admin/dialogs/attendance_status_dialog.dart';
@@ -30,7 +31,7 @@ const _attFsPath = 'lib/services/firestore/attendance_firestore.dart';
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readAppSource(p);
 }
 
 String _codeOf(String b) =>
@@ -74,11 +75,12 @@ void main() {
 
     test('오늘 근태/확정자 조회도 KST 영업일 창을 쓴다', () {
       final code = _codeOf(_src(_attFsPath));
-      expect(
-        'FormatHelper.kstDayRange(DateTime.now())'.allMatches(code).length >= 2,
-        true,
-        reason: '오늘 창이 기기 로컬이면 근태와 확정 명단이 어긋난다',
-      );
+      // [R6-B J42/J14] 앱 호출 0 이던 오늘 근태 현황·확정자 조회 2개(getTodayAttendanceByBusiness · getTodayConfirmedWorkers)를
+      //   지웠다(실패를 0명으로 접던 함수). 같은 뜻: 남은 '오늘' 읽기는 기기 로컬 자정이 아니라 KST 날 키로 만든다.
+      expect(code.contains('getTodayConfirmedWorkers('), isFalse);
+      expect(code.contains('getTodayAttendanceByBusiness('), isFalse);
+      expect(code.contains('final todayStart = FormatHelper.toKstDate(AppClock.now());'), isTrue,
+          reason: '오늘 창이 기기 로컬이면 근태와 확정 명단이 어긋난다');
     });
 
     // [BACKLOG-DEAD-UNCLOSED-DART] getUnclosedDaysCount는 호출자가 없다.
@@ -86,21 +88,22 @@ void main() {
     //   구현은 기기 로컬 달력으로 날짜를 세고 close 조건도 다르다
     //   (totalConfirmed != closedCount). 살아 있는 화면이 아니므로 이번
     //   범위에서 고치지 않되, 되살리면 두 숫자가 갈라진다는 사실을 고정한다.
-    test('죽은 Dart 마감 카운터가 되살아나면 알아차린다', () {
+    // [R6 J27 D13 · 2026-12-04] 이 시험의 원래 지시('KST로 고쳤다면 이 시험을 바꾼다')대로 — Dart 카운터도
+    //   이제 KST 근무일 키로 센다. 되살아나도 CF(srvHomeUnclosed · KST)와 같은 달력이다(close 조건 차이는 BACKLOG 그대로).
+    test('Dart 마감 카운터도 KST 달력으로 센다(기기 local 자정 0)', () {
       final code = _codeOf(_src(_attFsPath));
       final hasDead =
           code.contains('Future<int> getUnclosedDaysCount({');
       if (!hasDead) return; // 제거됐다면 이 계약도 끝난다.
-      expect(
-        code.contains('final todayOnly = DateTime(today.year'),
-        true,
-        reason: 'KST로 고쳤다면 이 테스트를 삭제하고 BACKLOG 항목도 닫아야 한다',
-      );
+      expect(code.contains('final todayOnly = Kst.today();'), true);
+      expect(code.contains('final todayOnly = DateTime(today.year'), false,
+          reason: '기기 local 자정으로 되돌리면 KST 가 아닌 기기에서 날짜가 어긋난다');
     });
 
     test('근태 문서 ID의 날짜도 KST로 만든다 — 서버와 같은 규칙', () {
       final code = _codeOf(_src(_attFsPath));
-      expect(code.contains('FormatHelper.toKstDate(DateTime.now())'), true,
+      expect(code.contains('FormatHelper.toKstDate(DateTime.now())') ||
+              code.contains('FormatHelper.toKstDate(AppClock.now())'), true,
           reason: 'callableCheckIn이 KST로 만든 ID를 로컬 날짜로 찾을 수 없다');
     });
 

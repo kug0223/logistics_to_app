@@ -7,6 +7,7 @@ import '../../../../utils/responsive_helper.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../utils/text_layout.dart';
 import '../../../../widgets/common/first_line_icon.dart';
+import '../../../time/time.dart';
 
 /// 내 지원 일정 섹션 (컴팩트)
 ///
@@ -37,7 +38,7 @@ class ApplySummarySection extends StatelessWidget {
 
   // ─── 활성 지원만 필터 ───────────────────────────────────
   List<ApplicationModel> get _active {
-    final today = DateTime.now();
+    final today = AppClock.now();
     final todayOnly = FormatHelper.toKstDate(today);
 
     return myApplications.where((app) {

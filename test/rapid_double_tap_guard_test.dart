@@ -12,16 +12,16 @@
 //
 // 03 그룹은 실제 호출부가 이 계약을 쓰고 있는지 소스에서 확인한다.
 
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/utils/action_guard.dart';
+import 'support/app_source.dart';
 import 'support/visible_text.dart'; // [impl_21] TextLayout 문구는 보이는 글자로 찾는다
 
 // ── 소스 계약 검사 helper ────────────────────────────────────────────────
-String _src(String path) => File(path).readAsStringSync();
+String _src(String path) => readAppSource(path);
 
 /// `//` 주석 줄을 지운다 — 주석에 적힌 문구가 계약을 만족시키지 못하게 한다.
 String _codeOf(String src) => src

@@ -42,6 +42,7 @@ process.on('exit', () => {
     process.exitCode = 1;
   }
 });
+const {readServerSource} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -87,7 +88,7 @@ const F = createFakeFirestore({now: () => NOW});
 const {W, Ts} = F;
 
 // ── 원문 폐포 추출 ────────────────────────────────────────────────────────
-const SRC = fs.readFileSync(IDX, 'utf8');
+const SRC = readServerSource();
 const SF = ts.createSourceFile(IDX, SRC, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS);
 const SK = ts.SyntaxKind;
 // [r4c] 목적별 계좌 reader 도 원문 폐포로 실행한다(F-R4B-4 · 로그 대기 중 경계 · 무계좌).
@@ -306,8 +307,8 @@ const EXT = {
 };
 const EXT_WARN = [];
 const LOCAL = new Map();
-function loadLocal(spec) {
-  const file = path.join(SRC_DIR, spec.replace(/^\.\//, '') + '.ts');
+function loadLocal(spec, base = SRC_DIR) {
+  const file = path.resolve(base, spec + '.ts'); // [R1-T2 · J46] 요청한 파일 기준(폴더 안 순수 모듈의 ../ import)
   if (LOCAL.has(file)) return LOCAL.get(file).exports;
   assert.ok(fs.existsSync(file), `[폐포] 로컬 모듈 파일이 없다: ${file}`);
   const js = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
@@ -317,7 +318,7 @@ function loadLocal(spec) {
   const m = {exports: {}, sha: sha(file)};
   LOCAL.set(file, m);
   // [r5 · 판정 consent1121 §3 loader:335] 로컬 모듈 안의 바깥 require 는 순수 내장 허용 목록(crypto)만 실제 require — 그 밖은 차단(throw · R5_NET 기록).
-  const req = (s) => (s.startsWith('.') ? loadLocal(s) : (R5_LOCAL_EXT_OK.has(s) ? require(s) :
+  const req = (s) => (s.startsWith('.') ? loadLocal(s, path.dirname(file)) : (R5_LOCAL_EXT_OK.has(s) ? require(s) :
     (() => { R5_NET.push('require ' + s); throw new Error('[r5 차단] 로컬 모듈의 바깥 require: ' + s); })()));
   // eslint-disable-next-line no-new-func
   new Function('exports', 'require', 'module', '__filename', '__dirname', 'Date', js)(

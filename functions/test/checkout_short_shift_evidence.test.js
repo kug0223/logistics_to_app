@@ -24,14 +24,15 @@
 //     SS-7  급여가 자동 정상 확정되지 않는다
 //     SS-8  7개 설정·허용 범위를 바꾸지 않았다
 'use strict';
+const {readServerSource, readServerLib} = require('./support/server_source');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
 const IDX = path.join(__dirname, '..', 'lib', 'index.js');
 const SRC = path.join(__dirname, '..', 'src', 'index.ts');
-const idx = fs.readFileSync(IDX, 'utf8');
-const ts = fs.readFileSync(SRC, 'utf8');
+const idx = readServerLib();
+const ts = readServerSource();
 
 let pass = 0;
 const fails = [];
@@ -292,8 +293,11 @@ t('SS4-2 원본 퇴근·위치 증거를 그대로 저장한다', () => {
 
 t('SS4-3 인증·권한·위치·중복 게이트가 그대로다', () => {
   const b = checkoutSrc();
+  // [R3-T2] 인증 확인은 장치 requireAuth(common/guard.ts)로 옮겼다 — 호출과 장치 본문의 같은 거절을 함께 본다.
+  assert.ok(b.includes('requireAuth(request)'), '게이트 소실: requireAuth(request)');
+  const guardBody = ts.slice(ts.indexOf('function requireAuth('), ts.indexOf('\n}\n', ts.indexOf('function requireAuth(')));
+  assert.ok(/if \(!request\.auth\) throw new HttpsError\("unauthenticated", "로그인이 필요합니다\."\)/.test(guardBody), '장치 본문');
   for (const must of [
-    '"unauthenticated", "로그인이 필요합니다."',
     '본인의 출근 기록만 퇴근할 수 있습니다.',
     '이미 퇴근하셨습니다.',
     '미퇴근 처리된 기록입니다.',
@@ -472,10 +476,17 @@ t('SS9-5 정정 뒤에도 조퇴 기록은 검토 대상으로 남는다', () =>
 // ═══════════════════════════════════════════════════════════
 // SS-10 근로자 안내 — 두 사실을 구분한다
 // ═══════════════════════════════════════════════════════════
+// [R4-T2] attendance_check_screen.dart 는 R3-T1 에서 본 파일 + part 2(_actions · _view)로 나뉘었다 —
+//   본 파일 뒤에 part 를 선언 순서대로 이어 붙여 읽는다(검사 문자열은 그대로).
+function readAttendanceCheckScreen() {
+  const dir = path.join(__dirname, '..', '..', 'lib', 'screens', 'user');
+  const host = fs.readFileSync(path.join(dir, 'attendance_check_screen.dart'), 'utf8');
+  const parts = [...host.matchAll(/^part '([^']+)';/gm)].map((m) => fs.readFileSync(path.join(dir, m[1]), 'utf8'));
+  return [host, ...parts].join(String.fromCharCode(10));
+}
+
 t('SS10-1 0분이면 "퇴근 완료" 로만 말하지 않는다', () => {
-  const scr = fs.readFileSync(
-      path.join(__dirname, '..', '..', 'lib', 'screens', 'user',
-        'attendance_check_screen.dart'), 'utf8');
+  const scr = readAttendanceCheckScreen();
   const i = scr.indexOf('Future<void> _checkOut(');
   const j = scr.indexOf('\n  Future<void> _respondToReconfirm', i);
   const b = scr.slice(i, j < 0 ? i + 4000 : j);
@@ -494,9 +505,7 @@ t('SS10-1 0분이면 "퇴근 완료" 로만 말하지 않는다', () => {
 });
 
 t('SS10-2 정상 경로의 기존 안내는 그대로다', () => {
-  const scr = fs.readFileSync(
-      path.join(__dirname, '..', '..', 'lib', 'screens', 'user',
-        'attendance_check_screen.dart'), 'utf8');
+  const scr = readAttendanceCheckScreen();
   assert.ok(scr.includes("ToastHelper.showSuccess('퇴근이 완료되었습니다!')"),
     '정상 완료 토스트가 사라졌다');
   assert.ok(scr.includes('_showRoundingFeedback(work.id, isCheckIn: false)'),

@@ -43,11 +43,12 @@ import 'package:ALfit/services/firestore_service.dart'
     show ApplyOutcome, ApplyResult;
 import 'package:ALfit/utils/attendance_policy_disclosure.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('소스를 찾지 못했다: $p');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
 String _code(String s) => s

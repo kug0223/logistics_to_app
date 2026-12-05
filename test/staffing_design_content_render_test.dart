@@ -20,6 +20,8 @@ import 'package:intl/date_symbol_data_local.dart';
 
 import 'package:ALfit/models/ui/invite_capacity_state.dart';
 import 'package:ALfit/screens/business_admin/unclosed_action_queue_screen.dart';
+import 'package:ALfit/services/unclosed_action_queue_service.dart';
+import 'package:ALfit/time/time.dart';
 import 'package:ALfit/utils/format_helper.dart';
 import 'package:ALfit/widgets/admin/capacity_summary_text.dart';
 import 'package:ALfit/widgets/dialogs/styled_dialog.dart';
@@ -49,18 +51,14 @@ void main() {
   // A. §2 날짜 — production 함수 실행, 기기 무관
   // ══════════════════════════════════════════════════════════════
 
-  // [R7-P1-2 DEVICE.1H.1] **입력 형태가 다르다.**
-  //
-  //   `UnclosedQueueItem.workDate` 는 CF 의 `workDateStr`('YYYY-MM-DD')을
-  //   `DateTime(y, m, d)` 로 만든 값이다 — Firestore Timestamp 를 그대로 받은
-  //   instant 가 아니라 **성분이 KST 달력일인 로컬 DateTime** 이다.
-  //   그래서 production 에 넘어가는 그 모양으로 테스트한다.
-  //
-  //   DEVICE.1H 는 이 화면을 DEVICE.1F 와 같은 결함으로 보고 KST helper 로
-  //   바꿨는데, 로컬 성분 값에 `toKstDate` 를 적용하면 KST 보다 동쪽 기기에서
-  //   하루 앞으로 밀린다 — 없던 결함을 만드는 변경이었다. 되돌렸고, 그
-  //   사실을 아래 A5 가 붙잡는다.
-  DateTime queueWorkDate(int y, int m, int d) => DateTime(y, m, d);
+  // [R6 J27 D8] `UnclosedQueueItem.workDate` 는 CF 의 `workDateStr`('YYYY-MM-DD')을
+  //   `Kst.parseDayKey` 로 읽은 **KST 근무일 키**다 — production 이 만드는 그 모양으로 시험한다.
+  //   (옛 입력 = 기기 local `DateTime(y, m, d)` 성분 값 · DEVICE.1H.1 기록은 화면 주석에 남김.)
+  DateTime queueWorkDate(int y, int m, int d) =>
+      UnclosedQueueItem.tryFromMap({
+        'businessId': 'b', 'businessName': 'B', 'totalConfirmed': 1, 'closedCount': 0,
+        'workDateStr': '${y.toString().padLeft(4, '0')}-${m.toString().padLeft(2, '0')}-${d.toString().padLeft(2, '0')}',
+      })!.workDate;
 
   group('DH-A 미마감 큐 날짜/지연일수', () {
     // `DateFormat(..., 'ko_KR')` 은 locale data 가 필요하다. 앱에서는 main 이
@@ -79,34 +77,25 @@ void main() {
           startsWith('1월 1일'));
     });
 
-    test('DH-A3 지연일수가 달력 차이다', () {
-      final now = DateTime.now();
-      final d = DateTime(now.year, now.month, now.day)
-          .subtract(const Duration(days: 3));
-      expect(unclosedDaysAgo(d), 3);
+    test('DH-A3 지연일수가 달력 차이다(KST)', () {
+      final key = Kst.addDays(Kst.today(), -3);
+      expect(unclosedDaysAgo(queueWorkDate(key.year, key.month, key.day)), 3);
     });
 
-    test('DH-A4 오늘은 0, 어제는 1', () {
-      final now = DateTime.now();
-      expect(unclosedDaysAgo(now), 0);
-      expect(unclosedDaysAgo(now.subtract(const Duration(days: 1))), 1);
+    test('DH-A4 오늘은 0, 어제는 1(KST)', () {
+      final t = Kst.today();
+      final y = Kst.addDays(t, -1);
+      expect(unclosedDaysAgo(queueWorkDate(t.year, t.month, t.day)), 0);
+      expect(unclosedDaysAgo(queueWorkDate(y.year, y.month, y.day)), 1);
     });
 
-    test('DH-A5 KST helper 를 적용하면 안 된다 — 동쪽 TZ 에서 하루 밀린다', () {
-      // 로컬 성분 값에 `toKstDate` 를 쓰면 무슨 일이 벌어지는지 고정한다.
-      //   `toKstDate(local 9/25 00:00)` = toUtc + 9h.
-      //   기기가 KST(+9) 면 9/25, UTC 면 9/25, 그러나 UTC+13 이면 9/24 다.
-      final local = queueWorkDate(2026, 9, 25);
-      final viaKst = FormatHelper.toKstDate(local);
-      final offsetHours = local.timeZoneOffset.inHours;
-      if (offsetHours > 9) {
-        expect(viaKst.day, isNot(25),
-            reason: '동쪽 TZ 에서는 KST helper 가 하루 앞으로 민다');
-      } else {
-        expect(viaKst.day, 25);
-      }
-      // production 은 성분을 그대로 쓰므로 어느 TZ 에서도 25 다.
-      expect(formatUnclosedWorkDate(local), contains('25일'));
+    test('DH-A5 키 입력은 어느 기기 시간대에서도 같은 날이다 — 없는 날짜는 항목 제외', () {
+      final key = queueWorkDate(2026, 9, 25);
+      expect(key, DateTime.utc(2026, 9, 25));
+      expect(formatUnclosedWorkDate(key), contains('25일'));
+      expect(FormatHelper.kstDayKeyOfCivil(key), DateTime.utc(2026, 9, 25), reason: '근태 창 입력(성분)도 같은 날');
+      expect(UnclosedQueueItem.tryFromMap({'businessId': 'b', 'businessName': 'B', 'totalConfirmed': 1,
+          'closedCount': 0, 'workDateStr': '2026-02-30'}), isNull, reason: '없는 날짜를 다음 달로 굴리지 않는다');
     });
 
     test('DH-A5 긴급 라벨 계약 유지', () {

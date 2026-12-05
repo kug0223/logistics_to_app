@@ -23,15 +23,21 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/server_source.dart';
 
 String _src(String p) {
   final f = File(p);
   if (!f.existsSync()) throw StateError('$p 를 찾지 못함');
-  return f.readAsStringSync();
+  return readRepoSource(p);
 }
 
-String _codeOf(String b) =>
-    b.split('\n').where((l) => !l.trimLeft().startsWith('//')).join('\n');
+// [R3-T2] 줄 끝 정리 표식(judgment-pending · presentation-ok · clock-ok)은 코드가 아니다 — 빼고 비교한다.
+final _markTail = RegExp(r'\s*//\s*(?:presentation-ok|judgment-pending|clock-ok):[^\r\n]*');
+String _codeOf(String b) => b
+    .split('\n')
+    .where((l) => !l.trimLeft().startsWith('//'))
+    .map((l) => l.replaceFirst(_markTail, ''))
+    .join('\n');
 
 String _flat(String b) => b.replaceAll(RegExp(r'\s+'), ' ');
 
@@ -86,16 +92,19 @@ void main() {
     });
 
     test('서버가 canCancelTransfer를 이어서 본다', () {
-      expect(
-          cf.contains('if (perms.canCancelTransfer !== true) { throw new HttpsError('
-              '"permission-denied", "이체 취소 권한이 없습니다."); }'),
-          true);
+      // [R6-T2 J02] 이체 취소 = 공용 인가 perm 배열(AND · canManageWage 다음 canCancelTransfer) — 플래그마다 공용 거절 문구.
+      expect(cf.contains('await authorizeBusiness(callerUid, businessId, {perm: ["canManageWage", "canCancelTransfer"]});'), true);
+      final g = File('functions/src/common/guard.ts').readAsStringSync();
+      expect(g.contains('for (const p of srvBizPermList(opts.perm)) {'), true);
+      expect(g.contains('canCancelTransfer: "이체 취소 권한이 없습니다.",'), true);
     });
 
     test('클라이언트도 같은 AND 조건이다', () {
       final s = _load(_payDash);
-      expect(s.contains('(p) => p.canManageWage && p.canCancelTransfer,'), true);
-      expect('p.canManageWage && p.canCancelTransfer'.allMatches(s).length,
+      // [R6 J25] AND 조건은 공용 Perm.cancelTransfer(급여 AND 이체취소) 하나 — 렌더 판정과 전송 직전 재확인이 같은 Perm.
+      expect(File('lib/permissions/admin_permissions.dart').readAsStringSync()
+          .contains('Perm.cancelTransfer => p.canManageWage && p.canCancelTransfer,'), true);
+      expect('check(Perm.cancelTransfer, widget.businessId)'.allMatches(s).length,
           greaterThanOrEqualTo(2),
           reason: '렌더 판정과 전송 직전 재확인이 같은 조건이어야 한다');
     });
@@ -121,16 +130,17 @@ void main() {
     });
 
     test('에러 상태에서는 예전 허용으로 열어주지 않는다', () {
-      expect(
-          up.contains('if (watch == PermissionWatchState.error) return PermissionCheck.error;'),
-          true);
-      final i = up.indexOf('PermissionCheck checkForBusiness(');
-      final body =
-          up.substring(i, up.indexOf('VoidCallback watchBusinessPermissions', i));
-      expect(body.indexOf('PermissionWatchState.error') <
-              body.indexOf('_subAdminPermissionsByBusinessView[businessId]'),
+      // [R6-C2 · 사실 교정 5] 옛 provider checkForBusiness 삭제 — 같은 속성을 판정 장치(AdminPermissions._check)에서 본다.
+      final ap = _load('lib/permissions/admin_permissions.dart');
+      final i = ap.indexOf('PermissionCheck _check(String? businessId,');
+      expect(i, greaterThan(0));
+      final body = ap.substring(i);
+      expect(body.contains('if (w == PermissionWatchState.error) return PermissionCheck.error;'), true);
+      expect(body.indexOf('if (w == PermissionWatchState.error) return PermissionCheck.error;') <
+              body.indexOf('final p = facts.byBusiness[businessId]'),
           true,
           reason: 'error 판정이 기존 map 값보다 먼저여야 한다');
+      expect(up.contains('PermissionCheck checkForBusiness('), false);
     });
 
     test('snapshot을 받으면 verified다 — 나중 복구가 가능하다', () {
@@ -149,15 +159,14 @@ void main() {
           body.indexOf('_setPermissionWatchState(businessId, PermissionWatchState.verified);') >
               body.indexOf('data == null ? null : MemberPermissions.fromMap('),
           true);
-      expect(up.contains('if (watch == PermissionWatchState.verified) return PermissionCheck.denied;'),
+      // [R6-C2] 옛 provider 판정 삭제 — 판정 장치(AdminPermissions._check) 원문으로 같은 뜻을 본다.
+      expect(File('lib/permissions/admin_permissions.dart').readAsStringSync().contains('if (w == PermissionWatchState.verified) return PermissionCheck.denied;'),
           true, reason: 'map에 없고 확인까지 됐으면 거부다');
     });
 
     test('하이드레이션 전은 unknown이지 denied가 아니다', () {
-      expect(
-          up.contains('return _subAdminPermissionsLoaded ? PermissionCheck.denied '
-              ': PermissionCheck.unknown;'),
-          true);
+      // [R6-C2] 옛 provider 판정 삭제 — 장치에서 하이드레이션 전 = unknown.
+      expect(File('lib/permissions/admin_permissions.dart').readAsStringSync().contains('if (!facts.hydrated) return PermissionCheck.unknown;'), true);
     });
 
     test('구독을 끊으면 "지금 검증됨"도 사라진다', () {
@@ -165,10 +174,13 @@ void main() {
     });
 
     test('소유자는 member 문서로 판정하지 않는다', () {
-      final i = up.indexOf('PermissionCheck checkForBusiness(');
-      final body = up.substring(i, i + 900);
-      expect(body.contains('if (user.isBusinessAdmin || user.isSuperAdmin) '
-          'return PermissionCheck.allowed;'), true);
+      // [R6-C2] 판정 장치 한 곳 — 사장 = 관리 목록(J25 · 목록 밖 = 모름) · 슈퍼 = 허용. member 문서 값을 보지 않는다.
+      final ap = _load('lib/permissions/admin_permissions.dart');
+      final i = ap.indexOf('PermissionCheck _check(String? businessId,');
+      final body = ap.substring(i, ap.indexOf('case AdminRole.subAdmin:', i));
+      expect(body.contains('case AdminRole.superAdmin: return PermissionCheck.allowed;'), true);
+      expect(body.contains('return facts.ownedIds.contains(businessId) ? PermissionCheck.allowed : PermissionCheck.unknown;'), true);
+      expect(body.contains('byBusiness'), false);
     });
   });
 
@@ -199,9 +211,10 @@ void main() {
     });
 
     test('전송 직전에 한 번 더 본다', () {
+      // [R6 J25] 전송 직전 재확인 = 같은 Perm.cancelTransfer · 검증된 허용이 아니면 보내지 않는다.
       expect(
-          s.contains('if (context.read<UserProvider>().checkForBusiness( widget.businessId, '
-              '(p) => p.canManageWage && p.canCancelTransfer) != PermissionCheck.allowed) {'),
+          s.contains('final again = AdminPermissions.fromUserProvider(context.read<UserProvider>()).check(Perm.cancelTransfer, widget.businessId); '
+              'if (again != PermissionCheck.allowed) {'),
           true,
           reason: '다이얼로그를 띄운 사이에 회수될 수 있다');
     });
@@ -229,11 +242,10 @@ void main() {
       final i = cf.indexOf('export const callableGetPendingApplicationsForReview = onCall(');
       expect(i, greaterThan(-1));
       final body = cf.substring(i, i + 2600);
-      expect(
-          body.contains('if (memberPerms.canManageTo !== true) { throw new HttpsError('
-              '"permission-denied", "TO 관리 권한이 없습니다."); }'),
-          true,
+      // [R4-T2] 공용 장치 authorizeBusiness(canManageTo) — 하위 관리자 플래그가 true 가 아니면 'TO 관리 권한이 없습니다.'(common/guard.ts).
+      expect(body.contains('await authorizeBusiness(callerUid, businessId, {perm: "canManageTo"});'), true,
           reason: 'CTA 숨김이 아니라 read가 막혀야 한다');
+      expect(File('functions/src/common/guard.ts').readAsStringSync().contains('canManageTo: "TO 관리 권한이 없습니다."'), true);
     });
 
     test('지원자 신원 조회도 purpose로 좁힌다', () {
@@ -251,7 +263,7 @@ void main() {
       final s = _load(_queue);
       expect(
           s.contains('final scoped = widget.businessIds .where((id) => '
-              'up.checkForBusiness(id, (p) => p.canManageTo) != PermissionCheck.denied) '
+              'AdminPermissions.fromUserProvider(up).check(Perm.manageTo, id) != PermissionCheck.denied) '
               '.toList();'),
           true);
       expect(s.contains('_queueSvc.loadPendingApplications(scoped)'), true);
@@ -298,6 +310,19 @@ void main() {
           .allMatches(cf)
           .map((x) => x.group(1)!)
           .toSet();
+      // [R6-T2 J01] 대부분의 판정이 공용 인가 인자(perm · anyPerm)로 옮겨 갔다 — 그 이름들도 같은 집합에 넣는다.
+      for (final m in RegExp(r'(?:perm|anyPerm): (?:"(can[A-Za-z]+)"|\[([^\]]*)\])').allMatches(cf)) {
+        if (m.group(1) != null) keys.add(m.group(1)!);
+        for (final q in RegExp(r'"(can[A-Za-z]+)"').allMatches(m.group(2) ?? '')) {
+          keys.add(q.group(1)!);
+        }
+      }
+      // 공용 장치의 플래그 타입도 같은 다섯이다.
+      final g = File('functions/src/common/guard.ts').readAsStringSync();
+      final t = RegExp(r'type SrvBizPerm =([^;]*);').firstMatch(g)!.group(1)!;
+      expect(RegExp(r'"(can[A-Za-z]+)"').allMatches(t).map((x) => x.group(1)!).toSet(), {
+        'canManageTo', 'canManageWorkers', 'canManageWage', 'canManageContract', 'canCancelTransfer',
+      });
       expect(keys, {
         'canManageTo',
         'canManageWorkers',
@@ -309,18 +334,25 @@ void main() {
 
     test('멤버 관리는 소유자 전용이다', () {
       final ui = _load(_memberUi);
-      expect(ui.contains('if (!(up.currentUser?.isBusinessAdmin == true)) {'), true,
+      // [R1-T1 이전 · R1-T2 시험 갱신] 화면 판정은 A5 장치 AdminPermissions.isOwner(= 역할 owner = isBusinessAdmin · SUB_ADMIN 은 subAdmin).
+      expect(ui.contains('if (!AdminPermissions.fromUserProvider(up).isOwner) {'), true,
           reason: 'SUB_ADMIN에게는 권한 항목 자체가 없다');
+      final ap = _load('lib/permissions/admin_permissions.dart');
+      expect(ap.contains('if (u.isBusinessAdmin) return AdminRole.owner;'), true);
+      expect(ap.contains('bool get isOwner => role == AdminRole.owner;'), true);
     });
 
-    test('provider가 노출하는 판정 helper가 셋이다', () {
+    test('판정 helper 는 장치 한 곳 — provider 는 사실만 노출한다', () {
+      // [R6-C2 · 사실 교정 5] 옛 provider 판정 셋(can · canForBusiness · checkForBusiness) 삭제 → AdminPermissions.
       final up = _load(_provider);
-      expect(up.contains('bool can(bool Function(MemberPermissions p) check) {'), true,
-          reason: '선택 사업장');
-      expect(up.contains('bool canForBusiness( String businessId,'), true,
-          reason: '대상 사업장(bool)');
-      expect(up.contains('PermissionCheck checkForBusiness( String businessId,'), true,
-          reason: '대상 사업장(4상태)');
+      expect(up.contains('bool can(bool Function(MemberPermissions p) check)'), false);
+      expect(up.contains('bool canForBusiness('), false);
+      expect(up.contains('PermissionCheck checkForBusiness('), false);
+      expect(up.contains('subAdminBusinessesFor('), true, reason: 'PermissionFacts 가 쓰는 어댑터는 남는다');
+      final ap = _load('lib/permissions/admin_permissions.dart');
+      expect(ap.contains('PermissionCheck check(Perm perm, String? businessId) =>'), true, reason: '대상 사업장(4상태)');
+      expect(ap.contains('bool can(Perm perm, String? businessId) =>'), true, reason: '검증된 허용만(bool)');
+      expect(ap.contains('PermissionCheck checkFocus(Perm perm, [String? focusId])'), true, reason: '선택 사업장');
     });
   });
 }

@@ -5,13 +5,15 @@
 //       결과 문구는 그 근무 건수를 말한다.
 //   B3  계약 권한이 없는 담당자에게 "계약서를 작성해 주세요"라고 하지 않는다 — 발송 대기와 인계처
 //       (계약 권한자가 홈 '계약 미발송'에서 보냄)를 말한다. 권한을 넓히지 않는다.
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 import 'package:ALfit/screens/business_admin/dialogs/attendance_status_dialog.dart';
 
-String _src(String p) => File(p).readAsStringSync().replaceAll('\r\n', '\n');
+// R4-T1: 판정 대기 표식(줄 끝 `// judgment-pending: …` 주석)은 코드가 아니다 — 원문 고정 비교 전에 뗀다.
+String _src(String p) =>
+    readAppSource(p).replaceAll('\r\n', '\n').replaceAll(RegExp(r' *// judgment-pending:[^\n]*'), '');
 String _flat(String s) => s.replaceAll(RegExp(r'\s+'), ' ');
 
 void main() {
@@ -52,7 +54,8 @@ void main() {
         expect(b.contains('if (attendance.checkIn == null) {'), isTrue);
         expect(b.contains('attendance.checkIn ?? WorkDetailHelper.effectiveStart'), isFalse,
             reason: '예정 시작 대입이 남아 있으면 일하지 않은 사람에게 근무시간이 생긴다');
-        expect(b.contains('_checkoutFailureNote(result.data)'), isTrue);
+        // [R3-T1] 창구 응답은 이미 Map(옛 `result.data` 와 같은 값) — 둘 다 같은 응답을 넘긴다.
+        expect(b.contains('_checkoutFailureNote(result.data)') || b.contains('_checkoutFailureNote(result)'), isTrue);
       });
     }
   });
@@ -60,7 +63,8 @@ void main() {
   group('B3 계약 권한 없는 담당자 — 발송 대기·인계처를 말한다', () {
     test('일별 지원자 확정(개별·일괄)', () {
       final s = _flat(_src('lib/screens/business_admin/dialogs/day_applicants_dialog.dart'));
-      expect(s.contains("if (_canForSelectedBiz((p) => p.canManageContract)) { ToastHelper.showSuccess('확정되었습니다. 계약서를 작성해 주세요.');"), isTrue);
+      // [R6-T1b J20] 같은 판정 장치(Perm) — 계약 권한이 확인된 허용일 때만 '작성하라'고 한다.
+      expect(s.contains("if (_canForSelectedBiz(Perm.manageContract)) { ToastHelper.showSuccess('확정되었습니다. 계약서를 작성해 주세요.');"), isTrue);
       expect(s.contains("계약 권한이 있는 관리자가 홈 '계약 미발송'에서 보낼 수 있어요."), isTrue);
     });
     test('업무별 지원자 확정', () {
@@ -76,7 +80,7 @@ void main() {
     });
     test('인계 목적지(홈 계약 미발송)는 계약 권한자에게만 열린다 — 기존 그대로', () {
       final s = _flat(_src('lib/screens/business_admin/business_admin_home_screen.dart'));
-      expect(s.contains("// 4. 계약 미발송 — canManageContract if (_verified(up, (p) => p.canManageContract)) {"), isTrue);
+      expect(s.contains("// 4. 계약 미발송 — canManageContract if (_verified(up, Perm.manageContract)) {"), isTrue);
     });
   });
 }

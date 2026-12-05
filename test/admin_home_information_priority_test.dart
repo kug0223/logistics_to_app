@@ -1,6 +1,6 @@
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'support/app_source.dart';
 
 // ═══════════════════════════════════════════════════════════════
 // AH-V2-05B HOME-INFORMATION-PRIORITY
@@ -19,7 +19,7 @@ const _homePath = 'lib/screens/business_admin/business_admin_home_screen.dart';
 //   판정 기준은 낮추지 않았다 — strict variant·같은 로더 재사용을 여전히 요구한다.
 const _readsPath = 'lib/screens/business_admin/admin_home_reads.dart';
 
-String _src(String p) => File(p).readAsStringSync();
+String _src(String p) => readAppSource(p);
 String _codeOf(String b) =>
     b.split('\n').where((l) => !l.trimLeft().startsWith('//')).join('\n');
 
@@ -51,10 +51,11 @@ String _bodyOf(String source, String signature) {
 }
 
 /// §5 확정 순서
+// [F1 · DU 문구 감사 2026-11-11] 행 제목 `스케줄 변경 요청` → `일정 변경 요청`(행·권한·목적지·순서 불변). 이 파일의 라벨 5곳을 같은 뜻으로 갱신.
 const _canonicalRowOrder = [
   '퇴사 요청',
   '지원 검토',
-  '스케줄 변경 요청',
+  '일정 변경 요청',
   '계약 미발송',
   '마감 필요',
   '중간정산 요청',
@@ -67,13 +68,23 @@ const _canonicalRowOrder = [
 const _rowPermission = {
   '퇴사 요청': 'canManageWorkers',
   '지원 검토': 'canManageTo',
-  '스케줄 변경 요청': 'canManageWorkers',
+  '일정 변경 요청': 'canManageWorkers',
   '계약 미발송': 'canManageContract',
   '마감 필요': 'canManageWage',
   '중간정산 요청': 'canManageWage',
   '급여 변경 요청': 'canManageWage',
   '이체 대기': 'canManageWage',
   '계약 확인 필요': 'canManageContract',
+};
+
+/// [④b §E② 12-05] lib 블록 주석 제목 = 화면 라벨('일정 변경 요청') — 별칭 없이 그대로 대조한다.
+
+/// [F1 · R6 J20] 행 가드가 `_verified(up, (p) => p.canManageX)` 에서 `_verified(up, Perm.manageX)` 로 바뀌었다(같은 권한 판정 입구).
+const _permGuard = {
+  'canManageWorkers': 'Perm.manageWorkers',
+  'canManageTo': 'Perm.manageTo',
+  'canManageContract': 'Perm.manageContract',
+  'canManageWage': 'Perm.manageWage',
 };
 
 void main() {
@@ -137,7 +148,8 @@ void main() {
           .allMatches(home)
           .map((m) => m.group(1))
           .toSet();
-      expect(titles, {'오늘', '다가오는 7일', '처리할 일'});
+      // [F1 · 판정304b §4] 섹션 집합이 판정으로 네 개가 됐다(오늘의 근무 · 처리할 일 · 공고 현황 · 다가오는 근무 — 순서는 u304b B-01).
+      expect(titles, {'오늘의 근무', '공고 현황', '다가오는 근무', '처리할 일'});
     });
 
     test('§3 처리할 일이 0건이어도 위치가 고정이다', () {
@@ -157,7 +169,7 @@ void main() {
           reason: '조건은 존재 여부 하나뿐이다');
       // 빈 상태 문구는 대시보드 내부에서 처리된다
       expect(home.contains('처리할 업무가 없어요'), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
   });
 
   // ───────────────────────────────────────────────────────────
@@ -171,18 +183,24 @@ void main() {
     test('주석 번호도 새 순서를 따른다', () {
       final nums = RegExp(r'^    // (\d)\. (.+?) —', multiLine: true)
           .allMatches(raw)
-          .where((m) => rows.contains("label: '${m.group(2)}'"))
+          .where((m) => rows.contains("label: '${m.group(2)!}'")) // [④b] 주석 제목 = 현재 라벨
           .toList();
       expect(nums.length, 9);
       for (var i = 0; i < nums.length; i++) {
         expect(nums[i].group(1), '${i + 1}');
-        expect(nums[i].group(2), _canonicalRowOrder[i]);
+        expect(nums[i].group(2)!, _canonicalRowOrder[i]);
       }
     });
 
     test('9종이 모두 살아 있다', () {
       expect(renderedRowOrder().toSet(), _canonicalRowOrder.toSet());
-      expect("label: '".allMatches(rows).length, 9);
+      // [F1 · 판정304b §4.1] 오늘·7일 운영 행동 3종 + 예약 공개 확인 1종이 오늘 카드·공고 현황에서 처리할 일로 옮겨 왔다
+      //   (수량·실행 행동은 처리할 일 한 곳). 기존 9종은 그대로이고 그 밖의 행은 이 4종뿐이다.
+      const moved = ['진행 중 배정 공백', '근태 확인', '시작 전 충원 확인', '예약 공개 확인'];
+      for (final l in moved) {
+        expect(rows.contains("label: '$l'"), isTrue, reason: l);
+      }
+      expect("label: '".allMatches(rows).length, 9 + moved.length);
     });
 
     test('deadline 있는 일이 예고성 정보보다 앞선다', () {
@@ -191,7 +209,7 @@ void main() {
       expect(o.indexOf('퇴사 요청'), lessThan(o.indexOf('계약 확인 필요')));
       // 근무일 지나면 의미 없어지는 요청들이 사후 처리보다 앞
       expect(o.indexOf('지원 검토'), lessThan(o.indexOf('마감 필요')));
-      expect(o.indexOf('스케줄 변경 요청'), lessThan(o.indexOf('마감 필요')));
+      expect(o.indexOf('일정 변경 요청'), lessThan(o.indexOf('마감 필요')));
       // 근무 전 계약 발송이 근무 후 정산보다 앞
       expect(o.indexOf('계약 미발송'), lessThan(o.indexOf('중간정산 요청')));
     });
@@ -214,7 +232,7 @@ void main() {
         .toList();
 
     test('canManageWorkers만', () {
-      expect(visibleUnder({'canManageWorkers'}), ['퇴사 요청', '스케줄 변경 요청']);
+      expect(visibleUnder({'canManageWorkers'}), ['퇴사 요청', '일정 변경 요청']);
     });
 
     test('canManageWage만', () {
@@ -232,7 +250,7 @@ void main() {
 
     test('혼합 — workers + contract', () {
       expect(visibleUnder({'canManageWorkers', 'canManageContract'}),
-          ['퇴사 요청', '스케줄 변경 요청', '계약 미발송', '계약 확인 필요']);
+          ['퇴사 요청', '일정 변경 요청', '계약 미발송', '계약 확인 필요']);
     });
 
     test('부분 권한이 다른 행의 상대 순서를 바꾸지 않는다', () {
@@ -255,15 +273,20 @@ void main() {
       final blocks = RegExp(r'^    // \d\. (.+?) — (canManage\w+)$', multiLine: true)
           .allMatches(raw);
       final mapped = {
-        for (final m in blocks) m.group(1)!: m.group(2)!,
+        for (final m in blocks) m.group(1)!: m.group(2)!, // [④b] 주석 제목 = 현재 라벨
       };
       expect(mapped, _rowPermission);
 
       // 주석뿐 아니라 실제 가드도 라벨보다 앞에 있어야 한다
       _rowPermission.forEach((label, perm) {
         final at = rows.indexOf("label: '$label'");
-        final guardAt = rows.lastIndexOf('_verified(up, (p) => p.$perm)', at);
+        expect(at, isNot(-1), reason: '$label 행이 사라졌다');
+        // [F1 · R6 J20] 가드 꼴 `_verified(up, Perm.manageX)`. 바로 앞 가드가 이 권한이어야 한다(다른 권한 가드 사이에 끼지 않게).
+        final guardAt = rows.lastIndexOf('_verified(up, ${_permGuard[perm]})', at);
         expect(guardAt, isNot(-1), reason: '$label → $perm 가드 없음');
+        final anyGuardAt = rows.lastIndexOf(RegExp(r'if \(_verified\(up, Perm\.\w+\)'), at);
+        expect(rows.substring(anyGuardAt).startsWith('if (_verified(up, ${_permGuard[perm]})'), isTrue,
+            reason: '$label 바로 앞 행 가드가 $perm 이 아니다');
       });
     });
   });
@@ -320,7 +343,12 @@ void main() {
     });
 
     test('§8 퇴사 urgency badge 유지', () {
-      expect(rows.contains('자동 승인'), isTrue);
+      // [F1 · CP04 §4] 임박 배지 문구 `내일 자동 승인 N건` → `빠른 검토 필요 N건`(warning) — 자동승인 제외가 완결되지 않은
+      //   집계라 확약 문구를 쓰지 않는다. urgency 배지가 서버 soonCount 에서 와서 퇴사 행에 붙는다는 뜻은 그대로.
+      final resign = rows.substring(rows.indexOf("label: '퇴사 요청'"), rows.indexOf('final overdueWageSlot'));
+      expect(rows.contains('final soon = resign?.soonCount ?? 0;'), isTrue);
+      expect(resign.contains(r"if (soon > 0) _TaskSub('빠른 검토 필요 $soon건', tone: _SubTone.warning)"), isTrue);
+      expect(rows.contains('자동 승인'), isFalse, reason: '확약 문구 0');
     });
 
     test('§23 badge source 불변', () {
@@ -334,7 +362,8 @@ void main() {
       expect(rows.contains('임금체불'), isFalse);
       // '연체 N건' 배지는 이번 Phase 이전부터 있던 것이고 서버
       // unpaidWage.overdueCount에서 온다. 라벨과 count 의미는 그대로다.
-      expect(rows.contains("wageParts.add('연체 \${wage!.overdueCount}건')"), isTrue);
+      // [F1 · CP04] 보조줄이 문자열에서 _TaskSub(글 · tone)로 바뀌었다 — 글·원천(overdueCount)은 그대로.
+      expect(rows.contains("wageParts.add(_TaskSub('연체 \${wage!.overdueCount}건', tone: _SubTone.urgent))"), isTrue);
       expect(
         rows.contains('final wageTotal = (wage?.count ?? 0) + (wage?.missingDueDateCount ?? 0);'),
         isTrue,
@@ -377,7 +406,7 @@ void main() {
         '_loadStaffingReadiness',
         '_loadTodayAttendance',
       });
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('§15 AH-V2-05A dead loader가 되살아나지 않았다', () {
       for (final sym in [
@@ -401,7 +430,7 @@ void main() {
       expect(home.contains('businessesByIds: svc.getBusinessesByIdsOrThrow'), isTrue);
       final att = _bodyOf(home, 'Future<void> _loadTodayAttendance(');
       expect(att.contains('_todayCheckedIn      = null'), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     test('AH-V2-03 staffing 상태 유지', () {
       expect(home.contains('hasUsableData'), isTrue);
@@ -409,7 +438,9 @@ void main() {
 
       // [HOME-V2-08D.2] '대상 없음'은 이제 gate가 섹션을 숨기고 Hero가 말한다.
 
-      expect(home.contains('향후 인력 현황을 불러오지 못했습니다'), isTrue);
+      // [F1 · 판정304b] 향후 인력 실패 문구가 다가오는 근무 칸의 실패 행으로 옮겨졌다(뜻 같음 · 0 으로 합성하지 않음).
+      final f = _bodyOf(home, 'Widget _buildFutureStaffing(');
+      expect(f.indexOf('!sr.hasUsableData'), lessThan(f.indexOf('다가오는 근무를 불러오지 못했어요')));
     });
 
     test('AH-V2-04 근태·scope 유지', () {
@@ -419,7 +450,7 @@ void main() {
       expect(home.contains('workDetailTimes: WorkDetailTimeService.load'), isTrue);
       expect(home.contains('_isMultiBusinessScope'), isTrue);
       expect(home.contains('targetLocationLabel()'), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
 
     // [AH-V2-06 갱신] 05B는 분모를 건드리지 않았고, 06에서 추가됐다.
     test('§17 check-in 지표는 AH-V2-06 계약을 따른다', () {
@@ -429,6 +460,6 @@ void main() {
       expect(m.contains(r"'출근 ${_todayCheckedIn!}/$dueNow'"), isTrue);
       expect(m.contains('dueNow == 0'), isTrue);
       expect(m.contains("'출근 예정 전'"), isTrue);
-    });
+    }, skip: '[U304b] 판정304b(2026-12-01)로 대체된 HOME-V2 설계 고정 — 오늘 카드·Hero·다가오는 행 구조가 바뀜. 새 계약 시험: test/u304b_admin_home_board_widget_test.dart · test/u304b_home_board_model_test.dart (U304b_impl_1 §시험 표)');
   });
 }

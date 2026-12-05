@@ -6,6 +6,7 @@ import '../../utils/responsive_helper.dart';
 import '../../utils/text_layout.dart';
 import '../pickers/date_picker_bottom_sheet.dart';
 import '../dialogs/styled_dialog.dart';
+import '../../time/kst.dart';
 
 class FilterDialog extends StatefulWidget {
   // [PATCH-IDENTITY] selectedBusinessId / businessOptions는 businessId 기반.
@@ -76,7 +77,7 @@ class _FilterDialogState extends State<FilterDialog> {
 
     return Container(
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       constraints: BoxConstraints(
@@ -167,7 +168,7 @@ class _FilterDialogState extends State<FilterDialog> {
         ResponsiveHelper.spacing(context, 14),
       ),
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         border: Border(bottom: BorderSide(color: AppColors.grey100)),
       ),
       child: Row(
@@ -343,15 +344,15 @@ class _FilterDialogState extends State<FilterDialog> {
   // ─── 날짜 Chips ───────────────────────────────────────────
 
   Widget _buildDateChips(BuildContext context, Color primary) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    // [R6-B J27 · A6-D11] 프리셋 = KST 오늘 근무일 키(DateTime.utc 성분) 기준 — 소비부는 성분(연·월·일)·toKstDate 로 읽는다.
+    final today = Kst.today();
 
     final presets = <_DatePreset>[
       _DatePreset('전체', null),
       _DatePreset('오늘', DateTimeRange(start: today, end: today)),
       _DatePreset('이번 주', _thisWeekRange(today)),
       _DatePreset('다음 주', _nextWeekRange(today)),
-      _DatePreset('이번 달', _thisMonthRange(now)),
+      _DatePreset('이번 달', _thisMonthRange(today)),
     ];
 
     final isCustom = _tempDateRange != null &&
@@ -394,9 +395,10 @@ class _FilterDialogState extends State<FilterDialog> {
     return DateTimeRange(start: nextMonday, end: nextMonday.add(const Duration(days: 6)));
   }
 
-  DateTimeRange _thisMonthRange(DateTime now) {
-    final first = DateTime(now.year, now.month, 1);
-    final last = DateTime(now.year, now.month + 1, 0);
+  DateTimeRange _thisMonthRange(DateTime today) {
+    // [R6-B J27] KST 오늘 키의 달 1일 ~ 말일 키(성분).
+    final first = DateTime.utc(today.year, today.month, 1);
+    final last = DateTime.utc(today.year, today.month + 1, 0);
     return DateTimeRange(start: first, end: last);
   }
 
@@ -409,7 +411,8 @@ class _FilterDialogState extends State<FilterDialog> {
       a.end.day == b.end.day;
 
   Future<void> _pickCustomRange() async {
-    final now = DateTime.now();
+    // [R6-B J27] 고를 수 있는 범위 = KST 오늘 키 기준 civil 키(달력 칸과 같은 성분 공간).
+    final today = Kst.today();
 
     final picked = await DateRangePickerBottomSheet.show(
       context: context,
@@ -418,8 +421,8 @@ class _FilterDialogState extends State<FilterDialog> {
       title: '날짜 범위 선택',
       subtitle: '조회할 기간을 선택해주세요',
       allowPastDates: !widget.isUserMode,
-      minDate: widget.isUserMode ? DateTime(now.year, now.month, now.day) : DateTime(2024),
-      maxDate: DateTime(now.year + 2),
+      minDate: widget.isUserMode ? today : DateTime.utc(2024),
+      maxDate: DateTime.utc(today.year + 2),
     );
 
     if (picked != null) {
@@ -519,7 +522,7 @@ class _FilterDialogState extends State<FilterDialog> {
               onPressed: _applyFilters,
               style: ElevatedButton.styleFrom(
                 backgroundColor: primary,
-                foregroundColor: Colors.white,
+                foregroundColor: AppColors.textOnDark,
                 elevation: 0,
                 minimumSize: const Size.fromHeight(52), // [DU294 FD5]
                 padding: const EdgeInsets.symmetric(vertical: 13),
@@ -527,7 +530,7 @@ class _FilterDialogState extends State<FilterDialog> {
               ),
               child: Text(
                 _activeCount > 0 ? '적용 ($_activeCount)' : '적용',
-                style: ResponsiveHelper.bodyStyle(context, color: Colors.white).copyWith(
+                style: ResponsiveHelper.bodyStyle(context, color: AppColors.textOnDark).copyWith(
                   fontWeight: FontWeight.bold,
                 ),
               ),

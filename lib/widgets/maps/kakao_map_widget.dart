@@ -52,7 +52,7 @@ class _KakaoMapWidgetState extends State<KakaoMapWidget> {
   void _initializeWebView() {
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Colors.white)
+      ..setBackgroundColor(AppColors.surface)
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (String url) {
@@ -246,7 +246,7 @@ class _KakaoMapWidgetState extends State<KakaoMapWidget> {
             WebViewWidget(controller: _controller!),
             if (_isLoading)
               Container(
-                color: Colors.white,
+                color: AppColors.surface,
                 child: Center(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
