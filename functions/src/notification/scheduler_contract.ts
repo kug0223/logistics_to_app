@@ -1099,6 +1099,7 @@ async function processContractRenewalChecks(now: Timestamp): Promise<void> {
               srvSchedulerEventNotificationId("termination_auto_approved_worker", doc.id, reqKey), {
                 userId: workerUid,
                 type: "terminationApproved",
+                category: "personal", // [12-06 FSM P7 N09] 양방향 type
                 title: "계약해지 자동 승인",
                 body: `${app.businessName} 계약해지 요청이 자동 승인되었습니다.`,
                 // [E-1-A 수정] businessId 추가 — mySchedule 딥링크 라우팅 일관성 보장
@@ -1113,6 +1114,7 @@ async function processContractRenewalChecks(now: Timestamp): Promise<void> {
               srvSchedulerEventNotificationId("termination_auto_approved_admin", doc.id, reqKey), {
                 userId: adminId,
                 type: "terminationApproved",
+                category: "admin", // [12-06 FSM P7 N09] 관리자 사본
                 title: "계약해지 자동 승인됨",
                 body: `${app.applicantName ?? "근무자"}님의 계약해지 요청이 자동 승인되었습니다.`,
                 // [FCM-01] screen: "fixedWorker" — FCM background 딥링크로 관리자 IntegratedWorkforceScreen 직접 이동
@@ -1289,6 +1291,7 @@ async function srvProcessResignAutoApproveD3(
             srvSchedulerEventNotificationId("resign_auto_approved_worker", doc.id, reqKey), {
               userId: workerUid,
               type: "resignApproved",
+              category: "personal", // [12-06 FSM P7 N09] 양방향 type
               title: "퇴사 요청 자동 승인",
               body: `${fresh.businessName} 퇴사 요청이 자동 승인되었습니다.`,
               data: {applicationId: doc.id, businessId: fresh.businessId, action: "resignDetail"},
@@ -1302,6 +1305,7 @@ async function srvProcessResignAutoApproveD3(
             srvSchedulerEventNotificationId("resign_auto_approved_admin", doc.id, reqKey), {
               userId: adminId,
               type: "resignApproved",
+              category: "admin", // [12-06 FSM P7 N09] 관리자 사본
               title: "퇴사 요청 자동 승인됨",
               body: `${fresh.applicantName ?? "근무자"}님의 퇴사 요청이 자동 승인되었습니다.`,
               // [E-1-B 수정] businessId 추가 — notification_screen resignApproved 케이스에서

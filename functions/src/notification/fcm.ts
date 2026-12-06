@@ -276,6 +276,12 @@ export const onNotificationCreated = onDocumentCreated(
         }
       }
 
+      // [12-06 FSM P7 N09] 알림 문서의 분류(category)를 푸시에도 싣는다 — 앱이 푸시로 열 때도 알림함과 같은 맥락 판정
+      //   (category > type > 사업장 관계). 문서 값이 이긴다(data 안의 같은 키보다).
+      if (typeof notificationData.category === "string" && notificationData.category.length > 0) {
+        fcmData.category = notificationData.category;
+      }
+
       // [AUD-5 ①-1 · server_298] 받는 사람 uid — 계정 전환 뒤 이전 계정 알림을 탭하면 앱이 이동을 막는 근거.
       //   알림 문서 경로의 uid(서버 값)로 마지막에 덮는다(알림 data 에 같은 키가 있어도 서버 값이 이긴다 · 기존 키 의미 변경 0).
       fcmData.recipientUid = userId;
@@ -374,6 +380,7 @@ function _getNotifCategory(type: string): string | null {
     reviewReceived:            "reviewAlert",
     contractSignRequested:     "contractAlert",
     contractExpiringReminder:  "contractAlert",
+    contractVoidedAdmin:       "contractAlert", // [12-06 FSM P7 N07] 예전 applicationCanceled(applicationUpdate)에서 계약 사건으로
     contractRenewed:           "contractAlert",
     contractTerminating:       "contractAlert",
     renewalProposal: "contractAlert",

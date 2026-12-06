@@ -42,11 +42,11 @@ class AttendanceApi {
   Future<Map<String, dynamic>> batchSetNoShow([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableBatchSetNoShow, data, timeout: options.timeout);
 
-  /// `callableCheckIn` · 쓰기 · 30초
+  /// `callableCheckIn` · 쓰기 · 60초
   Future<Map<String, dynamic>> checkIn([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableCheckIn, data, timeout: options.timeout);
 
-  /// `callableCheckOut` · 쓰기 · 30초
+  /// `callableCheckOut` · 쓰기 · 60초
   Future<Map<String, dynamic>> checkOut([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableCheckOut, data, timeout: options.timeout);
 
@@ -84,11 +84,11 @@ class AttendanceApi {
   Future<Map<String, dynamic>> releaseManualRestriction([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableReleaseManualRestriction, data, timeout: options.timeout);
 
-  /// `callableReleaseNoshowSeat` · 쓰기 · 20초
+  /// `callableReleaseNoshowSeat` · 쓰기 · 60초
   Future<Map<String, dynamic>> releaseNoshowSeat([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableReleaseNoshowSeat, data, timeout: options.timeout);
 
-  /// `callableReportLate` · 쓰기 · 10초
+  /// `callableReportLate` · 쓰기 · 60초
   Future<Map<String, dynamic>> reportLate([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableReportLate, data, timeout: options.timeout);
 

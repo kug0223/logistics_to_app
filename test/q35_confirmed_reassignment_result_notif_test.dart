@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ALfit/models/core/notification_model.dart';
+import 'package:ALfit/screens/user/worker_notification_destination.dart';
 
 const _types = {
   'confirmedReassignmentAccepted': NotificationType.confirmedReassignmentAccepted,
@@ -47,7 +48,9 @@ void main() {
     expect(seg.contains('_openWorkApplicantsFromNotification(context, notification)'), isTrue);
     final j = tap.indexOf('case NotificationType.confirmedReassignmentCanceled:');
     expect(j, greaterThan(-1));
-    expect(tap.substring(j, tap.indexOf('break;', j)).contains('const MyScheduleScreen()'), isTrue);
+    // [12-06 FSM P7 N08·N10] 철회 = 미래 근무가 남는 사건 → 내 일정 · 알림함·푸시 공통 판정으로.
+    expect(tap.substring(j, tap.indexOf('break;', j)).contains('_openWorkerNotificationDestination('), isTrue);
+    expect(workerNotificationDestinationOf('confirmedReassignmentCanceled', const {}), WorkerNotificationDestination.mySchedule);
   });
 
   test('CRN-04 서버가 쓰는 type 문자열이 모두 파서에 있다', () {

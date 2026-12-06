@@ -55,8 +55,11 @@ class _ApplyPrerequisitesScreenState extends State<ApplyPrerequisitesScreen> {
 
   bool get _idCardReady {
     final u = _user;
-    return u != null && u.hasIdDocument;
+    return u != null && u.hasIdDocument && !u.idCardNeedsReupload;
   }
+
+  /// [12-06 FSM P6] 반려·재등록 요청 — 표시만 바꾼다(이 화면의 진행 조건·서버 gate 는 그대로).
+  bool get _idCardNeedsRedo => _user?.idCardNeedsReupload ?? false;
 
   bool get _idVerified => _user?.isIdVerified ?? false;
 
@@ -226,7 +229,9 @@ class _ApplyPrerequisitesScreenState extends State<ApplyPrerequisitesScreen> {
                     title: '신분증 등록',
                     isReady: _idCardReady,
                     readyDescription: '신분증이 등록되어 있습니다',
-                    notReadyDescription: '신분증 등록이 필요합니다.',
+                    notReadyDescription: _idCardNeedsRedo
+                        ? '다시 등록해 달라는 요청이 있어요. 서류 관리에서 새로 올려 주세요.'
+                        : '신분증 등록이 필요합니다.',
                     actionLabel: '서류 관리',
                     onAction: () async {
                       await NavigationHelper.push<void>(

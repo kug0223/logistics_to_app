@@ -693,7 +693,12 @@ extension _AttStatusActions on _AttendanceStatusDialogState {
       final processed = result['processed'] as int? ?? targets.length;
       final skippedCount = (result['skipped'] as List?)?.length ?? 0;
       if (processed > 0) ToastHelper.showSuccess('노쇼 처리 완료 ($processed명)');
-      if (skippedCount > 0) {
+      // [12-06 FSM P11] 서버가 돌려준 이유로 말한다(추측 0) · 옛 응답이면 예전 문구.
+      final why = noShowSkipSummary(result);
+      if (why != null) {
+        if (why.info != null) ToastHelper.showInfo(why.info!);
+        if (why.warning != null) ToastHelper.showWarning(why.warning!);
+      } else if (skippedCount > 0) {
         ToastHelper.showWarning('$skippedCount명 제외 — 아직 미출근으로 확정할 '
             '시각이 아니거나, 이미 출근·급여 처리된 건입니다');
       }
@@ -702,7 +707,14 @@ extension _AttStatusActions on _AttendanceStatusDialogState {
     } catch (e) {
       debugPrint('❌ 배치 노쇼 실패: $e');
       if (!mounted) return;
-      ToastHelper.showError('노쇼 처리 실패');
+      // [12-06 FSM B4] 결과 모름 = 서버가 처리했을 수 있다 — 다시 읽고 '실패'로 단정하지 않는다.
+      ToastHelper.showError(adminActionFailureMessage(e, fallback: '노쇼 처리 실패'));
+      // [12-06 FSM 소급 C3] 결과 모름 — 부모 화면에도 '바뀌었을 수 있음'을 넘기고(_hasChanges), 다시 읽기 실패에
+      //   '처리는 완료됐어요'를 말하는 _refreshAttendanceOnly 대신 완료를 단정하지 않는 재조회를 쓴다.
+      if (actionOutcomeUnknown(e)) {
+        _hasChanges = true;
+        unawaited(_reloadAttendanceAfterReject());
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -743,14 +755,24 @@ extension _AttStatusActions on _AttendanceStatusDialogState {
       final skippedCount = (result['skipped'] as List?)?.length ?? 0;
       _hasChanges = true;
       if (processed > 0) ToastHelper.showSuccess('노쇼 취소 완료 ($processed명)');
-      if (skippedCount > 0) {
-        ToastHelper.showWarning('이체 완료 건 $skippedCount명 제외 — 급여 시스템에서 처리 필요');
+      // [12-06 FSM P11] 예전엔 모든 제외를 '이체 완료 건'이라 말했다 — 서버 이유로 말한다.
+      final why = noShowSkipSummary(result);
+      if (why != null) {
+        if (why.info != null) ToastHelper.showInfo(why.info!);
+        if (why.warning != null) ToastHelper.showWarning(why.warning!);
+      } else if (skippedCount > 0) {
+        ToastHelper.showWarning('$skippedCount명은 노쇼 취소에서 제외됐어요 · 상태를 확인해 주세요');
       }
       await _loadData();
     } catch (e) {
       debugPrint('❌ 노쇼 취소 실패: $e');
       if (!mounted) return;
-      ToastHelper.showError('노쇼 취소 실패');
+      ToastHelper.showError(adminActionFailureMessage(e, fallback: '노쇼 취소 실패'));
+      // [12-06 FSM 소급 C3] 결과 모름 — 부모 화면에도 '바뀌었을 수 있음'을 넘긴다(성공 안내 0).
+      if (actionOutcomeUnknown(e)) {
+        _hasChanges = true;
+        unawaited(_loadData());
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

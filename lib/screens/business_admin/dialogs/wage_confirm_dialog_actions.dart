@@ -800,7 +800,7 @@ extension _WageConfirmActions on _WageConfirmDialogState {
       final confirmed = await DialogHelper.showConfirm(
         context,
         title: '마감',
-        message: '선택한 ${targetPairs.length}명을 마감하시겠습니까?\n마감 후에는 급여 취소가 불가합니다.',
+        message: '선택한 ${targetPairs.length}명을 마감하시겠습니까?\n이체·중간정산 승인 전에는 마감 취소로 되돌릴 수 있어요.',
         confirmText: '마감',
       );
       if (confirmed != true || !mounted) {

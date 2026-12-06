@@ -358,12 +358,20 @@ class _LongTermWorkManagementDialogState
     if (_isProcessing) return;
     setState(() => _isProcessing = true);
     try {
-      final resignDate = await DatePickerBottomSheet.show(
-        context: context,
-        title: '퇴사 희망일 선택',
-        minDate: AppClock.now(),
-        maxDate: app.workEndDate ?? AppClock.now().add(const Duration(days: 365)),
-      );
+      // [12-06 FSM P4 · 판정 FSM_policy_bundle_decision_1 P4] 계약 기간이 이미 끝난 관계는 달력 범위가 비었다
+      //   (오늘 ≤ 날짜 ≤ 지난 종료일 → 고를 날 0). 날짜 범위를 넓혀 소급 정책을 바꾸지 않고, 서버의 기존 계약 그대로
+      //   계약 종료일로 요청한다(지난 날짜 = 자동 승인 없이 관리자 검토).
+      final end = app.workEndDate;
+      final endedAlready = end != null &&
+          FormatHelper.toKstDate(end).isBefore(FormatHelper.toKstDate(AppClock.now()));
+      final resignDate = endedAlready
+          ? end
+          : await DatePickerBottomSheet.show(
+              context: context,
+              title: '퇴사 희망일 선택',
+              minDate: AppClock.now(),
+              maxDate: end ?? AppClock.now().add(const Duration(days: 365)),
+            );
 
       if (resignDate == null || !mounted) return;
 
@@ -374,6 +382,7 @@ class _LongTermWorkManagementDialogState
         context,
         title: '퇴사 요청',
         message:
+            '${endedAlready ? '계약 기간이 끝난 근무예요. 계약 종료일인 ' : ''}'
             '${DateFormat('yyyy년 M월 d일').format(resignDate)}자로 퇴사 요청합니다.\n\n'
             '${isRetro
                 ? '✓ 지난 날짜로 요청하면 자동 승인되지 않고 관리자가 직접 검토합니다\n'
@@ -387,9 +396,12 @@ class _LongTermWorkManagementDialogState
 
       if (!confirmed || !mounted) return;
 
+      // [12-06 FSM 소급 C2] 끝난 관계는 날짜를 보내지 않는다 — 서버가 저장된 계약 종료일을 효력일로 쓴다(기존 fallback).
+      //   명시 날짜는 30일 이전 소급 금지에 걸려, 종료 후 30일이 지난 미결정 관계는 요청 자체가 막혔다.
+      //   확인창의 날짜(app.workEndDate)와 서버 효력일(저장된 workEndDate)은 같은 값이다.
       final success = await _firestoreService.requestResignation(
         applicationId: app.id,
-        resignDate: resignDate,
+        resignDate: endedAlready ? null : resignDate,
       );
 
       if (!mounted) return;

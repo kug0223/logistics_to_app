@@ -109,12 +109,21 @@ class ApiTransport {
     return d is Map && d['reason'] == ApiReason.accountDeletionInProgress;
   }
 
+  /// [12-06 FSM B3] 실제 앱 한도 — 쓰기는 명세(= 서버 처리 창) 아래로 줄이지 않는다.
+  ///   앱이 먼저 끊으면 서버는 반영했는데 화면은 '결과 모름'이 된다. 명세 timeout 은 서버 timeoutSeconds(없으면 60)
+  ///   이상으로 고정되고(AF-1), 호출부가 더 짧은 값을 넘겨도 쓰기는 명세 값을 쓴다. 읽기는 의도한 짧은 한도를 존중한다.
+  static Duration effectiveTimeout(ApiFn f, Duration? requested) {
+    if (requested == null) return f.timeout;
+    if (!f.isRead && requested < f.timeout) return f.timeout;
+    return requested;
+  }
+
   /// 단일 직접 호출 — 응답 data 그대로(Map · null · 그 밖). 명세가 없는 호출은 여기로 오지 않는다.
   Future<Object?> callRaw(ApiFn f, Object? data, {Duration? timeout}) async {
     final epoch = SessionEpoch.current;
     final name = f.directName;
     debugPerfSink?.call(perfEvent, name);
-    final raw = await PerfLog.timed(perfEvent, name, () => _invokeGuarded(name, data, timeout ?? f.timeout));
+    final raw = await PerfLog.timed(perfEvent, name, () => _invokeGuarded(name, data, effectiveTimeout(f, timeout)));
     if (f.isRead && epoch != SessionEpoch.current) throw ReadBundleSessionChanged(f.name);
     _afterSuccess(f);
     return raw;

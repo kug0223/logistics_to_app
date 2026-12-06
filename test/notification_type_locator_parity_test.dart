@@ -187,10 +187,14 @@ void main() {
       expect(payload.contains('sourceApplicationId'), isTrue);
       expect(payload.contains('proposalId'), isTrue);
       // 라우터가 그 키를 쓴다 — 없는 ID 를 지어내지 않는다.
+      //   [12-06 FSM P7 N08] 라우터는 근로자 공통 목적지 판정을 부르고, 그 판정이 같은 키를 읽는다(푸시와 한 벌).
       final r = router.indexOf(
           'case NotificationType.confirmedReassignmentProposed:');
-      expect(router.substring(r, r + 420).contains("'sourceApplicationId'"),
+      expect(router.substring(r, r + 420).contains('_openWorkerNotificationDestination('),
           isTrue);
+      final dest = File('lib/screens/user/worker_notification_destination.dart').readAsStringSync();
+      final f = dest.indexOf('String? workerNotificationFocusApplicationId(');
+      expect(dest.substring(f, f + 400).contains("'sourceApplicationId'"), isTrue);
     });
 
     test('스케줄 변경은 businessId 로 사업장을 지목한다', () {

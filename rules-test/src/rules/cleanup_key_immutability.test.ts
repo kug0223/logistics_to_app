@@ -216,7 +216,7 @@ describe('INV-KEY: 초대의 cleanup key 불변 + lifecycle 보존', () => {
     const db = getAuth(env, WORKER);
     await assertSucceeds(updateDoc(
       doc(db, 'member_invitations', 'ck-inv'),
-      { status: 'rejected', respondedAt: new Date() }));
+      { status: 'rejected', respondedAt: serverTimestamp() }));
   });
 
   test('INV-KEY-04 pending → cancelled 정상 (관리자)', async () => {
@@ -228,7 +228,7 @@ describe('INV-KEY: 초대의 cleanup key 불변 + lifecycle 보존', () => {
     });
     await assertSucceeds(updateDoc(
       doc(asAdmin(), 'member_invitations', 'ck-inv2'),
-      { status: 'cancelled', canceledAt: new Date() }));
+      { status: 'cancelled', canceledAt: serverTimestamp() }));
   });
 });
 

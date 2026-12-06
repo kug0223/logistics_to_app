@@ -87,8 +87,12 @@ void main() {
       expect(invoked, ['callableCheckIn|${ApiFns.callableCheckIn.timeoutSec}']);
       expect(r, {'fn': 'callableCheckIn', 'data': {'a': 1}});
       invoked.clear();
+      // [12-06 FSM B3] 쓰기는 호출부가 더 짧게 줘도 명세(서버 처리 창) 아래로 줄지 않는다 — 더 길게는 그대로 우선.
       await api.wage.markTransferredBatch(null, const ApiCallOptions(timeout: Duration(seconds: 7)));
-      expect(invoked, ['callableMarkTransferredBatch|7']);
+      expect(invoked, ['callableMarkTransferredBatch|${ApiFns.callableMarkTransferredBatch.timeoutSec}']);
+      invoked.clear();
+      await api.wage.markTransferredBatch(null, const ApiCallOptions(timeout: Duration(seconds: 300)));
+      expect(invoked, ['callableMarkTransferredBatch|300']);
       invoked.clear();
       // [R6-T1b J10 · 같은 뜻] callableCheckUsername 은 서버 export 삭제로 명세에서 빠졌다 — 같은 꼴(인자 없음 · 읽기 · 묶음 아님) 함수로.
       await api.auth.findUsername();

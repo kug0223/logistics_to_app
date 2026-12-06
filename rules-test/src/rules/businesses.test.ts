@@ -211,6 +211,35 @@ describe('BIZ-CREATE: 사업장 생성', () => {
       }),
     );
   });
+
+  // [FSM B1 12-06] 승인·운영 종료 이력은 서버 전용 — 생성 때 심으면 재활성이 '승인 이력'으로 믿는다.
+  test('BIZ-CREATE-08 approvedAt 을 심은 생성 차단 (FSM B1)', async () => {
+    const db = getAuth(env, IDS.admin, { businessId: IDS.business });
+    await assertFails(
+      setDoc(doc(db, 'businesses', 'biz-plant-approved'), {
+        ownerId: IDS.admin, adminIds: [IDS.admin], name: '사업장', businessNumber: '1234567890',
+        approvedAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  test('BIZ-CREATE-09 deactivatedAt/archivedAt 을 심은 생성 차단 (FSM B1)', async () => {
+    const db = getAuth(env, IDS.admin, { businessId: IDS.business });
+    for (const k of ['deactivatedAt', 'reactivatedAt', 'archivedAt', 'approvedBy']) {
+      await assertFails(
+        setDoc(doc(db, 'businesses', `biz-plant-${k}`), {
+          ownerId: IDS.admin, adminIds: [IDS.admin], name: '사업장', businessNumber: '1234567890',
+          [k]: k.endsWith('By') ? IDS.admin : serverTimestamp(),
+        }),
+      );
+    }
+  });
+
+  test('BIZ-CREATE-10 슈퍼어드민도 approvedAt 직접 수정 차단 (FSM B1 · callableManageBusiness 전용)', async () => {
+    const db = getAuth(env, IDS.superAdmin, { role: 'SUPER_ADMIN' });
+    await assertFails(updateDoc(doc(db, 'businesses', IDS.business), { approvedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db, 'businesses', IDS.business), { reactivatedAt: serverTimestamp() }));
+  });
 });
 
 // ─── BIZ-UPDATE ──────────────────────────────────────────────────────

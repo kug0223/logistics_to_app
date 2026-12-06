@@ -154,6 +154,7 @@ class _NotificationCardState extends State<NotificationCard>
       case NotificationType.contractSignRequested:     return Icons.draw;
       case NotificationType.contractSigned:            return Icons.task_alt;
       case NotificationType.contractVoided:            return Icons.block;
+      case NotificationType.contractVoidedAdmin:       return Icons.block;
       case NotificationType.contractExpiringReminder:  return Icons.event_note;
       case NotificationType.contractRenewed:           return Icons.autorenew;
       case NotificationType.contractTerminating:       return Icons.event_busy;
@@ -254,6 +255,7 @@ class _NotificationCardState extends State<NotificationCard>
       case NotificationType.terminationRejected:
       case NotificationType.resignRejected:
       case NotificationType.contractVoided:
+      case NotificationType.contractVoidedAdmin:
       case NotificationType.idCardAccessRejected:
       case NotificationType.interimSettlementRejected:
         return AppColors.error;

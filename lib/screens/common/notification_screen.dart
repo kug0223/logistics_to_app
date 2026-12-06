@@ -16,8 +16,8 @@ import '../../providers/user_provider.dart';
 // 네비게이션 대상 화면들
 import '../user/my_applications_screen.dart';
 import '../user/interim_settlement_result_destination.dart';
+import '../user/worker_notification_destination.dart'; // [12-06 FSM P7] 근로자 알림 목적지(푸시와 한 벌)
 import '../user/my_schedule_screen.dart';
-import '../user/renewal_proposal_screen.dart';
 import '../user/user_contracts_screen.dart';
 import '../user/dialogs/my_requests_dialog.dart';
 import '../business_admin/jobs_root_screen.dart';
@@ -54,7 +54,6 @@ import '../../services/firestore_service.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/dialogs/worker_detail_dialog.dart';
 import '../../widgets/dialogs/styled_dialog.dart';
-import '../user/attendance_check_screen.dart';
 import '../../models/core/business_member_model.dart';
 import '../user/user_tab_scope.dart';                   // [Phase 8.1C] toMatch fallback → tab 1
 import 'job_posting_screen.dart';                       // [Phase 8.1C] toMatch 공고 상세
@@ -153,6 +152,8 @@ class _NotificationScreenState extends State<NotificationScreen> {
       'title': '',
       'body': '',
       'data': payload,
+      // [12-06 FSM P7 N09] 서버가 푸시에 싣는 분류(category)를 보존 — 맥락 판정 순서 category > type > 사업장 관계.
+      if (payload['category'] != null) 'category': payload['category'],
     }, payload['notificationId']?.toString() ?? '');
     await _handleNotificationTap(context, synthetic, provider);
   }

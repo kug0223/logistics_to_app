@@ -49,7 +49,7 @@ void main() {
     expect(srv, isNot(contains('return {success: true, action: response, alreadyProcessed: true};')));
     final svc = _read('lib/services/firestore/application_status_firestore.dart');
     final i = svc.indexOf('Future<ReconfirmResult> respondToReconfirm(');
-    final body = svc.substring(i, svc.indexOf('Future<bool> releaseNoshowSeat', i));
+    final body = svc.substring(i, svc.indexOf('Future<bool?> releaseNoshowSeat', i)); // [12-06 FSM B4] null = 결과 모름
     expect(body, isNot(contains("'already-processed'")));
     expect(body.indexOf('try {'), lessThan(body.indexOf('assertOnline(')), reason: '오프라인 확인이 결과판 안');
     expect(body, isNot(contains('ToastHelper')), reason: '안내는 화면이 한 번');

@@ -87,8 +87,10 @@ async function srvCancelContractVoidInTx(
           notificationId: `contract_voided_owner_${c.id}`,
           payload: {
             userId: ownerId,
-            // 관리자 알림 유형(앱 kAdminNotifTypes) 중 '근무 취소' — 새 유형을 만들지 않는다.
-            type: "applicationCanceled",
+            // [12-06 FSM P7 N07 · 판정 FSM_policy_bundle_decision_1 P7] 계약 사건 전용 관리자 type — 계약 관리(무효 탭) · canManageContract.
+            //   예전엔 applicationCanceled 를 빌려 써 지원자 명단(canManageTo)으로 갔다. 근로자용 contractVoided 와도 다르다.
+            type: "contractVoidedAdmin",
+            category: "admin",
             title: "미서명 계약 무효 처리",
             body: `${wName}님의 근무가 취소되어 서명 전 근로계약서가 무효 처리되었습니다.`,
             data: {applicationId: app.id, contractId: c.id, businessId: appBiz, reason},

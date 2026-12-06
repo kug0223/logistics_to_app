@@ -121,39 +121,50 @@ extension _NotificationDestinations on _NotificationScreenState {
     BuildContext context,
     NotificationModel notification,
   ) async {
-    final applicationId = notification.data?['applicationId']?.toString();
+    // [12-06 FSM P7 N08] '이미 응답함' 확인 · 목적지는 푸시와 한 벌(openReconfirmDestination).
+    await openReconfirmDestination(
+      applicationId: notification.data?['applicationId']?.toString(),
+      push: (builder, _) async {
+        if (context.mounted) Navigator.push(context, MaterialPageRoute(builder: builder));
+      },
+    );
+  }
 
-    // applicationId가 있으면 스테일 상태 체크 (없으면 바로 AttendanceCheckScreen 이동)
-    if (applicationId != null && applicationId.isNotEmpty) {
-      try {
-        final doc = await readNotificationApplication(applicationId);
+  /// [12-06 FSM P7 N08·N10] 근로자 수신 알림 목적지 — 푸시와 같은 판정(workerNotificationDestinationOf).
+  Future<void> _openWorkerNotificationDestination(
+    BuildContext context,
+    NotificationModel notification,
+    UserProvider userProvider,
+  ) async {
+    final type = notification.type.name;
+    final dest = workerNotificationDestinationOf(type, notification.data) ??
+        WorkerNotificationDestination.mySchedule;
+    await openWorkerNotificationDestination(
+      context,
+      destination: dest,
+      type: type,
+      data: notification.data,
+      uid: userProvider.currentUser?.uid,
+      push: (builder, _) async {
+        if (context.mounted) Navigator.push(context, MaterialPageRoute(builder: builder));
+      },
+    );
+  }
 
-        if (!context.mounted) return;
-
-        if (doc.exists) {
-          final data = doc.data();
-          final respondedAt = data?['reconfirmRespondedAt'];
-          if (respondedAt != null) {
-            // 이미 처리된 요청 — 안내 후 MyScheduleScreen 이동
-            ToastHelper.showInfo('이미 처리된 근무 확인 요청입니다.');
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const MyScheduleScreen()),
-            );
-            return;
-          }
-        }
-      } catch (e) {
-        // Firestore 조회 실패 시 스테일 체크 생략 — AttendanceCheckScreen 계속 진행
-        debugPrint('[_openReconfirmFromNotification] applicationId 조회 실패: $e');
-      }
+  /// [12-06 FSM P7 N07] 미서명 계약 무효(관리자 수신) — 계약 관리 무효 탭 · canManageContract 재검증.
+  //   권한(canManageContract) 판정은 호출하는 case 가 한다 — 권한 라우트는 case 블록 안에 둔다(알림 권한 계약 시험).
+  void _openVoidedContractsFromNotification(
+    BuildContext context,
+    NotificationModel notification,
+  ) {
+    final bizId = notification.data?['businessId']?.toString();
+    if (bizId == null || bizId.isEmpty) {
+      ToastHelper.showWarning('알림 정보를 확인할 수 없습니다.');
+      return;
     }
-
-    if (!context.mounted) return;
-    // 처리되지 않은 요청 → AttendanceCheckScreen (오늘 근무 로드, 재확인 UI 포함)
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => const AttendanceCheckScreen()),
+      MaterialPageRoute(builder: (_) => AdminContractManagementScreen(businessId: bizId, initialTab: 4)),
     );
   }
 

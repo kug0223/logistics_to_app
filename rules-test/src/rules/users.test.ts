@@ -354,6 +354,14 @@ describe('U-UPDATE: users 문서 수정', () => {
     await assertSucceeds(updateDoc(doc(db, 'users', IDS.user), { phone: '01088887777' }));
   });
 
+  // [FSM B1 12-06] 운영 권한도 날인·동의 projection·본인확인 근거는 직접 쓰지 않는다(서버 writer 우회 차단).
+  test('U-UPDATE-02c ❌ 슈퍼어드민은 날인·서명·동의·본인확인 필드를 직접 수정할 수 없다', async () => {
+    const db = getAuth(env, IDS.superAdmin);
+    for (const k of ['sealBase64', 'signatureBase64', 'termsConsent', 'termsConsentAt', 'ci', 'ciHash', 'passVerifiedAt']) {
+      await assertFails(updateDoc(doc(db, 'users', IDS.user), { [k]: k === 'termsConsent' ? { a: true } : 'x' }));
+    }
+  });
+
   test('U-UPDATE-03 ❌ 비로그인은 수정 불가', async () => {
     const db = getAnonymous(env);
     await assertFails(updateDoc(doc(db, 'users', IDS.user), { name: '해킹' }));

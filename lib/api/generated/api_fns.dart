@@ -5,32 +5,32 @@ import '../api_fn.dart';
 
 /// 앱이 부르는 서버 함수 전부(223). 창구 밖에서 이름 문자열을 쓰지 않는다.
 abstract final class ApiFns {
-  /// 쓰기 · 30초
-  static const ApiFn callableAcceptConfirmedReassignment = ApiFn('callableAcceptConfirmedReassignment', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 30, invalidates: ['callableGetMyConfirmedReassignmentProposals', 'callableGetMyApplications', 'getMyContracts']);
+  /// 쓰기 · 60초
+  static const ApiFn callableAcceptConfirmedReassignment = ApiFn('callableAcceptConfirmedReassignment', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60, invalidates: ['callableGetMyConfirmedReassignmentProposals', 'callableGetMyApplications', 'getMyContracts']);
   /// 쓰기 · 60초
   static const ApiFn callableAcceptTOInvitation = ApiFn('callableAcceptTOInvitation', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableAcknowledgeApplicationPolicy = ApiFn('callableAcknowledgeApplicationPolicy', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60);
-  /// 쓰기 · 30초
-  static const ApiFn callableApplyToTO = ApiFn('callableApplyToTO', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 30);
-  /// 쓰기 · 30초
-  static const ApiFn callableApproveApplicationForReview = ApiFn('callableApproveApplicationForReview', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 30);
+  /// 쓰기 · 60초
+  static const ApiFn callableApplyToTO = ApiFn('callableApplyToTO', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableApproveApplicationForReview = ApiFn('callableApproveApplicationForReview', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableApproveScheduleChangeRequest = ApiFn('callableApproveScheduleChangeRequest', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60);
-  /// 쓰기 · 20초
-  static const ApiFn callableCancelConfirmedApplication = ApiFn('callableCancelConfirmedApplication', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 20);
-  /// 쓰기 · 20초
-  static const ApiFn callableCancelConfirmedReassignment = ApiFn('callableCancelConfirmedReassignment', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 20);
-  /// 쓰기 · 30초
-  static const ApiFn callableCancelScheduleChangeRequest = ApiFn('callableCancelScheduleChangeRequest', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 30);
+  /// 쓰기 · 60초
+  static const ApiFn callableCancelConfirmedApplication = ApiFn('callableCancelConfirmedApplication', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableCancelConfirmedReassignment = ApiFn('callableCancelConfirmedReassignment', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableCancelScheduleChangeRequest = ApiFn('callableCancelScheduleChangeRequest', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableCancelTOInvitation = ApiFn('callableCancelTOInvitation', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60);
-  /// 쓰기 · 30초
-  static const ApiFn callableConfirmApplication = ApiFn('callableConfirmApplication', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 30);
-  /// 쓰기 · 30초
-  static const ApiFn callableCreateScheduleChangeRequest = ApiFn('callableCreateScheduleChangeRequest', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 30);
-  /// 쓰기 · 20초
-  static const ApiFn callableDeclineConfirmedReassignment = ApiFn('callableDeclineConfirmedReassignment', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 20, invalidates: ['callableGetMyConfirmedReassignmentProposals']);
+  /// 쓰기 · 60초
+  static const ApiFn callableConfirmApplication = ApiFn('callableConfirmApplication', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableCreateScheduleChangeRequest = ApiFn('callableCreateScheduleChangeRequest', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableDeclineConfirmedReassignment = ApiFn('callableDeclineConfirmedReassignment', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60, invalidates: ['callableGetMyConfirmedReassignmentProposals']);
   /// 쓰기 · 60초
   static const ApiFn callableDeclineTOInvitation = ApiFn('callableDeclineTOInvitation', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
@@ -63,18 +63,18 @@ abstract final class ApiFns {
   static const ApiFn callableInviteWorker = ApiFn('callableInviteWorker', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableOfferAlternativeWork = ApiFn('callableOfferAlternativeWork', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60);
-  /// 쓰기 · 20초
-  static const ApiFn callableProposeConfirmedReassignment = ApiFn('callableProposeConfirmedReassignment', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 20);
-  /// 쓰기 · 20초
-  static const ApiFn callableRejectApplication = ApiFn('callableRejectApplication', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 20);
-  /// 쓰기 · 20초
-  static const ApiFn callableRespondToReconfirm = ApiFn('callableRespondToReconfirm', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 20);
-  /// 쓰기 · 20초
-  static const ApiFn callableReviewApplicantDocument = ApiFn('callableReviewApplicantDocument', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 20);
-  /// 쓰기 · 30초
-  static const ApiFn callableSetAvailability = ApiFn('callableSetAvailability', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 30);
-  /// 쓰기 · 30초
-  static const ApiFn callableSetInviteRegions = ApiFn('callableSetInviteRegions', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 30);
+  /// 쓰기 · 60초
+  static const ApiFn callableProposeConfirmedReassignment = ApiFn('callableProposeConfirmedReassignment', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableRejectApplication = ApiFn('callableRejectApplication', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableRespondToReconfirm = ApiFn('callableRespondToReconfirm', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableReviewApplicantDocument = ApiFn('callableReviewApplicantDocument', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableSetAvailability = ApiFn('callableSetAvailability', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableSetInviteRegions = ApiFn('callableSetInviteRegions', domain: ApiDomain.application, kind: ApiKind.write, timeoutSec: 60);
   /// 읽기 · 60초
   static const ApiFn callableAdminHasAttendanceRecord = ApiFn('callableAdminHasAttendanceRecord', domain: ApiDomain.attendance, kind: ApiKind.read, timeoutSec: 60);
   /// 쓰기 · 60초
@@ -91,10 +91,10 @@ abstract final class ApiFns {
   static const ApiFn callableBatchResetAttendance = ApiFn('callableBatchResetAttendance', domain: ApiDomain.attendance, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableBatchSetNoShow = ApiFn('callableBatchSetNoShow', domain: ApiDomain.attendance, kind: ApiKind.write, timeoutSec: 60);
-  /// 쓰기 · 30초
-  static const ApiFn callableCheckIn = ApiFn('callableCheckIn', domain: ApiDomain.attendance, kind: ApiKind.write, timeoutSec: 30, invalidates: ['getMyMonthlyAttendances']);
-  /// 쓰기 · 30초
-  static const ApiFn callableCheckOut = ApiFn('callableCheckOut', domain: ApiDomain.attendance, kind: ApiKind.write, timeoutSec: 30, invalidates: ['getMyMonthlyAttendances']);
+  /// 쓰기 · 60초
+  static const ApiFn callableCheckIn = ApiFn('callableCheckIn', domain: ApiDomain.attendance, kind: ApiKind.write, timeoutSec: 60, invalidates: ['getMyMonthlyAttendances']);
+  /// 쓰기 · 60초
+  static const ApiFn callableCheckOut = ApiFn('callableCheckOut', domain: ApiDomain.attendance, kind: ApiKind.write, timeoutSec: 60, invalidates: ['getMyMonthlyAttendances']);
   /// 쓰기 · 60초
   static const ApiFn callableConfirmAttendancePolicy = ApiFn('callableConfirmAttendancePolicy', domain: ApiDomain.attendance, kind: ApiKind.write, timeoutSec: 60);
   /// 읽기 · 30초 · 묶음 경유
@@ -109,24 +109,24 @@ abstract final class ApiFns {
   static const ApiFn callableMigrateNoShowLedger = ApiFn('callableMigrateNoShowLedger', domain: ApiDomain.attendance, kind: ApiKind.write, timeoutSec: 540);
   /// 쓰기 · 60초
   static const ApiFn callableReleaseManualRestriction = ApiFn('callableReleaseManualRestriction', domain: ApiDomain.attendance, kind: ApiKind.write, timeoutSec: 60);
-  /// 쓰기 · 20초
-  static const ApiFn callableReleaseNoshowSeat = ApiFn('callableReleaseNoshowSeat', domain: ApiDomain.attendance, kind: ApiKind.write, timeoutSec: 20);
-  /// 쓰기 · 10초
-  static const ApiFn callableReportLate = ApiFn('callableReportLate', domain: ApiDomain.attendance, kind: ApiKind.write, timeoutSec: 10);
+  /// 쓰기 · 60초
+  static const ApiFn callableReleaseNoshowSeat = ApiFn('callableReleaseNoshowSeat', domain: ApiDomain.attendance, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableReportLate = ApiFn('callableReportLate', domain: ApiDomain.attendance, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableResetPenalty = ApiFn('callableResetPenalty', domain: ApiDomain.attendance, kind: ApiKind.write, timeoutSec: 60);
   /// 읽기 · 10초
   static const ApiFn callableWorkerHasAttendanceRecord = ApiFn('callableWorkerHasAttendanceRecord', domain: ApiDomain.attendance, kind: ApiKind.read, timeoutSec: 10);
   /// 읽기 · 15초 · 묶음 경유
   static const ApiFn getMyMonthlyAttendances = ApiFn('getMyMonthlyAttendances', domain: ApiDomain.attendance, kind: ApiKind.read, timeoutSec: 15, bundle: ApiBundle.bundle);
-  /// 쓰기 · 15초
-  static const ApiFn callableAbortForeignRegistration = ApiFn('callableAbortForeignRegistration', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 15);
-  /// 쓰기 · 20초
-  static const ApiFn callableAuthKakao = ApiFn('callableAuthKakao', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 20);
-  /// 쓰기 · 30초
-  static const ApiFn callableCompleteSignup = ApiFn('callableCompleteSignup', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 30);
-  /// 쓰기 · 20초
-  static const ApiFn callableDeletionReauthStart = ApiFn('callableDeletionReauthStart', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 20);
+  /// 쓰기 · 60초
+  static const ApiFn callableAbortForeignRegistration = ApiFn('callableAbortForeignRegistration', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableAuthKakao = ApiFn('callableAuthKakao', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableCompleteSignup = ApiFn('callableCompleteSignup', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableDeletionReauthStart = ApiFn('callableDeletionReauthStart', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 60);
   /// 읽기 · 60초
   static const ApiFn callableFindUsername = ApiFn('callableFindUsername', domain: ApiDomain.auth, kind: ApiKind.read, timeoutSec: 60);
   /// 읽기 · 15초
@@ -135,34 +135,34 @@ abstract final class ApiFns {
   static const ApiFn callableGetLegalReadiness = ApiFn('callableGetLegalReadiness', domain: ApiDomain.auth, kind: ApiKind.read, timeoutSec: 15);
   /// 쓰기 · 60초
   static const ApiFn callableGiveApplicationDocumentConsent = ApiFn('callableGiveApplicationDocumentConsent', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 60);
-  /// 쓰기 · 20초
-  static const ApiFn callablePublishLegalRevision = ApiFn('callablePublishLegalRevision', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 20);
-  /// 쓰기 · 15초
-  static const ApiFn callableRecordTermsConsent = ApiFn('callableRecordTermsConsent', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 15);
-  /// 쓰기 · 15초
-  static const ApiFn callableResetPasswordWithOtp = ApiFn('callableResetPasswordWithOtp', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 15);
-  /// 쓰기 · 15초
-  static const ApiFn callableSendOtpForPasswordReset = ApiFn('callableSendOtpForPasswordReset', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 15);
-  /// 쓰기 · 20초
-  static const ApiFn callableSignupFinalizeAuth = ApiFn('callableSignupFinalizeAuth', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 20);
-  /// 쓰기 · 20초
-  static const ApiFn callableSignupSessionCancel = ApiFn('callableSignupSessionCancel', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 20);
-  /// 쓰기 · 20초
-  static const ApiFn callableSignupSessionConsent = ApiFn('callableSignupSessionConsent', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 20);
+  /// 쓰기 · 60초
+  static const ApiFn callablePublishLegalRevision = ApiFn('callablePublishLegalRevision', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableRecordTermsConsent = ApiFn('callableRecordTermsConsent', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableResetPasswordWithOtp = ApiFn('callableResetPasswordWithOtp', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableSendOtpForPasswordReset = ApiFn('callableSendOtpForPasswordReset', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableSignupFinalizeAuth = ApiFn('callableSignupFinalizeAuth', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableSignupSessionCancel = ApiFn('callableSignupSessionCancel', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableSignupSessionConsent = ApiFn('callableSignupSessionConsent', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 60);
   /// 읽기 · 20초
   static const ApiFn callableSignupSessionGet = ApiFn('callableSignupSessionGet', domain: ApiDomain.auth, kind: ApiKind.read, timeoutSec: 20);
-  /// 쓰기 · 20초
-  static const ApiFn callableSignupSessionPrepareCertification = ApiFn('callableSignupSessionPrepareCertification', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 20);
-  /// 쓰기 · 20초
-  static const ApiFn callableSignupSessionSetPurpose = ApiFn('callableSignupSessionSetPurpose', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 20);
-  /// 쓰기 · 20초
-  static const ApiFn callableSignupSessionStartAddRole = ApiFn('callableSignupSessionStartAddRole', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 20);
-  /// 쓰기 · 10초
-  static const ApiFn revokeUserSession = ApiFn('revokeUserSession', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 10);
-  /// 쓰기 · 20초
-  static const ApiFn verifyPassAuth = ApiFn('verifyPassAuth', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 20);
-  /// 쓰기 · 20초
-  static const ApiFn callableAcceptInvitation = ApiFn('callableAcceptInvitation', domain: ApiDomain.business, kind: ApiKind.write, timeoutSec: 20);
+  /// 쓰기 · 60초
+  static const ApiFn callableSignupSessionPrepareCertification = ApiFn('callableSignupSessionPrepareCertification', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableSignupSessionSetPurpose = ApiFn('callableSignupSessionSetPurpose', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableSignupSessionStartAddRole = ApiFn('callableSignupSessionStartAddRole', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn revokeUserSession = ApiFn('revokeUserSession', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn verifyPassAuth = ApiFn('verifyPassAuth', domain: ApiDomain.auth, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableAcceptInvitation = ApiFn('callableAcceptInvitation', domain: ApiDomain.business, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 310초
   static const ApiFn callableArchiveOwnBusiness = ApiFn('callableArchiveOwnBusiness', domain: ApiDomain.business, kind: ApiKind.write, timeoutSec: 310);
   /// 쓰기 · 60초
@@ -183,24 +183,24 @@ abstract final class ApiFns {
   static const ApiFn callableGetOwnerInfosByIds = ApiFn('callableGetOwnerInfosByIds', domain: ApiDomain.business, kind: ApiKind.read, timeoutSec: 30);
   /// 읽기 · 15초
   static const ApiFn callableGetSentPendingInvitations = ApiFn('callableGetSentPendingInvitations', domain: ApiDomain.business, kind: ApiKind.read, timeoutSec: 15);
-  /// 쓰기 · 15초
-  static const ApiFn callableLeaveAsSubAdmin = ApiFn('callableLeaveAsSubAdmin', domain: ApiDomain.business, kind: ApiKind.write, timeoutSec: 15);
+  /// 쓰기 · 60초
+  static const ApiFn callableLeaveAsSubAdmin = ApiFn('callableLeaveAsSubAdmin', domain: ApiDomain.business, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableManageBusiness = ApiFn('callableManageBusiness', domain: ApiDomain.business, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableRecheckBusinessApproval = ApiFn('callableRecheckBusinessApproval', domain: ApiDomain.business, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableRegisterBusinessLicense = ApiFn('callableRegisterBusinessLicense', domain: ApiDomain.business, kind: ApiKind.write, timeoutSec: 60);
-  /// 쓰기 · 15초
-  static const ApiFn callableRemoveMember = ApiFn('callableRemoveMember', domain: ApiDomain.business, kind: ApiKind.write, timeoutSec: 15);
-  /// 쓰기 · 15초
-  static const ApiFn callableSetAdminTOLimit = ApiFn('callableSetAdminTOLimit', domain: ApiDomain.business, kind: ApiKind.write, timeoutSec: 15);
+  /// 쓰기 · 60초
+  static const ApiFn callableRemoveMember = ApiFn('callableRemoveMember', domain: ApiDomain.business, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableSetAdminTOLimit = ApiFn('callableSetAdminTOLimit', domain: ApiDomain.business, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableUnblacklistUser = ApiFn('callableUnblacklistUser', domain: ApiDomain.business, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableUploadBusinessImage = ApiFn('callableUploadBusinessImage', domain: ApiDomain.business, kind: ApiKind.write, timeoutSec: 60);
-  /// 쓰기 · 30초
-  static const ApiFn callableAcceptRenewalProposal = ApiFn('callableAcceptRenewalProposal', domain: ApiDomain.contract, kind: ApiKind.write, timeoutSec: 30);
+  /// 쓰기 · 60초
+  static const ApiFn callableAcceptRenewalProposal = ApiFn('callableAcceptRenewalProposal', domain: ApiDomain.contract, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableApproveResignation = ApiFn('callableApproveResignation', domain: ApiDomain.contract, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
@@ -209,12 +209,12 @@ abstract final class ApiFns {
   static const ApiFn callableCancelResignRequest = ApiFn('callableCancelResignRequest', domain: ApiDomain.contract, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableCancelTermination = ApiFn('callableCancelTermination', domain: ApiDomain.contract, kind: ApiKind.write, timeoutSec: 60);
-  /// 쓰기 · 30초
-  static const ApiFn callableCreateRenewalProposal = ApiFn('callableCreateRenewalProposal', domain: ApiDomain.contract, kind: ApiKind.write, timeoutSec: 30);
-  /// 쓰기 · 30초
-  static const ApiFn callableDeclineRenewalProposal = ApiFn('callableDeclineRenewalProposal', domain: ApiDomain.contract, kind: ApiKind.write, timeoutSec: 30);
-  /// 쓰기 · 30초
-  static const ApiFn callableFinalizeEmployerSignature = ApiFn('callableFinalizeEmployerSignature', domain: ApiDomain.contract, kind: ApiKind.write, timeoutSec: 30);
+  /// 쓰기 · 60초
+  static const ApiFn callableCreateRenewalProposal = ApiFn('callableCreateRenewalProposal', domain: ApiDomain.contract, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableDeclineRenewalProposal = ApiFn('callableDeclineRenewalProposal', domain: ApiDomain.contract, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableFinalizeEmployerSignature = ApiFn('callableFinalizeEmployerSignature', domain: ApiDomain.contract, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableFinalizeWorkerSignature = ApiFn('callableFinalizeWorkerSignature', domain: ApiDomain.contract, kind: ApiKind.write, timeoutSec: 60, invalidates: ['getMyContracts', 'callableGetMyApplications']);
   /// 읽기 · 20초
@@ -249,8 +249,8 @@ abstract final class ApiFns {
   static const ApiFn callableSaveUserSignature = ApiFn('callableSaveUserSignature', domain: ApiDomain.contract, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableVoidApplicationContracts = ApiFn('callableVoidApplicationContracts', domain: ApiDomain.contract, kind: ApiKind.write, timeoutSec: 60);
-  /// 쓰기 · 30초
-  static const ApiFn callableVoidContractWithApplications = ApiFn('callableVoidContractWithApplications', domain: ApiDomain.contract, kind: ApiKind.write, timeoutSec: 30);
+  /// 쓰기 · 60초
+  static const ApiFn callableVoidContractWithApplications = ApiFn('callableVoidContractWithApplications', domain: ApiDomain.contract, kind: ApiKind.write, timeoutSec: 60);
   /// 읽기 · 20초 · 묶음 경유
   static const ApiFn getMyContracts = ApiFn('getMyContracts', domain: ApiDomain.contract, kind: ApiKind.read, timeoutSec: 20, bundle: ApiBundle.bundle);
   /// 읽기 · 60초 · 묶음 허브 내부
@@ -265,12 +265,12 @@ abstract final class ApiFns {
   static const ApiFn callableGetWorkerHomeBundle = ApiFn('callableGetWorkerHomeBundle', domain: ApiDomain.home, kind: ApiKind.read, timeoutSec: 30, bundle: ApiBundle.hub);
   /// 읽기 · 10초
   static const ApiFn getServerTime = ApiFn('getServerTime', domain: ApiDomain.home, kind: ApiKind.read, timeoutSec: 10);
-  /// 쓰기 · 10초
-  static const ApiFn callableRegisterFcmToken = ApiFn('callableRegisterFcmToken', domain: ApiDomain.notification, kind: ApiKind.write, timeoutSec: 10);
-  /// 쓰기 · 10초
-  static const ApiFn callableUnregisterFcmToken = ApiFn('callableUnregisterFcmToken', domain: ApiDomain.notification, kind: ApiKind.write, timeoutSec: 10);
-  /// 쓰기 · 10초
-  static const ApiFn createNotification = ApiFn('createNotification', domain: ApiDomain.notification, kind: ApiKind.write, timeoutSec: 10);
+  /// 쓰기 · 60초
+  static const ApiFn callableRegisterFcmToken = ApiFn('callableRegisterFcmToken', domain: ApiDomain.notification, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableUnregisterFcmToken = ApiFn('callableUnregisterFcmToken', domain: ApiDomain.notification, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn createNotification = ApiFn('createNotification', domain: ApiDomain.notification, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableCloseSlots = ApiFn('callableCloseSlots', domain: ApiDomain.posting, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
@@ -281,8 +281,8 @@ abstract final class ApiFns {
   static const ApiFn callableCreateTO = ApiFn('callableCreateTO', domain: ApiDomain.posting, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableDeleteSlots = ApiFn('callableDeleteSlots', domain: ApiDomain.posting, kind: ApiKind.write, timeoutSec: 60);
-  /// 쓰기 · 20초
-  static const ApiFn callableDeleteTO = ApiFn('callableDeleteTO', domain: ApiDomain.posting, kind: ApiKind.write, timeoutSec: 20);
+  /// 쓰기 · 60초
+  static const ApiFn callableDeleteTO = ApiFn('callableDeleteTO', domain: ApiDomain.posting, kind: ApiKind.write, timeoutSec: 60);
   /// 읽기 · 30초 · 묶음 경유
   static const ApiFn callableGetAdminTOs = ApiFn('callableGetAdminTOs', domain: ApiDomain.posting, kind: ApiKind.read, timeoutSec: 30, bundle: ApiBundle.bundle);
   /// 읽기 · 15초 · 묶음 경유
@@ -295,16 +295,16 @@ abstract final class ApiFns {
   static const ApiFn callableGetTOsByBiz = ApiFn('callableGetTOsByBiz', domain: ApiDomain.posting, kind: ApiKind.read, timeoutSec: 30);
   /// 쓰기 · 60초
   static const ApiFn callableIncrementSlotPending = ApiFn('callableIncrementSlotPending', domain: ApiDomain.posting, kind: ApiKind.write, timeoutSec: 60);
-  /// 쓰기 · 20초
-  static const ApiFn callablePublishTO = ApiFn('callablePublishTO', domain: ApiDomain.posting, kind: ApiKind.write, timeoutSec: 20);
+  /// 쓰기 · 60초
+  static const ApiFn callablePublishTO = ApiFn('callablePublishTO', domain: ApiDomain.posting, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableRecalculateTOStats = ApiFn('callableRecalculateTOStats', domain: ApiDomain.posting, kind: ApiKind.write, timeoutSec: 60);
-  /// 쓰기 · 30초
-  static const ApiFn callableReopenSlots = ApiFn('callableReopenSlots', domain: ApiDomain.posting, kind: ApiKind.write, timeoutSec: 30);
+  /// 쓰기 · 60초
+  static const ApiFn callableReopenSlots = ApiFn('callableReopenSlots', domain: ApiDomain.posting, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableUpdateSlotWorkDetails = ApiFn('callableUpdateSlotWorkDetails', domain: ApiDomain.posting, kind: ApiKind.write, timeoutSec: 60);
-  /// 쓰기 · 20초
-  static const ApiFn callableUpdateTO = ApiFn('callableUpdateTO', domain: ApiDomain.posting, kind: ApiKind.write, timeoutSec: 20);
+  /// 쓰기 · 60초
+  static const ApiFn callableUpdateTO = ApiFn('callableUpdateTO', domain: ApiDomain.posting, kind: ApiKind.write, timeoutSec: 60);
   /// 읽기 · 30초 · 묶음 전용(개별 대체 없음 · 실패 시 앱 직접 읽기)
   static const ApiFn flexSlotsView = ApiFn('flexSlotsView', domain: ApiDomain.posting, kind: ApiKind.read, timeoutSec: 30, bundle: ApiBundle.only);
   /// 읽기 · 30초 · 묶음 전용(개별 대체 없음 · 실패 시 앱 직접 읽기)
@@ -313,12 +313,12 @@ abstract final class ApiFns {
   static const ApiFn callableBeginIdDocumentSubmission = ApiFn('callableBeginIdDocumentSubmission', domain: ApiDomain.profile, kind: ApiKind.write, timeoutSec: 60);
   /// 읽기 · 15초
   static const ApiFn callableCheckIdCardAccess = ApiFn('callableCheckIdCardAccess', domain: ApiDomain.profile, kind: ApiKind.read, timeoutSec: 15);
-  /// 쓰기 · 20초
-  static const ApiFn callableCheckIdCardAccessBatch = ApiFn('callableCheckIdCardAccessBatch', domain: ApiDomain.profile, kind: ApiKind.write, timeoutSec: 20);
-  /// 쓰기 · 20초
-  static const ApiFn callableCleanupApplicationData = ApiFn('callableCleanupApplicationData', domain: ApiDomain.profile, kind: ApiKind.write, timeoutSec: 20);
-  /// 쓰기 · 20초
-  static const ApiFn callableCreateIdCardAccessRequest = ApiFn('callableCreateIdCardAccessRequest', domain: ApiDomain.profile, kind: ApiKind.write, timeoutSec: 20);
+  /// 쓰기 · 60초
+  static const ApiFn callableCheckIdCardAccessBatch = ApiFn('callableCheckIdCardAccessBatch', domain: ApiDomain.profile, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableCleanupApplicationData = ApiFn('callableCleanupApplicationData', domain: ApiDomain.profile, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableCreateIdCardAccessRequest = ApiFn('callableCreateIdCardAccessRequest', domain: ApiDomain.profile, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 120초
   static const ApiFn callableDeleteAccountApplications = ApiFn('callableDeleteAccountApplications', domain: ApiDomain.profile, kind: ApiKind.write, timeoutSec: 120);
   /// 쓰기 · 300초
@@ -349,16 +349,16 @@ abstract final class ApiFns {
   static const ApiFn callableGetWithdrawBlockers = ApiFn('callableGetWithdrawBlockers', domain: ApiDomain.profile, kind: ApiKind.read, timeoutSec: 120);
   /// 읽기 · 60초
   static const ApiFn callableGetWorkerBasicProfile = ApiFn('callableGetWorkerBasicProfile', domain: ApiDomain.profile, kind: ApiKind.read, timeoutSec: 60);
-  /// 쓰기 · 15초
-  static const ApiFn callableMarkIdCardVerified = ApiFn('callableMarkIdCardVerified', domain: ApiDomain.profile, kind: ApiKind.write, timeoutSec: 15);
+  /// 쓰기 · 60초
+  static const ApiFn callableMarkIdCardVerified = ApiFn('callableMarkIdCardVerified', domain: ApiDomain.profile, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableMigrateUserWorkHours = ApiFn('callableMigrateUserWorkHours', domain: ApiDomain.profile, kind: ApiKind.write, timeoutSec: 60);
-  /// 쓰기 · 20초
-  static const ApiFn callableRegisterForeignIdDocument = ApiFn('callableRegisterForeignIdDocument', domain: ApiDomain.profile, kind: ApiKind.write, timeoutSec: 20);
-  /// 쓰기 · 20초
-  static const ApiFn callableRequestDocumentCorrection = ApiFn('callableRequestDocumentCorrection', domain: ApiDomain.profile, kind: ApiKind.write, timeoutSec: 20);
-  /// 쓰기 · 15초
-  static const ApiFn callableRespondIdCardAccessRequest = ApiFn('callableRespondIdCardAccessRequest', domain: ApiDomain.profile, kind: ApiKind.write, timeoutSec: 15);
+  /// 쓰기 · 60초
+  static const ApiFn callableRegisterForeignIdDocument = ApiFn('callableRegisterForeignIdDocument', domain: ApiDomain.profile, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableRequestDocumentCorrection = ApiFn('callableRequestDocumentCorrection', domain: ApiDomain.profile, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableRespondIdCardAccessRequest = ApiFn('callableRespondIdCardAccessRequest', domain: ApiDomain.profile, kind: ApiKind.write, timeoutSec: 60);
   /// 읽기 · 60초 · 묶음 전용(개별 대체 callableCheckIdCardAccessBatch)
   static const ApiFn idCardAccessBatchView = ApiFn('idCardAccessBatchView', domain: ApiDomain.profile, kind: ApiKind.read, timeoutSec: 60, bundle: ApiBundle.only, individualFn: 'callableCheckIdCardAccessBatch');
   /// 읽기 · 20초
@@ -373,20 +373,20 @@ abstract final class ApiFns {
   static const ApiFn callableGetReviewsForUser = ApiFn('callableGetReviewsForUser', domain: ApiDomain.stats, kind: ApiKind.read, timeoutSec: 15);
   /// 읽기 · 30초
   static const ApiFn callableGetWorkerReviewSummary = ApiFn('callableGetWorkerReviewSummary', domain: ApiDomain.stats, kind: ApiKind.read, timeoutSec: 30);
-  /// 쓰기 · 30초
-  static const ApiFn callableAdminDirectInterimSettlement = ApiFn('callableAdminDirectInterimSettlement', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 30);
-  /// 쓰기 · 30초
-  static const ApiFn callableApproveInterimSettlement = ApiFn('callableApproveInterimSettlement', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 30);
-  /// 쓰기 · 30초
-  static const ApiFn callableApprovePaymentChangeRequest = ApiFn('callableApprovePaymentChangeRequest', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 30);
-  /// 쓰기 · 30초
-  static const ApiFn callableCalculateAndConfirmWage = ApiFn('callableCalculateAndConfirmWage', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 30);
-  /// 쓰기 · 30초
-  static const ApiFn callableCancelApprovedInterimSettlement = ApiFn('callableCancelApprovedInterimSettlement', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 30);
+  /// 쓰기 · 60초
+  static const ApiFn callableAdminDirectInterimSettlement = ApiFn('callableAdminDirectInterimSettlement', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableApproveInterimSettlement = ApiFn('callableApproveInterimSettlement', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableApprovePaymentChangeRequest = ApiFn('callableApprovePaymentChangeRequest', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableCalculateAndConfirmWage = ApiFn('callableCalculateAndConfirmWage', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableCancelApprovedInterimSettlement = ApiFn('callableCancelApprovedInterimSettlement', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableCancelFinalConfirmation = ApiFn('callableCancelFinalConfirmation', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 60);
-  /// 쓰기 · 30초
-  static const ApiFn callableCancelTransfer = ApiFn('callableCancelTransfer', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 30);
+  /// 쓰기 · 60초
+  static const ApiFn callableCancelTransfer = ApiFn('callableCancelTransfer', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableConfirmFinalWage = ApiFn('callableConfirmFinalWage', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
@@ -429,14 +429,14 @@ abstract final class ApiFns {
   static const ApiFn callableRefreshWagePaymentSnapshot = ApiFn('callableRefreshWagePaymentSnapshot', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableRegisterTaxIdentity = ApiFn('callableRegisterTaxIdentity', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 60);
-  /// 쓰기 · 30초
-  static const ApiFn callableRejectInterimSettlement = ApiFn('callableRejectInterimSettlement', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 30);
-  /// 쓰기 · 30초
-  static const ApiFn callableRejectPaymentChangeRequest = ApiFn('callableRejectPaymentChangeRequest', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 30);
-  /// 쓰기 · 30초
-  static const ApiFn callableRepairPayrollSummaries = ApiFn('callableRepairPayrollSummaries', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 30);
-  /// 쓰기 · 30초
-  static const ApiFn callableRequestInterimSettlement = ApiFn('callableRequestInterimSettlement', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 30);
+  /// 쓰기 · 60초
+  static const ApiFn callableRejectInterimSettlement = ApiFn('callableRejectInterimSettlement', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableRejectPaymentChangeRequest = ApiFn('callableRejectPaymentChangeRequest', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableRepairPayrollSummaries = ApiFn('callableRepairPayrollSummaries', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 60);
+  /// 쓰기 · 60초
+  static const ApiFn callableRequestInterimSettlement = ApiFn('callableRequestInterimSettlement', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초
   static const ApiFn callableReviewPayrollBankDocument = ApiFn('callableReviewPayrollBankDocument', domain: ApiDomain.wage, kind: ApiKind.write, timeoutSec: 60);
   /// 쓰기 · 60초

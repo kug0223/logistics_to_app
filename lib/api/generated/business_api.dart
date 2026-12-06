@@ -10,7 +10,7 @@ class BusinessApi {
   const BusinessApi(this._t);
   final ApiTransport _t;
 
-  /// `callableAcceptInvitation` · 쓰기 · 20초
+  /// `callableAcceptInvitation` · 쓰기 · 60초
   Future<Map<String, dynamic>> acceptInvitation([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableAcceptInvitation, data, timeout: options.timeout);
 
@@ -57,7 +57,7 @@ class BusinessApi {
   Future<Map<String, dynamic>> getSentPendingInvitations([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableGetSentPendingInvitations, data, timeout: options.timeout);
 
-  /// `callableLeaveAsSubAdmin` · 쓰기 · 15초
+  /// `callableLeaveAsSubAdmin` · 쓰기 · 60초
   Future<Map<String, dynamic>> leaveAsSubAdmin([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableLeaveAsSubAdmin, data, timeout: options.timeout);
 
@@ -73,11 +73,11 @@ class BusinessApi {
   Future<Map<String, dynamic>> registerBusinessLicense([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableRegisterBusinessLicense, data, timeout: options.timeout);
 
-  /// `callableRemoveMember` · 쓰기 · 15초
+  /// `callableRemoveMember` · 쓰기 · 60초
   Future<Map<String, dynamic>> removeMember([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableRemoveMember, data, timeout: options.timeout);
 
-  /// `callableSetAdminTOLimit` · 쓰기 · 15초
+  /// `callableSetAdminTOLimit` · 쓰기 · 60초
   Future<Map<String, dynamic>> setAdminTOLimit([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableSetAdminTOLimit, data, timeout: options.timeout);
 

@@ -123,7 +123,8 @@ void main() {
       expect('status: "NO_SHOW",'.allMatches(rcBody.substring(0, gate)).length, 0,
           reason: 'dayOver 분기 밖 NO_SHOW 0');
       // 관리자 수동 경로는 미래 날짜를 skip한다.
-      expect(_flat(code).contains('if (workDateMs > todayKSTStartMs) { skippedSet.add(resolvedId); return undefined; }'),
+      // [12-06 FSM P11] 건너뜀 기록이 이유와 함께(skip(id, 이유)) — 미래 날짜 차단 자체는 그대로.
+      expect(_flat(code).contains('if (workDateMs > todayKSTStartMs) { skip(resolvedId, "before_judgeable"); return undefined; }'),
           true, reason: '[NS-02-FIX] 미래 NO_SHOW 선제 생성 차단이 사라졌다');
       // 자동 경로는 오늘 이전 근무일만 훑는다.
       //   [NOSHOW-ATOMICITY 2026-10-27] 창이 어제·그제 두 근무일이 됐다(06:00 뒤에 끝나는 야간 근무를

@@ -243,7 +243,10 @@ void main() {
       final a = h.indexOf('Widget _buildReadinessCard(');
       final card = h.substring(a, h.indexOf('\n  }\n', a));
       expect(card, contains('final hasRegion = user.homeRegion != null;'));
-      expect(card, contains('final hasId = user.hasIdDocument;'));
+      // [12-06 FSM P6 · 판정 FSM_policy_bundle_decision_1 P6] 반려·재등록 요청 신분증만 '완료'에서 뺀다(표시만 · gate 0).
+      //   급여 서류 검수 상태는 여전히 읽지 않는다(아래 목록).
+      expect(card, contains('final hasId = user.hasIdDocument && !idNeedsRedo;'));
+      expect(card, contains('final idNeedsRedo = user.idCardNeedsReupload;'));
       expect(card, contains('final hasWage = user.hasBankAccount && user.hasBankbookDocument;'));
       expect(card, contains('if (completed == 3) return const SizedBox.shrink();'));
       for (final f in ['bankVerificationStatus', 'bankbookMatchStatus', 'hasWageDocumentsReady']) {

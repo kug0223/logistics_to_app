@@ -932,6 +932,12 @@ extension _AttStatusRows on _AttendanceStatusDialogState {
     if (!mounted) return;
     setState(() => _isSeatReleasing = false);
 
+    // [12-06 FSM B4] 결과 모름 = 서버가 반납했을 수 있다 — 화면을 다시 읽고(오래된 정원 표시 0) 다음 단계는 열지 않는다.
+    if (success == null) {
+      _hasChanges = true;
+      unawaited(_loadData());
+      return;
+    }
     // §17: 실패 시 dialog 미오픈, 현재 화면에 남음
     if (!success) return;
 

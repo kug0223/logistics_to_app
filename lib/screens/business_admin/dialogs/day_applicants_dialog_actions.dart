@@ -441,9 +441,13 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
     try {
       final success = await _svc.releaseNoshowSeat(applicationId: app.id);
       if (!mounted) return;
-      if (success) {
+      if (success == true) {
         _hasChanges = true;
         ToastHelper.showSuccess('자리 비움 처리를 완료했어요');
+        await _load();
+      } else if (success == null) {
+        // [12-06 FSM B4] 결과 모름 — 서버가 반납했을 수 있으니 명단·정원을 다시 읽는다(성공 안내는 하지 않는다).
+        _hasChanges = true;
         await _load();
       }
     } catch (e) {

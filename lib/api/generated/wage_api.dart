@@ -10,23 +10,23 @@ class WageApi {
   const WageApi(this._t);
   final ApiTransport _t;
 
-  /// `callableAdminDirectInterimSettlement` · 쓰기 · 30초
+  /// `callableAdminDirectInterimSettlement` · 쓰기 · 60초
   Future<Map<String, dynamic>> adminDirectInterimSettlement([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableAdminDirectInterimSettlement, data, timeout: options.timeout);
 
-  /// `callableApproveInterimSettlement` · 쓰기 · 30초
+  /// `callableApproveInterimSettlement` · 쓰기 · 60초
   Future<Map<String, dynamic>> approveInterimSettlement([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableApproveInterimSettlement, data, timeout: options.timeout);
 
-  /// `callableApprovePaymentChangeRequest` · 쓰기 · 30초
+  /// `callableApprovePaymentChangeRequest` · 쓰기 · 60초
   Future<Map<String, dynamic>> approvePaymentChangeRequest([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableApprovePaymentChangeRequest, data, timeout: options.timeout);
 
-  /// `callableCalculateAndConfirmWage` · 쓰기 · 30초
+  /// `callableCalculateAndConfirmWage` · 쓰기 · 60초
   Future<Map<String, dynamic>> calculateAndConfirmWage([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableCalculateAndConfirmWage, data, timeout: options.timeout);
 
-  /// `callableCancelApprovedInterimSettlement` · 쓰기 · 30초
+  /// `callableCancelApprovedInterimSettlement` · 쓰기 · 60초
   Future<Map<String, dynamic>> cancelApprovedInterimSettlement([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableCancelApprovedInterimSettlement, data, timeout: options.timeout);
 
@@ -34,7 +34,7 @@ class WageApi {
   Future<Map<String, dynamic>> cancelFinalConfirmation([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableCancelFinalConfirmation, data, timeout: options.timeout);
 
-  /// `callableCancelTransfer` · 쓰기 · 30초
+  /// `callableCancelTransfer` · 쓰기 · 60초
   Future<Map<String, dynamic>> cancelTransfer([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableCancelTransfer, data, timeout: options.timeout);
 
@@ -128,19 +128,19 @@ class WageApi {
   Future<Map<String, dynamic>> registerTaxIdentity([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableRegisterTaxIdentity, data, timeout: options.timeout);
 
-  /// `callableRejectInterimSettlement` · 쓰기 · 30초
+  /// `callableRejectInterimSettlement` · 쓰기 · 60초
   Future<Map<String, dynamic>> rejectInterimSettlement([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableRejectInterimSettlement, data, timeout: options.timeout);
 
-  /// `callableRejectPaymentChangeRequest` · 쓰기 · 30초
+  /// `callableRejectPaymentChangeRequest` · 쓰기 · 60초
   Future<Map<String, dynamic>> rejectPaymentChangeRequest([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableRejectPaymentChangeRequest, data, timeout: options.timeout);
 
-  /// `callableRepairPayrollSummaries` · 쓰기 · 30초
+  /// `callableRepairPayrollSummaries` · 쓰기 · 60초
   Future<Map<String, dynamic>> repairPayrollSummaries([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableRepairPayrollSummaries, data, timeout: options.timeout);
 
-  /// `callableRequestInterimSettlement` · 쓰기 · 30초
+  /// `callableRequestInterimSettlement` · 쓰기 · 60초
   Future<Map<String, dynamic>> requestInterimSettlement([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableRequestInterimSettlement, data, timeout: options.timeout);
 

@@ -281,7 +281,9 @@ class _AllBusinessesScreenState extends State<AllBusinessesScreen>
     final confirmed = await DialogHelper.showConfirm(
       context,
       title: '사업장 재활성화',
-      message: TextLayout.keepWords('「${item.business.name}」을 재활성화하시겠습니까?\n재활성화 후 다시 공고를 등록할 수 있습니다.\n'
+      // [12-06 FSM P3] 승인 이력이 없으면 서버가 승인 대기로 돌린다 — 확인창도 같은 결과를 말한다(무조건 '공고 등록 가능' 약속 0).
+      message: TextLayout.keepWords('「${item.business.name}」을 재활성화하시겠습니까?\n'
+          '${item.business.hasApprovalHistory ? '재활성화 후 다시 공고를 등록할 수 있습니다.' : '승인 전에 비활성화된 사업장이라 재활성화하면 승인 대기로 돌아갑니다.'}\n'
           '비활성화 때 마감·취소된 공고와 근무는 되살아나지 않습니다.'),
       confirmText: '재활성화',
     );

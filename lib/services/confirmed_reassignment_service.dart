@@ -201,16 +201,19 @@ class ConfirmedReassignmentService {
   }
 
   /// 관리자 — 보낸 제안을 철회한다.
-  Future<bool> cancel(String proposalId) async {
+  /// [12-06 FSM B4] null = 결과 모름 — 근로자 decline 과 같은 뜻. 서버가 철회했을 수 있으니 화면이 다시 읽는다.
+  Future<bool?> cancel(String proposalId) async {
     GlobalLoadingController.show('제안을 철회하는 중...');
     try {
       await _call(ApiFns.callableCancelConfirmedReassignment, {'proposalId': proposalId});
       return true;
     } on FirebaseFunctionsException catch (e) {
       debugPrint('❌ cancel 실패: ${e.code} ${e.message}');
-      ToastHelper.showError(isOutcomeUnknown(e)
-          ? '철회 결과를 확인하지 못했어요 · 목록을 다시 열어 확인해 주세요'
-          : adminActionErrorMessage(e, fallback: '철회에 실패했습니다.'));
+      if (isOutcomeUnknown(e)) {
+        ToastHelper.showWarning('철회 결과를 확인하지 못했어요 · 목록을 다시 불러왔으니 상태를 확인해 주세요');
+        return null;
+      }
+      ToastHelper.showError(adminActionErrorMessage(e, fallback: '철회에 실패했습니다.'));
       return false;
     } finally {
       GlobalLoadingController.hide();

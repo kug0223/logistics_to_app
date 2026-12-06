@@ -487,6 +487,8 @@ export const callableApproveTermination = onCall(
           payload: {
             userId: t.uid,
             type: "terminationApproved",
+            // [12-06 FSM P7 N09] 양방향 type — 관리자 사본(screen fixedWorker)은 admin · 근로자는 personal.
+            category: t.data.screen === "fixedWorker" ? "admin" : "personal",
             title: "계약해지 완료",
             body: taBody,
             data: t.data,
@@ -630,6 +632,7 @@ export const callableApproveResignation = onCall(
             notificationId: `resignApproved_${applicationId}_${arJobRef.id}`,
             payload: {
               type: "resignApproved",
+              category: "personal", // [12-06 FSM P7 N09]
               userId: arUid,
               title: "퇴사 승인",
               body: `${(d.businessName as string) ?? ""}에서 퇴사 요청을 승인했습니다.${rdStr ? `\n퇴사일: ${rdStr}` : ""}`,
@@ -751,6 +754,7 @@ export const callableRejectTermination = onCall(
           payload: {
             userId: tjRequester,
             type: "terminationRejected",
+            category: adminRequested ? "admin" : "personal", // [12-06 FSM P7 N09] 양방향 type
             title: "계약해지 거절",
             body: `${(data.businessName as string) ?? ""}의 계약해지 요청이 거절되었습니다.${rejectReason ? `\n사유: ${rejectReason}` : ""}`,
             data: adminRequested ?
@@ -933,6 +937,7 @@ export const callableRequestResignation = onCall(
             payload: {
               userId: adminUid,
               type: "resignRequested",
+              category: "admin", // [12-06 FSM P7 N09]
               title: "퇴사 요청",
               body: `${resignWorkerName}님이 퇴사를 요청했습니다.\n사업장: ${businessName}\n퇴사 예정일: ${month}/${day}`,
               data: {applicationId, businessId, action: "resignDetail"},

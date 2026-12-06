@@ -327,6 +327,10 @@ class BusinessModel {
   /// 슈퍼관리자 또는 단독 관리자 탈퇴로 비활성화된 시각
   final DateTime? deactivatedAt;
 
+  /// [12-06 FSM P3] 승인 이력(서버 approvedAt 존재) — 읽기 전용. 재활성은 이 이력이 없으면 승인 대기로 돌아간다(서버 판정).
+  ///   toMap 에 쓰지 않는다(approvedAt 은 서버 전용 · rules 가 생성·수정 모두 차단).
+  final bool hasApprovalHistory;
+
   /// 소유자가 운영을 종료한 시각(callableArchiveOwnBusiness 전용).
   ///   읽기 전용 — toMap 에 넣지 않는다(클라이언트 쓰기 대상이 아니다).
   ///   재활성화 뒤에도 이력으로 남으므로 "지금 종료 상태"는 [isClosedByOwner] 로 본다.
@@ -420,6 +424,7 @@ class BusinessModel {
     this.wagePaymentDay,
     this.sealType = 'stamp',
     this.deactivatedAt,
+    this.hasApprovalHistory = false,
     this.archivedAt,
     this.attendanceRules,
     this.attendancePolicyConfirmation,
@@ -492,6 +497,7 @@ class BusinessModel {
       wagePaymentDay: (map['wagePaymentDay'] as num?)?.toInt(),
       sealType: map['sealType'] as String? ?? 'stamp',
       deactivatedAt: _parseTimestamp(map['deactivatedAt']),
+      hasApprovalHistory: map['approvedAt'] != null,
       archivedAt: _parseTimestamp(map['archivedAt']),
       attendanceRules: map['attendanceRules'] != null
           ? AttendanceRules.fromMap(
@@ -684,6 +690,7 @@ class BusinessModel {
       beaconMinor: beaconMinor ?? this.beaconMinor,
       beaconRssiThreshold: beaconRssiThreshold ?? this.beaconRssiThreshold,
       deactivatedAt: clearDeactivatedAt ? null : (deactivatedAt ?? this.deactivatedAt),
+      hasApprovalHistory: hasApprovalHistory,
       archivedAt: archivedAt,
       attendanceRules: attendanceRules ?? this.attendanceRules,
       attendancePolicyConfirmation:

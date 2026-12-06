@@ -426,7 +426,14 @@ service cloud.firestore {
                          //   MISSING 을 PRESENT 로 고치면 없는 사진이 다시 판정 근거가 된다.
                          'idCardObjectState', 'idCardObjectStateVersion', 'idCardObjectCheckedAt',
                          // [N3 · AUD-11 · 판정303r] FCM 토큰 소유는 서버(callableRegister/UnregisterFcmToken) 전용 — 운영 권한도 직접 쓰지 않는다. [J45 12-05: callableRegister 는 삭제된 함수 — 이 차단은 서버 전용 쓰기로 유지]
-                         'fcmTokens', 'fcmToken', 'fcmTokenUpdatedAt'
+                         'fcmTokens', 'fcmToken', 'fcmTokenUpdatedAt',
+                         // [FSM B1 12-06 · 판정 FSM_policy_bundle_decision_1 B-1] 날인·서명 = callableSaveSeal(본인 UID) 전용.
+                         //   계약 서명은 사업주 users.sealBase64 를 읽으므로 운영 권한이 타인 날인을 바꾸면 writer 우회가 된다.
+                         'sealBase64', 'signatureBase64',
+                         //   동의 projection 은 consentEvents 와 같은 거래로만(callableRecordTermsConsent) — 사건 없는 projection 0.
+                         'termsConsent', 'termsConsentAt',
+                         //   본인확인 근거(법적 타임스탬프·민감 필드) — CF 전용.
+                         'ci', 'ciHash', 'passVerifiedAt'
                        ]));
 
       // 본인 문서 수정 (role·isBlacklisted·subAdminBusinessIds·businessId·신뢰도 관련 필드 변경 차단)
@@ -813,6 +820,11 @@ service cloud.firestore {
                        // [R7-PAYROLL-POLICY.4] 생성 시 확인 증거를 심을 수 없다.
                        //   신규 사업장은 항상 미확인에서 시작한다.
                        !request.resource.data.keys().hasAny(['attendancePolicyConfirmation']) &&
+                       // [FSM B1 12-06 · 판정 B-1 확인3] 승인·운영 종료 이력은 서버 전용 — 생성 때 심을 수 없다.
+                       //   재활성(callableManageBusiness)은 approvedAt 을 '승인 이력'으로 믿는다.
+                       !request.resource.data.keys().hasAny(['approvedAt', 'approvedBy',
+                         'deactivatedAt', 'deactivatedBy', 'reactivatedAt', 'reactivatedBy',
+                         'archivedAt', 'archivedBy', 'archiveReason', 'archiveCascade', 'archiveCascadeRuns']) &&
                        // [HIGH-B1] rating/reviewCount: CF updateBusinessReviewStats Admin SDK 전용
                        //   CREATE 시 허위 평점 초기값 설정으로 구직자 기만 차단
                        request.resource.data.get('rating', 0) == 0 &&
@@ -842,6 +854,8 @@ service cloud.firestore {
                     //   callableConfirmAttendancePolicy CF 전용.
                     !request.resource.data.diff(resource.data).affectedKeys()
                       .hasAny(['isApproved', 'approvedBy', 'deactivatedBy', 'reactivatedBy',
+                               // [FSM B1 12-06] 승인 이력 시각도 슈퍼관리자 포함 CF 전용(재활성 판정 근거).
+                               'approvedAt', 'reactivatedAt',
                                'attendancePolicyConfirmation',
                                'deactivatedAt', 'archivedAt', 'archivedBy', 'archiveReason',
                                'archiveCascade', 'archiveCascadeRuns']) &&
@@ -2501,12 +2515,15 @@ service cloud.firestore {
                        //   subAdminBusinessIds 를 붙였다(만료돼 관리자 목록에서 사라진 초대도).
                        request.resource.data.status == 'rejected' &&
                        request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(['status', 'respondedAt'])) ||
+                         .hasOnly(['status', 'respondedAt']) &&
+                       // [FSM B2 12-06 · 판정 B-2] 응답 시각 = 서버 시각(앱은 serverTimestamp 를 보낸다 · 임의 시각 0).
+                       request.resource.data.get('respondedAt', null) == request.time) ||
                       (isAdminOf(resource.data.businessId) &&
                        resource.data.status == 'pending' &&
                        request.resource.data.status == 'cancelled' &&
                        request.resource.data.diff(resource.data).affectedKeys()
-                         .hasOnly(['status', 'canceledAt'])) ||
+                         .hasOnly(['status', 'canceledAt']) &&
+                       request.resource.data.get('canceledAt', null) == request.time) ||
                       isSuperAdmin()
                     ));
 

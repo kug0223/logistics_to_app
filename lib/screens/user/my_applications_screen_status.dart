@@ -100,6 +100,12 @@ extension _MyApplicationsStatus on _MyApplicationsScreenState {
     final resignStatus      = app.resignStatus;
     final terminationStatus = app.terminationStatus;
     if (resignStatus == null && terminationStatus == null) {
+      // [12-06 FSM P4 · 판정 FSM_policy_bundle_decision_1 P4] 기간이 끝났는데 연장·종료가 정해지지 않은 관계 —
+      //   관계는 아직 정리되지 않았다(퇴사 신청·확정 미지급분 정산은 그대로 열려 있다). 그 사실을 말한다.
+      if (renewalDecisionStateOf(app, _now()) == RenewalDecisionState.expired) {
+        return _longTermBanner(Icons.event_busy_outlined, AppColors.infoDark, AppColors.infoBg,
+            '계약 기간이 끝났어요 · 연장 여부를 사업장이 정하는 중이에요');
+      }
       return const SizedBox.shrink();
     }
 

@@ -10,7 +10,7 @@ class ContractApi {
   const ContractApi(this._t);
   final ApiTransport _t;
 
-  /// `callableAcceptRenewalProposal` · 쓰기 · 30초
+  /// `callableAcceptRenewalProposal` · 쓰기 · 60초
   Future<Map<String, dynamic>> acceptRenewalProposal([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableAcceptRenewalProposal, data, timeout: options.timeout);
 
@@ -30,15 +30,15 @@ class ContractApi {
   Future<Map<String, dynamic>> cancelTermination([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableCancelTermination, data, timeout: options.timeout);
 
-  /// `callableCreateRenewalProposal` · 쓰기 · 30초
+  /// `callableCreateRenewalProposal` · 쓰기 · 60초
   Future<Map<String, dynamic>> createRenewalProposal([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableCreateRenewalProposal, data, timeout: options.timeout);
 
-  /// `callableDeclineRenewalProposal` · 쓰기 · 30초
+  /// `callableDeclineRenewalProposal` · 쓰기 · 60초
   Future<Map<String, dynamic>> declineRenewalProposal([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableDeclineRenewalProposal, data, timeout: options.timeout);
 
-  /// `callableFinalizeEmployerSignature` · 쓰기 · 30초
+  /// `callableFinalizeEmployerSignature` · 쓰기 · 60초
   Future<Map<String, dynamic>> finalizeEmployerSignature([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableFinalizeEmployerSignature, data, timeout: options.timeout);
 
@@ -113,7 +113,7 @@ class ContractApi {
   Future<Map<String, dynamic>> voidApplicationContracts([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableVoidApplicationContracts, data, timeout: options.timeout);
 
-  /// `callableVoidContractWithApplications` · 쓰기 · 30초
+  /// `callableVoidContractWithApplications` · 쓰기 · 60초
   Future<Map<String, dynamic>> voidContractWithApplications([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableVoidContractWithApplications, data, timeout: options.timeout);
 

@@ -586,9 +586,11 @@ void main() {
     });
 
     test('12-e deep link 가 제안 화면으로 간다', () {
-      final scr = _codeOf(_src('lib/screens/common/notification_screen.dart'));
+      // [12-06 FSM P7 N08] 알림함·푸시 공통 근로자 목적지 판정으로 옮김 — 같은 deep link(proposalId → 제안 화면).
+      final scr = _codeOf(_src('lib/screens/user/worker_notification_destination.dart'));
       expect(scr, contains('RenewalProposalScreen('));
-      expect(scr, contains("notification.data?['proposalId']"));
+      expect(scr, contains("data?['proposalId']"));
+      expect(_codeOf(_src('lib/screens/common/notification_screen.dart')), contains('_openWorkerNotificationDestination('));
     });
   });
 

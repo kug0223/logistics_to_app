@@ -9,15 +9,15 @@ class NotificationApi {
   const NotificationApi(this._t);
   final ApiTransport _t;
 
-  /// `callableRegisterFcmToken` · 쓰기 · 10초
+  /// `callableRegisterFcmToken` · 쓰기 · 60초
   Future<Map<String, dynamic>> registerFcmToken([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableRegisterFcmToken, data, timeout: options.timeout);
 
-  /// `callableUnregisterFcmToken` · 쓰기 · 10초
+  /// `callableUnregisterFcmToken` · 쓰기 · 60초
   Future<Map<String, dynamic>> unregisterFcmToken([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableUnregisterFcmToken, data, timeout: options.timeout);
 
-  /// `createNotification` · 쓰기 · 10초
+  /// `createNotification` · 쓰기 · 60초
   Future<Map<String, dynamic>> createNotification([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.createNotification, data, timeout: options.timeout);
 }

@@ -1,6 +1,7 @@
 import '../../utils/server_reject_codes.dart' show actionErrorMessage, adminActionErrorMessage;
 import 'package:flutter/material.dart';
 import 'my_applications_reads.dart';
+import 'tab_revisit_watch.dart';
 import 'dart:async' show unawaited;
 import 'package:provider/provider.dart';
 
@@ -59,6 +60,8 @@ import '../../presentation/presentation.dart';
 import '../../api/alfit_api.dart';
 import 'user_tab_scope.dart';
 import '../../utils/resign_auto_approval.dart';
+
+import '../../utils/renewal_decision_state.dart' show RenewalDecisionState, renewalDecisionStateOf;
 
 part 'my_applications_screen_cards.dart';
 part 'my_applications_screen_context.dart';
@@ -306,9 +309,29 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
   /// [impl_27b · L48 같은 꼴] 변경 제안 읽기 차례 — 늦게 끝난 옛 목록이 응답 뒤 새 목록을 덮지 않게.
   int _proposalsGen = 0;
 
+  // [12-06 FSM 실기기 O1] 다른 탭·상세에서 지원·취소·재지원하면 이 목록이 낡은 채 남았다(당겨서 새로고침해야 맞음).
+  //   일자리 탭과 같은 공용 감시(TabRevisitWatch) — 다시 보일 때 내 지원 캐시 세대가 읽은 뒤 바뀌었으면 다시 읽는다.
+  //   숨은 동안 network 0 · 세대가 같으면 읽기 0.
+  late final TabRevisitWatch _revisit = TabRevisitWatch(onRevisit: _onRevisit);
+  int? _appsRevAtLoad;
+
+  void _onRevisit() {
+    if (!mounted || _fetchInProgress) return;
+    final uid = Provider.of<UserProvider>(context, listen: false).currentUser?.uid;
+    if (uid == null) return;
+    if (_firestoreService.myApplicationsGenerationOf(uid) != _appsRevAtLoad) unawaited(_loadApplications());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _revisit.updateFrom(context);
+  }
+
   @override
   void initState() {
     super.initState();
+    _revisit.attach();
     // 구 initialTabIndex(최대 6) → 새 그룹 인덱스(최대 4)로 clamp
     _selectedGroupIdx = widget.initialTabIndex.clamp(0, _UiGroup.values.length - 1);
     _scrollController.addListener(_onScroll);
@@ -376,6 +399,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
     // [F317-INVALIDATION] 떠난 화면이 미리 받아 둔(받는 중인) 지원·근태 응답을 남기지 않는다 —
     //   첫 페이지를 기다리던 loader 가 늦게 깨어나 옛 슬롯을 소비·캐시 저장하는 경로를 끊는다.
     _firstEntryPrefetch?.release();
+    _revisit.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -414,6 +438,10 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
       });
       return;
     }
+    // [12-06 FSM 소급 C5] 시작 때 세대를 기록하되, 읽기가 실패하면 이전 값으로 되돌린다 — 실패한 자동 재조회가
+    //   세대를 소비해 다음 재방문의 자동 재시도가 사라지지 않게(성공 경로 변경 0).
+    final revBeforeLoad = _appsRevAtLoad;
+    _appsRevAtLoad = _firestoreService.myApplicationsGenerationOf(uid);
 
     // [DU554] 받은 목록이 있으면 비우기 전에 떠 둔다(비우는 Map/Set 은 사본) — 다시 읽기가 실패하면 되돌린다.
     //   최초 · 이전 0건 · 이전 실패(목록 빈 채)면 떠 두지 않는다 → DU547 실패 본문(지원 없음 · 성공 0건으로 보이지 않게).
@@ -537,6 +565,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
       }
     } catch (e) {
       debugPrint('❌ 지원 내역 로드 실패: $e');
+      _appsRevAtLoad = revBeforeLoad;
       if (mounted) {
         // [DU547] 실패는 본문 안내(지원 내역을 불러오지 못했어요 + 다시 시도)가 남아서 말한다 — 같은 뜻의 토스트는 띄우지 않고
         //   원인 안내(네트워크 · 권한 · 시간 초과 등)만 이전처럼 토스트로 둔다.

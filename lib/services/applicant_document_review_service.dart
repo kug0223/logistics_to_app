@@ -1,4 +1,4 @@
-import '../utils/server_reject_codes.dart' show adminActionErrorMessage;
+import '../utils/server_reject_codes.dart' show adminActionErrorMessage, adminActionFailureMessage;
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 
@@ -101,7 +101,7 @@ class ApplicantDocumentReviewService {
       return true;
     } on FirebaseFunctionsException catch (e) {
       debugPrint('❌ review 실패: ${e.code} ${e.message}');
-      ToastHelper.showError(adminActionErrorMessage(e, fallback: '처리에 실패했습니다.'));
+      ToastHelper.showError(adminActionFailureMessage(e, fallback: '처리하지 못했어요'));
       return false;
     } finally {
       GlobalLoadingController.hide();
@@ -130,7 +130,7 @@ class ApplicantDocumentReviewService {
       return true;
     } on FirebaseFunctionsException catch (e) {
       debugPrint('❌ requestCorrection 실패: ${e.code} ${e.message}');
-      ToastHelper.showError(adminActionErrorMessage(e, fallback: '요청에 실패했습니다.'));
+      ToastHelper.showError(adminActionFailureMessage(e, fallback: '요청을 보내지 못했어요'));
       return false;
     } finally {
       GlobalLoadingController.hide();

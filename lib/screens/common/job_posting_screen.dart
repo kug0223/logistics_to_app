@@ -462,7 +462,7 @@ class _JobPostingScreenState extends State<JobPostingScreen> {
     if (to.isManualClosed ||
         to.status == TOStatus.closed ||
         to.status == TOStatus.expired ||
-        (to.isContractType && (to.isPostingExpired || to.isDeadlinePassed))) {
+        (to.isContractType && (to.isPostingExpired || to.isDeadlinePassed || to.isStartWindowExhausted))) {
       return false;
     }
     if (_slot?.isEffectivelyClosed == true && _slot?.isFull != true) return false;
@@ -492,7 +492,8 @@ class _JobPostingScreenState extends State<JobPostingScreen> {
       if (FormatHelper.toKstDate(d)
           .isBefore(FormatHelper.toKstDate(today))) { return true; }
     }
-    if (_to!.isContractType && (_to!.isDeadlinePassed || _to!.isPostingExpired)) return true;
+    // [12-06 FSM 소급 D1] 시작 가능 기간이 끝나 고를 시작일 0일 = 모집 종료(목록·카드·시트와 같은 판정).
+    if (_to!.isContractType && (_to!.isDeadlinePassed || _to!.isPostingExpired || _to!.isStartWindowExhausted)) return true;
     return false;
   }
 

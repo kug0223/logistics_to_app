@@ -253,7 +253,7 @@ Future<void> _run(_Case c) async {
   // 보낸 값 — 이 셀이 이름 · 금액 · 기간 payload 를 바꾸지 않았다(X4 · X7 분리)
   expect(call['functionName'], _fn);
   expect(call['region'], _region);
-  expect(call['timeout'], 30000);
+  expect(call['timeout'], 60000); // [12-06 FSM B3] 쓰기 한도 = 서버 처리 창(기본 60초)
   expect(params, equals(_wantParams), reason: 'X1A-${c.id} 보낸 값 그대로');
   expect(params.containsKey('workerName') || params.containsKey('businessName'), isFalse, reason: 'X1A-${c.id} 이름 전송 추가 0(X4 분리)');
   // 결과 — 모드별 고정 기대

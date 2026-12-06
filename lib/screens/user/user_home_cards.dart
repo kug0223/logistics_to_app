@@ -683,7 +683,9 @@ extension _UserHomeCards on _UserHomeScreenState {
     // ⓪ 일할 지역: 가입 때 묻지 않는다(지역 gate 제거). 없으면 일자리는 전체 지역으로 보인다.
     final hasRegion = user.homeRegion != null;
     // ① 신분 확인: 신분증 이미지 등록 여부 (idCardImagePath 신규 flow + idCardImageUrl legacy 양쪽 허용)
-    final hasId = user.hasIdDocument;
+    // [12-06 FSM P6] 반려·재등록 요청된 신분증은 '완료'가 아니다(표시만 · 지원 gate 는 서버 그대로).
+    final idNeedsRedo = user.idCardNeedsReupload;
+    final hasId = user.hasIdDocument && !idNeedsRedo;
     // ② 급여정보: 계좌 3필드 + 통장사본 등록 여부 (presence only)
     final hasWage = user.hasBankAccount && user.hasBankbookDocument;
 
@@ -712,8 +714,8 @@ extension _UserHomeCards on _UserHomeScreenState {
           ),
           StartReadinessItem(
             icon: Icons.badge_outlined,
-            title: idTitle,
-            subtitle: '지원하기 전에 한 번 등록해요',
+            title: idNeedsRedo ? '신분증 다시 등록' : idTitle,
+            subtitle: idNeedsRedo ? '다시 등록해 달라는 요청이 있어요' : '지원하기 전에 한 번 등록해요',
             done: hasId,
             onTap: openDocuments,
           ),

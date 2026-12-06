@@ -30,7 +30,7 @@ class PostingApi {
   Future<Map<String, dynamic>> deleteSlots([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableDeleteSlots, data, timeout: options.timeout);
 
-  /// `callableDeleteTO` · 쓰기 · 20초
+  /// `callableDeleteTO` · 쓰기 · 60초
   Future<Map<String, dynamic>> deleteTO([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableDeleteTO, data, timeout: options.timeout);
 
@@ -67,7 +67,7 @@ class PostingApi {
   Future<Map<String, dynamic>> incrementSlotPending([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableIncrementSlotPending, data, timeout: options.timeout);
 
-  /// `callablePublishTO` · 쓰기 · 20초
+  /// `callablePublishTO` · 쓰기 · 60초
   Future<Map<String, dynamic>> publishTO([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callablePublishTO, data, timeout: options.timeout);
 
@@ -75,7 +75,7 @@ class PostingApi {
   Future<Map<String, dynamic>> recalculateTOStats([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableRecalculateTOStats, data, timeout: options.timeout);
 
-  /// `callableReopenSlots` · 쓰기 · 30초
+  /// `callableReopenSlots` · 쓰기 · 60초
   Future<Map<String, dynamic>> reopenSlots([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableReopenSlots, data, timeout: options.timeout);
 
@@ -83,7 +83,7 @@ class PostingApi {
   Future<Map<String, dynamic>> updateSlotWorkDetails([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableUpdateSlotWorkDetails, data, timeout: options.timeout);
 
-  /// `callableUpdateTO` · 쓰기 · 20초
+  /// `callableUpdateTO` · 쓰기 · 60초
   Future<Map<String, dynamic>> updateTO([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableUpdateTO, data, timeout: options.timeout);
 

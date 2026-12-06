@@ -15,6 +15,7 @@ import '../screens/common/notification_screen.dart';
 import '../screens/contract/contract_sign_screen.dart';
 import '../screens/user/my_applications_screen.dart';
 import '../screens/user/interim_settlement_result_destination.dart';
+import '../screens/user/worker_notification_destination.dart'; // [12-06 FSM P7] 알림함과 같은 근로자 목적지 판정
 import '../screens/common/document_management_screen.dart';
 import '../screens/user/my_schedule_screen.dart';
 import '../screens/user/user_contracts_screen.dart';
@@ -617,6 +618,23 @@ class FCMService {
       _navigateToNotificationScreen(autoDispatchPayload: data);
       return;
     }
+    // [12-06 FSM P7 N08·N10] 근로자 수신 알림은 알림함 탭과 같은 판정(type 기준 · screen 보다 먼저) —
+    //   예전엔 연장 제안·확정 근무 변경 제안이 알림 목록으로, 중간정산 이체 완료는 수입 현황(알림함은 일정)으로 갈렸다.
+    final workerDest = workerNotificationDestinationOf(rawType, data);
+    if (workerDest != null) {
+      final ctx = _navigatorKey?.currentContext;
+      if (ctx != null) {
+        openWorkerNotificationDestination(
+          ctx,
+          destination: workerDest,
+          type: rawType,
+          data: data,
+          uid: _currentUserId,
+          push: (builder, key) async => _pushFcmScreen(destinationKey: key, builder: builder),
+        );
+        return;
+      }
+    }
     // screen 필드 우선, 없으면 type 폴백 (일부 알림은 screen 없이 type만 포함)
     final screen = (data['screen'] as String?) ?? (data['type'] as String?);
     // BUG-5 수정: 다중 사업장 서브어드민이 알림 탭 시 올바른 사업장으로 이동하도록 businessId 추출
@@ -719,7 +737,7 @@ class FCMService {
       //   인앱 dispatcher와 **같은 focusApplicationId**를 넘긴다.
       case 'workReassignmentOffered':
         _pushFcmScreen(
-          destinationKey: 'my_applications',
+          destinationKey: notificationFocusKey('my_applications', data['applicationId']?.toString()),
           builder: (_) => MyApplicationsScreen(
             focusApplicationId: data['applicationId']?.toString(),
           ),
@@ -756,7 +774,7 @@ class FCMService {
         // [CROSS-DOMAIN-R5.1G.1] 인앱과 같은 목적지·같은 identity를 쓴다.
         //   같은 payload가 두 경로에서 다른 화면을 열면 안 된다.
         _pushFcmScreen(
-          destinationKey: 'my_applications',
+          destinationKey: notificationFocusKey('my_applications', data['applicationId'] as String?),
           builder: (_) => MyApplicationsScreen(
             focusApplicationId: data['applicationId'] as String?,
           ),

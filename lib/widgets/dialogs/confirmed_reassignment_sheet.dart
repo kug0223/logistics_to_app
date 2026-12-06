@@ -56,7 +56,8 @@ class ConfirmedReassignmentSheet {
   }
 
   /// 관리자 — 보낸 제안을 철회한다.
-  static Future<bool> confirmCancel(
+  /// true = 철회됨 · false = 닫음/거절 · null = 결과 모름(호출부가 다시 읽는다).
+  static Future<bool?> confirmCancel(
     BuildContext context,
     ConfirmedReassignmentProposal p,
   ) async {

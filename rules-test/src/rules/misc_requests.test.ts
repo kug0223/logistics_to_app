@@ -172,9 +172,30 @@ describe('MEMBER_INVITATIONS: 초대장 접근 제어', () => {
     await assertSucceeds(
       updateDoc(doc(db, 'member_invitations', 'inv-reject'), {
         status: 'rejected',
-        respondedAt: '2024-01-15T10:00:00Z',
+        respondedAt: serverTimestamp(),
       }),
     );
+  });
+
+  // [FSM B2 12-06] 응답·취소 시각은 서버 시각만 — 임의 시각(과거·미래)을 적을 수 없다.
+  test('INV-UPDATE-01c ❌ 거절 시각을 클라이언트 임의 값으로 적으면 차단', async () => {
+    await seedDoc(env, 'member_invitations', 'inv-reject-time', {
+      targetUid: IDS.user, invitedBy: IDS.admin, businessId: IDS.business, status: 'pending',
+    });
+    const db = getAuth(env, IDS.user);
+    await assertFails(updateDoc(doc(db, 'member_invitations', 'inv-reject-time'), {
+      status: 'rejected', respondedAt: '2024-01-15T10:00:00Z',
+    }));
+  });
+
+  test('INV-UPDATE-03b ❌ 관리자 취소 시각도 서버 시각만', async () => {
+    await seedDoc(env, 'member_invitations', 'inv-cancel-time', {
+      targetUid: IDS.user2, invitedBy: IDS.admin, businessId: IDS.business, status: 'pending',
+    });
+    const db = getAuth(env, IDS.admin, { businessId: IDS.business });
+    await assertFails(updateDoc(doc(db, 'member_invitations', 'inv-cancel-time'), {
+      status: 'cancelled', canceledAt: '2024-01-15T10:00:00Z',
+    }));
   });
 
   test('INV-UPDATE-02 accepted 상태에서 rejected로 재변경 차단 (SEC-FIX)', async () => {
@@ -197,7 +218,7 @@ describe('MEMBER_INVITATIONS: 초대장 접근 제어', () => {
     await assertSucceeds(
       updateDoc(doc(db, 'member_invitations', 'inv-cancel'), {
         status: 'cancelled',
-        canceledAt: '2024-01-15T10:00:00Z',
+        canceledAt: serverTimestamp(),
       }),
     );
   });

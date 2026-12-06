@@ -569,6 +569,9 @@ export const callableBatchSetNoShow = onCall(
 
     const now = admin.firestore.FieldValue.serverTimestamp();
     const skippedSet = new Set<string>();
+    // [12-06 FSM P11 · 판정 FSM_policy_bundle_decision_1 P11] 건너뛴 이유(추가 필드 skippedReasons) — 앱이 이유를 추측하지 않게.
+    const skippedReasons: Record<string, string> = {};
+    const skip = (id: string, why: string): void => { skippedSet.add(id); skippedReasons[id] = why; };
     // [판정294 F294-NOSHOW-01] 결과는 resolvedId(근태 id) 하나에 하나 — 처리(processed)와 건너뜀(skipped)이 겹치지 않는다.
     const processedSet = new Set<string>();
     // [판정294] 같은 근태(resolvedId)를 가리키는 항목이 여럿이면:
@@ -610,7 +613,7 @@ export const callableBatchSetNoShow = onCall(
       // [NS-02-FIX] 미래 날짜 NO_SHOW 선제 생성 차단 — 오늘 KST 00:00 이후 날짜 skip
       const todayKSTStartMs = kstDayStartMs(Date.now());
       if (workDateMs > todayKSTStartMs) {
-        skippedSet.add(resolvedId);
+        skip(resolvedId, "before_judgeable");
         return undefined;
       }
 
@@ -651,7 +654,7 @@ export const callableBatchSetNoShow = onCall(
           console.warn("[batchSetNoShow] 시작 시각 확인 실패:", gateErr);
         }
         if (gateFrom == null || Date.now() < gateFrom) {
-          skippedSet.add(resolvedId);
+          skip(resolvedId, gateFrom == null ? "start_unknown" : "before_judgeable");
           console.warn("[batchSetNoShow] 미출근 확정 불가:", JSON.stringify({
             event: gateFrom == null ?
               "noShowStartTimeUnknown" : "noShowBeforeJudgeable",
@@ -668,21 +671,22 @@ export const callableBatchSetNoShow = onCall(
       }
 
       // [판정294] 거래 재시도마다 이 시도의 결과만 남긴다(예전: 앞 시도의 건너뜀이 성공 시도 뒤에도 남았다).
-      let txSkip = false;
+      let txSkip: string | false = false;
       try {
         await db.runTransaction(async (tx) => {
           txSkip = false;
           const snap = await tx.get(ref);
           // [NS-01-FIX] calculated/confirmed 임금 0원 덮어쓰기 차단 — transferred·confirmed·calculated는 보호
+          // [12-06 FSM P11] 보호 대상 중 이미 노쇼인 근태 = 멱등 — '급여 보호'와 구별해 이유만 돌려준다(건너뛰는 조건은 그대로).
           if (snap.exists && ["transferred", "confirmed", "calculated"].includes(snap.data()!.wageStatus as string)) {
-            txSkip = true;
+            txSkip = snap.data()!.status === "NO_SHOW" ? "already_no_show" : "wage_locked";
             return;
           }
           // [CF-MED-3-FIX] 이미 출근 기록(checkIn)이 있는 문서를 NO_SHOW로 오염 방지
           // merge:true 사용 시 checkIn/checkOut/workHours가 남아있는 채로 status:NO_SHOW/wageStatus:confirmed 모순 문서 생성 가능
           // [NO_SHOW-FIX] attendanceId 경로도 동일 가드 적용 — 명시적 ID 전달 시에도 실제 checkIn 존재 여부 확인
           if (snap.exists && snap.data()!.checkIn != null) {
-            txSkip = true;
+            txSkip = "checked_in";
             return;
           }
 
@@ -693,11 +697,11 @@ export const callableBatchSetNoShow = onCall(
           if (!attendanceId) {
             const appSnap = await tx.get(db.collection("applications").doc(applicationId));
             if (!appSnap.exists || appSnap.data()!.uid !== userId) {
-              txSkip = true;
+              txSkip = "not_eligible";
               return;
             }
             if (appSnap.data()!.businessId !== businessId) {
-              txSkip = true;
+              txSkip = "not_eligible";
               return;
             }
             // [5A.1-P1-WF-05] wrong-date guard: Application canonical 근무일과 비교
@@ -705,7 +709,7 @@ export const callableBatchSetNoShow = onCall(
             const nsWorkCtx = await _resolveAttendanceWorkContext(workDateMs, appSnap.data()!, db);
             if (!nsWorkCtx.valid) {
               console.warn(`노쇼 처리 건너뜀 — 유효하지 않은 근무 컨텍스트 (${applicationId}): ${nsWorkCtx.reason}`);
-              txSkip = true;
+              txSkip = "not_eligible";
               return;
             }
           }
@@ -714,7 +718,7 @@ export const callableBatchSetNoShow = onCall(
             // [H-01 수정 2026-07-14] businessId 교차검증 — attendanceId 경로에서 타 사업장 레코드 접근 차단
             // 호출자가 bizA 관리자여도 bizB의 attendanceId를 알면 해당 레코드 finalWage를 0으로 덮어쓸 수 있었음
             if (!snap.exists || snap.data()!.businessId !== businessId) {
-              txSkip = true;
+              txSkip = "not_eligible";
               return;
             }
             // [9868 · SERVER-MERGE-1 §3차] 근태 id 경로도 근무일 판정 — 장기 비근무일(휴무·퇴사 뒤·요일 밖)·단기 휴무일에는
@@ -724,7 +728,7 @@ export const callableBatchSetNoShow = onCall(
               const idWorkDate = snap.data()!.workDate as admin.firestore.Timestamp | undefined;
               const idAppSnap = idAppId ? await tx.get(db.collection("applications").doc(idAppId)) : null;
               if (!idAppSnap || !idAppSnap.exists || !idWorkDate) {
-                txSkip = true;
+                txSkip = "not_eligible";
                 return;
               }
               const idApp = idAppSnap.data()!;
@@ -732,17 +736,17 @@ export const callableBatchSetNoShow = onCall(
               // [AUD-1 A10] 판정 시각 gate 를 **저장된** workDate·지원서로 다시 계산한다(거래 안). 예전: 위 gate 는 클라
               //   workDateMs 로 계산돼, 오늘(시작 전) 근태 id + workDateMs=어제를 보내면 시작 전 노쇼 0원이 됐다.
               //   클라 applicationId 가 있으면 저장값과 같아야 한다.
-              if (applicationId && applicationId !== idAppId) { txSkip = true; return; }
+              if (applicationId && applicationId !== idAppId) { txSkip = "not_eligible"; return; }
               // [N7S · D296-ATT-01] 요청 근무일과 문서 근무일이 다르면 건너뛴다(오늘 행 조작이 다른 날 근태에 닿지 않게).
-              if (srvKstDateNum(new Date(workDateMs)) !== srvKstDateNum(idDay)) { txSkip = true; return; }
+              if (srvKstDateNum(new Date(workDateMs)) !== srvKstDateNum(idDay)) { txSkip = "not_eligible"; return; }
               {
-                if (idWorkDate.toMillis() > kstDayStartMs(Date.now())) { txSkip = true; return; }
+                if (idWorkDate.toMillis() > kstDayStartMs(Date.now())) { txSkip = "before_judgeable"; return; }
                 const sStart = await srvResolveShiftStartMs(idApp, idWorkDate.toMillis());
                 const sFrom = sStart == null ? null : srvNoShowJudgeableFromMs(sStart,
                   srvEffectiveAttendanceRules(idApp, nsBizData) as Record<string, unknown>);
                 if (sFrom == null || Date.now() < sFrom) {
                   console.warn(`[batchSetNoShow] 미출근 확정 불가(근태 id 경로 · 저장 근무일 기준): ${resolvedId}`);
-                  txSkip = true;
+                  txSkip = "before_judgeable";
                   return;
                 }
               }
@@ -752,7 +756,7 @@ export const callableBatchSetNoShow = onCall(
                   srvKstDateNum(t.toDate()) === srvKstDateNum(idDay)) ? "leave_date" : null);
               if (idReason) {
                 console.warn(`노쇼 처리 건너뜀 — 근무일 아님(근태 id 경로, ${resolvedId}): ${idReason}`);
-                txSkip = true;
+                txSkip = "not_work_day";
                 return;
               }
             }
@@ -788,17 +792,19 @@ export const callableBatchSetNoShow = onCall(
             }, {merge: true});
           }
         });
-        if (txSkip) skippedSet.add(resolvedId);
+        if (txSkip) skip(resolvedId, txSkip);
         else processedSet.add(resolvedId);
       } catch (e) {
-        skippedSet.add(resolvedId);
+        skip(resolvedId, "error");
       }
         }) // chunk.map async entry
       ); // Promise.allSettled
     } // for ci chunk loop
 
     const skipped = Array.from(skippedSet).filter((id) => !processedSet.has(id));
-    return {success: true, processed: processedSet.size, skipped};
+    const reasons: Record<string, string> = {};
+    for (const id of skipped) reasons[id] = skippedReasons[id] ?? "error";
+    return {success: true, processed: processedSet.size, skipped, skippedReasons: reasons};
   }
 );
 
@@ -1079,20 +1085,24 @@ export const callableBatchCancelNoShow = onCall(
     //   · processed/skipped 는 거래 재시도마다 새로 만들고 서로 겹치지 않는다(합 = 고유 입력 수).
     let cnProcessed: string[] = [];
     let cnSkipped: string[] = [];
+    // [12-06 FSM P11] 건너뛴 이유(추가 필드) — 거래 재시도마다 새로.
+    let cnReasons: Record<string, string> = {};
+    const cnSkip = (id: string, why: string): void => { cnSkipped.push(id); cnReasons[id] = why; };
     await db.runTransaction(async (tx) => {
       cnProcessed = [];
       cnSkipped = [];
+      cnReasons = {};
       const snaps = await Promise.all(
         cnIds.map((id) => tx.get(db.collection("attendance").doc(id)))
       );
       const toCancel: FirebaseFirestore.DocumentSnapshot[] = [];
       for (const snap of snaps) {
-        if (!snap.exists) { cnSkipped.push(snap.id); continue; }
+        if (!snap.exists) { cnSkip(snap.id, "not_found"); continue; }
         const data = snap.data()!;
-        if (data.businessId !== businessId) { cnSkipped.push(snap.id); continue; }
-        if (data.wageStatus === "transferred") { cnSkipped.push(snap.id); continue; }
+        if (data.businessId !== businessId) { cnSkip(snap.id, "not_eligible"); continue; }
+        if (data.wageStatus === "transferred") { cnSkip(snap.id, "wage_locked"); continue; }
         // [CF-HIGH-2-FIX] NO_SHOW 레코드만 처리 — 정규 confirmed 근태(status != NO_SHOW) 보호
-        if (data.status !== "NO_SHOW") { cnSkipped.push(snap.id); continue; }
+        if (data.status !== "NO_SHOW") { cnSkip(snap.id, "not_no_show"); continue; }
         toCancel.push(snap);
       }
       // 좌석 복원 판정 — 실제 취소하는 근태의 지원서(고유) · 거래 안 fresh
@@ -1187,6 +1197,6 @@ export const callableBatchCancelNoShow = onCall(
         tx.update(counterByPath.get(path)!.ref, slotUpdate);
       }
     });
-    return {success: true, processed: cnProcessed.length, skipped: cnSkipped};
+    return {success: true, processed: cnProcessed.length, skipped: cnSkipped, skippedReasons: cnReasons};
   }
 );

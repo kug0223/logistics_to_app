@@ -10,7 +10,7 @@ class ApplicationApi {
   const ApplicationApi(this._t);
   final ApiTransport _t;
 
-  /// `callableAcceptConfirmedReassignment` · 쓰기 · 30초
+  /// `callableAcceptConfirmedReassignment` · 쓰기 · 60초
   Future<Map<String, dynamic>> acceptConfirmedReassignment([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableAcceptConfirmedReassignment, data, timeout: options.timeout);
 
@@ -22,11 +22,11 @@ class ApplicationApi {
   Future<Map<String, dynamic>> acknowledgeApplicationPolicy([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableAcknowledgeApplicationPolicy, data, timeout: options.timeout);
 
-  /// `callableApplyToTO` · 쓰기 · 30초
+  /// `callableApplyToTO` · 쓰기 · 60초
   Future<Map<String, dynamic>> applyToTO([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableApplyToTO, data, timeout: options.timeout);
 
-  /// `callableApproveApplicationForReview` · 쓰기 · 30초
+  /// `callableApproveApplicationForReview` · 쓰기 · 60초
   Future<Map<String, dynamic>> approveApplicationForReview([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableApproveApplicationForReview, data, timeout: options.timeout);
 
@@ -34,15 +34,15 @@ class ApplicationApi {
   Future<Map<String, dynamic>> approveScheduleChangeRequest([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableApproveScheduleChangeRequest, data, timeout: options.timeout);
 
-  /// `callableCancelConfirmedApplication` · 쓰기 · 20초
+  /// `callableCancelConfirmedApplication` · 쓰기 · 60초
   Future<Map<String, dynamic>> cancelConfirmedApplication([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableCancelConfirmedApplication, data, timeout: options.timeout);
 
-  /// `callableCancelConfirmedReassignment` · 쓰기 · 20초
+  /// `callableCancelConfirmedReassignment` · 쓰기 · 60초
   Future<Map<String, dynamic>> cancelConfirmedReassignment([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableCancelConfirmedReassignment, data, timeout: options.timeout);
 
-  /// `callableCancelScheduleChangeRequest` · 쓰기 · 30초
+  /// `callableCancelScheduleChangeRequest` · 쓰기 · 60초
   Future<Map<String, dynamic>> cancelScheduleChangeRequest([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableCancelScheduleChangeRequest, data, timeout: options.timeout);
 
@@ -50,15 +50,15 @@ class ApplicationApi {
   Future<Map<String, dynamic>> cancelTOInvitation([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableCancelTOInvitation, data, timeout: options.timeout);
 
-  /// `callableConfirmApplication` · 쓰기 · 30초
+  /// `callableConfirmApplication` · 쓰기 · 60초
   Future<Map<String, dynamic>> confirmApplication([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableConfirmApplication, data, timeout: options.timeout);
 
-  /// `callableCreateScheduleChangeRequest` · 쓰기 · 30초
+  /// `callableCreateScheduleChangeRequest` · 쓰기 · 60초
   Future<Map<String, dynamic>> createScheduleChangeRequest([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableCreateScheduleChangeRequest, data, timeout: options.timeout);
 
-  /// `callableDeclineConfirmedReassignment` · 쓰기 · 20초
+  /// `callableDeclineConfirmedReassignment` · 쓰기 · 60초
   Future<Map<String, dynamic>> declineConfirmedReassignment([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableDeclineConfirmedReassignment, data, timeout: options.timeout);
 
@@ -138,27 +138,27 @@ class ApplicationApi {
   Future<Map<String, dynamic>> offerAlternativeWork([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableOfferAlternativeWork, data, timeout: options.timeout);
 
-  /// `callableProposeConfirmedReassignment` · 쓰기 · 20초
+  /// `callableProposeConfirmedReassignment` · 쓰기 · 60초
   Future<Map<String, dynamic>> proposeConfirmedReassignment([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableProposeConfirmedReassignment, data, timeout: options.timeout);
 
-  /// `callableRejectApplication` · 쓰기 · 20초
+  /// `callableRejectApplication` · 쓰기 · 60초
   Future<Map<String, dynamic>> rejectApplication([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableRejectApplication, data, timeout: options.timeout);
 
-  /// `callableRespondToReconfirm` · 쓰기 · 20초
+  /// `callableRespondToReconfirm` · 쓰기 · 60초
   Future<Map<String, dynamic>> respondToReconfirm([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableRespondToReconfirm, data, timeout: options.timeout);
 
-  /// `callableReviewApplicantDocument` · 쓰기 · 20초
+  /// `callableReviewApplicantDocument` · 쓰기 · 60초
   Future<Map<String, dynamic>> reviewApplicantDocument([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableReviewApplicantDocument, data, timeout: options.timeout);
 
-  /// `callableSetAvailability` · 쓰기 · 30초
+  /// `callableSetAvailability` · 쓰기 · 60초
   Future<Map<String, dynamic>> setAvailability([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableSetAvailability, data, timeout: options.timeout);
 
-  /// `callableSetInviteRegions` · 쓰기 · 30초
+  /// `callableSetInviteRegions` · 쓰기 · 60초
   Future<Map<String, dynamic>> setInviteRegions([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableSetInviteRegions, data, timeout: options.timeout);
 }

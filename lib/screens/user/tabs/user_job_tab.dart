@@ -585,6 +585,7 @@ class _UserJobTabState extends State<UserJobTab>
         if (!to.isVisibleToWorkerFlex(todayKey)) return false;
       } else {
         if (to.isPostingExpired || to.isDeadlinePassed) return false;
+        if (to.isStartWindowExhausted) return false; // [12-06 FSM 소급 D1] 고를 시작일 0일 = 지원 마감과 같게
         if (to.endDate != null) {
           final end = FormatHelper.toKstDate(to.endDate!);
           if (end.isBefore(today)) return false;

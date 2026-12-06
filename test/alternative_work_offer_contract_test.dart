@@ -474,7 +474,8 @@ void main() {
           true);
       expect(
           f.contains("case 'workReassignmentOffered': _pushFcmScreen( "
-              "destinationKey: 'my_applications', builder: (_) => "
+              // [12-06 FSM 소급 P7 반복 focus] 중복 판정 키에 지목 대상 포함(같은 목적지 · 다른 대상은 새로 연다).
+              "destinationKey: notificationFocusKey('my_applications', data['applicationId']?.toString()), builder: (_) => "
               "MyApplicationsScreen( focusApplicationId: "
               "data['applicationId']?.toString(),"),
           true,

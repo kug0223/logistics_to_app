@@ -18,15 +18,15 @@ class ProfileApi {
   Future<Map<String, dynamic>> checkIdCardAccess([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableCheckIdCardAccess, data, timeout: options.timeout);
 
-  /// `callableCheckIdCardAccessBatch` · 쓰기 · 20초
+  /// `callableCheckIdCardAccessBatch` · 쓰기 · 60초
   Future<Map<String, dynamic>> checkIdCardAccessBatch([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableCheckIdCardAccessBatch, data, timeout: options.timeout);
 
-  /// `callableCleanupApplicationData` · 쓰기 · 20초
+  /// `callableCleanupApplicationData` · 쓰기 · 60초
   Future<Map<String, dynamic>> cleanupApplicationData([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableCleanupApplicationData, data, timeout: options.timeout);
 
-  /// `callableCreateIdCardAccessRequest` · 쓰기 · 20초
+  /// `callableCreateIdCardAccessRequest` · 쓰기 · 60초
   Future<Map<String, dynamic>> createIdCardAccessRequest([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableCreateIdCardAccessRequest, data, timeout: options.timeout);
 
@@ -93,7 +93,7 @@ class ProfileApi {
   Future<Map<String, dynamic>> getWorkerBasicProfile([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableGetWorkerBasicProfile, data, timeout: options.timeout);
 
-  /// `callableMarkIdCardVerified` · 쓰기 · 15초
+  /// `callableMarkIdCardVerified` · 쓰기 · 60초
   Future<Map<String, dynamic>> markIdCardVerified([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableMarkIdCardVerified, data, timeout: options.timeout);
 
@@ -101,15 +101,15 @@ class ProfileApi {
   Future<Map<String, dynamic>> migrateUserWorkHours([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableMigrateUserWorkHours, data, timeout: options.timeout);
 
-  /// `callableRegisterForeignIdDocument` · 쓰기 · 20초
+  /// `callableRegisterForeignIdDocument` · 쓰기 · 60초
   Future<Map<String, dynamic>> registerForeignIdDocument([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableRegisterForeignIdDocument, data, timeout: options.timeout);
 
-  /// `callableRequestDocumentCorrection` · 쓰기 · 20초
+  /// `callableRequestDocumentCorrection` · 쓰기 · 60초
   Future<Map<String, dynamic>> requestDocumentCorrection([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableRequestDocumentCorrection, data, timeout: options.timeout);
 
-  /// `callableRespondIdCardAccessRequest` · 쓰기 · 15초
+  /// `callableRespondIdCardAccessRequest` · 쓰기 · 60초
   Future<Map<String, dynamic>> respondIdCardAccessRequest([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableRespondIdCardAccessRequest, data, timeout: options.timeout);
 

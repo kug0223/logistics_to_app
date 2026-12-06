@@ -1419,8 +1419,10 @@ class FirestoreService {
   /// uid 전달 — 전역 스캔 대신 해당 사용자의 지원서만 처리해 불필요한 Firestore 읽기 부하 차단
   Future<void> autoExpirePendingApplications(String uid) async {
     try {
-      await ApiTransport.instance.callRaw(ApiFns.callableExpireApplications, {'uid': uid});
-      debugPrint('✅ 만료 PENDING 지원서 자동 취소 (CF)');
+      final r = await ApiTransport.instance.callRaw(ApiFns.callableExpireApplications, {'uid': uid});
+      // [12-06 FSM 실기기 O4] 실제로 만료 처리한 건이 있을 때만 남긴다(예전: 읽을 때마다 '자동 취소' 로그 → 오해).
+      final n = r is Map ? (r['expired'] as num?)?.toInt() ?? 0 : 0;
+      if (n > 0) debugPrint('✅ 만료 PENDING 지원서 자동 취소 (CF) $n건');
     } catch (e) {
       debugPrint('❌ 자동 만료 처리 실패: $e');
     }

@@ -185,7 +185,7 @@ void main() {
     });
     test('서비스 배선 — 결과 모름 갈래 · 거절 갈래 · 공용 안내', () {
       final s = _src('lib/services/firestore/application_firestore.dart');
-      final i = s.indexOf('Future<bool> releaseNoshowSeat(');
+      final i = s.indexOf('Future<bool?> releaseNoshowSeat('); // [12-06 FSM B4] null = 결과 모름
       expect(i, greaterThan(0));
       final body = s.substring(i, s.indexOf('\n  }\n', i));
       expect(body, contains("final releaseFallback = serverOutcomeUnknownCodes.contains(e.code)\n          ? '빈자리 다시 모집 처리 결과를 확인하지 못했어요'\n          : noshowReleaseFailedMessage;"));

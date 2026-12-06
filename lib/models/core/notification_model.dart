@@ -48,6 +48,9 @@ enum NotificationType {
   contractSignRequested,    // 계약서 서명 요청됨 (근무자에게)
   contractSigned,           // 근무자 서명 완료됨 (관리자에게)
   contractVoided,           // 계약서 무효화됨 (근무자에게) — H-34
+  // [12-06 FSM P7 N07] 근무 취소로 서명 전 계약서가 무효 처리됨 (사업장 소유자에게) — 서버 type: "contractVoidedAdmin".
+  //   예전엔 applicationCanceled 를 빌려 써 지원자 명단(canManageTo)으로 갔다 — 계약 관리(canManageContract) 사건이다.
+  contractVoidedAdmin,
   contractExpiringReminder, // 계약 만료 D-15 알림 (관리자에게)
   contractRenewed,          // 계약 연장 확정됨 (근무자에게)
   contractTerminating,      // 계약 종료 통보됨 (근무자에게)
@@ -198,6 +201,7 @@ const Set<String> kPermissionBearingNotifTypes = {
   'confirmedReassignmentSuperseded',
   'scheduleChangeRequested',
   'contractSigned',
+  'contractVoidedAdmin', // [12-06 FSM P7 N07] canManageContract
   'contractRequested',
   'contractExpiringReminder',
   'renewalAccepted', 'renewalDeclined', // [12-06 감사6 N-03] 같은 고정 근로자 관리 · canManageContract
@@ -233,6 +237,7 @@ const Set<NotificationType> kAdminNotifTypes = {
 
   // 계약 관련
   NotificationType.contractSigned,
+  NotificationType.contractVoidedAdmin, // [12-06 FSM P7 N07]
   NotificationType.contractExpiringReminder,
   // terminationRequested 제거: callableRequestTermination이 workerUid에게만 발송 → personal
   NotificationType.resignRequested,
@@ -513,6 +518,7 @@ class NotificationModel {
       case NotificationType.contractSigned:
         return 'task_alt';
       case NotificationType.contractVoided:
+      case NotificationType.contractVoidedAdmin:
         return 'block';
       case NotificationType.contractExpiringReminder:
         return 'event_note';
@@ -726,6 +732,7 @@ class NotificationModel {
       case 'contractSignRequested': return NotificationType.contractSignRequested;
       case 'contractSigned': return NotificationType.contractSigned;
       case 'contractVoided': return NotificationType.contractVoided;
+      case 'contractVoidedAdmin': return NotificationType.contractVoidedAdmin;
       case 'contractExpiringReminder': return NotificationType.contractExpiringReminder;
       case 'contractRenewed': return NotificationType.contractRenewed;
       case 'contractTerminating': return NotificationType.contractTerminating;
@@ -834,6 +841,7 @@ class NotificationModel {
       case NotificationType.contractSignRequested: return 'contractSignRequested';
       case NotificationType.contractSigned: return 'contractSigned';
       case NotificationType.contractVoided: return 'contractVoided';
+      case NotificationType.contractVoidedAdmin: return 'contractVoidedAdmin';
       case NotificationType.contractExpiringReminder: return 'contractExpiringReminder';
       case NotificationType.contractRenewed: return 'contractRenewed';
       case NotificationType.contractTerminating: return 'contractTerminating';

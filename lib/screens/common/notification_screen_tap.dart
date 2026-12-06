@@ -102,9 +102,11 @@ extension _NotificationTapHandling on _NotificationScreenState {
       // USER가 이 타입의 알림을 수신한 경우 → 에러 토스트 (MyApplicationsScreen 폴백 금지).
       case NotificationType.newApplication:
       case NotificationType.applicationCanceled:
+        final legacyVoided = notification.type == NotificationType.applicationCanceled &&
+            (notification.data?['contractId']?.toString() ?? '').isNotEmpty;
         if (isUser) {
           ToastHelper.showWarning('현재 처리할 수 없는 알림입니다.');
-        } else {
+        } else if (!legacyVoided) {
           final access = await _validateAdminNotificationAccess(
             context,
             businessId: notification.data?['businessId']?.toString(),
@@ -114,6 +116,15 @@ extension _NotificationTapHandling on _NotificationScreenState {
           if (_handleAdminAccess(access)) {
             await _openWorkApplicantsFromNotification(context, notification);
           }
+        } else {
+          // [12-06 FSM P7 N07] 옛 '미서명 계약 무효' 알림(applicationCanceled + contractId) = 새 contractVoidedAdmin 과 같은 곳·같은 권한.
+          final access = await _validateAdminNotificationAccess(
+            context,
+            businessId: notification.data?['businessId']?.toString(),
+            requiredPermission: Perm.manageContract.flagOf,
+          );
+          if (!context.mounted) return;
+          if (_handleAdminAccess(access)) _openVoidedContractsFromNotification(context, notification);
         }
         break;
 
@@ -174,16 +185,9 @@ extension _NotificationTapHandling on _NotificationScreenState {
       // [R5-F.1] 확정 근무의 변경 제안 — 원 지원(A)이 살아 있고 그 화면이
       //   제안을 다시 읽어 시트를 연다. 그래서 sourceApplicationId 로 간다.
       //   제안의 현재 상태는 화면이 다시 읽는다(payload 는 과거다).
+      // [12-06 FSM P7 N08] 푸시와 같은 판정(workerNotificationDestinationOf) — 원 지원서 포커스.
       case NotificationType.confirmedReassignmentProposed:
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => MyApplicationsScreen(
-              focusApplicationId:
-                  notification.data?['sourceApplicationId']?.toString(),
-            ),
-          ),
-        );
+        await _openWorkerNotificationDestination(context, notification, userProvider);
         break;
 
       // [R5-F.1] 서류 재등록 요청 — 근로자가 올리는 곳으로 간다.
@@ -314,6 +318,21 @@ extension _NotificationTapHandling on _NotificationScreenState {
         );
         break;
 
+      // [12-06 FSM P7 N07] 근무 취소로 서명 전 계약서 무효(사업장 소유자 수신) — 계약 관리 무효 탭 · canManageContract.
+      case NotificationType.contractVoidedAdmin:
+        if (isUser) {
+          ToastHelper.showWarning('현재 처리할 수 없는 알림입니다.');
+        } else {
+          final access = await _validateAdminNotificationAccess(
+            context,
+            businessId: notification.data?['businessId']?.toString(),
+            requiredPermission: Perm.manageContract.flagOf,
+          );
+          if (!context.mounted) return;
+          if (_handleAdminAccess(access)) _openVoidedContractsFromNotification(context, notification);
+        }
+        break;
+
       // [12-06 감사6 N-03] 연장 제안 수락·거절은 사업장 관리자(owner·adminIds)가 받는다 — 예전엔 근로자 '내 일정'으로 갔다.
       //   만료 알림과 같은 목적지(고정 근로자 관리 · 해당 지원서 포커스)·같은 권한.
       case NotificationType.renewalAccepted:
@@ -356,14 +375,8 @@ extension _NotificationTapHandling on _NotificationScreenState {
         // [RENEWAL-PROPOSAL-COMMITMENT] 정확히 그 제안으로 간다 —
         //   일반 계약 목록만 열면 어디에 답해야 할지 근로자가 찾아야 한다.
         //   제안의 현재 상태는 화면이 다시 읽는다(payload 는 과거다).
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => RenewalProposalScreen(
-              focusProposalId: notification.data?['proposalId'] as String?,
-            ),
-          ),
-        );
+        // [12-06 FSM P7 N08] 푸시도 같은 판정으로 간다(예전엔 알림 목록).
+        await _openWorkerNotificationDestination(context, notification, userProvider);
         break;
 
       // [WORKER-CONTRACT-EXPIRY-NOTICE] 계약 기간 정보 — 지금 상태를
@@ -374,11 +387,9 @@ extension _NotificationTapHandling on _NotificationScreenState {
       case NotificationType.contractTerminating:
       // [Q35 · 12-05] 확정 근무 변경 철회 — 기존 근무가 유지되므로 내 일정(서버 action='mySchedule').
       case NotificationType.confirmedReassignmentCanceled:
-        // CF screen='mySchedule' — 갱신/종료 후 남은 근무 일정 확인 (FCMService와 동일)
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const MyScheduleScreen()),
-        );
+        // [12-06 FSM P7 N10] 미래 근무가 남는 사건(종료 예정·연장·해지 예정·철회) = 내 일정 ·
+        //   계약 기간이 실제로 끝난 사건(workerContractEnded) = 내 지원(그 관계). 판정은 푸시와 한 벌.
+        await _openWorkerNotificationDestination(context, notification, userProvider);
         break;
 
       // ═══════════════════════════════════════════════════════════
@@ -585,10 +596,8 @@ extension _NotificationTapHandling on _NotificationScreenState {
       // ═══════════════════════════════════════════════════════════
       case NotificationType.workReminder:
       case NotificationType.workCanceled:
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const MyScheduleScreen()),
-        );
+        // [12-06 FSM P7 N10] 근무 예정 = 내 일정 · 근무 취소 = 내 지원(취소 건이 보이는 곳 · 그 지원서 포커스).
+        await _openWorkerNotificationDestination(context, notification, userProvider);
         break;
 
       // ═══════════════════════════════════════════════════════════
@@ -655,10 +664,13 @@ extension _NotificationTapHandling on _NotificationScreenState {
       // · wageConfirmed / wageCancelConfirmed / retroactiveDeductionAlert / wageTransferred
       //   → 근무 일정·확정 금액·송금 내역 확인 목적
       // ═══════════════════════════════════════════════════════════
+      // [12-06 FSM P7 N08] 중간정산 이체 완료(wageTransferred + screen interimSettlement)는 푸시와 같은 수입 현황.
+      case NotificationType.wageTransferred:
+        await _openWorkerNotificationDestination(context, notification, userProvider);
+        break;
       case NotificationType.wageConfirmed:
       case NotificationType.wageCancelConfirmed:
       case NotificationType.retroactiveDeductionAlert:
-      case NotificationType.wageTransferred:
         Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => const MyScheduleScreen()),

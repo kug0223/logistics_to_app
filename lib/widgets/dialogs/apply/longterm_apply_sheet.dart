@@ -660,9 +660,36 @@ class _LongTermApplySheetState extends State<LongTermApplySheet> {
     );
   }
 
+  /// [12-06 FSM 실기기 D1] 고를 수 있는 근무 시작일이 남아 있는가.
+  ///   시작 가능 기간 마지막 날 < KST 내일이면 0일 — 예전엔 달력이 focusedDay(내일) > lastDay assertion 으로 빨간 화면이 됐다.
+  bool get hasSelectableStartDay {
+    if (widget.to.isStartWindowExhausted) return false; // [12-06 FSM 소급 D1] 목록·카드·상세와 같은 공용 판정
+    final last = _calendarLastDayNullable;
+    if (last == null) return true;
+    return !_selectableStartDate.isAfter(FormatHelper.toKstDate(last));
+  }
+
+  /// 달력에 넘기는 focusedDay — 늘 [firstDay, lastDay] 안(table_calendar 계약).
+  DateTime get _clampedFocusedDay {
+    final f = _focusedDay ?? _selectableStartDate;
+    if (f.isAfter(_calendarLastDay)) return _calendarLastDay;
+    if (f.isBefore(_calendarFirstDay)) return _calendarFirstDay;
+    return f;
+  }
+
   // ─── 캘린더 (날짜 미선택 상태) ──────────────────────
 
   Widget _buildCalendar(BuildContext context) {
+    if (!hasSelectableStartDay) {
+      return Padding(
+        padding: EdgeInsets.all(ResponsiveHelper.spacing(context, 16)),
+        child: Text(
+          TextLayout.keepWords('근무를 시작할 수 있는 기간이 지났어요. 이 공고에는 지금 지원할 수 없어요.'),
+          textAlign: TextAlign.center,
+          style: ResponsiveHelper.bodyStyle(context, color: AppColors.textSecondary),
+        ),
+      );
+    }
     if (_isLoadingConflicts) {
       return SizedBox(
         height: ResponsiveHelper.spacing(context, 200),
@@ -687,7 +714,7 @@ class _LongTermApplySheetState extends State<LongTermApplySheet> {
             locale: 'ko_KR',
             firstDay: _calendarFirstDay,
             lastDay: _calendarLastDay,
-            focusedDay: _focusedDay ?? _selectableStartDate,
+            focusedDay: _clampedFocusedDay,
             calendarFormat: CalendarFormat.month,
             daysOfWeekHeight: AppCalendar.scaledHeight(context, ResponsiveHelper.spacing(context, 28), fontSize: 13),
             rowHeight: AppCalendar.scaledHeight(context, ResponsiveHelper.spacing(context, 42)),

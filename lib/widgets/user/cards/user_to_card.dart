@@ -1180,7 +1180,7 @@ class _WorkItem extends StatelessWidget {
     }
     if (to.isLongTerm) {
       // contract TO: TO 레벨 마감(수동/게시만료) → 업무별 마감 순으로 판단
-      if (to.isManualClosed || to.isDeadlinePassed) {
+      if (to.isManualClosed || to.isDeadlinePassed || to.isStartWindowExhausted) { // [12-06 FSM 소급 D1] 시작 가능 기간 끝
         return _chip(context, '마감', AppColors.grey100, AppColors.textSecondary);
       }
       if (work.isFull) return _chip(context, '마감', AppColors.grey100, AppColors.textSecondary);

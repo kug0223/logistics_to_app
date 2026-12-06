@@ -338,7 +338,13 @@ extension _WorkApplicantsActions on _WorkApplicantsDialogState {
     setState(() => _isProcessing = true);
     try {
       final done = await ConfirmedReassignmentSheet.confirmCancel(context, p);
-      if (!done || !mounted) return;
+      if (!mounted) return;
+      // [12-06 FSM B4] 결과 모름 = 서버가 철회했을 수 있다 — 성공 안내 없이 제안 목록만 다시 읽는다.
+      if (done == null) {
+        await _loadReassignProposals();
+        return;
+      }
+      if (!done) return;
       ToastHelper.showSuccess('변경 제안을 철회했습니다.');
       await _loadReassignProposals();
     } finally {

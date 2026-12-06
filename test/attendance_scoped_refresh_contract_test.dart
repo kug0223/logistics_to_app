@@ -65,8 +65,10 @@ void main() {
     });
 
     test('AS-12 아홉 곳이 부분 갱신을 쓴다', () {
-      // 정의 1 + 호출 9 ([12-06 감사8 F3] 마감 취소 결과 모름 → 근태 다시 읽기 1 추가)
+      // 정의 1 + 호출 9 ([12-06 감사8 F3] 마감 취소 결과 모름 → 근태 다시 읽기 1 추가 · [12-06 FSM B4] 일괄 노쇼 결과 모름 → 1 추가
+      //   → [12-06 FSM 소급 C3] 그 결과 모름 경로는 '처리 완료'를 단정하지 않는 _reloadAttendanceAfterReject 로 옮김 → -1)
       expect('_refreshAttendanceOnly()'.allMatches(code).length, 10);
+      expect(code, contains('unawaited(_reloadAttendanceAfterReject());'), reason: '결과 모름 = 완료 단정 없는 근태 재조회');
     });
   });
 

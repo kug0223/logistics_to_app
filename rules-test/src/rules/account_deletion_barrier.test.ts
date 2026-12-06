@@ -220,7 +220,7 @@ describe('INV-DEL: 탈퇴 대상에게 새 초대를 보낼 수 없다', () => {
     const db = getAuth(env, NORMAL);
     await assertSucceeds(updateDoc(
       doc(db, 'member_invitations', INV_NORMAL),
-      { status: 'rejected', respondedAt: new Date() }));
+      { status: 'rejected', respondedAt: serverTimestamp() }));
   });
 
   test('INV-DEL-05 targetUid 누락 → 거부', async () => {

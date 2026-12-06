@@ -600,6 +600,17 @@ class TOModel {
   bool get hasWorkStartAvailableRange =>
       workStartAvailableFrom != null && workStartAvailableUntil != null;
 
+  /// [12-06 FSM 소급 D1 후속 · 판정 FSM_retro_audit_5 §8] 근무 시작 가능 기간이 끝나 **고를 시작일이 0일**인가.
+  ///   장기 지원은 KST 내일부터 시작일을 고른다 — 내일이 시작 가능 기간 마지막 날보다 뒤면 지원할 수 없다.
+  ///   예전엔 지원 마감·게시 만료 전이라 목록·상세가 '모집중'으로 보였고 지원 시트만 막혔다(실기기 D1).
+  ///   preset 이고 기간 필드가 완전할 때만 판단한다 — custom·legacy 는 false(기존 동작 그대로 · 임의 숨김 0).
+  ///   목록·카드·상세·지원 시트가 이 하나를 쓴다. 기존 지원·계약을 바꾸지 않는다.
+  bool get isStartWindowExhausted {
+    if (!isContractType || contractPeriodType == 'custom' || !hasWorkStartAvailableRange) return false;
+    final tomorrow = FormatHelper.toKstDate(AppClock.now()).add(const Duration(days: 1));
+    return tomorrow.isAfter(FormatHelper.toKstDate(workStartAvailableUntil!));
+  }
+
   /// 계약 기간 레이블
   String get contractPeriodLabel {
     switch (contractPeriodType) {

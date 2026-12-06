@@ -668,6 +668,13 @@ extension _AttendanceCheckActions on _AttendanceCheckScreenState {
               : ReconfirmResult.fromError(const NetworkOfflineException('처리하지 못했어요'), response))
           : await _firestoreService.respondToReconfirm(work.id, response: response);
       if (!mounted) return;
+      // [12-06 FSM P1 · 판정 FSM_policy_bundle_decision_1 P1] 응답은 처음 것으로 고정(번복 전이 없음).
+      //   이미 '출근 확인'한 근무에서 '출근 불가'를 눌렀다면 실제로 근무를 못 하는 것 — 기존 확정 취소로 잇는다
+      //   (확정 취소 확인창은 방금 거쳤다 · 누르기 전엔 아무것도 취소하지 않는다 · 노쇼 판정은 서버).
+      if (r.outcome == ReconfirmOutcome.alreadyAnswered && r.answeredAs == 'confirmed' && response == 'declined') {
+        await _offerConfirmedCancelAfterReconfirm(work);
+        return;
+      }
       final line = r.line;
       switch (line.tone) {
         case 'success':
@@ -680,6 +687,39 @@ extension _AttendanceCheckActions on _AttendanceCheckScreenState {
       await _loadTodayWorks();
     } finally {
       if (mounted) setState(() => _isReconfirming = false);
+    }
+  }
+
+  /// [12-06 FSM P1] 이미 '출근 확인'으로 응답한 근무 → 확정 취소로 잇기. 결과·노쇼 안내는 서버 판정 그대로.
+  Future<void> _offerConfirmedCancelAfterReconfirm(ApplicationModel work) async {
+    final go = await DialogHelper.showConfirm(
+      context,
+      title: '이미 출근 확인한 근무예요',
+      message: TextLayout.keepWords('출근 확인 응답은 바꿀 수 없어요. 근무할 수 없게 됐다면 확정을 취소해 주세요.\n'
+          '확정 취소는 방금 본 안내와 같은 기준으로 처리돼요.'),
+      confirmText: '확정 취소하기',
+      cancelText: '닫기',
+    );
+    if (!go || !mounted) {
+      if (mounted) await _loadTodayWorks();
+      return;
+    }
+    // [12-06 FSM 소급 C1] 결과판 사용 — 확인창 동안 오프라인이 되어도 예외로 새지 않고 안내·다시 읽기에 닿는다.
+    final r = await _firestoreService.cancelConfirmedApplicationWithResult(work.id);
+    if (!mounted) return;
+    // 어느 경우든 실제 상태를 먼저 다시 읽고, 안내는 한 번.
+    await _loadTodayWorks();
+    if (!mounted) return;
+    if (r.success) {
+      if (r.noShowApplied == true) {
+        ToastHelper.showWarning('확정이 취소되었습니다. 노쇼 1회가 기록되었습니다.');
+      } else {
+        ToastHelper.showSuccess('확정이 취소되었습니다');
+      }
+    } else if (r.outcomeUnknown) {
+      ToastHelper.showWarning(r.adminToast);
+    } else {
+      ToastHelper.showError(r.message);
     }
   }
 }

@@ -501,7 +501,8 @@ extension ApplicationStatusFirestore on FirestoreService {
   /// - CF가 단기/Flex 여부, attendance.status==NO_SHOW, staffingReleasedAt 미설정 검증.
   /// - 성공 시: staffingReleasedAt 마커 설정 + TO/slot/wdCount 감소 (단일 TX).
   /// - 실패 시 false 반환 + Toast.
-  Future<bool> releaseNoshowSeat({required String applicationId}) async {
+  /// - [12-06 FSM B4] 결과 모름(시간 초과·연결 끊김 등) = null — 서버가 이미 반납했을 수 있으니 호출부는 다시 읽는다.
+  Future<bool?> releaseNoshowSeat({required String applicationId}) async {
     GlobalLoadingController.show('빈자리 다시 모집 처리 중...');
     try {
       final cfResult = await AlfitApi.instance.attendance.releaseNoshowSeat({
@@ -525,11 +526,11 @@ extension ApplicationStatusFirestore on FirestoreService {
           ? '빈자리 다시 모집 처리 결과를 확인하지 못했어요'
           : noshowReleaseFailedMessage;
       ToastHelper.showError(adminActionErrorMessage(e, fallback: releaseFallback));
-      return false;
+      return actionOutcomeUnknown(e) ? null : false;
     } catch (e) {
       debugPrint('❌ [R5.1] releaseNoshowSeat 실패: $e');
       ToastHelper.showError('빈자리 다시 모집 처리 결과를 확인하지 못했어요');
-      return false;
+      return actionOutcomeUnknown(e) ? null : false;
     } finally {
       GlobalLoadingController.hide();
     }

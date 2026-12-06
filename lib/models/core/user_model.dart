@@ -482,7 +482,9 @@ class UserModel {
   String? get bankbookDocumentState => _rawBankbookDocumentState;
 
   /// 사람이 반려했거나 재등록을 요구한 문서인가 — 화면이 막아야 할 상태.
-  bool get idCardNeedsReupload => // 판정 대기 J42: 시험 전용(앱 호출 0)
+  /// [12-06 FSM P6 · 판정 FSM_policy_bundle_decision_1 P6] 홈 「시작 준비」·지원 준비 화면이 '다시 등록 필요'로 쓴다(J42 삭제 후보 제외).
+  ///   표시 전용 — 새 지원 gate 아님(단기 지원은 서버 isIdVerified gate 그대로).
+  bool get idCardNeedsReupload =>
       _rawIdCardDocumentState == 'MANUAL_REJECTED' ||
       _rawIdCardDocumentState == 'REUPLOAD_REQUIRED';
 

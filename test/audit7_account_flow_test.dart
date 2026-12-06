@@ -30,22 +30,108 @@ Iterable<File> _ts(String dir) => Directory(dir)
     .where((f) => f.path.endsWith('.ts'));
 
 void main() {
-  test('AF-1 앱 시간 한도 ≥ 서버 timeoutSeconds', () {
-    final def = RegExp(r'export const (\w+)\s*=\s*onCall\(([\s\S]{0,600}?)async \(request');
-    final bad = <String>[];
-    var checked = 0;
+  // [12-06 FSM B3 · 판정 FSM_policy_bundle_decision_1 B-3] 예전 AF-1 은 timeoutSeconds 를 **명시한** 함수만 봤다(미명시 = 서버 기본 60초인데
+  //   앱은 10–30초 → 103개 사각). 이제 onCall 옵션 객체를 직접 읽고(이름 붙은 handler 포함), 없으면 60으로 본다.
+  //   쓰기는 앱 한도 ≥ 서버 처리 창(결과 모름 줄이기) · 읽기는 의도한 짧은 한도 허용(명시 timeout 만 대조).
+  test('AF-1 앱 시간 한도 ≥ 서버 처리 창(쓰기 = 기본 60 포함)', () {
+    // [12-06 FSM 소급 C6] 옵션 해석기 — 주석·wrapper 호출(allowDuringAccountDeletion(...))·같은 파일 옵션 상수
+    //   (`const X = {..}` · `const X = () => wrapper({..})`)까지 따라간다. 못 읽으면 조용히 기본 60으로 보지 않고 실패로 모은다.
+    int skip(String t, int i) {
+      while (i < t.length) {
+        if (t.startsWith('//', i)) {
+          final e = t.indexOf('\n', i);
+          i = e < 0 ? t.length : e + 1;
+        } else if (t.startsWith('/*', i)) {
+          final e = t.indexOf('*/', i);
+          i = e < 0 ? t.length : e + 2;
+        } else if (t[i].trim().isEmpty) {
+          i++;
+        } else {
+          break;
+        }
+      }
+      return i;
+    }
+    String? obj(String t, int j) {
+      var d = 0;
+      for (var k = j; k < t.length; k++) {
+        if (t[k] == '{') d++;
+        if (t[k] == '}' && --d == 0) return t.substring(j, k + 1);
+      }
+      return null;
+    }
+    final ident = RegExp(r'[A-Za-z_$][\w$]*');
+    String? resolve(String t, int i, [int depth = 0]) {
+      if (depth > 6) return null;
+      i = skip(t, i);
+      if (i >= t.length) return null;
+      if (t[i] == '{') return obj(t, i);
+      final m = ident.matchAsPrefix(t, i);
+      if (m == null) return null;
+      final name = m[0]!;
+      final k = skip(t, m.end);
+      final def = RegExp('const ${RegExp.escape(name)}' r'(?:\s*:[^=]+)?\s*=\s*').firstMatch(t);
+      if (def != null) {
+        var p = skip(t, def.end);
+        final arrow = RegExp(r'\(\s*\)\s*=>').matchAsPrefix(t, p);
+        if (arrow != null) p = arrow.end;
+        return resolve(t, p, depth + 1);
+      }
+      if (k < t.length && t[k] == '(') return resolve(t, k + 1, depth + 1); // wrapper(opts)
+      return null;
+    }
+    final server = <String, int?>{};
+    final unparsed = <String>[];
     for (final f in _ts('functions/src')) {
-      for (final m in def.allMatches(f.readAsStringSync())) {
-        final t = RegExp(r'timeoutSeconds:\s*(\d+)').firstMatch(m[2]!);
-        if (t == null) continue;
-        final fn = ApiFns.all.where((a) => a.name == m[1]).firstOrNull;
-        if (fn == null) continue; // 앱이 부르지 않는 관리 도구
-        checked++;
-        if (fn.timeoutSec < int.parse(t[1]!)) bad.add('${m[1]} 앱 ${fn.timeoutSec} < 서버 ${t[1]}');
+      final t = f.readAsStringSync();
+      for (final m in RegExp(r'export const (\w+)\s*=\s*onCall\(').allMatches(t)) {
+        final o = resolve(t, m.end);
+        if (o == null) {
+          unparsed.add(m[1]!);
+          continue;
+        }
+        final ts = RegExp(r'timeoutSeconds:\s*(\d+)').firstMatch(o);
+        server[m[1]!] = ts == null ? null : int.parse(ts[1]!);
       }
     }
-    expect(checked, greaterThanOrEqualTo(6), reason: '탐지기가 서버 정의를 읽는다');
+    expect(unparsed, isEmpty, reason: '옵션을 못 읽은 onCall — 해석기를 넓힐 것(기본 60 으로 접지 않는다)');
+    final bad = <String>[];
+    final writesNotOnServer = <String>[];
+    var checked = 0;
+    for (final fn in ApiFns.all) {
+      if (!server.containsKey(fn.name)) {
+        if (!fn.isRead) writesNotOnServer.add(fn.name);
+        continue; // 읽기 묶음 전용 이름(서버 export 아님)
+      }
+      final explicit = server[fn.name];
+      if (fn.isRead && explicit == null) continue;
+      final eff = explicit ?? 60;
+      checked++;
+      if (fn.timeoutSec < eff) bad.add('${fn.name}(${fn.isRead ? 'read' : 'write'}) 앱 ${fn.timeoutSec} < 서버 $eff');
+    }
+    expect(writesNotOnServer, isEmpty, reason: '명세 쓰기가 서버 onCall 에 없다 — 조용히 건너뛰지 않는다');
+    expect(checked, greaterThanOrEqualTo(130), reason: '탐지기가 서버 정의를 읽는다(이름 붙은 handler 포함)');
     expect(bad, isEmpty);
+    expect(server.containsKey('callableCheckIdCardAccessBatch'), isTrue, reason: '이름 붙은 handler 도 읽는다');
+    expect(server['callableManageBusiness'], 60);
+    // 판정 FSM_retro_audit_5 §3 에서 놓쳤던 정의들 — 이제 실제 값으로 읽는다.
+    expect(server['callableDeleteAccountApplications'], 120, reason: 'wrapper 안 옵션');
+    expect(server['callableDeleteAccountFinal'], 300);
+    expect(server['callableArchiveOwnBusiness'], 300, reason: '옵션 앞 주석');
+    expect(server['callableGetWithdrawBlockers'], 120, reason: '주석 + wrapper');
+    expect(server.containsKey('callableAuthKakao'), isTrue, reason: '옵션 상수(arrow) 해석');
+  });
+
+  test('AF-1b 호출부가 쓰기 한도를 줄여도 전송 창구가 명세 값을 쓴다', () {
+    const w = ApiFns.callableReportLate;
+    expect(w.isRead, isFalse);
+    expect(ApiTransport.effectiveTimeout(w, const Duration(seconds: 5)), w.timeout);
+    expect(ApiTransport.effectiveTimeout(w, const Duration(seconds: 120)), const Duration(seconds: 120));
+    expect(ApiTransport.effectiveTimeout(w, null), w.timeout);
+    final r = ApiFns.all.firstWhere((f) => f.isRead);
+    expect(ApiTransport.effectiveTimeout(r, const Duration(seconds: 5)), const Duration(seconds: 5), reason: '읽기는 짧은 한도 존중');
+    final src = _read('lib/api/api_transport.dart');
+    expect(src, contains('_invokeGuarded(name, data, effectiveTimeout(f, timeout))'));
   });
 
   test('AF-2 아이디 로그인 = LoginGate 한 벌 · 탈퇴 진행 중이 차단보다 먼저', () {

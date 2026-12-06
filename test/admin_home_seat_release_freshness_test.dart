@@ -217,8 +217,12 @@ void main() {
     test('04-b 반납 성공 시에만 변경으로 기록한다', () {
       final body =
           _codeOf(_bodyOf(dialog, 'Future<void> _releaseNoshowSeat('));
+      // [12-06 FSM B4] 결과 모름(null)도 서버가 반납했을 수 있어 변경으로 기록하고 다시 읽는다 — 확정 실패(false)만 기록 0.
       final fail = body.indexOf('if (!success) return;');
-      final mark = body.indexOf('_hasChanges = true;');
+      final mark = body.lastIndexOf('_hasChanges = true;');
+      final unknown = body.indexOf('if (success == null) {');
+      expect(unknown, greaterThan(-1));
+      expect(unknown, lessThan(fail));
       expect(fail, greaterThan(-1));
       expect(fail, lessThan(mark));
     });

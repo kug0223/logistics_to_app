@@ -63,7 +63,7 @@ extension UserFirestore on FirestoreService {
     'unblacklistedBy', 'unblacklistedAt',
     'trustScore', 'noShowCount', 'recentNoShowCount', 'noShowDates',
     'lateCount', 'recentLateCount', 'lateDates', 'totalWorkDays', 'lastRestartAt',
-    'restrictedUntil', 'isAdmin', 'sealBase64',
+    'restrictedUntil', 'isAdmin', 'sealBase64', 'signatureBase64',
     'accountStatus', 'rejectionReason', 'approvedBy', 'approvedAt',
     'rejectedBy', 'rejectedAt',
     'ci', 'ciHash', 'passVerifiedAt',
