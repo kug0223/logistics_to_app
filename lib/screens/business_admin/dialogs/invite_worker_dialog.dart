@@ -319,7 +319,7 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
       // [Q44 · 판정302 §3 · 12-05] 같은 번호 여러 계정 = 미가입이 아니다(가입 안내로 보내지 않는다).
       if (mounted) ToastHelper.showError(PhoneLookupAmbiguous.message);
     } catch (e) {
-      if (mounted) ToastHelper.showError('검색 중 오류가 발생했습니다');
+      if (mounted) ToastHelper.showError(actionErrorMessage(e, fallback: '검색 중 오류가 발생했습니다'));
     } finally {
       if (mounted) setState(() => _searching = false);
     }

@@ -1175,7 +1175,7 @@ extension _DayApplicantsCards on _DayApplicantsDialogState {
       }
     } catch (e) {
       debugPrint('❌ [day_batchRequestIdCard] 신분증 요청 실패: $e');
-      if (mounted) ToastHelper.showError('신분증 요청 중 오류가 발생했습니다');
+      if (mounted) ToastHelper.showError(actionErrorMessage(e, fallback: '신분증 요청 중 오류가 발생했습니다'));
     } finally {
       if (mounted && _isProcessing) setState(() => _isProcessing = false);
     }

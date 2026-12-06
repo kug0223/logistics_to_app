@@ -1447,7 +1447,7 @@ class _FixedWorkerManagementDialogState extends State<FixedWorkerManagementDialo
       }
     } catch (e) {
       debugPrint('❌ 추가 근무 요청 오류: $e');
-      if (mounted) ToastHelper.showError('추가 근무 요청 중 오류가 발생했습니다');
+      if (mounted) ToastHelper.showError(actionErrorMessage(e, fallback: '추가 근무 요청 중 오류가 발생했습니다'));
     }
   }
 
@@ -1494,7 +1494,7 @@ class _FixedWorkerManagementDialogState extends State<FixedWorkerManagementDialo
       }
     } catch (e) {
       debugPrint('❌ 미출근 요청 오류: $e');
-      if (mounted) ToastHelper.showError('미출근 요청 중 오류가 발생했습니다');
+      if (mounted) ToastHelper.showError(actionErrorMessage(e, fallback: '미출근 요청 중 오류가 발생했습니다'));
     }
   }
 }

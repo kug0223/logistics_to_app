@@ -25,6 +25,7 @@ import 'commitment_conflict.dart';
 import 'document_access_consent.dart';
 import '../../../time/time.dart';
 import '../../../presentation/money_format.dart' show Money;
+import '../../../utils/server_reject_codes.dart';
 
 /// 장기공고 전용 지원 바텀시트
 ///
@@ -411,7 +412,7 @@ class _LongTermApplySheetState extends State<LongTermApplySheet> {
     } catch (e) {
       if (mounted) {
         setState(() => _isSubmitting = false);
-        ToastHelper.showError('지원 처리 중 오류가 발생했습니다');
+        ToastHelper.showError(actionErrorMessage(e, fallback: '지원 처리 중 오류가 발생했습니다'));
       }
     }
   }

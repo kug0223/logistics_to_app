@@ -42,6 +42,7 @@ import '../../utils/navigation_helper.dart';
 import '../../utils/text_layout.dart';
 import '../common/notification_screen.dart';
 import '../../utils/action_guard.dart';
+import '../../utils/server_reject_codes.dart';
 
 enum _DividerMarker { expired }
 
@@ -220,7 +221,7 @@ class _AdminReviewListScreenState extends State<AdminReviewListScreen>
       }
     } catch (e) {
       debugPrint('❌ 리뷰 답변 등록 실패: $e');
-      if (mounted) ToastHelper.showError('답변 등록 중 오류가 발생했습니다');
+      if (mounted) ToastHelper.showError(actionErrorMessage(e, fallback: '답변 등록 중 오류가 발생했습니다'));
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }

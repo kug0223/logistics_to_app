@@ -45,4 +45,12 @@ void main() {
     expect(StatusPresentations.ofWorkerApplication(_app(AppStatus.pending), now).short, '대기');
     expect(StatusPresentations.ofWorkerApplication(_app(AppStatus.confirmed), now).short, '확정');
   });
+
+  test('HRS-3 홈 지원 현황 세 칸은 서로 겹쳐 세지 않는다(확정 = CONFIRMED 만 · 계약 대기는 옆 칸)', () {
+    // [12-06 실기기3] 예전 확정 칸이 confirmedStatuses(계약 대기 포함)를 세서 계약 대기가 두 칸에 들어갔다(확정 5 · 계약 대기 2).
+    final src = File('lib/screens/user/user_home_screen.dart').readAsStringSync();
+    expect(src.contains('_cachedConfirmedCount = _applications.where((a) => a.status == AppStatus.confirmed).length;'), isTrue);
+    expect(src.contains('_cachedConfirmedCount = _applications.where((a) => AppStatus.confirmedStatuses'), isFalse);
+    expect(src.contains('_cachedContractPendingCount = _applications.where((a) => a.status == AppStatus.contractPending).length;'), isTrue);
+  });
 }

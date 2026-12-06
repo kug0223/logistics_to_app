@@ -28,7 +28,7 @@ import '../../widgets/common/loading_widget.dart';
 import '../../widgets/common/notification_badge.dart';
 import '../common/notification_screen.dart';
 import 'member_management_reads.dart';
-import '../../utils/server_reject_codes.dart' show requestActionErrorMessage;
+import '../../utils/server_reject_codes.dart' show requestActionErrorMessage, actionErrorMessage;
 
 part 'member_management_cards.dart';
 

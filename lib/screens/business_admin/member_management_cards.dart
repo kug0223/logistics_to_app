@@ -389,7 +389,7 @@ class _InviteDialogState extends State<_InviteDialog> {
       Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
-      ToastHelper.showError('초대 발송 중 오류가 발생했습니다');
+      ToastHelper.showError(actionErrorMessage(e, fallback: '초대 발송 중 오류가 발생했습니다'));
     } finally {
       if (mounted) setState(() => _sending = false);
     }

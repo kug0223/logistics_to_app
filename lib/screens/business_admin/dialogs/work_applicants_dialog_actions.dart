@@ -173,7 +173,7 @@ extension _WorkApplicantsActions on _WorkApplicantsDialogState {
               blocked.confirmBlockedNotice(canSetUp: canSetUp));
         } else {
           // 겹침 확인 미완료(OVERLAP_CHECK_INCOMPLETE · 확정 0)는 다시 시도하라고 말한다.
-          ToastHelper.showError(overlapCheckIncompleteMessageOf(e) ?? '확정 처리 중 오류가 발생했습니다');
+          ToastHelper.showError(overlapCheckIncompleteMessageOf(e) ?? actionErrorMessage(e, fallback: '확정 처리 중 오류가 발생했습니다'));
         }
       }
     } finally {
@@ -218,7 +218,7 @@ extension _WorkApplicantsActions on _WorkApplicantsDialogState {
       if (!mounted) return;
       await _updateLocalStats();
     } catch (e) {
-      if (mounted) ToastHelper.showError('거절 처리 중 오류가 발생했습니다');
+      if (mounted) ToastHelper.showError(actionErrorMessage(e, fallback: '거절 처리 중 오류가 발생했습니다'));
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
@@ -403,7 +403,7 @@ extension _WorkApplicantsActions on _WorkApplicantsDialogState {
       if (!mounted) return;
       await _updateLocalStats();
     } catch (e) {
-      if (mounted) ToastHelper.showError('확정 취소 중 오류가 발생했습니다');
+      if (mounted) ToastHelper.showError(actionErrorMessage(e, fallback: '확정 취소 중 오류가 발생했습니다'));
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }

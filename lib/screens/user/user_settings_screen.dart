@@ -23,6 +23,7 @@ import '../common/deletion_reauth_screen.dart';
 import '../common/tour_screen.dart';
 import '../../permissions/admin_permissions.dart';
 import 'user_settings_reads.dart';
+import '../../utils/server_reject_codes.dart';
 
 /// 사용자 전용 설정 화면
 ///
@@ -295,7 +296,7 @@ class _UserSettingsScreenState extends State<UserSettingsScreen> {
           await context.read<UserProvider>().signOut();
         }
       } catch (e) {
-        if (mounted) ToastHelper.showError('탈퇴 처리 중 오류가 발생했습니다');
+        if (mounted) ToastHelper.showError(actionErrorMessage(e, fallback: '탈퇴 처리 중 오류가 발생했습니다'));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);

@@ -9,7 +9,7 @@ import '../utils/toast_helper.dart';
 import 'fcm_service.dart';
 import 'firestore_service.dart';
 import 'auth/login_gate.dart';
-import '../utils/server_reject_codes.dart' show deletionBlockMessageOf;
+import '../utils/server_reject_codes.dart' show deletionBlockMessageOf, actionErrorMessage;
 import 'auth/restriction_policy.dart';
 
 /// [R7-P4.4E.11C.0C §2·§15] 계정 삭제가 마지막 단계에서 멈춘 상태.
@@ -648,7 +648,7 @@ class AuthService {
       return false;
     } catch (e) {
       debugPrint('❌ 비밀번호 변경 실패: $e');
-      ToastHelper.showError('비밀번호 변경 중 오류가 발생했습니다');
+      ToastHelper.showError(actionErrorMessage(e, fallback: '비밀번호 변경 중 오류가 발생했습니다'));
       return false;
     }
   }

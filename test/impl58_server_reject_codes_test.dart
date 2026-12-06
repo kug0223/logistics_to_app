@@ -249,9 +249,9 @@ void main() {
       expect(day, contains('if (overlapCheckIncompleteMessageOf(e) != null) overlapIncompleteCount++;'));
       expect(day, contains("'\\n\${overlapIncompleteBatchNote(overlapIncompleteCount)}'"));
       final work = _src('lib/screens/business_admin/dialogs/work_applicants_dialog.dart');
-      expect(work, contains("overlapCheckIncompleteMessageOf(e) ?? '확정 처리 중 오류가 발생했습니다'"));
+      expect(work, contains("overlapCheckIncompleteMessageOf(e) ?? actionErrorMessage(e, fallback: '확정 처리 중 오류가 발생했습니다')")); // [12-06 실기기3 D1] 서버 사유 표시
       final wd = _src('lib/widgets/dialogs/worker_detail_dialog.dart');
-      expect(wd, contains("overlapCheckIncompleteMessageOf(e) ?? '\$actionText 처리 중 오류가 발생했습니다'"));
+      expect(wd, contains("overlapCheckIncompleteMessageOf(e) ?? actionErrorMessage(e, fallback: '\$actionText 처리 중 오류가 발생했습니다')")); // [12-06 실기기3 D1]
     });
     test('8 지급정보 갱신 — permissionRevoked 줄', () {
       final dash = _src('lib/screens/business_admin/payroll/payroll_payment_dashboard_screen.dart');

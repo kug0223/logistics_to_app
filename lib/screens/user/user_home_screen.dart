@@ -459,7 +459,9 @@ class _UserHomeScreenState extends State<UserHomeScreen>
     // ── 추가 캐시 계산 ──────────────────────────────────────────────
     // 지원현황 카운트
     _cachedPendingCount = _applications.where((a) => a.status == AppStatus.pending).length;
-    _cachedConfirmedCount = _applications.where((a) => AppStatus.confirmedStatuses.contains(a.status)).length;
+    // [12-06 실기기3] '확정' 칸 = CONFIRMED 만 — 옆 '계약 대기' 칸과 겹쳐 세지 않는다(예전: 확정 계열 = 계약 대기 포함 → 두 번 셈).
+    //   내 지원 '확정' 필터(_statusToGroup)와 같은 기준.
+    _cachedConfirmedCount = _applications.where((a) => a.status == AppStatus.confirmed).length;
     _cachedContractPendingCount = _applications.where((a) => a.status == AppStatus.contractPending).length;
 
     // 업무 경험 집계 (AttendanceModel.workType)

@@ -418,7 +418,7 @@ extension _WorkApplicantsBatch on _WorkApplicantsDialogState {
         _firestoreService.clearCache(toId: toId);
       }
     } catch (e) {
-      if (mounted) ToastHelper.showError('처리 중 오류가 발생했습니다');
+      if (mounted) ToastHelper.showError(actionErrorMessage(e, fallback: '처리 중 오류가 발생했습니다'));
       debugPrint('❌ 일괄 계약 발송 실패: $e');
     } finally {
       if (mounted) setState(() => _isProcessing = false);
@@ -718,7 +718,7 @@ extension _WorkApplicantsBatch on _WorkApplicantsDialogState {
         await _loadApplicants();
       }
     } catch (e) {
-      if (mounted) ToastHelper.showError('처리 중 오류가 발생했습니다');
+      if (mounted) ToastHelper.showError(actionErrorMessage(e, fallback: '처리 중 오류가 발생했습니다'));
       debugPrint('❌ 계약서 일괄 발송 실패: $e');
     } finally {
       if (mounted) setState(() => _isContractBatchProcessing = false);
@@ -887,7 +887,7 @@ extension _WorkApplicantsBatch on _WorkApplicantsDialogState {
         ToastHelper.showError('거절 처리 중 오류가 발생했습니다');
       }
     } catch (e) {
-      if (mounted) ToastHelper.showError('거절 처리 중 오류가 발생했습니다');
+      if (mounted) ToastHelper.showError(actionErrorMessage(e, fallback: '거절 처리 중 오류가 발생했습니다'));
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }

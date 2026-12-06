@@ -26,6 +26,7 @@ import '../../utils/navigation_helper.dart';
 import '../common/notification_screen.dart';
 import '../../models/core/to_model.dart';
 import '../../utils/text_layout.dart';
+import '../../utils/server_reject_codes.dart';
 
 /// 업무 유형 관리 화면 — businessId/businessName을 외부에서 주입받음
 class WorkTypeManagementScreen extends StatefulWidget {
@@ -239,7 +240,7 @@ class _WorkTypeManagementScreenState extends State<WorkTypeManagementScreen> {
       }
     } catch (e) {
       debugPrint('❌ 업무유형 삭제 실패: $e');
-      if (mounted) ToastHelper.showError('삭제 중 오류가 발생했습니다');
+      if (mounted) ToastHelper.showError(actionErrorMessage(e, fallback: '삭제 중 오류가 발생했습니다'));
     } finally {
       if (mounted) setState(() => _isDeleting = false);
     }

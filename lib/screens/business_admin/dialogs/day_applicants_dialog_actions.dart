@@ -208,7 +208,7 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
         await _load();
       }
     } catch (e) {
-      if (mounted) ToastHelper.showError('처리 중 오류가 발생했습니다');
+      if (mounted) ToastHelper.showError(actionErrorMessage(e, fallback: '처리 중 오류가 발생했습니다'));
       debugPrint('❌ 계약서 일괄 발송 실패: $e');
     } finally {
       if (mounted) setState(() => _contractBatchGroupKey = null);

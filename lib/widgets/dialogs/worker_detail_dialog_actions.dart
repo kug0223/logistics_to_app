@@ -388,7 +388,7 @@ extension _WorkerDetailActions on _WorkerDetailDialogState {
       if (mounted) {
         setState(() => _isLoading = false);
         // 겹침 확인 미완료(OVERLAP_CHECK_INCOMPLETE · 확정 0)는 다시 시도하라고 말한다.
-        ToastHelper.showError(overlapCheckIncompleteMessageOf(e) ?? '$actionText 처리 중 오류가 발생했습니다');
+        ToastHelper.showError(overlapCheckIncompleteMessageOf(e) ?? actionErrorMessage(e, fallback: '$actionText 처리 중 오류가 발생했습니다'));
       }
     }
   }
@@ -558,7 +558,7 @@ extension _WorkerDetailActions on _WorkerDetailDialogState {
     } catch (e) {
       debugPrint('❌ 확정 취소 실패: $e');
       if (mounted) {
-        ToastHelper.showError('확정 취소 중 오류가 발생했습니다');
+        ToastHelper.showError(actionErrorMessage(e, fallback: '확정 취소 중 오류가 발생했습니다'));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
