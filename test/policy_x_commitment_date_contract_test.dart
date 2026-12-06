@@ -104,7 +104,8 @@ void main() {
       }
       // KST 자(尺)만 쓴다.
       expect(block.contains('srvKstDateNum('), isTrue);
-      expect(block.contains('srvKstWeekdayKo('), isTrue);
+      // [12-06 R3] 요일은 KST 달력일 정수에서 뽑는다(인접일 산술 뒤에도 같은 자).
+      expect(block.contains('weekdayOfDayNum('), isTrue);
     });
 
     test('PXD-13 후보 쪽 시작일도 희망 시작일을 본다', () {
@@ -141,19 +142,19 @@ void main() {
       expect(block.contains('.where("status", "==", s), 200, 5000)'), isTrue);
     });
 
-    test('PXD-23 시간 겹침 판정은 손대지 않았다', () {
-      expect(block.contains('return _hasTimeOverlap(s1, e1, s2, e2);'), isTrue);
-      // 인접 경계(겹침 아님)와 자정 넘김 정규화가 전역 술어에 그대로 있다.
-      //   이 축은 이번 phase 가 **건드리지 않는** 것이므로 구조로 고정한다.
+    test('PXD-23 시간 겹침 판정은 공용 술어 하나 — 근무일이 붙은 구간(12-06 R3)', () {
+      // [12-06 R3 · 판정 CORE_FLOW_WAGE_final_audit_1 §4.1] 예전 '12시간 넘게 늦으면 전날로 당김' 추측을 지우고
+      //   후보 근무일 D ↔ 약속 근무일 D+k(k=−1·0·1)의 실제 반열린 구간으로 본다. 행동은 functions/test/r3_adjacent_overlap.test.js.
+      expect(block.contains('const offsets = _shiftOverlapDayOffsets(startTime, endTime, appStartTime, appEndTime);'), isTrue);
       for (final pin in [
         'if (end1 <= start1) end1 += 1440;',
-        'if (end2 <= start2) end2 += 1440;',
-        'if (start1 > start2 + 720) { start1 -= 1440; end1 -= 1440; }',
-        'if (start2 > start1 + 720) { start2 -= 1440; end2 -= 1440; }',
+        'if (end2Raw <= start2Raw) end2 += 1440;',
+        'const start2 = start2Raw + 1440 * dayOffset;',
         'return start1 < end2 && start2 < end1;',
       ]) {
         expect(fn.contains(pin), isTrue, reason: pin);
       }
+      expect(fn.contains('+ 720)'), isFalse, reason: '날짜 추측(12시간 당김) 재도입 금지');
       // 90분 buffer 같은 분리 규칙을 넣지 않았다.
       expect(block.contains('90'), isFalse);
     });
@@ -191,10 +192,10 @@ void main() {
     test('PXD-34 엔진의 두 술어도 시간 겹침을 먼저 본다', () {
       // 날짜가 맞아도 시간이 겹치지 않으면 약속이 둘일 수 없다. 이 가드가
       //   빠지면 같은 날 다른 시간대 근무까지 막힌다.
+      // [12-06 R3] 시간 겹침 = 근무일 차이 목록(전날·같은 날·다음 날) — 비면 충돌 아님.
       final guard =
-          'if (!_hasTimeOverlap(startTime, endTime, app.startTime ?? "", app.endTime ?? "")) return false;';
-      expect(RegExp.escape(guard).isNotEmpty, isTrue);
-      expect(engine.split(guard).length - 1, 2,
+          'const offsets = _shiftOverlapDayOffsets(startTime, endTime, app.startTime ?? "", app.endTime ?? "");\n  if (offsets.length === 0) return false;';
+      expect(engine.replaceAll('\r\n', '\n').split(guard).length - 1, 2,
           reason: '단기·장기 술어 각각 하나');
     });
 
@@ -209,7 +210,8 @@ void main() {
         expect(engine.contains(bad), isFalse, reason: '$bad 가 남아 있다');
       }
       expect(engine.contains('srvKstDateNum('), isTrue);
-      expect(engine.contains('srvKstWeekdayKo('), isTrue);
+      // [12-06 R3] 요일은 KST 달력일 정수에서 뽑는다(weekdayOfDayNum · 날짜 산술 뒤에도 같은 자).
+      expect(engine.contains('weekdayOfDayNum('), isTrue);
     });
 
     test('PXD-32 겹침 판정 쪽 요일 사전이 사라졌다', () {

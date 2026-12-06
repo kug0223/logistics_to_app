@@ -167,7 +167,7 @@ void main() {
 
     // B-05: 야간 시프트 정규화 — 22:00~02:00 vs 01:00~03:00 → 겹침 true
     test('B-05: 야간 시프트 22:00~02:00 vs 01:00~03:00 → 겹침 true', () {
-      expect(ApplicationModel.hasTimeOverlap('22:00', '02:00', '01:00', '03:00'), isTrue);
+      expect(ApplicationModel.hasTimeOverlap('22:00', '02:00', '01:00', '03:00', dayOffset: 1), isTrue);
     });
 
     // B-06: 야간 시프트 겹침 없음 — 22:00~01:00 vs 03:00~06:00 → false
@@ -177,7 +177,7 @@ void main() {
 
     // B-07: 야간 시프트 자정 경계 — 23:30~00:30 vs 00:00~02:00 → 겹침 true
     test('B-07: 23:30~00:30 vs 00:00~02:00 → 겹침 true', () {
-      expect(ApplicationModel.hasTimeOverlap('23:30', '00:30', '00:00', '02:00'), isTrue);
+      expect(ApplicationModel.hasTimeOverlap('23:30', '00:30', '00:00', '02:00', dayOffset: 1), isTrue);
     });
 
     // B-08: 완전 동일 시간 → true

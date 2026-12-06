@@ -49,12 +49,10 @@ void main() {
           reason: '그 창은 같은 KST 날짜의 확정 근무를 건너뛴다');
     });
 
-    test('창을 ±1일로 넉넉히 잡는다', () {
-      expect(
-          cf.contains('const invQryFrom = '
-              'new Date(invWdObj.getTime() - 24 * 60 * 60 * 1000); '
-              'const invQryTo = new Date(invWdObj.getTime() + 24 * 60 * 60 * 1000);'),
-          true);
+    test('창을 전날~다음 날로 넉넉히 잡는다', () {
+      // [12-06 R3] 다음 날 새벽 근무도 초대일 야간과 겹칠 수 있다 — 창 끝을 +2일(다음 날 끝)까지.
+      expect(cf.contains('const invQryFrom = new Date(invWdObj.getTime() - 24 * 60 * 60 * 1000);'), true);
+      expect(cf.contains('const invQryTo = new Date(invWdObj.getTime() + 2 * 24 * 60 * 60 * 1000);'), true);
       expect(
           cf.contains('.where("workDate", ">=", '
               'admin.firestore.Timestamp.fromDate(invQryFrom))'),
@@ -67,8 +65,10 @@ void main() {
       final kst = File('functions/src/common/kst.ts').readAsStringSync();
       expect(kst.contains('const k = new Date(srvInstantMs(t) + SRV_KST_MS);'), true);
       expect(kst.contains('return `\${srvKstPad4(w.year)}-\${srvKstPad2(w.month)}-\${srvKstPad2(w.day)}`;'), true);
-      expect(cf.contains('if (cKey !== invDateKey) continue;'), true,
-          reason: '창을 넓힌 채 그대로 두면 다른 날 근무까지 충돌로 본다');
+      // [12-06 R3] 같은 날만 보지 않는다 — KST 근무일 차이 k(−1·0·1)를 붙여 실제 구간으로 본다(이틀 이상은 제외).
+      expect(cf.contains('if (Math.abs(dayDiff) > 1) continue;'), true,
+          reason: '창을 넓힌 채 그대로 두면 이틀 떨어진 근무까지 본다');
+      expect(cf.contains('if (cKey !== invDateKey) continue;'), false, reason: '같은 날만 보면 전날 야간·다음 날 새벽을 놓친다');
     });
 
     test('날짜 라벨을 가용일 검사와 같은 식으로 만든다', () {
@@ -88,8 +88,8 @@ void main() {
     });
 
     test('두 자리가 같은 겹침 판정 함수를 쓴다', () {
-      // 초대 보내기(invitation.ts)는 _hasTimeOverlap · 수락(사전 + 거래)은 좌석 엔진 술어 — 둘 다 같은 시각 겹침 식 위에 있다.
-      expect(cf.contains('_hasTimeOverlap(startTime, endTime, cStart, cEnd)'), true);
+      // 초대 보내기(invitation.ts)는 _shiftOverlapDayOffsets · 수락(사전 + 거래)은 좌석 엔진 술어 — 둘 다 같은 시각 겹침 식 위에 있다.
+      expect(cf.contains('_shiftOverlapDayOffsets(startTime, endTime, cStart, cEnd).includes(dayDiff)'), true);
       expect(cf.contains('if (!srvCommitmentConflictsWith(appData, app)) continue;'), true);
       expect(cf.contains('if (!srvCommitmentConflictsWith(freshData, doc.data())) continue;'), true);
     });

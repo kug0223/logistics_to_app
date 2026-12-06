@@ -96,13 +96,20 @@ extension _MyApplicationsStatus on _MyApplicationsScreenState {
   // 장기 공고 전용 섹션 — 기존 로직 그대로 유지
   // ═══════════════════════════════════════════════════════════════════════════
 
+  /// [12-06 N3 · 실기기2] 장기 카드 배너가 '계약 기간이 끝났어요'를 말하는가 — 카드 맥락 줄이 같은 사실을 다시 말하지 않게
+  ///   두 곳이 이 판정 하나를 쓴다(가드: test/my_applications_contract_ended_once_test.dart).
+  bool _showsContractEndedBanner(ApplicationModel app) =>
+      app.resignStatus == null &&
+      app.terminationStatus == null &&
+      renewalDecisionStateOf(app, _now()) == RenewalDecisionState.expired;
+
   Widget _buildLongTermStatusSection(ApplicationModel app) {
     final resignStatus      = app.resignStatus;
     final terminationStatus = app.terminationStatus;
     if (resignStatus == null && terminationStatus == null) {
       // [12-06 FSM P4 · 판정 FSM_policy_bundle_decision_1 P4] 기간이 끝났는데 연장·종료가 정해지지 않은 관계 —
       //   관계는 아직 정리되지 않았다(퇴사 신청·확정 미지급분 정산은 그대로 열려 있다). 그 사실을 말한다.
-      if (renewalDecisionStateOf(app, _now()) == RenewalDecisionState.expired) {
+      if (_showsContractEndedBanner(app)) {
         return _longTermBanner(Icons.event_busy_outlined, AppColors.infoDark, AppColors.infoBg,
             '계약 기간이 끝났어요 · 연장 여부를 사업장이 정하는 중이에요');
       }

@@ -147,20 +147,8 @@ class MemberService {
       'status': 'rejected',
       'respondedAt': FieldValue.serverTimestamp(),
     });
-
-    // 초대한 관리자에게 거절 알림
-    try {
-      await _firestoreService.createNotification(
-        NotificationModel.createMemberInvitationRejected(
-          adminUid: invitation.invitedBy,
-          rejectedName: invitation.targetName,
-          businessName: invitation.businessName,
-          businessId: invitation.businessId,
-        ),
-      );
-    } catch (e) {
-      debugPrint('초대 거절 알림 발송 실패: $e');
-    }
+    // [12-06 L55] 초대한 관리자에게 가는 거절 알림은 서버 후속 trigger(onMemberInvitationRejectedFollowup)가
+    //   위 전이를 받아 재시도·멱등으로 보낸다. 앱이 이어서 보내면 유실·이중 발송 창이 생긴다 — 부르지 않는다.
   }
 
   /// 초대 취소 (관리자 측) — status 값은 Firestore rules 화이트리스트와 같아야 한다

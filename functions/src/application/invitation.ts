@@ -13,7 +13,7 @@ import {
   srvWorkRegionKeyOfBusiness,
 } from "./shared";
 import {
-  _hasTimeOverlap,
+  _shiftOverlapDayOffsets,
   srvInviteRecruitClosureBlock,
   srvInviteUnitBlock,
 } from "../common/application";
@@ -440,7 +440,8 @@ export const callableInviteWorker = onCall(
       //   두 자리가 같은 규칙을 쓰게 맞춘다 — 창은 넉넉히 잡고 날짜는 KST로 본다.
       const invWdObj  = new Date(workDate);
       const invQryFrom = new Date(invWdObj.getTime() - 24 * 60 * 60 * 1000);
-      const invQryTo   = new Date(invWdObj.getTime() + 24 * 60 * 60 * 1000);
+      // [12-06 R3] 다음 날 새벽 근무도 전날(=초대일) 야간과 겹칠 수 있다 — 창은 초대일 전날 ~ 다음 날까지.
+      const invQryTo   = new Date(invWdObj.getTime() + 2 * 24 * 60 * 60 * 1000);
       const invConflictSnap = await db.collection("applications")
         .where("uid", "==", targetUid)
         .where("status", "in", ["CONFIRMED", "CONTRACT_PENDING"])
@@ -453,12 +454,13 @@ export const callableInviteWorker = onCall(
         const cStart = cd.startTime as string | undefined;
         const cEnd   = cd.endTime   as string | undefined;
         if (!cStart || !cEnd) continue;
-        // 넓힌 창에서 실제로 같은 KST 날짜인 것만 본다.
+        // 넓힌 창에서 KST 근무일 차이 k(초대일 D ↔ 확정 근무일 D+k)를 붙여 실제 구간으로 본다(좌석 엔진과 같은 판정).
         const cWdTs = cd.workDate as admin.firestore.Timestamp | undefined;
         if (!cWdTs) continue;
         const cKey = kstDayKey(cWdTs);
-        if (cKey !== invDateKey) continue;
-        if (_hasTimeOverlap(startTime, endTime, cStart, cEnd)) {
+        const dayDiff = Math.round((Date.parse(`${cKey}T00:00:00Z`) - Date.parse(`${invDateKey}T00:00:00Z`)) / 86400000);
+        if (Math.abs(dayDiff) > 1) continue;
+        if (_shiftOverlapDayOffsets(startTime, endTime, cStart, cEnd).includes(dayDiff)) {
           throw new HttpsError(
             "failed-precondition",
             "해당 근로자는 동일 시간대에 이미 확정된 일정이 있습니다."

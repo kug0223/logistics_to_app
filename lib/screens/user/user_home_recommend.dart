@@ -468,28 +468,12 @@ extension _UserHomeRecommend on _UserHomeScreenState {
     }
     final hasExistingSchedule = confirmedOnDate.isNotEmpty;
 
-    // 시간 겹침 여부 (분 단위 비교)
-    int toMin(String hhmm) {
-      final parts = hhmm.split(':');
-      if (parts.length != 2) return 0;
-      return (int.tryParse(parts[0]) ?? 0) * 60 +
-          (int.tryParse(parts[1]) ?? 0);
-    }
-
-    bool overlaps(String sA, String eA, String sB, String eB) {
-      final a0 = toMin(sA), a1 = toMin(eA);
-      final b0 = toMin(sB), b1 = toMin(eB);
-      // 야간 교대(종료<시작)는 단순 처리 — 일반 시간대만 비교
-      return a0 < b1 && a1 > b0;
-    }
-
-    // 기존 확정 일정과 겹치지 않는 Work Slot만 추출
-    final availableDetails = _selectedDateChip == null
+    // 기존 확정 일정과 겹치지 않는 Work Slot만 추출 — [12-06 C2] 전날 야간·다음 날 새벽 확정까지 공용 식으로 본다.
+    final sel = _selectedDateChip;
+    final near = sel == null ? const <ApplicationModel>[] : HomeRecommendOverlap.confirmedNear(_applications, sel);
+    final availableDetails = sel == null
         ? activeDetails
-        : activeDetails.where((d) {
-            return !confirmedOnDate.any(
-                (a) => overlaps(d.startTime, d.endTime, a.startTime, a.endTime));
-          }).toList();
+        : activeDetails.where((d) => !HomeRecommendOverlap.clashes(sel, near, d.startTime, d.endTime)).toList();
 
     // ── 날짜 텍스트 ──────────────────────────────────────────────
     const wd = ['', '월', '화', '수', '목', '금', '토', '일'];
@@ -965,38 +949,18 @@ extension _UserHomeRecommend on _UserHomeScreenState {
     // [BL287-01] [projection] 을 주면 그것으로 같은 필터를 돌린다(겹침 제외 수 비교용 · 기본은 실제 후보).
     final proj = projection ?? _recruitable;
 
-    // ── 날짜 선택 시: 해당 날짜의 확정 일정 캐시 (충돌 검사용) ──
-    final List<ApplicationModel> confirmedOnDate;
-    if (_selectedDateChip != null) {
-      confirmedOnDate = _applications.where((a) {
-        if (!AppStatus.confirmedStatuses.contains(a.status)) return false;
-        final wd = FormatHelper.toKstDate(a.workDate);
-        return wd == _selectedDateChip;
-      }).toList();
-    } else {
-      confirmedOnDate = const [];
-    }
-
-    // 시간 겹침 (분 단위)
-    int toMin(String hhmm) {
-      final p = hhmm.split(':');
-      if (p.length != 2) return 0;
-      return (int.tryParse(p[0]) ?? 0) * 60 + (int.tryParse(p[1]) ?? 0);
-    }
-
-    bool timesOverlap(String sA, String eA, String sB, String eB) =>
-        toMin(sA) < toMin(eB) && toMin(eA) > toMin(sB);
+    // ── 날짜 선택 시: 그 날 ±1일의 확정 일정 (충돌 검사용) ──
+    //   [12-06 C2] 전날 야간·다음 날 새벽 확정까지 — 판정은 서버 확정과 같은 공용 식(HomeRecommendOverlap).
+    final sel = _selectedDateChip;
+    final near = sel == null ? const <ApplicationModel>[] : HomeRecommendOverlap.confirmedNear(_applications, sel);
 
     // TO별 충돌 없는 가용 Work Slot 수
     int availCount(TOModel to) {
       final active = to.workDetails
           .where((d) => !d.isClosed && !d.isTimeExpired)
           .toList();
-      if (confirmedOnDate.isEmpty) return active.length;
-      return active
-          .where((d) => !confirmedOnDate.any((a) =>
-              timesOverlap(d.startTime, d.endTime, a.startTime, a.endTime)))
-          .length;
+      if (sel == null || near.isEmpty) return active.length;
+      return active.where((d) => !HomeRecommendOverlap.clashes(sel, near, d.startTime, d.endTime)).length;
     }
 
     // ── 기본 후보 필터 ──────────────────────────────────────────

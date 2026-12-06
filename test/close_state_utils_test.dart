@@ -233,6 +233,35 @@ void main() {
       );
       expect(CloseStateUtils.isToItemClosed(item, _masterTO(), now), isFalse);
     });
+
+    // ── [12-06 N2 · 실기기2] 카드 머리 ↔ 업무 행 같은 기준 ─────────────────
+    test('N2-1 슬롯 없음 + 알려진 업무상세 전부 지원 마감 → 마감(업무 행과 같은 답)', () {
+      final item = TOItem(to: _masterTO(), slot: null, workDetails: [
+        _detail(applicationDeadline: now.subtract(const Duration(hours: 1))),
+      ], confirmedCount: 0, pendingCount: 0, totalRequired: 2, isWorkDetailLoaded: true);
+      expect(CloseStateUtils.isToItemClosed(item, _masterTO(), now), isTrue);
+    });
+
+    test('N2-2 슬롯 없음 + 업무상세 하나라도 열림 · 또는 모름 → 열림(기존)', () {
+      final open = TOItem(to: _masterTO(), slot: null, workDetails: [
+        _detail(applicationDeadline: now.subtract(const Duration(hours: 1))),
+        _detail(workType: 'WD2', applicationDeadline: now.add(const Duration(hours: 1))),
+      ], confirmedCount: 0, pendingCount: 0, totalRequired: 2, isWorkDetailLoaded: true);
+      expect(CloseStateUtils.isToItemClosed(open, _masterTO(), now), isFalse);
+      final unknown = TOItem(to: _masterTO(), slot: null, confirmedCount: 0, pendingCount: 0, totalRequired: 2);
+      expect(CloseStateUtils.isToItemClosed(unknown, _masterTO(), now), isFalse);
+    });
+
+    test('N2-3 업무상세 없는 옛 슬롯 — 슬롯 지원 마감 경과면 마감 · 전이면 열림', () {
+      SlotModel s(DateTime? dl) => SlotModel(id: 'slot1', toId: 'to1', date: today, status: SlotStatus.open,
+          applicationDeadline: dl, createdAt: DateTime(2025));
+      final past = _toItem(slot: s(now.subtract(const Duration(minutes: 1))));
+      final future = _toItem(slot: s(now.add(const Duration(minutes: 1))));
+      final none = _toItem(slot: s(null));
+      expect(CloseStateUtils.isToItemClosed(past, _masterTO(), now), isTrue);
+      expect(CloseStateUtils.isToItemClosed(future, _masterTO(), now), isFalse);
+      expect(CloseStateUtils.isToItemClosed(none, _masterTO(), now), isFalse);
+    });
   });
 
   // ──────────────────────────────────────────────────────────

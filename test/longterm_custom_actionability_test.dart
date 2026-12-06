@@ -443,6 +443,18 @@ void main() {
 
     test('C16 자정 넘김 — 22:00~06:00 과 02:00~08:00 은 겹친다', () {
       final c = commitment(start: '22:00', end: '06:00');
+      // [12-06 R3] 근무일 = KST 시작일. 약속은 월~금 야간 — 화요일 새벽(월 야간의 다음 날)은 겹친다.
+      expect(
+          candidate(
+                  commitments: [c],
+                  startDate: kst(2026, 10, 5),
+                  endDate: kst(2026, 10, 9),
+                  workDays: const ['화'],
+                  start: '02:00',
+                  end: '08:00')
+              .blocksNewApplication,
+          isTrue);
+      // 월요일 새벽은 전날(일) 야간이 없고 같은 날 야간보다 앞이다.
       expect(
           candidate(
                   commitments: [c],
@@ -452,7 +464,7 @@ void main() {
                   start: '02:00',
                   end: '08:00')
               .blocksNewApplication,
-          isTrue);
+          isFalse);
       expect(
           candidate(
                   commitments: [c],

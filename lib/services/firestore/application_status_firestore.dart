@@ -322,22 +322,9 @@ extension ApplicationStatusFirestore on FirestoreService {
       if (toId != null) clearCache(toId: toId);
       invalidateMyApplicationsCache(uid); // 내 지원 목록 캐시 무효화
 
-      await _cleanupApplicationRelatedData(
-        applicationId: applicationId,
-        uid: uid,
-        // USER 자기 취소 — targetUserId 필터 경로 (businessId 미전달)
-      );
-      if (toId != null) {
-        _sendApplicationCanceledNotification(
-          businessId: appData['businessId'] as String? ?? '',
-          applicantUid: uid,
-          workType: appData['selectedWorkType'] as String? ?? '',
-          workDate: (appData['workDate'] as Timestamp?)?.toDate() ?? AppClock.now(),
-          applicationId: applicationId,
-          toId: toId,
-          workDetailId: appData['workDetailId'] as String? ?? '',
-        );
-      }
+      // [12-06 L55] 연관 문서 정리 · 운영진 알림은 서버 후속 trigger(onApplicationPendingCanceledFollowup)가
+      //   위 취소 커밋을 받아 재시도·멱등으로 처리한다. 앱이 이어서 부르면 앱 종료·통신 끊김 때 유실되고
+      //   서버와 이중 발송이 된다 — 부르지 않는다. 가드: test/l55_followup_owner_test.dart.
       ToastHelper.showSuccess('지원이 취소되었습니다.');
       return true;
     } catch (e) {
@@ -733,47 +720,6 @@ extension ApplicationStatusFirestore on FirestoreService {
   // _sendNewApplicationNotification 제거 — callableApplyToTO CF 내부 Admin SDK로 이전
   // 이유: 지원자는 members 서브컬렉션 비소속 → createNotification CF 차단이었으나
   //        근본 해결책은 서버사이드 발송으로 전환함
-
-  Future<void> _sendApplicationCanceledNotification({
-    required String businessId,
-    required String applicantUid,
-    required String workType,
-    required DateTime workDate,
-    required String applicationId,
-    required String toId,
-    required String workDetailId,
-  }) async {
-    try {
-      // 두 쿼리 독립적 — 동시에 시작
-      final bizFuture = _firestore.collection('businesses').doc(businessId).get();
-      final userFuture = _firestore.collection('users').doc(applicantUid).get();
-
-      final businessDoc = await bizFuture;
-      if (!businessDoc.exists) return;
-      final adminIds = List<String>.from(businessDoc.data()?['adminIds'] as List? ?? []);
-      if (adminIds.isEmpty) {
-        final fallback = businessDoc.data()?['ownerId'] as String?;
-        if (fallback != null && fallback.isNotEmpty) adminIds.add(fallback);
-      }
-      if (adminIds.isEmpty) return;
-      final userDoc = await userFuture;
-      final applicantName = userDoc.data()?['name'] as String? ?? '지원자';
-      await Future.wait(adminIds.map((adminUid) => createNotification(
-        NotificationModel.createApplicationCanceled(
-          userId: adminUid,
-          applicantName: applicantName,
-          workType: workType,
-          workDate: workDate,
-          applicationId: applicationId,
-          businessId: businessId,
-          toId: toId,
-          workDetailId: workDetailId,
-        ),
-      )));
-    } catch (e) {
-      debugPrint('⚠️ 지원 취소 알림 전송 실패: $e');
-    }
-  }
 
   // [R7-APPLICATION-LIFECYCLE.1E] `_sendApplicationAutoCanceledNotification`
   //   을 지웠다. 일정 겹침으로 접힌 지원의 알림은 서버 좌석 계약이 취소와

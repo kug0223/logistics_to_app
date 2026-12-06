@@ -31,6 +31,7 @@
 //   그대로 남는다 — dialog 를 열어 둔 사이에 새 약속이 생기는 경쟁은
 //   서버가 거부한다.
 import '../../../models/core/application_model.dart';
+import '../../../time/kst.dart';
 import '../../../utils/format_helper.dart';
 
 /// 약속 충돌 판정 결과.
@@ -126,13 +127,13 @@ class CommitmentConflictResolver {
     }
     final day = FormatHelper.toKstDate(workDate);
     for (final c in commitments) {
-      if (!ApplicationModel.hasTimeOverlap(
+      // [12-06 R3] 후보 근무일 D ↔ 약속 근무일 D+k(전날 야간·다음 날 새벽 포함) — 서버 좌석 엔진과 같은 판정.
+      for (final k in ApplicationModel.overlapDayOffsets(
           startTime, endTime, c.startTime, c.endTime)) {
-        continue;
-      }
-      if (coversDay(c, day)) {
-        return CommitmentConflictDecision(
-            CommitmentConflictOutcome.conflict, commitment: c);
+        if (coversDay(c, Kst.addDays(day, k))) {
+          return CommitmentConflictDecision(
+              CommitmentConflictOutcome.conflict, commitment: c);
+        }
       }
     }
     return CommitmentConflictDecision.none;
@@ -169,33 +170,46 @@ class CommitmentConflictResolver {
     final newEnd = endDate == null ? null : FormatHelper.toKstDate(endDate);
 
     for (final c in commitments) {
-      if (!ApplicationModel.hasTimeOverlap(
+      // [12-06 R3] 내 근무일 D ↔ 약속 근무일 D+k(k = −1·0·1) — 서버 `_isConflictLongTerm` 과 같은 판정.
+      for (final k in ApplicationModel.overlapDayOffsets(
           startTime, endTime, c.startTime, c.endTime)) {
-        continue;
-      }
-      if (!c.isLongTermApplication) {
-        // 장기 후보 ↔ 단기 약속 — 그 하루가 내 기간 안이고 내 근무요일이면 충돌.
-        final cDay = FormatHelper.toKstDate(c.workDate);
-        if (cDay.isBefore(newStart)) continue;
-        if (newEnd != null && cDay.isAfter(newEnd)) continue;
-        if (!workDays.contains(FormatHelper.weekday(cDay))) continue;
-        return CommitmentConflictDecision(
-            CommitmentConflictOutcome.conflict, commitment: c);
-      }
+        if (!c.isLongTermApplication) {
+          // 장기 후보 ↔ 단기 약속 — 약속이 X 에 시작하면 내 근무일 X−k 가 내 기간·근무요일인가.
+          final myDay = Kst.addDays(FormatHelper.toKstDate(c.workDate), -k);
+          if (myDay.isBefore(newStart)) continue;
+          if (newEnd != null && myDay.isAfter(newEnd)) continue;
+          if (!workDays.contains(FormatHelper.weekday(myDay))) continue;
+          return CommitmentConflictDecision(
+              CommitmentConflictOutcome.conflict, commitment: c);
+        }
 
-      final hit = _longTermClashDay(
-        commitment: c,
-        candStart: newStart,
-        candEnd: newEnd,
-        candWorkDays: workDays,
-      );
-      if (hit != null) {
-        return CommitmentConflictDecision(
-            CommitmentConflictOutcome.conflict,
-            commitment: c, conflictDate: hit);
+        // 내 후보를 k 일 뒤로 민 보기(보기가 E 에 근무 ⇔ 내가 E−k 에 근무)로 약속과 같은 날을 찾는다.
+        final hit = _longTermClashDay(
+          commitment: c,
+          candStart: Kst.addDays(newStart, k),
+          candEnd: newEnd == null ? null : Kst.addDays(newEnd, k),
+          candWorkDays: _shiftWeekdays(workDays, k),
+        );
+        if (hit != null) {
+          return CommitmentConflictDecision(
+              CommitmentConflictOutcome.conflict,
+              commitment: c, conflictDate: Kst.addDays(hit, -k));
+        }
       }
     }
     return CommitmentConflictDecision.none;
+  }
+
+  /// 근무요일을 k 일 뒤 요일로 — 그 요일의 날 + k 일의 요일(요일 표 순서를 가정하지 않는다).
+  static List<String> _shiftWeekdays(List<String> days, int k) {
+    if (k == 0) return days;
+    final base = DateTime.utc(2026, 1, 5);
+    final map = <String, String>{
+      for (var i = 0; i < 7; i++)
+        FormatHelper.weekday(Kst.addDays(base, i)):
+            FormatHelper.weekday(Kst.addDays(base, i + k)),
+    };
+    return [for (final d in days) map[d] ?? d];
   }
 
   /// 장기 약속과 장기 후보가 실제로 같은 날 겹치는 **첫 날**. 없으면 null.

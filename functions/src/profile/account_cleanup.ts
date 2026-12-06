@@ -445,6 +445,23 @@ export const callableCleanupApplicationData = onCall(
       //   계정 상태 — 공용 판정표. 정리는 membership 만 본다(새 capability 없음 · 본인 가지는 위에서 따로).
       await authorizeBusiness(callerUid, businessId);
     }
+    return srvCleanupInactiveApplicationData(appSnap);
+  }
+);
+
+/**
+ * [12-06 L55] 끝난 지원의 연관 문서 정리 — callable 과 대기 취소 후속 trigger 가 같은 몸통을 쓴다.
+ *   권한 판정은 호출자 몫이다(trigger 는 서버 사건이라 권한 판정 없음). 거래 fence 로 재지원·되살림을 건드리지 않고,
+ *   대상 문서도 지금 그 상태일 때만 쓰므로 몇 번 다시 실행해도 결과가 같다(멱등).
+ * @param {FirebaseFirestore.DocumentSnapshot} appSnap 지원서 스냅샷(exists)
+ * @return {Promise<{cleaned: number, skipped?: string}>} 정리 수 · 활성이면 skipped
+ */
+async function srvCleanupInactiveApplicationData(
+  appSnap: FirebaseFirestore.DocumentSnapshot
+): Promise<{cleaned: number; skipped?: string}> {
+    const applicationId = appSnap.id;
+    const appData = appSnap.data();
+    if (!appData) return {cleaned: 0};
 
     // 연관 문서 병렬 조회
     // [ID-CONSENT] auto-grant(approved) 직접 doc 참조 + 수동 pending 요청 쿼리 병렬 처리
@@ -510,8 +527,7 @@ export const callableCleanupApplicationData = onCall(
     if (fencedActive) return {cleaned, skipped: "APPLICATION_ACTIVE"};
 
     return { cleaned };
-  }
-);
+}
 
 /**
  * [AUD-2 K-1a/b] 근로자 서명을 기다리는(탈퇴 전에 처리해야 하는) 계약인가.
@@ -793,3 +809,6 @@ export const callableGetWithdrawBlockers = onCall(
     return {hardBlocks, warnings};
   }
 );
+
+// 같은 도메인·다른 도메인의 분리 파일이 쓰는 선언(index.ts 재수출 대상 아님).
+export {srvCleanupInactiveApplicationData};

@@ -13,7 +13,8 @@ import 'format_helper.dart';
 ///   2. 관리자 직접 마감 (slot.closedBy != null) → 마감
 ///   3. 인원 충족 → 마감
 ///   4. 업무상세 전부 마감 → 마감
-///   5. 업무상세 없음 → 열림
+///   5. 업무상세 없음 → 슬롯 지원 마감(applicationDeadline) 경과면 마감, 아니면 열림 [12-06 N2]
+///   (슬롯 없음 → 알려진 업무상세가 전부 마감이면 마감, 모르면 열림 [12-06 N2])
 class CloseStateUtils {
 
   /// 슬롯 단위 마감 여부 (카드 배지, 탭 필터 공용)
@@ -32,8 +33,14 @@ class CloseStateUtils {
     final slot = toItem.slot;
     final today = FormatHelper.toKstDate(now);
 
-    // 슬롯 없음 → 판단 불가 → 열림 처리
-    if (slot == null) return false;
+    // [12-06 N2 · 실기기2] 슬롯 없음 — 예전엔 무조건 열림이었다. 업무 행(admin_work_detail)은 같은 경우 업무의
+    //   수동 마감·지원 마감으로 '마감'을 그려, 행은 모두 '마감'인데 카드 머리는 '모집중'일 수 있었다.
+    //   업무상세를 알면 같은 기준(전부 마감이면 마감)으로 답하고, 모르면 지금처럼 열림.
+    if (slot == null) {
+      if (masterTO.isManualClosed) return true;
+      final known = toItem.workDetails;
+      return known.isNotEmpty && known.every((d) => _isDetailClosed(d, now));
+    }
 
     // 0. TO 레벨 수동마감 — CF 슬롯 갱신 전(최대 30분)에도 즉시 마감 반영
     if (masterTO.isManualClosed) return true;
@@ -56,7 +63,11 @@ class CloseStateUtils {
 
     // 4. 업무상세 기반 판단
     final details = _effectiveDetails(toItem);
-    if (details.isEmpty) return false;
+    // [12-06 N2] 업무상세가 없는 옛 슬롯 — 슬롯 지원 마감(SlotModel.isEffectivelyClosed 의 폴백과 같은 기준)을 본다.
+    if (details.isEmpty) {
+      final dl = slot.applicationDeadline;
+      return dl != null && now.isAfter(dl);
+    }
 
     return details.every((d) => _isDetailClosed(d, now));
   }

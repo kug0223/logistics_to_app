@@ -7,6 +7,9 @@ import {
   longTermConflictDay,
   longTermEligibleOnDay,
   OPEN_ENDED_DAY_NUM,
+  addDaysToDayNum,
+  shiftCommitmentDays,
+  weekdayOfDayNum,
 } from "../commitment_dates";
 import {
   srvActualWorkAttendanceRefs,
@@ -26,7 +29,7 @@ import {
   srvScheduleConflictNotificationId,
 } from "./notify";
 import {APPLICANT_REVIEW_STATUSES, CONFIRMED_STATUSES} from "./statuses";
-import {_timeToMinutes, srvKstDateNum, srvKstDayStartMs, srvKstWeekdayKo} from "./kst";
+import {_timeToMinutes, srvKstDateNum, srvKstDayStartMs} from "./kst";
 import {getWorkDetailCount} from "./to_counters";
 
 // [R7-APPLICATION-LIFECYCLE.1C.1] 아래 다섯 자리는 `commitment_dates` 모듈로
@@ -748,18 +751,38 @@ function srvIsLongTermApplication(appData: FirebaseFirestore.DocumentData): bool
 // 야간 근무(자정 넘김) 포함 시간 충돌 감지.
 // 단순 문자열 비교("22:00" < "03:00" → false)로는 야간 교대 충돌 미감지 —
 // 분 단위 + 자정 정규화로 Dart _checkTimeConflict와 동일 로직 적용.
-function _hasTimeOverlap(s1: string, e1: string, s2: string, e2: string): boolean {
+//
+// [12-06 R3 · 판정 CORE_FLOW_WAGE_final_audit_1 §4.1] 근무일 = KST 근무 **시작**일. 충돌은 실제 날짜가 붙은 구간으로 본다.
+//   근무일 D 의 근무 = [D+시작, D+종료(종료<=시작이면 다음 날)] 반열린 구간. 두 근무의 근무일 차이 k(= 둘째 − 첫째)를
+//   알아야 답이 정해진다 — 예전 식(한쪽이 12시간 넘게 늦으면 전날로 당김)은 날짜를 추측해
+//   같은 날 06:00~22:01 ↔ 22:00~06:00 을 놓치고(false) 같은 날 22:00~06:00 ↔ 01:00~03:00 을 막았다(true).
+//   전날 야간 ↔ 다음 날 새벽은 k=±1 로 본다 — 날짜가 붙은 판정은 아래 _shiftOverlapDayOffsets 를 쓴다.
+function _shiftOverlapsAtDayOffset(
+  s1: string, e1: string, s2: string, e2: string, dayOffset: number,
+): boolean {
   if (!s1 || !e1 || !s2 || !e2) return false;
-  let start1 = _timeToMinutes(s1), end1 = _timeToMinutes(e1);
-  let start2 = _timeToMinutes(s2), end2 = _timeToMinutes(e2);
-  if (start1 < 0 || end1 < 0 || start2 < 0 || end2 < 0) return false;
-  // 자정 넘김 정규화: 종료 <= 시작이면 다음날로
+  const start1 = _timeToMinutes(s1);
+  let end1 = _timeToMinutes(e1);
+  const start2Raw = _timeToMinutes(s2), end2Raw = _timeToMinutes(e2);
+  if (start1 < 0 || end1 < 0 || start2Raw < 0 || end2Raw < 0) return false;
   if (end1 <= start1) end1 += 1440;
-  if (end2 <= start2) end2 += 1440;
-  // 기준 통일: 두 근무 중 하나가 12시간 이상 늦으면 전날로 이동
-  if (start1 > start2 + 720) { start1 -= 1440; end1 -= 1440; }
-  if (start2 > start1 + 720) { start2 -= 1440; end2 -= 1440; }
+  const start2 = start2Raw + 1440 * dayOffset;
+  let end2 = end2Raw + 1440 * dayOffset;
+  if (end2Raw <= start2Raw) end2 += 1440;
   return start1 < end2 && start2 < end1;
+}
+
+/** 같은 근무일(k=0)의 두 근무가 겹치는가. 날짜를 모르는 곳(시간만 비교)은 이 답을 쓴다. */
+function _hasTimeOverlap(s1: string, e1: string, s2: string, e2: string): boolean {
+  return _shiftOverlapsAtDayOffset(s1, e1, s2, e2, 0);
+}
+
+/**
+ * 첫 근무(근무일 D)와 겹치는 둘째 근무의 근무일 차이 목록 — k ∈ {-1, 0, 1}(둘째가 D+k 에 시작).
+ * 근무는 24시간 미만이므로 |k| ≥ 2 는 겹칠 수 없다. 호출자는 k 마다 "둘째 약속이 D+k 에 있는가"를 본다.
+ */
+function _shiftOverlapDayOffsets(s1: string, e1: string, s2: string, e2: string): number[] {
+  return [-1, 0, 1].filter((k) => _shiftOverlapsAtDayOffset(s1, e1, s2, e2, k));
 }
 
 // [H-1 수정 2026-07-15] Firestore workDays는 한글 저장 (callableApplyToTO weekdayNames 기준)
@@ -775,22 +798,21 @@ function _isConflictShortTerm(
   startTime: string,
   endTime: string,
 ): boolean {
-  if (!_hasTimeOverlap(startTime, endTime, app.startTime ?? "", app.endTime ?? "")) return false;
-  const workDate = new Date(workDateMs);
-  // [R7-APPLICATION-LIFECYCLE.1C.1] 날짜 축을 canonical 로 수렴했다.
-  //   예전에는 시작일을 `desiredStartDate ?? workDate` 의 **raw millis** 로
-  //   보고(확정일 보정 없음), 단기끼리는 `getFullYear/Month/Date` =
-  //   **서버 로컬 달력일**로 비교했다. 같은 약속의 시작일을 근태·배치·지원
-  //   충돌과 다르게 읽으면 한 사건이 네 가지 답을 갖는다.
+  // [12-06 R3] 후보(근무일 D)와 기존 약속이 D−1·D·D+1 어느 근무일에 시작하든 실제 구간이 겹치면 충돌.
+  //   [R7-APPLICATION-LIFECYCLE.1C.1] 날짜 축은 KST 달력일 하나다(서버 로컬 달력 성분 금지).
+  const offsets = _shiftOverlapDayOffsets(startTime, endTime, app.startTime ?? "", app.endTime ?? "");
+  if (offsets.length === 0) return false;
+  const candDay = srvKstDateNum(new Date(workDateMs));
   if (srvIsLongTermCommitment(app)) {
-    return srvLongTermCommitmentOnDay(
-      app as Record<string, unknown>,
-      srvKstDateNum(workDate),
-      srvKstWeekdayKo(workDate));
+    return offsets.some((k) => {
+      const day = addDaysToDayNum(candDay, k);
+      return srvLongTermCommitmentOnDay(app as Record<string, unknown>, day, weekdayOfDayNum(day));
+    });
   }
   const aTs = app.workDate as FirebaseFirestore.Timestamp | undefined;
   if (!aTs || typeof aTs.toDate !== "function") return false;
-  return srvKstDateNum(aTs.toDate()) === srvKstDateNum(workDate);
+  const aDay = srvKstDateNum(aTs.toDate());
+  return offsets.some((k) => aDay === addDaysToDayNum(candDay, k));
 }
 
 function _isConflictLongTerm(
@@ -802,7 +824,9 @@ function _isConflictLongTerm(
   startTime: string,
   endTime: string,
 ): boolean {
-  if (!_hasTimeOverlap(startTime, endTime, app.startTime ?? "", app.endTime ?? "")) return false;
+  // [12-06 R3] 후보 근무일 D ↔ 기존 약속 근무일 D+k (k = −1·0·1).
+  const offsets = _shiftOverlapDayOffsets(startTime, endTime, app.startTime ?? "", app.endTime ?? "");
+  if (offsets.length === 0) return false;
   // [R7-APPLICATION-LIFECYCLE.1C.1] KST 달력일 하나로 비교한다.
   const candStartNum = srvKstDateNum(new Date(startDateMs));
   const candEndNum = endDateMs >= 0 ?
@@ -811,13 +835,19 @@ function _isConflictLongTerm(
     // [R7-APPLICATION-LIFECYCLE.1C.1A] 승인된 추가근무·휴무까지 반영한
     //   per-day 진실로 본다 — Apply 와 **같은** 술어다. 한쪽만 고치면
     //   지원은 통과하고 확정에서 막히는(또는 그 반대) 상태가 생긴다.
-    return srvLongTermConflictDay(app as Record<string, unknown>, cand) !== null;
+    //   근무일이 다른 쌍은 기존 약속을 k 일 당긴 보기로 같은 술어에 묻는다.
+    return offsets.some((k) =>
+      srvLongTermConflictDay(shiftCommitmentDays(app as Record<string, unknown>, k), cand) !== null);
   }
   const aTs = app.workDate as FirebaseFirestore.Timestamp | undefined;
   if (!aTs || typeof aTs.toDate !== "function") return false;
   const aNum = srvKstDateNum(aTs.toDate());
-  if (aNum < candStartNum || aNum > candEndNum) return false;
-  return workDays.includes(srvKstWeekdayKo(aTs.toDate()));
+  return offsets.some((k) => {
+    // 기존 단기 약속이 X 에 시작 → 후보 근무일 X−k 가 내 구간·근무요일인가.
+    const day = addDaysToDayNum(aNum, -k);
+    if (day < candStartNum || day > candEndNum) return false;
+    return workDays.includes(weekdayOfDayNum(day));
+  });
 }
 
 /**
@@ -1402,6 +1432,8 @@ export {
   srvPrepareSeatReturnInTx,
   srvIsLongTermApplication,
   _hasTimeOverlap,
+  _shiftOverlapDayOffsets,
+  _shiftOverlapsAtDayOffset,
   _isConflictShortTerm,
   srvCommitmentConflictsWith,
   srvPersonRef,

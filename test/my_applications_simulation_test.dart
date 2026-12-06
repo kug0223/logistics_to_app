@@ -733,7 +733,7 @@ void main() {
     });
 
     test('H-8: 야간 시프트 — 22:00~02:00 vs 01:00~09:00 → 겹침', () {
-      expect(ApplicationModel.hasTimeOverlap('22:00', '02:00', '01:00', '09:00'), true);
+      expect(ApplicationModel.hasTimeOverlap('22:00', '02:00', '01:00', '09:00', dayOffset: 1), true);
     });
 
     test('H-9: 야간 시프트 — 22:00~02:00 vs 09:00~18:00 → 겹치지 않음', () {

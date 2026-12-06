@@ -279,7 +279,9 @@ void main() {
     });
 
     test('초대 사전검사의 KST 창도 유지된다', () {
-      expect(cf.contains('if (cKey !== invDateKey) continue;'), true);
+      // [12-06 R3] 같은 날만 보던 창을 근무일 ±1(전날 야간·다음 날 새벽)로 넓히고 좌석 엔진과 같은 식으로 판정한다.
+      expect(cf.contains('if (Math.abs(dayDiff) > 1) continue;'), true);
+      expect(cf.contains('if (_shiftOverlapDayOffsets(startTime, endTime, cStart, cEnd).includes(dayDiff)) {'), true);
     });
   });
 

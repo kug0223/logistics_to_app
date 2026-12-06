@@ -27,6 +27,10 @@ export {
   callableConfirmApplication,
 } from "./application/confirm_application";
 export {
+  onApplicationPendingCanceledFollowup,
+  onMemberInvitationRejectedFollowup,
+} from "./application/followups";
+export {
   callableInviteWorker,
 } from "./application/invitation";
 export {

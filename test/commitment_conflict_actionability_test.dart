@@ -341,10 +341,15 @@ void main() {
 
     test('C12 자정 넘김(22:00~06:00) — 다음 날 02:00~08:00 과 겹친다', () {
       final c = _commitment(day: 10, start: '22:00', end: '06:00');
+      // [12-06 R3] 근무일 = KST 시작일 — 다음 날(11일) 새벽은 10일 야간과 겹치고, 같은 날(10일) 새벽은 그 야간 전이다.
+      expect(
+          _short(commitments: [c], day: 11, start: '02:00', end: '08:00')
+              .blocksNewApplication,
+          isTrue);
       expect(
           _short(commitments: [c], day: 10, start: '02:00', end: '08:00')
               .blocksNewApplication,
-          isTrue);
+          isFalse);
       expect(
           _short(commitments: [c], day: 10, start: '10:00', end: '14:00')
               .blocksNewApplication,
@@ -618,10 +623,11 @@ void main() {
     });
 
     test('S3 겹침 식은 ApplicationModel.hasTimeOverlap 하나다', () {
-      expect(_read(_kResolver).contains('ApplicationModel.hasTimeOverlap'),
+      // [12-06 R3] 날짜가 붙은 판정은 같은 식의 근무일 차이 목록(overlapDayOffsets)을 쓴다.
+      expect(_read(_kResolver).contains('ApplicationModel.overlapDayOffsets'),
           isTrue);
       final svc = _read(_kService);
-      expect(svc.contains('ApplicationModel.hasTimeOverlap'), isTrue);
+      expect(svc.contains('ApplicationModel.overlapDayOffsets'), isTrue);
       // 서비스가 자체 겹침 판정을 다시 쓰지 않는다.
       expect(svc.contains('final noOverlap ='), isFalse);
     });

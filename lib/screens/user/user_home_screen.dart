@@ -68,6 +68,7 @@ import '../../models/core/renewal_proposal_model.dart';
 import '../../utils/perf_log.dart';
 import 'renewal_proposal_screen.dart';
 import 'home_recruitable_projection.dart';
+import 'home_recommend_overlap.dart';
 import 'user_home_reads.dart';
 
 part 'user_home_header.dart';

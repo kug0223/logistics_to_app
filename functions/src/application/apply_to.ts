@@ -16,7 +16,8 @@ import {
   srvResolveCommitmentConsentVersion,
   srvTaxIdentityGateMessage,
 } from "./shared";
-import {_hasTimeOverlap, srvLongTermCommitmentOnDay, srvLongTermConflictDay} from "../common/application";
+import {_shiftOverlapDayOffsets, srvLongTermCommitmentOnDay, srvLongTermConflictDay} from "../common/application";
+import {addDaysToDayNum, shiftCommitmentDays, weekdayOfDayNum} from "../commitment_dates";
 import {getSubAdminsWithPermission, requireAuth} from "../common/guard";
 import {srvBizClosedForNewCommitment} from "../common/business";
 import {onCall, srvAssertAccountNotFrozenInTx} from "../common/callable";
@@ -28,7 +29,7 @@ import {srvLegalReadiness} from "../common/legal";
 import {NOTIF_JOB_COL, srvNotificationJobDoc} from "../common/notify";
 import {srvValidateMinimumWagePromise} from "../common/payroll";
 import {srvIsForeignIdentity} from "../common/tax_identity";
-import {srvKstDateNum, srvKstDayStartMs, srvKstWeekdayKo, kstDayKey, kstWall, kstYmdStartMs, parseStrictHhmmInput} from "../common/kst";
+import {srvKstDateNum, srvKstDayStartMs, kstDayKey, kstWall, kstYmdStartMs, parseStrictHhmmInput} from "../common/kst";
 import {getWorkDetailCount, srvMatchWorkDetail} from "../common/to_counters";
 import {
   srvTaxIdentityOnboardingBlock,
@@ -647,10 +648,6 @@ export const callableApplyToTO = onCall(
       snap.docs.map((d) => ({id: d.id, ...(d.data() as Record<string, unknown>)}))
     );
 
-    // callableApplyToTO 내부 — 전역 _hasTimeOverlap(야간 자정 정규화 포함)에 위임
-    function hasTimeOverlap(s1: string, e1: string, s2: string, e2: string): boolean {
-      return _hasTimeOverlap(s1, e1, s2, e2);
-    }
     // [R7-APPLICATION-LIFECYCLE.1C.1] 날짜 판정을 canonical 하나로 모았다.
     //
     //   고친 것 둘.
@@ -671,7 +668,6 @@ export const callableApplyToTO = onCall(
     //   `srvLongTermCommitmentOnDay` 가 열린 구간으로 방어한다.
     const newWorkDays = validatedWorkDays ?? [];
     const candDayNum = srvKstDateNum(workDate.toDate());
-    const candWkd = srvKstWeekdayKo(workDate.toDate());
     const candStartNum = srvKstDateNum(
       (desiredStartDate ?? workDate).toDate());
     const candEndNum = workEndDate ?
@@ -682,7 +678,9 @@ export const callableApplyToTO = onCall(
     for (const app of confirmedApps) {
       const appStartTime = (app["startTime"] as string | undefined) ?? "";
       const appEndTime = (app["endTime"] as string | undefined) ?? "";
-      if (!hasTimeOverlap(startTime, endTime, appStartTime, appEndTime)) continue;
+      // [12-06 R3] 후보 근무일 D ↔ 약속 근무일 D+k(k=−1·0·1)의 실제 구간 — 좌석 확정 엔진과 같은 공용 판정.
+      const offsets = _shiftOverlapDayOffsets(startTime, endTime, appStartTime, appEndTime);
+      if (offsets.length === 0) continue;
 
       const isLongTermApp =
         app["type"] === "long_term" ||
@@ -710,13 +708,18 @@ export const callableApplyToTO = onCall(
           //   그래서 추가근무 토요일에 겹치는 약속을 놓치고, 휴무로 비워진
           //   월요일의 정상 지원을 막았다. 근태·좌석은 이미 그 사실을
           //   반영한다 — 겹침 판정도 같은 술어를 쓴다.
-          const hit = srvLongTermConflictDay(app, {
+          const candDoc = {
             type: "long_term",
             workDays: newWorkDays,
             workDate,
             desiredStartDate,
             workEndDate,
-          });
+          };
+          let hit: ReturnType<typeof srvLongTermConflictDay> = null;
+          for (const k of offsets) {
+            hit = srvLongTermConflictDay(shiftCommitmentDays(app, k), candDoc);
+            if (hit) break;
+          }
           if (!hit) continue;
 
           // 문구는 기존 두 형태를 그대로 쓴다 — 새 error code 를 만들지 않는다.
@@ -737,9 +740,12 @@ export const callableApplyToTO = onCall(
         } else {
           // 기존 단기 vs 신규 장기 — 그 하루가 내 구간·근무요일인가.
           const appDayNum = srvKstDateNum(appWorkDateTs!.toDate());
-          if (appDayNum < candStartNum || appDayNum > candEndNum!) continue;
-          const appWkd = srvKstWeekdayKo(appWorkDateTs!.toDate());
-          if (!newWorkDays.includes(appWkd)) continue;
+          // 약속이 X 에 시작 → 내 근무일 X−k 가 내 구간·근무요일인가.
+          const mine = offsets.some((k) => {
+            const day = addDaysToDayNum(appDayNum, -k);
+            return day >= candStartNum && day <= candEndNum! && newWorkDays.includes(weekdayOfDayNum(day));
+          });
+          if (!mine) continue;
           // KST YYYYMMDD → `M/D`. 문구는 기존과 같다.
           const appMonth = Math.floor(appDayNum / 100) % 100;
           const appDay = appDayNum % 100;
@@ -751,13 +757,17 @@ export const callableApplyToTO = onCall(
       } else {
         // 신규 단기 지원 → 그 하루만 본다.
         if (isLongTermApp) {
-          if (!srvLongTermCommitmentOnDay(app, candDayNum, candWkd)) continue;
+          if (!offsets.some((k) => {
+            const day = addDaysToDayNum(candDayNum, k);
+            return srvLongTermCommitmentOnDay(app, day, weekdayOfDayNum(day));
+          })) continue;
           throw new HttpsError(
             "permission-denied",
             `이미 ${appStartTime}~${appEndTime}에 확정된 근무가 있습니다.`
           );
         } else {
-          if (srvKstDateNum(appWorkDateTs!.toDate()) !== candDayNum) continue;
+          const appDay = srvKstDateNum(appWorkDateTs!.toDate());
+          if (!offsets.some((k) => appDay === addDaysToDayNum(candDayNum, k))) continue;
           throw new HttpsError(
             "permission-denied",
             `이미 ${appStartTime}~${appEndTime}에 확정된 근무가 있습니다.`

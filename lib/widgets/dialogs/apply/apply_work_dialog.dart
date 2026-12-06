@@ -652,14 +652,14 @@ class _ApplyWorkDialogState extends State<ApplyWorkDialog> {
         if (workDays.isEmpty || workDays.contains(dayOfWeek)) {
           // 해당 날짜에 근무하는 확정 스케줄 찾기
           for (final app in allConfirmed) {
-            if (app.isWorkingOnDate(currentDate)) {
-              // 시간 충돌 체크
-              if (ApplicationModel.hasTimeOverlap(workStartTime, workEndTime, app.startTime, app.endTime)) {
-                final dateKey = Kst.dayOf(currentDate); // [R6-B J27] 저장 시각 → KST 근무일 키(캐시·충돌 키 = toKstDate 와 같은 공간)
-                confirmedDates.add(dateKey);
-                conflictInfoByDate[dateKey] = app;
-                break;
-              }
+            // [12-06 R3] 이 날(D) ↔ 확정 근무일 D+k(전날 야간·다음 날 새벽 포함) — 서버 판정과 같은 공용 식.
+            final hit = ApplicationModel.overlapDayOffsets(workStartTime, workEndTime, app.startTime, app.endTime)
+                .any((k) => app.isWorkingOnDate(Kst.addDays(currentDate, k)));
+            if (hit) {
+              final dateKey = Kst.dayOf(currentDate); // [R6-B J27] 저장 시각 → KST 근무일 키(캐시·충돌 키 = toKstDate 와 같은 공간)
+              confirmedDates.add(dateKey);
+              conflictInfoByDate[dateKey] = app;
+              break;
             }
           }
         }

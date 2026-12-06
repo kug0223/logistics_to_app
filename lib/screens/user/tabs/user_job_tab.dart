@@ -166,6 +166,18 @@ class _UserJobTabState extends State<UserJobTab>
   int? _appsRevision(String? uid) =>
       uid == null ? null : _reads.applicationsRevision?.call(uid);
 
+  // [12-06 FSM 실기기 N1] 같은 화면 안 상단 탭(일자리 찾기 ↔ 내 지원) 전환은 TickerMode 가 바뀌지 않아
+  //   TabRevisitWatch 신호가 오지 않았다 — '내 지원'에서 취소하고 돌아와도 '지원완료' 배지가 남았다.
+  //   '일자리 찾기'로 돌아오는 순간 같은 재방문 판단(_onRevisit · 세대/시간 기준 · 같으면 읽기 0)을 부른다.
+  int _lastInnerTab = 0;
+
+  void _onInnerTabChanged() {
+    final i = _tabController.index;
+    if (i == _lastInnerTab) return;
+    _lastInnerTab = i;
+    if (i == 0) _onRevisit();
+  }
+
   void _onRevisit() {
     if (!mounted || _isLoading || _fetchInProgress) return;
     final uid = context.read<UserProvider>().currentUser?.uid;
@@ -199,6 +211,7 @@ class _UserJobTabState extends State<UserJobTab>
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    _tabController.addListener(_onInnerTabChanged);
     _revisit.attach();
     // 일자리 탭 첫 진입 — 공고 첫 페이지 + 내 지원(같은 왕복).
     final perf = PerfScreen.begin('PERF_TAB', 'jobsFind');
@@ -265,6 +278,7 @@ class _UserJobTabState extends State<UserJobTab>
   @override
   void dispose() {
     _revisit.dispose();
+    _tabController.removeListener(_onInnerTabChanged);
     _tabController.dispose();
     _searchDebounce?.cancel();
     _scrollController.dispose();

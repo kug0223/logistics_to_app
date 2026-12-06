@@ -62,7 +62,8 @@ test('N2 본인 수신 · fan-out 유형(applicationCanceled) · 임의 사업�
   const o = await go(X.createNotification, {userId: 'atk', type: 'applicationCanceled', title: '안내', body: '피싱',
     data: {businessId: 'b9'}}, 'atk');
   assert.ok(o.ok, o.e && o.e.message);
-  assert.strictEqual(notifsOf('atk'), 1);
+  // [12-06 L55] applicationCanceled 는 서버 후속 trigger 가 주인 — callable 은 쓰지 않고 성공 모양으로 답한다(본인 알림도 0).
+  assert.strictEqual(notifsOf('atk'), OLD ? 1 : 0);
   assert.strictEqual(notifsOf('s9'), OLD ? 1 : 0);
 });
 

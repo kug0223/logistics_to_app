@@ -152,14 +152,15 @@ void main() {
     test('A-40 경계 0분차 17:00~18:00 vs 18:00~19:00 → false', () => expect(ApplicationModel.hasTimeOverlap('17:00', '18:00', '18:00', '19:00'), false));
 
     // ── A-5. 야간 시프트 (end <= start) ────────────────────────────────────
-    test('A-50 야간 22:00~02:00 vs 01:00~09:00 → true (자정 교차)', () => expect(ApplicationModel.hasTimeOverlap('22:00', '02:00', '01:00', '09:00'), true));
-    test('A-51 야간 22:00~06:00 vs 05:00~12:00 → true', () => expect(ApplicationModel.hasTimeOverlap('22:00', '06:00', '05:00', '12:00'), true));
-    test('A-52 야간 21:00~03:00 vs 02:00~07:00 → true', () => expect(ApplicationModel.hasTimeOverlap('21:00', '03:00', '02:00', '07:00'), true));
+    // [12-06 R3] 근무일 = KST 시작일. '야간 ↔ 다음 날 새벽'은 근무일 차이(dayOffset: 1 · 전날이면 -1)를 붙여 묻는다.
+    test('A-50 야간 22:00~02:00 vs 01:00~09:00 → true (자정 교차)', () => expect(ApplicationModel.hasTimeOverlap('22:00', '02:00', '01:00', '09:00', dayOffset: 1), true));
+    test('A-51 야간 22:00~06:00 vs 05:00~12:00 → true', () => expect(ApplicationModel.hasTimeOverlap('22:00', '06:00', '05:00', '12:00', dayOffset: 1), true));
+    test('A-52 야간 21:00~03:00 vs 02:00~07:00 → true', () => expect(ApplicationModel.hasTimeOverlap('21:00', '03:00', '02:00', '07:00', dayOffset: 1), true));
     test('A-53 야간 22:00~02:00 vs 22:30~01:00 → true (야간 포함)', () => expect(ApplicationModel.hasTimeOverlap('22:00', '02:00', '22:30', '01:00'), true));
     test('A-54 야간 23:00~01:00 vs 23:30~00:30 → true', () => expect(ApplicationModel.hasTimeOverlap('23:00', '01:00', '23:30', '00:30'), true));
-    test('A-55 야간 vs 야간 22:00~02:00 vs 00:00~04:00 → true', () => expect(ApplicationModel.hasTimeOverlap('22:00', '02:00', '00:00', '04:00'), true));
+    test('A-55 야간 vs 야간 22:00~02:00 vs 00:00~04:00 → true', () => expect(ApplicationModel.hasTimeOverlap('22:00', '02:00', '00:00', '04:00', dayOffset: 1), true));
     test('A-56 야간 vs 야간 동일 22:00~06:00 vs 22:00~06:00 → true', () => expect(ApplicationModel.hasTimeOverlap('22:00', '06:00', '22:00', '06:00'), true));
-    test('A-57 야간 vs 야간 겹침 20:00~02:00 vs 01:00~08:00 → true', () => expect(ApplicationModel.hasTimeOverlap('20:00', '02:00', '01:00', '08:00'), true));
+    test('A-57 야간 vs 야간 겹침 20:00~02:00 vs 01:00~08:00 → true', () => expect(ApplicationModel.hasTimeOverlap('20:00', '02:00', '01:00', '08:00', dayOffset: 1), true));
     test('A-58 야간 완전 포함 20:00~06:00 포함 22:00~02:00 → true', () => expect(ApplicationModel.hasTimeOverlap('20:00', '06:00', '22:00', '02:00'), true));
     test('A-59 야간 역포함 22:00~02:00 포함됨 20:00~06:00 → true', () => expect(ApplicationModel.hasTimeOverlap('22:00', '02:00', '20:00', '06:00'), true));
 
@@ -184,13 +185,13 @@ void main() {
       // overlaps(1380,1440,0,60)=false; overlaps(1380,1440,1440,1500)=1380<1500&&1440<1440→false; overlaps(1380,1440,-1440,-1380)=false
       expect(ApplicationModel.hasTimeOverlap('23:00', '00:00', '00:00', '01:00'), false);
     });
-    test('A-72 야간 23:30~00:30 vs 00:29~01:00 → true', () => expect(ApplicationModel.hasTimeOverlap('23:30', '00:30', '00:29', '01:00'), true));
+    test('A-72 야간 23:30~00:30 vs 00:29~01:00 → true', () => expect(ApplicationModel.hasTimeOverlap('23:30', '00:30', '00:29', '01:00', dayOffset: 1), true));
     test('A-73 야간 23:30~00:30 vs 00:30~02:00 → false (경계)', () => expect(ApplicationModel.hasTimeOverlap('23:30', '00:30', '00:30', '02:00'), false));
-    test('A-74 야간 22:00~06:00 vs 05:59~08:00 → true', () => expect(ApplicationModel.hasTimeOverlap('22:00', '06:00', '05:59', '08:00'), true));
+    test('A-74 야간 22:00~06:00 vs 05:59~08:00 → true', () => expect(ApplicationModel.hasTimeOverlap('22:00', '06:00', '05:59', '08:00', dayOffset: 1), true));
     test('A-75 야간 22:00~06:00 vs 06:01~10:00 → false', () => expect(ApplicationModel.hasTimeOverlap('22:00', '06:00', '06:01', '10:00'), false));
 
     // ── A-8. 대칭성 검증 ─────────────────────────────────────────────────────
-    test('A-80 대칭: 야간 vs 야간 01:00~09:00 vs 22:00~02:00 → true (A-50 대칭)', () => expect(ApplicationModel.hasTimeOverlap('01:00', '09:00', '22:00', '02:00'), true));
+    test('A-80 대칭: 야간 vs 야간 01:00~09:00 vs 22:00~02:00 → true (A-50 대칭)', () => expect(ApplicationModel.hasTimeOverlap('01:00', '09:00', '22:00', '02:00', dayOffset: -1), true));
     test('A-81 대칭: 비겹침 09:00~12:00 vs 13:00~18:00 → false', () => expect(ApplicationModel.hasTimeOverlap('09:00', '12:00', '13:00', '18:00'), false));
     test('A-82 대칭: 비겹침 13:00~18:00 vs 09:00~12:00 → false', () => expect(ApplicationModel.hasTimeOverlap('13:00', '18:00', '09:00', '12:00'), false));
     test('A-83 대칭: 겹침 09:00~17:00 vs 13:00~21:00 → true', () => expect(ApplicationModel.hasTimeOverlap('09:00', '17:00', '13:00', '21:00'), true));
@@ -222,7 +223,7 @@ void main() {
     test('A-104 야간 단시간 23:00~23:30 vs 23:15~23:45 → true', () => expect(ApplicationModel.hasTimeOverlap('23:00', '23:30', '23:15', '23:45'), true));
 
     // ── A-11. 다양한 야간 시나리오 (심화) ────────────────────────────────────
-    test('A-110 19:00~03:00 vs 02:00~10:00 → true', () => expect(ApplicationModel.hasTimeOverlap('19:00', '03:00', '02:00', '10:00'), true));
+    test('A-110 19:00~03:00 vs 02:00~10:00 → true', () => expect(ApplicationModel.hasTimeOverlap('19:00', '03:00', '02:00', '10:00', dayOffset: 1), true));
     test('A-111 19:00~03:00 vs 03:00~10:00 → false (경계)', () => expect(ApplicationModel.hasTimeOverlap('19:00', '03:00', '03:00', '10:00'), false));
     test('A-112 19:00~03:00 vs 10:00~19:00 → false (경계)', () => expect(ApplicationModel.hasTimeOverlap('19:00', '03:00', '10:00', '19:00'), false));
     test('A-113 19:00~03:00 vs 18:00~20:00 → true', () => expect(ApplicationModel.hasTimeOverlap('19:00', '03:00', '18:00', '20:00'), true));
@@ -242,14 +243,13 @@ void main() {
 
     // ── A-13. 이중 야간 (다음날 새벽 시프트 이전날과 겹침) ──────────────────
     test('A-130 다음날 새벽 시프트 야간과 겹침 확인: S1=22:00~06:00, S2=05:00~13:00 → true',
-        () => expect(ApplicationModel.hasTimeOverlap('22:00', '06:00', '05:00', '13:00'), true));
+        () => expect(ApplicationModel.hasTimeOverlap('22:00', '06:00', '05:00', '13:00', dayOffset: 1), true));
     test('A-131 S1=22:00~06:00, S2=06:01~14:00 → false', () => expect(ApplicationModel.hasTimeOverlap('22:00', '06:00', '06:01', '14:00'), false));
     test('A-132 S1=22:00~06:00, S2=21:00~22:00 → false (경계)', () => expect(ApplicationModel.hasTimeOverlap('22:00', '06:00', '21:00', '22:00'), false));
     test('A-133 S1=22:00~06:00, S2=21:30~22:30 → true', () => expect(ApplicationModel.hasTimeOverlap('22:00', '06:00', '21:30', '22:30'), true));
     test('A-134 완전 야간 반전: S1=06:00~22:00, S2=22:00~06:00 → false', () => expect(ApplicationModel.hasTimeOverlap('06:00', '22:00', '22:00', '06:00'), false));
-    // [12-06] 앱 = 서버(_hasTimeOverlap) 같은 식(골든 time_overlap_golden). 서버의 '12시간 넘게 늦으면 전날로' 규칙 때문에
-    //   같은 날 1분 겹침을 겹침 아님으로 본다 — 서버 판정 개선 후보(Codex 묶음 · CORE_FLOW 보고서). 서버를 바꾸면 골든 재생성 후 true.
-    test('A-135 완전 야간 반전 1분 겹침: S1=06:00~22:01, S2=22:00~06:00 → 서버와 같은 답(false)', () => expect(ApplicationModel.hasTimeOverlap('06:00', '22:01', '22:00', '06:00'), false));
+    // [12-06 R3 · 판정 §4.1] 옛 '12시간 넘게 늦으면 전날로' 추측을 지웠다 — 같은 근무일의 1분 겹침은 겹침(골든 재생성).
+    test('A-135 완전 야간 반전 1분 겹침: S1=06:00~22:01, S2=22:00~06:00 → true', () => expect(ApplicationModel.hasTimeOverlap('06:00', '22:01', '22:00', '06:00'), true));
 
     // ── A-14. 분 단위 경계 정밀 ─────────────────────────────────────────────
     test('A-140 09:01~17:00 vs 09:00~09:01 → false (경계)', () => expect(ApplicationModel.hasTimeOverlap('09:01', '17:00', '09:00', '09:01'), false));
@@ -263,7 +263,7 @@ void main() {
     test('A-150 편의점 오전 06:00~14:00 vs 점심 11:00~15:00 → true', () => expect(ApplicationModel.hasTimeOverlap('06:00', '14:00', '11:00', '15:00'), true));
     test('A-151 편의점 오전 vs 오후 14:00~22:00 → false', () => expect(ApplicationModel.hasTimeOverlap('06:00', '14:00', '14:00', '22:00'), false));
     test('A-152 물류 06:00~15:00 vs 피킹 09:00~18:00 → true', () => expect(ApplicationModel.hasTimeOverlap('06:00', '15:00', '09:00', '18:00'), true));
-    test('A-153 마감 22:00~03:00 vs 새벽배송 02:00~08:00 → true', () => expect(ApplicationModel.hasTimeOverlap('22:00', '03:00', '02:00', '08:00'), true));
+    test('A-153 마감 22:00~03:00 vs 새벽배송 02:00~08:00 → true', () => expect(ApplicationModel.hasTimeOverlap('22:00', '03:00', '02:00', '08:00', dayOffset: 1), true));
     test('A-154 마감 22:00~03:00 vs 낮 12:00~21:00 → false', () => expect(ApplicationModel.hasTimeOverlap('22:00', '03:00', '12:00', '21:00'), false));
     test('A-155 파트타임 10:00~13:00 vs 동시 10:00~13:00 → true', () => expect(ApplicationModel.hasTimeOverlap('10:00', '13:00', '10:00', '13:00'), true));
     test('A-156 파트타임 10:00~13:00 vs 이후 13:00~16:00 → false', () => expect(ApplicationModel.hasTimeOverlap('10:00', '13:00', '13:00', '16:00'), false));
@@ -274,8 +274,8 @@ void main() {
     // ── A-16. 더 많은 야간/새벽 케이스 ──────────────────────────────────────
     test('A-160 새벽 03:00~07:00 vs 야간 01:00~04:00 → true', () => expect(ApplicationModel.hasTimeOverlap('03:00', '07:00', '01:00', '04:00'), true));
     test('A-161 새벽 03:00~07:00 vs 야간 22:00~03:00 → false (경계)', () => expect(ApplicationModel.hasTimeOverlap('03:00', '07:00', '22:00', '03:00'), false));
-    test('A-162 새벽 03:00~07:00 vs 야간 22:00~04:00 → true', () => expect(ApplicationModel.hasTimeOverlap('03:00', '07:00', '22:00', '04:00'), true));
-    test('A-163 야간 20:00~04:00 vs 03:00~05:00 → true', () => expect(ApplicationModel.hasTimeOverlap('20:00', '04:00', '03:00', '05:00'), true));
+    test('A-162 새벽 03:00~07:00 vs 야간 22:00~04:00 → true', () => expect(ApplicationModel.hasTimeOverlap('03:00', '07:00', '22:00', '04:00', dayOffset: -1), true));
+    test('A-163 야간 20:00~04:00 vs 03:00~05:00 → true', () => expect(ApplicationModel.hasTimeOverlap('20:00', '04:00', '03:00', '05:00', dayOffset: 1), true));
     test('A-164 야간 20:00~04:00 vs 04:00~06:00 → false (경계)', () => expect(ApplicationModel.hasTimeOverlap('20:00', '04:00', '04:00', '06:00'), false));
     test('A-165 야간 20:00~04:00 vs 19:00~20:00 → false (경계)', () => expect(ApplicationModel.hasTimeOverlap('20:00', '04:00', '19:00', '20:00'), false));
     test('A-166 야간 20:00~04:00 vs 19:30~20:30 → true', () => expect(ApplicationModel.hasTimeOverlap('20:00', '04:00', '19:30', '20:30'), true));
@@ -291,7 +291,7 @@ void main() {
     test('A-174 야간 21:00~03:00 vs 주간 09:00~21:00 → false (경계)', () => expect(ApplicationModel.hasTimeOverlap('21:00', '03:00', '09:00', '21:00'), false));
     test('A-175 야간 21:00~03:00 vs 주간 09:00~21:01 → true', () => expect(ApplicationModel.hasTimeOverlap('21:00', '03:00', '09:00', '21:01'), true));
     test('A-176 야간 21:00~03:00 vs 03:00~09:00 → false (경계)', () => expect(ApplicationModel.hasTimeOverlap('21:00', '03:00', '03:00', '09:00'), false));
-    test('A-177 야간 21:00~03:00 vs 02:59~09:00 → true', () => expect(ApplicationModel.hasTimeOverlap('21:00', '03:00', '02:59', '09:00'), true));
+    test('A-177 야간 21:00~03:00 vs 02:59~09:00 → true', () => expect(ApplicationModel.hasTimeOverlap('21:00', '03:00', '02:59', '09:00', dayOffset: 1), true));
 
     // ── A-18. 형식 파싱 ──────────────────────────────────────────────────────
     test('A-180 한자리 시 9:00~18:00 vs 09:00~18:00 → true', () => expect(ApplicationModel.hasTimeOverlap('9:00', '18:00', '09:00', '18:00'), true));
@@ -1434,7 +1434,9 @@ void main() {
     test('L-50 야간 근무 두 건 겹침 시나리오', () {
       final app1 = _base(startTime: '22:00', endTime: '06:00');
       final app2 = _base(startTime: '00:00', endTime: '08:00');
-      expect(ApplicationModel.hasTimeOverlap(app1.startTime, app1.endTime, app2.startTime, app2.endTime), true);
+      // [12-06 R3] 둘째는 다음 날 00:00 시작(근무일 차이 1) — 같은 근무일 00:00 이면 야간 전이라 겹침 아님.
+      expect(ApplicationModel.hasTimeOverlap(app1.startTime, app1.endTime, app2.startTime, app2.endTime, dayOffset: 1), true);
+      expect(ApplicationModel.hasTimeOverlap(app1.startTime, app1.endTime, app2.startTime, app2.endTime), false);
     });
     test('L-51 야간+주간 비겹침 → 같은 날 다른 근무 가능', () {
       final app1 = _base(startTime: '22:00', endTime: '06:00');

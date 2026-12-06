@@ -895,7 +895,19 @@ class _TOGroupCardState extends State<TOGroupCard> {
     if (_singleStatsRequested) return;
     // 슬롯 단위 카드는 각자의 경로로 이미 채워진다 — 여기서 건드리지 않는다.
     if (widget.calendarSlot != null) return;
-    if (widget.groupItem.groupTOs.isNotEmpty) return;
+    if (widget.groupItem.groupTOs.isNotEmpty) {
+      // [12-06 FSM 실기기 O2] 단건 슬롯 카드(groupTOs 1건)도 아무도 안 읽은 상태가 있다 — 공고 등록 직후.
+      //   예전엔 여기서 돌아가, 행이 '아직 안 읽음'을 '지원 현황을 불러오지 못했습니다'로 계속 보였다(재시도 누르면 즉시 정상).
+      //   읽은 적도 실패한 적도 없고 읽는 중도 아니면 한 번 읽는다(같은 재시도 경로 · 자동 반복 0).
+      final first = widget.groupItem.groupTOs.first;
+      if (first.hasLoadedStats || first.workDetailStatsFailed) return;
+      if (widget.loadingTOs.contains(first.slot?.id ?? first.to.id)) return;
+      _singleStatsRequested = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _retrySingleTOStats();
+      });
+      return;
+    }
     final g = widget.groupItem;
     if (g.isWorkDetailLoaded || g.workDetailStatsFailed) return;
     _singleStatsRequested = true;

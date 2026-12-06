@@ -159,6 +159,8 @@ extension _MyApplicationsContext on _MyApplicationsScreenState {
               // 장기 계약의 지난 마지막 날에 근태가 없다 — 하루 결말(근무 기록 없음)이 아니라 계약 전체 사실만 말한다.
               //   다른 날 근태로 완료·리뷰를 정하지 않는다.
               if (app.isLongTermApplication && rdDate != today) {
+                // [12-06 N3] 위 장기 배너가 이미 같은 사실(+연장 결정 중)을 말하면 다시 말하지 않는다 — 줄째 생략(구분선도).
+                if (_showsContractEndedBanner(app)) return const SizedBox.shrink();
                 return KeepWordsText(
                   '계약 기간이 끝났어요',
                   style: AppTextStyles.roleBody(),

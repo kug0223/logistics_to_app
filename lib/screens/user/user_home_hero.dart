@@ -1107,19 +1107,12 @@ extension _UserHomeHero on _UserHomeScreenState {
               children: recent.asMap().entries.map((entry) {
                 final i = entry.key;
                 final app = entry.value;
-                final isConfirmed = AppStatus.confirmedStatuses.contains(app.status);
-                final isPending = app.status == AppStatus.pending;
-                final badgeText = isConfirmed ? '확정' : isPending ? '대기' : '기타';
-                final badgeBg = isConfirmed
-                    ? AppColors.successBg
-                    : isPending
-                        ? AppColors.warningBg
-                        : AppColors.grey100;
-                final badgeFg = isConfirmed
-                    ? AppColors.successDark
-                    : isPending
-                        ? AppColors.warningDark
-                        : AppColors.grey500;
+                // [12-06 N3 · 실기기2] 상태 이름·색 = 내 지원 목록과 같은 근로자 표(맥락 이름 포함). 예전 자체 3분기는
+                //   확정·대기 밖을 전부 '기타'로 접어 취소된 지원이 '기타'로 보였다. 가드: test/home_recent_status_table_test.dart.
+                final st = StatusPresentations.ofWorkerApplication(app, _now());
+                final badgeText = st.short;
+                final badgeBg = st.bg;
+                final badgeFg = st.fg;
                 final hasTime = app.startTime.isNotEmpty && app.endTime.isNotEmpty;
 
                 return Padding(

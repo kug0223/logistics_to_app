@@ -1294,31 +1294,33 @@ class ApplicationModel {
 
   /// 시간대 겹침 여부 (충돌 판단용 정적 유틸)
   ///
-  /// 야간 근무(22:00~02:00 등 자정 경계)를 정확히 처리합니다.
-  /// end <= start 이면 야간 시프트로 간주하여 +24h 정규화 후 비교.
-  static bool hasTimeOverlap(String s1, String e1, String s2, String e2) {
-    // [12-06 핵심 흐름 점검] 서버 확정 판정(functions/src/common/application.ts _hasTimeOverlap)과 **같은 식**.
-    //   예전 앱 식(±24시간 세 번 비교)은 서버(12시간 기준 하루 당김)와 경계 사례에서 답이 달라, 지원 창 안내와
-    //   확정 자동취소가 엇갈렸다. 시각을 못 읽으면(조각 수 ≠ 2 · 숫자 아님) 서버처럼 '겹침 아님' — 예전 int.parse 예외 0.
+  /// [12-06 R3 · 판정 CORE_FLOW_WAGE_final_audit_1 §4.1] 근무일 = KST 근무 **시작**일. 첫 근무는 근무일 D,
+  /// 둘째 근무는 근무일 D+[dayOffset] 에 시작한다고 보고 실제 구간 `[시작, 종료(종료<=시작이면 다음 날))` 으로 비교한다.
+  /// 기본값 0 = 같은 근무일. 날짜를 아는 판정은 [overlapDayOffsets] 로 전날 야간·다음 날 새벽(k=±1)까지 본다.
+  /// 예전 식(한쪽이 12시간 넘게 늦으면 전날로 당김)은 같은 날 06:00~22:01 ↔ 22:00~06:00 을 놓치고
+  /// 같은 날 22:00~06:00 ↔ 01:00~03:00 을 막았다.
+  static bool hasTimeOverlap(String s1, String e1, String s2, String e2, {int dayOffset = 0}) {
+    // 서버 확정 판정(functions/src/common/application.ts _shiftOverlapsAtDayOffset)과 **같은 식**.
+    //   시각을 못 읽으면(조각 수 ≠ 2 · 숫자 아님) 서버처럼 '겹침 아님'.
     //   골든: test/fixtures/time_overlap_golden.json (scripts/gen_time_overlap_golden.js · 시험 time_overlap_parity_guard_test).
     if (s1.isEmpty || e1.isEmpty || s2.isEmpty || e2.isEmpty) return false;
-    var start1 = _overlapMinutes(s1), end1 = _overlapMinutes(e1);
-    var start2 = _overlapMinutes(s2), end2 = _overlapMinutes(e2);
-    if (start1 < 0 || end1 < 0 || start2 < 0 || end2 < 0) return false;
-    // 자정 넘김: 종료 <= 시작이면 다음 날
+    final start1 = _overlapMinutes(s1);
+    var end1 = _overlapMinutes(e1);
+    final start2Raw = _overlapMinutes(s2), end2Raw = _overlapMinutes(e2);
+    if (start1 < 0 || end1 < 0 || start2Raw < 0 || end2Raw < 0) return false;
     if (end1 <= start1) end1 += 1440;
-    if (end2 <= start2) end2 += 1440;
-    // 기준 통일: 한쪽이 12시간 넘게 늦으면 전날로
-    if (start1 > start2 + 720) {
-      start1 -= 1440;
-      end1 -= 1440;
-    }
-    if (start2 > start1 + 720) {
-      start2 -= 1440;
-      end2 -= 1440;
-    }
+    final start2 = start2Raw + 1440 * dayOffset;
+    var end2 = end2Raw + 1440 * dayOffset;
+    if (end2Raw <= start2Raw) end2 += 1440;
     return start1 < end2 && start2 < end1;
   }
+
+  /// 첫 근무(근무일 D)와 겹치는 둘째 근무의 근무일 차이 k ∈ {-1, 0, 1}(둘째가 D+k 에 시작).
+  /// 근무는 24시간을 넘지 않아 |k| ≥ 2 는 겹칠 수 없다. 호출자는 k 마다 "둘째 약속이 D+k 에 있는가"를 본다.
+  /// 서버 `_shiftOverlapDayOffsets` 와 같다.
+  static List<int> overlapDayOffsets(String s1, String e1, String s2, String e2) => const [-1, 0, 1]
+      .where((k) => hasTimeOverlap(s1, e1, s2, e2, dayOffset: k))
+      .toList(growable: false);
 
   /// 서버 `_timeToMinutes`(kst.ts)와 같다 — 'H:M' 두 조각 · 각 조각은 앞쪽 정수(parseInt) · 못 읽으면 -1.
   static int _overlapMinutes(String t) {

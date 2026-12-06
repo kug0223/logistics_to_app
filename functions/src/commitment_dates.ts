@@ -334,3 +334,60 @@ export function isLongTermCommitment(
     (Array.isArray(appData["workDays"]) &&
       (appData["workDays"] as string[]).length > 0);
 }
+
+/**
+ * [12-06 R3] 약속을 **근무일 축으로 k 일 당긴** 보기 — 보기(view)가 D 에 근무 ⇔ 원본이 D+k 에 근무.
+ *
+ * 전날 야간 ↔ 다음 날 새벽처럼 근무일이 다른 두 약속의 겹침을 `longTermConflictDay` 하나로 묻기 위해 쓴다
+ * (식을 새로 쓰지 않는다 — 날짜·요일만 옮긴다). 날짜 필드는 k 일 빼고, 근무요일은 k 만큼 앞 요일로 바꾼다.
+ * KST 는 서머타임이 없어 하루 = 24시간이다. 원본은 바꾸지 않는다.
+ * @param {Record<string, unknown>} appData 지원서 문서
+ * @param {number} k 근무일 차이(…−1, 0, 1…)
+ * @return {Record<string, unknown>} 옮긴 보기
+ */
+export function shiftCommitmentDays(
+  appData: Record<string, unknown>, k: number
+): Record<string, unknown> {
+  if (k === 0) return appData;
+  const move = (v: unknown): unknown => {
+    const d = asDate(v);
+    if (!d) return v;
+    const ms = d.getTime() - k * DAY_MS;
+    return {toDate: () => new Date(ms)} as DateLike;
+  };
+  const out: Record<string, unknown> = {...appData};
+  for (const key of ["workDate", "desiredStartDate", "confirmedAt", "workEndDate", "actualResignDate"]) {
+    if (appData[key] !== undefined && appData[key] !== null) out[key] = move(appData[key]);
+  }
+  for (const key of ["extraWorkDates", "leaveDates"]) {
+    const arr = appData[key];
+    if (Array.isArray(arr)) out[key] = (arr as unknown[]).map(move);
+  }
+  const wd = appData["workDays"];
+  if (Array.isArray(wd)) {
+    out["workDays"] = (wd as string[]).map((w) => {
+      const i = KST_WEEKDAY_KO.indexOf(w);
+      return i < 0 ? w : KST_WEEKDAY_KO[(((i - k) % 7) + 7) % 7];
+    });
+  }
+  return out;
+}
+
+/**
+ * KST 달력일 `YYYYMMDD` 에 k 일을 더한다.
+ * @param {number} dayNum KST YYYYMMDD
+ * @param {number} k 더할 날 수
+ * @return {number} KST YYYYMMDD
+ */
+export function addDaysToDayNum(dayNum: number, k: number): number {
+  return utcMsToDayNum(dayNumToUtcMs(dayNum) + k * DAY_MS);
+}
+
+/**
+ * KST 달력일 `YYYYMMDD` 의 한글 요일.
+ * @param {number} dayNum KST YYYYMMDD
+ * @return {string} 한글 요일
+ */
+export function weekdayOfDayNum(dayNum: number): string {
+  return wkdOfDayNum(dayNum);
+}

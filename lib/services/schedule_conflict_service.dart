@@ -98,12 +98,14 @@ class ScheduleConflictService {
 
         ConflictInfo? worstConflict;
 
-        for (final schedule in confirmedSchedules) {
+        for (final entry in confirmedSchedules) {
+          final schedule = entry.app;
           final conflictLevel = _checkTimeConflict(
             existingStart: schedule.startTime,
             existingEnd: schedule.endTime,
             newStart: work.startTime,
             newEnd: work.endTime,
+            coveredOffsets: entry.coveredOffsets,
           );
 
           if (conflictLevel == ConflictLevel.blocked) {
@@ -162,15 +164,23 @@ class ScheduleConflictService {
   ///   statuses = CONFIRMED + CONTRACT_PENDING)을 쓴다. 날짜 커버 판정은
   ///   공용 owner(`CommitmentConflictResolver.coversDay`)가 한다 — 화면마다
   ///   다른 날짜 술어를 두지 않는다.
-  Future<List<ApplicationModel>> _getConfirmedSchedules({
+  ///
+  /// [12-06 R3] 근무일 D 의 후보는 전날(D−1) 야간·다음 날(D+1) 새벽 약속과도 실제 구간이 겹칠 수 있다 —
+  ///   약속마다 D−1·D·D+1 중 어느 근무일에 있는지(coveredOffsets)를 같이 돌려준다.
+  Future<List<({ApplicationModel app, Set<int> coveredOffsets})>> _getConfirmedSchedules({
     required DateTime workDate,
   }) async {
     try {
       final apps = await (_commitmentsSource ?? _fetchCommitments)();
       final commitments = CommitmentConflictResolver.commitmentsOf(apps);
-      final onDate = commitments
-          .where((app) => CommitmentConflictResolver.coversDay(app, workDate))
-          .toList();
+      final onDate = <({ApplicationModel app, Set<int> coveredOffsets})>[];
+      for (final app in commitments) {
+        final covered = {
+          for (final k in const [-1, 0, 1])
+            if (CommitmentConflictResolver.coversDay(app, Kst.addDays(workDate, k))) k,
+        };
+        if (covered.isNotEmpty) onDate.add((app: app, coveredOffsets: covered));
+      }
       debugPrint('📅 [충돌체크] ${workDate.month}/${workDate.day} 확정 근무: ${onDate.length}건');
       return onDate;
     } catch (e) {
@@ -214,16 +224,21 @@ class ScheduleConflictService {
     required String existingEnd,
     required String newStart,
     required String newEnd,
+    Set<int> coveredOffsets = const {0},
   }) {
     // [R7-APPLICATION-LIFECYCLE.1C] **겹침 판정은 한 벌이다.**
     //   여기 있던 자체 구현이 `ApplicationModel.hasTimeOverlap`(공고 상세·홈·
     //   지원 dialog·약속 resolver 가 쓰는 식)과 따로 자라면, 같은 두 시간을
     //   놓고 화면이 서로 다르게 말하는 날이 온다. 인접(`warning`) 판정만
     //   이 자리의 고유한 일로 남긴다.
-    if (ApplicationModel.hasTimeOverlap(
-        newStart, newEnd, existingStart, existingEnd)) {
+    // [12-06 R3] 후보 근무일 D ↔ 약속 근무일 D+k — 그 근무일에 약속이 있을 때만 겹침이다.
+    if (ApplicationModel.overlapDayOffsets(
+            newStart, newEnd, existingStart, existingEnd)
+        .any(coveredOffsets.contains)) {
       return ConflictLevel.blocked;
     }
+    // 인접(딱 붙음) 안내는 같은 근무일 약속에만 — 아래 식은 날짜 없이 시각만 본다.
+    if (!coveredOffsets.contains(0)) return ConflictLevel.ok;
 
     int existStartMin = _timeToMinutes(existingStart);
     int existEndMin = _timeToMinutes(existingEnd);

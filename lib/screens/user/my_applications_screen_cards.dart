@@ -140,10 +140,17 @@ extension _MyApplicationsCards on _MyApplicationsScreenState {
 
                 // ── 구분선 + 컨텍스트 행 ─────────────────────────────
                 // [DU556] 묶음 사이 12(§5 출발값).
-                const SizedBox(height: 12),
-                Container(height: 1, color: AppColors.grey100),
-                const SizedBox(height: 12),
-                _buildContextRow(app, contract, now: now),
+                // [12-06 N3] 할 말이 없는 맥락 줄(빈 위젯)이면 구분선도 그리지 않는다 — 빈 줄 위 선만 남지 않게.
+                ...() {
+                  final ctxRow = _buildContextRow(app, contract, now: now);
+                  if (ctxRow is SizedBox && ctxRow.width == 0 && ctxRow.height == 0) return const <Widget>[];
+                  return <Widget>[
+                    const SizedBox(height: 12),
+                    Container(height: 1, color: AppColors.grey100),
+                    const SizedBox(height: 12),
+                    ctxRow,
+                  ];
+                }(),
               ],
             ),
           ),

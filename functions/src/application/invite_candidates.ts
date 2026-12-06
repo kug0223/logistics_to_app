@@ -3,7 +3,7 @@ import {HttpsError} from "firebase-functions/v2/https";
 import * as admin from "firebase-admin";
 import * as crypto from "crypto";
 import {REGION_KEY_SEP, srvRegionKeyOf, srvWorkRegionKeyOfBusiness} from "./shared";
-import {_hasTimeOverlap} from "../common/application";
+import {_shiftOverlapDayOffsets} from "../common/application";
 import {APPLICANT_REVIEW_ALLOWED, authorizeBusiness, requireAuth} from "../common/guard";
 import {onCall, srvAssertNotDeletingAccount} from "../common/callable";
 import {serializeFirestoreData} from "../common/errors";
@@ -723,7 +723,8 @@ export const callableGetAvailableWorkers = onCall(
 
     // ── 8. 당일 CONFIRMED 조회 (시간 겹침 체크용, 전체 사업장 — USER-SCOPED) ─────
     // [Phase 8.1B.1] businessId 필터 제거 → 타 사업장 확정 근무도 포함
-    let confirmedOnDate: Array<{startTime?: string; endTime?: string; uid: string}> = [];
+    // [12-06 R3] 전날 야간·다음 날 새벽도 실제 구간이 겹칠 수 있다 — 근무일 차이(dayOffset = 확정 근무일 − 대상일)를 같이 든다.
+    let confirmedOnDate: Array<{startTime?: string; endTime?: string; uid: string; dayOffset: number}> = [];
     if (targetStartTime && targetEndTime) {
       // [R7-6] 하루 경계를 **KST 기준 instant** 로 만든다.
       //
@@ -735,9 +736,9 @@ export const callableGetAvailableWorkers = onCall(
       //   하루 뒤 확정자가 오늘 후보에서 빠졌다.
       const conflictDayStartMs = srvKstDayStartMs(slotDateJST.getTime());
       const dateStart =
-        admin.firestore.Timestamp.fromMillis(conflictDayStartMs);
+        admin.firestore.Timestamp.fromMillis(conflictDayStartMs - 86400000);
       const dateEnd =
-        admin.firestore.Timestamp.fromMillis(conflictDayStartMs + 86400000);
+        admin.firestore.Timestamp.fromMillis(conflictDayStartMs + 2 * 86400000);
       // 전체 사업장 대상 — uid 기반으로 필터링하므로 businessId 불필요
       const conflictSnap = await db.collection("applications")
         .where("status", "in", ["CONFIRMED", "CONTRACT_PENDING"])
@@ -745,11 +746,16 @@ export const callableGetAvailableWorkers = onCall(
         .where("workDate", "<", dateEnd)
         .limit(1000)
         .get();
-      confirmedOnDate = conflictSnap.docs.map((d) => ({
-        uid: d.data().uid as string,
-        startTime: d.data().startTime as string | undefined,
-        endTime:   d.data().endTime   as string | undefined,
-      }));
+      confirmedOnDate = conflictSnap.docs.map((d) => {
+        const wdTs = d.data().workDate as admin.firestore.Timestamp | undefined;
+        const dayStart = wdTs ? srvKstDayStartMs(wdTs.toMillis()) : conflictDayStartMs;
+        return {
+          uid: d.data().uid as string,
+          startTime: d.data().startTime as string | undefined,
+          endTime:   d.data().endTime   as string | undefined,
+          dayOffset: Math.round((dayStart - conflictDayStartMs) / 86400000),
+        };
+      });
     }
 
     // ── 9. 필터 + 마스킹 ─────────────────────────────────────────────────────
@@ -802,11 +808,11 @@ export const callableGetAvailableWorkers = onCall(
       const userDistrict: string | undefined = undefined;
 
       // [Phase 8.1B.1] 시간 겹침 체크 — USER-SCOPED (전체 사업장)
-      // _hasTimeOverlap: 야간 교대 포함 분 단위 비교 (정책 통일)
+      // [12-06 R3] 근무일이 붙은 실제 구간 비교(_shiftOverlapDayOffsets · 좌석 엔진과 같은 판정)
       if (targetStartTime && targetEndTime) {
         const hasConflict = confirmedOnDate.some((c) => {
           if (c.uid !== uid || !c.startTime || !c.endTime) return false;
-          return _hasTimeOverlap(targetStartTime!, targetEndTime!, c.startTime, c.endTime);
+          return _shiftOverlapDayOffsets(targetStartTime!, targetEndTime!, c.startTime, c.endTime).includes(c.dayOffset);
         });
         if (hasConflict) continue;
       }

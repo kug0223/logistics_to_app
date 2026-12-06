@@ -130,6 +130,8 @@ async function srvNotifRelationProof(p: {type: string; callerUid: string; recipi
   return {reason: "TYPE_DIRECTION"};
 }
 
+const SRV_SERVER_OWNED_NOTIF_TYPES = new Set(["applicationCanceled", "memberInvitationRejected"]);
+
 export const createNotification = onCall(
   {region: "asia-northeast3", enforceAppCheck: true, maxInstances: 20},
   async (request) => {
@@ -138,6 +140,12 @@ export const createNotification = onCall(
     const userId = data.userId as string | undefined;
     if (!userId || typeof userId !== "string") {
       throw new HttpsError("invalid-argument", "userId가 필요합니다.");
+    }
+    // [12-06 L55] 서버 후속 trigger 가 주인인 알림 — 대기 지원 취소 · 관리자 초대 거절.
+    //   전이(앱 거래)가 커밋되면 application/followups.ts 가 결정적 작업으로 보낸다. 옛 앱이 같은 알림을
+    //   여기로 또 보내면 쓰지 않고 성공 모양으로 답한다(중복 0 · 옛 앱 오류 표시 0). 새 앱은 부르지 않는다.
+    if (SRV_SERVER_OWNED_NOTIF_TYPES.has(String(data.type ?? ""))) {
+      return {id: null};
     }
 
     // [특이사항] 알림은 항상 타인에게도 보낼 수 있어야 함 (지원자→관리자, 관리자→지원자).

@@ -219,6 +219,8 @@ List<String> _texts(WidgetTester t) => t
     .toList();
 
 bool _has(WidgetTester t, String s) => _texts(t).contains(s);
+// [12-06 N3 · 실기기2] 장기 계약 끝 = 배너('계약 기간이 끝났어요 · 연장 …') 또는 맥락 줄('계약 기간이 끝났어요') 중 **정확히 한 곳**.
+bool _contractEndedOnce(WidgetTester t) => _texts(t).where((s) => s.startsWith('계약 기간이 끝났어요')).length == 1;
 
 const _kReview = '리뷰를 작성해 주세요';
 const _kDone = '근무 완료';
@@ -310,7 +312,7 @@ void main() {
       [later, early],
     ]) {
       await _pump(t, _reads([_long(start: start, end: end)], attendances: atts));
-      expect(_has(t, '계약 기간이 끝났어요'), isTrue);
+      expect(_contractEndedOnce(t), isTrue); // [12-06 N3] 배너 또는 맥락 줄 — 한 번만
       expect(_has(t, _kReview), isFalse, reason: '다른 날 근태로 리뷰를 권하지 않는다');
       expect(_has(t, _kDone), isFalse);
       expect(_texts(t).any((s) => s.contains('노쇼')), isFalse);
@@ -329,7 +331,7 @@ void main() {
       [_long(start: start, end: end), sepShortConfirmed],
     ]) {
       await _pump(t, _reads(apps, attendances: [sep30]));
-      expect(_has(t, '계약 기간이 끝났어요'), isTrue, reason: '${apps.length}');
+      expect(_contractEndedOnce(t), isTrue, reason: '${apps.length}'); // [12-06 N3]
       expect(_has(t, '${_md(_dayOffset(-13))} 노쇼 처리됐어요'), isFalse, reason: '다른 날(9/30) 사실을 이 행 결말로 쓰지 않는다');
       expect(_has(t, _kReview), isFalse);
       results.add(_texts(t).where((s) => s.contains('계약 기간')).join('|'));
