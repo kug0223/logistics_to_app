@@ -229,7 +229,17 @@ async function srvHandleGetAdminTOs(request: CallableRequest<any>) {
 // 실패한 사업장은 failed 로 돌려준다 — 0·기본값으로 메우지 않는다.
 export const callableGetPostingQuotaSummary = onCall(
   {region: "asia-northeast3", enforceAppCheck: true},
-  async (request) => {
+  srvHandleGetPostingQuotaSummary
+);
+/**
+ * [12-06 속도] callableGetPostingQuotaSummary 의 handler 본문 — 옮기기만 했다(본문 동일).
+ *   개별 endpoint 와 읽기 묶음(callableGetReadBundle)이 같은 함수를 부른다 — 공고 탭 첫 진입에서
+ *   이 함수만 따로 깨어나던 대기(에뮬레이터 측정 2.5초)를 데워진 묶음 인스턴스로 피한다.
+ * @param {CallableRequest} request 요청(auth · data 만 쓴다)
+ * @return {Promise<unknown>} 기존 endpoint 응답 그대로
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function srvHandleGetPostingQuotaSummary(request: CallableRequest<any>) {
     const callerUid = requireAuth(request);
     const raw = (request.data as {businessIds?: unknown} | undefined)?.businessIds;
     if (!Array.isArray(raw) || raw.length === 0 || raw.length > 20 ||
@@ -279,8 +289,7 @@ export const callableGetPostingQuotaSummary = onCall(
     }));
     scopes.sort((a, b) => a.businessIds[0].localeCompare(b.businessIds[0]));
     return {scopes, denied: denied.sort(), failed: failed.sort(), checkedAtMs: Date.now()};
-  }
-);
+}
 
 export const callableGetPublishedTOs = onCall(
   {region: "asia-northeast3", enforceAppCheck: true},
@@ -373,6 +382,7 @@ async function srvHandleGetPublishedTOsPaged(request: CallableRequest<any>) {
 // 같은 도메인·다른 도메인의 분리 파일이 쓰는 선언(index.ts 재수출 대상 아님).
 export {
   srvHandleGetAdminTOs,
+  srvHandleGetPostingQuotaSummary,
   srvReadPublishedTOs,
   srvHandleGetPublishedTOsPaged,
 };

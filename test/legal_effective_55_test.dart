@@ -53,7 +53,7 @@ void main() {
 
   test('E55-3 지원 거절 문구에 내부 코드를 보이지 않고 카드에 다시 읽기를 알린다', () {
     final s = _src('lib/services/firestore/application_firestore.dart');
-    final i = s.indexOf("if (msg.startsWith('LEGAL_RECONSENT_REQUIRED'))");
+    final i = s.indexOf("if ((e.message ?? '').startsWith('LEGAL_RECONSENT_REQUIRED'))"); // [12-06] 원문으로 판정(msg 는 거른 문장)
     expect(i, greaterThan(0));
     final blk = s.substring(i, s.indexOf('}', i));
     expect(blk.contains('LegalReadinessSignal.bump();'), isTrue);

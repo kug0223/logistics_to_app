@@ -103,20 +103,35 @@ describe('SCR-GET: 단건 읽기', () => {
 
 // ─── SCR-CREATE ───────────────────────────────────────────────────────
 
+// [판정297 §B-3·§B-4] 근로자 갈래의 현재 모양 — 필수 키(businessId·applicationId·applicantUid·targetDate·
+//   requestType·requestedBy·requestedByUid·status) · 허용 키 목록 · requestedBy 'APPLICANT' ·
+//   requestType ∈ LEAVE/CANCEL_LEAVE/CANCEL_EXTRA · targetDate timestamp · 응답 필드 null ·
+//   지원서 결속(isValidApplicantRequest) · 계약 유효 범위 · requestedAt 서버 시각.
+const workerReq = (overrides: Record<string, unknown> = {}) => ({
+  businessId: IDS.business,
+  applicationId: SCR_APP,
+  applicantUid: IDS.user,
+  applicantName: '유저1',
+  targetDate: TARGET_DATE,
+  requestType: 'LEAVE',
+  requestedBy: 'APPLICANT',
+  requestedByUid: IDS.user,
+  requestedAt: serverTimestamp(),
+  reason: '개인 사정',
+  status: 'PENDING',
+  respondedByUid: null,
+  respondedAt: null,
+  rejectReason: null,
+  affectsSalary: null,
+  wageAmount: null,
+  ...overrides,
+});
+
 describe('SCR-CREATE: 요청 생성', () => {
-  test('SCR-CREATE-01 본인이 소속 사업장 businessId로 생성 허용', async () => {
+  test('SCR-CREATE-01 ✅ [판정297 §B-4] 근로자 본인이 자기 지원서 결속·새 모양(LEAVE · APPLICANT)으로 생성 허용', async () => {
     const db = getAuth(env, IDS.user);
     await assertSucceeds(
-      setDoc(doc(db, 'schedule_change_requests', 'scr-user-new'), {
-        applicantUid: IDS.user,
-        requestedByUid: IDS.user,  // SEC-80: 규칙 필수 필드
-        businessId: IDS.business,  // users/{user}.businessId 와 일치
-        applicationId: SCR_APP,    // [SCR-RANGE] 실재하는 지원서여야 한다
-        targetDate: TARGET_DATE,   // [SCR-RANGE] 계약 유효 범위 안
-        requestedAt: serverTimestamp(),  // [B6-FIX] 서버 타임스탬프 강제
-        type: 'ADDITIONAL_WORK',
-        status: 'PENDING',
-      }),
+      setDoc(doc(db, 'schedule_change_requests', 'scr-user-new'), workerReq()),
     );
   });
 
@@ -124,16 +139,10 @@ describe('SCR-CREATE: 요청 생성', () => {
   test('SCR-CREATE-01b 계약 유효 범위 밖 targetDate는 차단된다', async () => {
     const db = getAuth(env, IDS.user);
     await assertFails(
-      setDoc(doc(db, 'schedule_change_requests', 'scr-user-outofrange'), {
-        applicantUid: IDS.user,
-        requestedByUid: IDS.user,
-        businessId: IDS.business,
-        applicationId: SCR_APP,
+      // 새 모양에서 targetDate 만 범위 밖으로 — 범위 gate 가 막는지 본다
+      setDoc(doc(db, 'schedule_change_requests', 'scr-user-outofrange'), workerReq({
         targetDate: new Date('2025-06-15T00:00:00Z'),  // workEndDate 이후
-        requestedAt: serverTimestamp(),
-        type: 'ADDITIONAL_WORK',
-        status: 'PENDING',
-      }),
+      })),
     );
   });
 
@@ -141,16 +150,10 @@ describe('SCR-CREATE: 요청 생성', () => {
   test('SCR-CREATE-01c requestedAt을 클라이언트 시각으로 쓰면 차단된다', async () => {
     const db = getAuth(env, IDS.user);
     await assertFails(
-      setDoc(doc(db, 'schedule_change_requests', 'scr-user-clocktime'), {
-        applicantUid: IDS.user,
-        requestedByUid: IDS.user,
-        businessId: IDS.business,
-        applicationId: SCR_APP,
-        targetDate: TARGET_DATE,
+      // 새 모양에서 requestedAt 만 클라이언트 시각으로
+      setDoc(doc(db, 'schedule_change_requests', 'scr-user-clocktime'), workerReq({
         requestedAt: new Date(2020, 0, 1),
-        type: 'ADDITIONAL_WORK',
-        status: 'PENDING',
-      }),
+      })),
     );
   });
 
@@ -180,9 +183,10 @@ describe('SCR-CREATE: 요청 생성', () => {
     );
   });
 
-  test('SCR-CREATE-04 관리자는 추가근무 요청을 직접 생성할 수 있다', async () => {
+  // [판정297 §B-3] 관리자 직접 create 갈래 삭제 — 관리자 요청은 callableCreateScheduleChangeRequest 전용.
+  test('SCR-CREATE-04 ❌ [판정297 §B-3] 관리자의 추가근무·미출근 요청 직접 생성 차단 — CF 전용', async () => {
     const db = getAuth(env, IDS.admin, { businessId: IDS.business });
-    await assertSucceeds(
+    await assertFails(
       setDoc(doc(db, 'schedule_change_requests', 'scr-admin-new'), {
         applicantUid: IDS.user,
         requestedByUid: IDS.admin,       // [RULE-FIX-M3] 관리자 경로도 본인 UID 강제
@@ -196,9 +200,9 @@ describe('SCR-CREATE: 요청 생성', () => {
     );
   });
 
-  test('SCR-CREATE-05 서브어드민도 요청을 생성할 수 있다', async () => {
+  test('SCR-CREATE-05 ❌ [판정297 §B-3] 서브어드민의 요청 직접 생성 차단 — CF 전용', async () => {
     const db = getAuth(env, IDS.subAdmin, { subAdminOf: IDS.business });
-    await assertSucceeds(
+    await assertFails(
       setDoc(doc(db, 'schedule_change_requests', 'scr-sub-new'), {
         applicantUid: IDS.user,
         requestedByUid: IDS.subAdmin,
@@ -366,12 +370,13 @@ describe('SCR-DELETE: 요청 삭제', () => {
     await assertFails(deleteDoc(doc(db, 'schedule_change_requests', 'scr-del-admin')));
   });
 
-  test('SCR-DELETE-01b 관리자는 처리 완료(REJECTED) 요청을 삭제할 수 있다', async () => {
+  // [판정297 §B-5] 처리 기록(승인·거절·취소) 보존 — 관리자·서브관리자 직접 delete 닫음, SUPER_ADMIN 만.
+  test('SCR-DELETE-01b ❌ [판정297 §B-5] 관리자도 처리 완료(REJECTED) 요청 직접 삭제 차단', async () => {
     await seedDoc(env, 'schedule_change_requests', 'scr-del-admin-done', {
       ...baseReq, status: 'REJECTED',
     });
     const db = getAuth(env, IDS.admin, { businessId: IDS.business });
-    await assertSucceeds(deleteDoc(doc(db, 'schedule_change_requests', 'scr-del-admin-done')));
+    await assertFails(deleteDoc(doc(db, 'schedule_change_requests', 'scr-del-admin-done')));
   });
 
   test('SCR-DELETE-02 서브어드민도 PENDING 요청은 삭제할 수 없다', async () => {
@@ -380,12 +385,12 @@ describe('SCR-DELETE: 요청 삭제', () => {
     await assertFails(deleteDoc(doc(db, 'schedule_change_requests', 'scr-del-sub')));
   });
 
-  test('SCR-DELETE-02b 서브어드민은 처리 완료 요청을 삭제할 수 있다', async () => {
+  test('SCR-DELETE-02b ❌ [판정297 §B-5] 서브어드민도 처리 완료(APPROVED) 요청 직접 삭제 차단', async () => {
     await seedDoc(env, 'schedule_change_requests', 'scr-del-sub-done', {
       ...baseReq, status: 'APPROVED',
     });
     const db = getAuth(env, IDS.subAdmin, { subAdminOf: IDS.business });
-    await assertSucceeds(deleteDoc(doc(db, 'schedule_change_requests', 'scr-del-sub-done')));
+    await assertFails(deleteDoc(doc(db, 'schedule_change_requests', 'scr-del-sub-done')));
   });
 
   test('SCR-DELETE-03 워커는 요청 삭제 차단', async () => {

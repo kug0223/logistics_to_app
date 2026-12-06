@@ -68,11 +68,43 @@ class InsuranceRateModel {
   /// 매년 1월 보건복지부·고용노동부 고시 개정 시 이 값을 갱신해야 함.
   /// Firestore settings/wage_config.insuranceRates에 연도별 값을 설정하면 자동 반영되고
   /// 이 factory는 네트워크 오류 시 폴백으로만 사용됨.
+  /// [12-05 급여·세금 전수] 2025 고시값 — 서버 표(SRV_INSURANCE_RATES_BY_YEAR[2025])와 동일.
+  ///   없을 때는 2025 근무(연말 근무를 해 넘겨 확정)의 미리보기가 2026 요율로 계산돼
+  ///   서버 확정액과 달랐다.
+  factory InsuranceRateModel.defaults2025() => const InsuranceRateModel(
+        year: 2025,
+        nationalPensionRate: 4.5,
+        healthInsuranceRate: 3.545,
+        ltcInsuranceRate: 12.95,
+        employmentInsuranceRate: 0.9,
+        dailyWageExemption: 150000,
+        dailyWorkerTaxRate: 2.7,
+        localIncomeTaxRate: 10.0,
+        businessIncomeRate: 3.0,
+        businessIncomeLocalRate: 0.3,
+      );
+
   factory InsuranceRateModel.defaults2026() => const InsuranceRateModel(
         year: 2026,
         nationalPensionRate: 4.75,
         healthInsuranceRate: 3.595,
         ltcInsuranceRate: 13.14,
+        employmentInsuranceRate: 0.9,
+        dailyWageExemption: 150000,
+        dailyWorkerTaxRate: 2.7,
+        localIncomeTaxRate: 10.0,
+        businessIncomeRate: 3.0,
+        businessIncomeLocalRate: 0.3,
+      );
+
+  /// [12-06] 2027 고시값 — 서버 SRV_INSURANCE_RATES_BY_YEAR[2027] 과 같은 값(test/wage_deduction_parity_guard_test.dart WDP-02).
+  ///   국민연금 10% × 1/2 = 5.0 · 건강보험 7.19% 동결 × 1/2 = 3.595 · 장기요양 0.9994 ÷ 7.19 = 13.90
+  ///   고용보험 0.9(실업급여 2.0% 안은 시행령 공포 전 — 미반영).
+  factory InsuranceRateModel.defaults2027() => const InsuranceRateModel(
+        year: 2027,
+        nationalPensionRate: 5.0,
+        healthInsuranceRate: 3.595,
+        ltcInsuranceRate: 13.90,
         employmentInsuranceRate: 0.9,
         dailyWageExemption: 150000,
         dailyWorkerTaxRate: 2.7,
@@ -199,7 +231,7 @@ class InsuranceRateModel {
       case typeDailyWorker:
         return '일당 15만원 초과분 소득세 2.97% + 고용보험 0.9% · 단기 일용근로자';
       case typeDailyAuto8:
-        return '근무일수 8일째부터 4대보험+소득세 소급 공제 · 근무일수 기준 단순 계산 (정확한 기준은 세무사 확인 권장)';
+        return '같은 달 8일째부터 국민연금·건강보험 공제(8일째에 1~7일분 소급) · 첫 달·하루 상한 규칙은 선택 시 안내 · 신고 기준은 세무사 확인 권장';
       case typeFourInsuranceFixed:
         return '4대보험 매일 공제 · 근로소득세는 연말정산으로 별도 처리 · 장기·고정 근무자\n'
             '⚠️ 월 60시간(주 15시간) 미만 초단시간 근로자는 국민연금·건강보험 제외 대상 — 직접 확인 필요';

@@ -132,6 +132,15 @@ void main() {
           '1분 후 다시 시도해주세요.');
     });
 
+    test('토스트 — 권한 거절도 서버가 적은 이유가 있으면 그 안내(Codex R4)', () {
+      expect(apiErrorOf(code: 'permission-denied', message: '퇴직 처리된 근무는 출근할 수 없어요.').serverMessage, isNotNull);
+      expect(ApiErrorCopy.toast(apiErrorOf(code: 'permission-denied', message: '퇴직 처리된 근무는 출근할 수 없어요.'), action: '출근'),
+          '퇴직 처리된 근무는 출근할 수 없어요.');
+      // 사용자용이 아닌 문장(규칙 거절 영문 등)은 거른다 → 일반 안내
+      expect(ApiErrorCopy.toast(apiErrorOf(code: 'permission-denied', message: 'Missing or insufficient permissions.'), action: '출근'),
+          '출근 권한이 없어요');
+    });
+
     test('모든 종류에 문구·아이콘이 있다(세션 바뀜 제외 빈 문구 0)', () {
       for (final k in ApiErrorKind.values) {
         final e = ApiError(kind: k, code: 'x');

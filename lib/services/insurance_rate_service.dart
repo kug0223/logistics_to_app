@@ -11,6 +11,15 @@ class InsuranceRatesChangedException implements Exception {
   String toString() => '$year년 보험료율이 다른 곳에서 바뀌었습니다';
 }
 
+/// [12-05 연도별 기준값] 그 근무 연도의 보험료·세율이 등록돼 있지 않다 — 다른 연도 값으로 대신 계산하지 않는다.
+///   서버도 같은 경우 확정을 거절한다(INSURANCE_RATES_UNAVAILABLE).
+class InsuranceRatesUnavailableException implements Exception {
+  const InsuranceRatesUnavailableException(this.year);
+  final int year;
+  @override
+  String toString() => '$year년 보험료·세율 기준이 등록되지 않았어요. 슈퍼관리자 설정에서 등록해 주세요.';
+}
+
 /// 보험료율 서비스
 ///
 /// WageCalculator.loadMinimumWages()와 동일한 패턴.
@@ -24,8 +33,14 @@ class InsuranceRateService {
 
   /// 로컬 백업
   static final Map<int, InsuranceRateModel> _localDefaults = {
+    2025: InsuranceRateModel.defaults2025(),
     2026: InsuranceRateModel.defaults2026(),
+    2027: InsuranceRateModel.defaults2027(),
   };
+
+  /// 내장 표 — 서버 SRV_INSURANCE_RATES_BY_YEAR 와 연도별 동일해야 한다(구조 시험).
+  @visibleForTesting
+  static Map<int, InsuranceRateModel> get localDefaultsForTest => Map.unmodifiable(_localDefaults);
 
   /// Firestore 캐시
   static Map<int, InsuranceRateModel>? _cached;
@@ -76,19 +91,13 @@ class InsuranceRateService {
   /// 이는 과거 데이터 소급 처리 시 연도 불일치를 유발할 수 있다.
   /// 정확한 과거 요율이 필요한 사업장은 슈퍼관리자 화면에서 해당 연도 데이터를 등록해야 한다.
   /// 미래 연도(예: 2027)도 동일하게 최근 연도로 폴백 — 신년 요율 확정 전 임시 적용.
-  static InsuranceRateModel getRates(int year) {
-    // 1순위: Firestore 캐시
-    if (_cached != null && _cached!.containsKey(year)) {
-      return _cached![year]!;
-    }
-    // 2순위: 로컬 백업
-    if (_localDefaults.containsKey(year)) {
-      return _localDefaults[year]!;
-    }
-    // 3순위: 가장 최근 로컬 백업
-    final latestYear = _localDefaults.keys.reduce((a, b) => a > b ? a : b);
-    return _localDefaults[latestYear]!;
-  }
+  static InsuranceRateModel getRates(int year) =>
+      ratesOrNull(year) ?? (throw InsuranceRatesUnavailableException(year));
+
+  /// [12-05 연도별 기준값] 그 연도 값만 — 1순위 Firestore 설정 · 2순위 내장 표. 없으면 null.
+  ///   이전: 없는 연도는 **가장 최근 내장 표**로 조용히 계산했다(서버 확정액과 갈리고, 해가 바뀌면 지난해 요율).
+  static InsuranceRateModel? ratesOrNull(int year) =>
+      _cached?[year] ?? _localDefaults[year];
 
   /// 현재 연도 보험료율
   static InsuranceRateModel get current => getRates(AppClock.now().year);

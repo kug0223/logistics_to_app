@@ -12,10 +12,10 @@ extension _JobPostingMyApplication on _JobPostingScreenState {
     final s = ResponsiveHelper.spacing(context, 16);
 
     // ── 상태별 표시 정보 결정 ──────────────────────────────────────────────
-    final String badgeLabel;
-    final Color badgeColor;
-    final Color badgeBgColor;
-    final String mainMessage;
+    String badgeLabel;
+    Color badgeColor;
+    Color badgeBgColor;
+    String mainMessage;
     String? subMessage;
     bool showDateRow = false;
     bool showCancelAction = false;
@@ -86,7 +86,7 @@ extension _JobPostingMyApplication on _JobPostingScreenState {
         badgeLabel  = chip(app.status).label;
         badgeColor  = chip(app.status).fg;
         badgeBgColor = chip(app.status).bg;
-        mainMessage = _cancelDetailText(app.cancelReason);
+        mainMessage = _endReasonDetailText(app);
 
       case AppStatus.autoCanceled: // presentation-ok: J31 칩 문구·색 = 근로자 표 위임 · 이 분기는 상황 문장만
         // 제안을 받아들여 접힌 지원은 취소가 아니다.
@@ -101,7 +101,7 @@ extension _JobPostingMyApplication on _JobPostingScreenState {
           badgeColor  = chip(app.status).fg;
           badgeBgColor = chip(app.status).bg;
         }
-        mainMessage = _autoCancelDetailText(app.cancelReason);
+        mainMessage = _endReasonDetailText(app);
 
       case AppStatus.invited: // presentation-ok: J31 칩 문구·색 = 근로자 표 위임 · 이 분기는 상황 문장만
         badgeLabel  = chip(app.status).label;
@@ -121,6 +121,22 @@ extension _JobPostingMyApplication on _JobPostingScreenState {
         return const SizedBox.shrink();
     }
 
+    // [12-06 표시 E] 맥락 이름은 내 지원 화면과 같은 공통 판정(StatusPresentations.workerApplicationContext).
+    //   예전에는 이 카드만 내가 거절한 초대를 '지원 종료 · 확정되지 않았어요'로, 근무일 지난 계약 대기를
+    //   '계약 진행 중'으로 보여 내 지원 화면과 말이 달랐다.
+    final ctx = StatusPresentations.workerApplicationContext(app, AppClock.now());
+    if (ctx != null) {
+      badgeLabel = ctx.label;
+      badgeColor = ctx.fg;
+      badgeBgColor = ctx.bg;
+      if (app.status == AppStatus.rejected) { // presentation-ok: 맥락 이름(공통 표) 뒤 상황 문장만 고름
+        mainMessage = '초대를 거절했어요.';
+        subMessage = null;
+      } else if (app.status == AppStatus.contractPending) { // presentation-ok: 맥락 이름(공통 표) 뒤 상황 문장만 고름
+        subMessage = '근무일이 지났지만 계약이 완료되지 않았어요.';
+      }
+    }
+
     // ── 날짜/시간 행 (CONFIRMED) ───────────────────────────────────────────
     Widget? dateRowWidget;
     if (showDateRow) {
@@ -134,7 +150,8 @@ extension _JobPostingMyApplication on _JobPostingScreenState {
             ? '$startS ~ ${FormatHelper.formatDateCompact(end)}'
             : startS;
       } else {
-        final dt = app.workDate;
+        // [12-06 표시 F] 근무일은 KST 달력일 — 기기 시간대가 달라도 내 지원 화면과 같은 날짜.
+        final dt = FormatHelper.toKstDate(app.workDate);
         dateStr = '${dt.month}월 ${dt.day}일(${days[dt.weekday - 1]})';
         if (app.startTime.isNotEmpty && app.endTime.isNotEmpty) {
           dateStr += ' · ${app.startTime}~${app.endTime}';
@@ -459,32 +476,16 @@ extension _JobPostingMyApplication on _JobPostingScreenState {
 
   // ── cancelReason 사용자 메시지 ────────────────────────────────────────────
 
-  String _cancelDetailText(String? reason) {
-    switch (reason) {
-      case 'USER_CANCELED':   return '직접 취소한 지원이에요.';
-      case 'SAME_DAY_CANCEL': return '당일 취소 처리된 지원이에요.';
-      case 'ADMIN_CANCELED':  return '사업장 사정으로 근무가 취소되었어요.';
-      default:                return '취소된 지원이에요.';
+  // [12-05 상태값 전수] 이 화면에 있던 이유 사전 사본을 지웠다 — 사본은 canonical 보다 코드가
+  //   적어(BLACKLISTED·USER_DELETED·BUSINESS_DELETED·RECRUIT_CLOSED 등) 같은 지원서가 화면마다
+  //   다른 문장이 됐다. 문장은 `ApplicationModel.workerEndReasonSentence` 하나에서 온다.
+  //   이 화면이 덧붙이는 것은 제안 수락 정리의 안심 한 줄뿐이다.
+  String _endReasonDetailText(ApplicationModel app) {
+    final base = app.workerEndReasonSentence;
+    if (app.cancelReason == 'REASSIGNMENT_ACCEPTED') {
+      return '$base\n이 정리는 노쇼로 기록되지 않았어요.';
     }
-  }
-
-  String _autoCancelDetailText(String? reason) {
-    switch (reason) {
-      case 'SCHEDULE_CONFLICT':
-        return '다른 근무가 확정되어\n시간이 겹치는 지원이 자동으로 취소되었어요.';
-      case 'WORK_DETAIL_EXPIRED':
-      case 'SLOT_WORK_DETAIL_EXPIRED':
-      case 'TO_EXPIRED':
-        return '모집이 마감되어 지원이 자동으로 취소되었어요.';
-      case 'TO_DELETED':
-        return '공고가 삭제되어 지원이 자동으로 취소되었어요.';
-      // [R5.3D.1] 제안 수락의 결과 — 이력은 남지만 취소가 아니다.
-      case 'REASSIGNMENT_ACCEPTED':
-        return '제안받은 다른 업무로 확정되어\n이 지원은 정리되었어요.\n'
-            '이 정리는 노쇼로 기록되지 않았어요.';
-      default:
-        return '지원이 자동으로 취소되었어요.';
-    }
+    return base;
   }
 
   // ── 내 지원 액션 핸들러 ───────────────────────────────────────────────────
@@ -514,13 +515,11 @@ extension _JobPostingMyApplication on _JobPostingScreenState {
     try {
       final success = await _firestoreService.cancelApplication(
           widget.myApplication!.id, uid);
-      if (mounted && success) {
-        ToastHelper.showSuccess('지원을 취소했어요.');
-        Navigator.pop(context, true);
-      }
+      // [12-06 감사9 A9-05] 결과 안내는 서비스가 한 번 한다(예전: '이미 거절된 지원서' 안내 뒤 '지원을 취소했어요'를 겹쳐 띄움).
+      if (mounted && success) Navigator.pop(context, true);
     } catch (e) {
       debugPrint('❌ 지원 취소 오류: $e');
-      if (mounted) ToastHelper.showError('지원을 취소하지 못했어요.');
+      if (mounted) ToastHelper.showError(actionErrorMessage(e, fallback: '지원을 취소하지 못했어요.'));
     } finally {
       if (mounted) setState(() => _isCancellingApplication = false);
     }
@@ -588,7 +587,7 @@ extension _JobPostingMyApplication on _JobPostingScreenState {
     if (!meetsApplyPrerequisites(user,
         isFlexType: isFlex, taxStatus: acceptTax)) {
       ToastHelper.showWarning('근무 확정을 위해 서류 등록이 필요합니다.');
-      final ok = await ApplyPrerequisitesScreen.show(context, isFlexType: isFlex);
+      final ok = await ApplyPrerequisitesScreen.show(context, isFlexType: isFlex, taxStatus: acceptTax);
       if (!ok || !mounted) return;
     }
 
@@ -648,7 +647,7 @@ extension _JobPostingMyApplication on _JobPostingScreenState {
       Navigator.pop(context, true);
     } on FirebaseFunctionsException catch (e) {
       // [impl_63] OVERLAP_CHECK_INCOMPLETE — 겹침 확인을 끝내지 못해 수락하지 않았다(확정 0) · 다시 시도 안내.
-      if (mounted) ToastHelper.showError(inviteAcceptRejectMessageOf(e) ?? e.message ?? '수락하지 못했어요.');
+      if (mounted) ToastHelper.showError(inviteAcceptRejectMessageOf(e) ?? adminActionErrorMessage(e, fallback: '수락하지 못했어요.'));
     } catch (e) {
       if (mounted) ToastHelper.showError('수락하지 못했어요.');
     } finally {
@@ -676,7 +675,7 @@ extension _JobPostingMyApplication on _JobPostingScreenState {
       ToastHelper.showInfo('초대를 거절했어요.');
       Navigator.pop(context, true);
     } on FirebaseFunctionsException catch (e) {
-      if (mounted) ToastHelper.showError(e.message ?? '거절하지 못했어요.');
+      if (mounted) ToastHelper.showError(adminActionErrorMessage(e, fallback: '거절하지 못했어요.'));
     } catch (e) {
       if (mounted) ToastHelper.showError('거절하지 못했어요.');
     } finally {

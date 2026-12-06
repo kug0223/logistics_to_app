@@ -147,19 +147,22 @@ void main() {
     setUpAll(() => c = _callable('callableConfirmApplication'));
 
     test('CONF-READY-01~03 확정 전에 계약 능력을 본다', () {
-      expect(c.contains('const cfmBlocked = await evaluateContractCapability('),
+      // [M-3 · 12-05] 확정·승인 공통 관문(commitment_gates) — 문구는 행위(verb)만 바꿔 같은 형식.
+      expect(c.contains('await srvAssertCommitmentContractReadyInTx(tx, businessId, cfmBizSnap.data(), fd, "확정")'),
           isTrue);
-      expect(c.contains('POSTING_NOT_READY:'), isTrue);
-      expect(c.contains('사업장 계약 준비가 완료되지 않아 확정할 수 없습니다'), isTrue);
+      final g = File('functions/src/application/commitment_gates.ts').readAsStringSync();
+      expect(g.contains('const blocked = await evaluateContractCapability(businessId, bizData, txReadinessReader(tx));'), isTrue);
+      expect(g.contains('"POSTING_NOT_READY:"'), isTrue);
+      expect(g.contains(r'사업장 계약 준비가 완료되지 않아 ${verb}할 수 없습니다'), isTrue);
     });
 
     test('CONF-RACE-01/02 transaction 안에서 본다 — read-set', () {
       // 확인과 commit 사이에 템플릿·날인이 지워지면 재시도돼야 한다.
       final tx = c.indexOf('await db.runTransaction(async (tx) => {');
-      final gate = c.indexOf('evaluateContractCapability(');
+      final gate = c.indexOf('srvAssertCommitmentContractReadyInTx(tx,'); // [M-3 · 12-05]
       expect(tx, greaterThan(-1));
       expect(gate, greaterThan(tx));
-      expect(c.contains('txReadinessReader(tx)'), isTrue);
+      expect(File('functions/src/application/commitment_gates.ts').readAsStringSync().contains('txReadinessReader(tx)'), isTrue);
       expect(c.contains('const cfmBizSnap = await tx.get(cfmBizRef);'), isTrue);
     });
 

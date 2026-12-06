@@ -40,7 +40,33 @@ String withdrawWarningLabel(Map<String, dynamic> w) {
     'CONFIRMED_WORK' => '진행 중인 장기 근무 $n건 — 탈퇴 전에 관리자에게 퇴사 신청을 권장해요',
     'PENDING_APPLICANTS' => '대기 중 지원자 $n명 — 탈퇴 시 자동 취소',
     'ACTIVE_TOS' => '활성 공고 $n개 — 탈퇴 시 자동 마감',
-    final t => '확인이 필요한 항목($t) $n건',
+    // [12-06 감사7 F7-10] 모르는 유형도 숨기지 않되 영문 유형 이름은 보이지 않는다.
+    _ => '확인이 필요한 항목 $n건',
+  };
+}
+
+/// [12-06 감사7 F7-11] 탈퇴 차단 유형 → 목록 문구 — 설정(관리자·근로자 공용) 확인창과 근로자 안내가 같은 표를 쓴다.
+///   서버 callableGetWithdrawBlockers 의 hardBlocks 유형 전부(시험이 서버 원문과 대조).
+String withdrawBlockLabel(Map<String, dynamic> b) {
+  final n = _count(b);
+  return switch (b['type'] as String? ?? '') {
+    'UNPAID_WAGES' => '미확정/미이체 급여 $n건',
+    'INTERIM_PENDING' => '중간정산 승인 대기 $n건',
+    // [R7-P4.4E.11C.0C.0a.6] 승인된 돈인데 끝낼 사람이 남지 않는 경우 — '승인 대기'와 문구를 섞지 않는다.
+    'INTERIM_SETTLEMENT_UNPROCESSED' => '승인된 중간정산 $n건 미이체 — 탈퇴 후 처리할 관리자가 없습니다',
+    'CONFIRMED_WORKERS' => '확정 근무자 $n명이 있는 진행 중 공고',
+    // [R7-P4.4E.11C.0C.0a.6.2] 출근은 했는데 급여 계산 전 — 'UNPAID_WAGES'와 해야 할 일이 다르다.
+    'WORKED_WAGE_UNCALCULATED' => '급여 계산 전 완료 근무 $n건 — 계산·확정 후 탈퇴 가능',
+    // 근로자 본인 — 지급이 끝나기 전에 계정이 사라지면 그 돈은 되살릴 수 없다.
+    'PENDING_WAGES' => '받지 못한 급여 $n건 — 관리자에게 이체 요청 후 탈퇴 가능',
+    'UNSIGNED_CONTRACT' => '미서명 계약서 $n건',
+    'SUBADMIN_MEMBERSHIP' => '서브관리자로 등록된 사업장 $n곳 — 탈퇴 전 해제 필요',
+    'ACTIVE_CONTRACTS' => '고정계약 근로자 $n명 — 탈퇴 전 계약 종료 필요',
+    // [R7-P4.4E.11C.1.2] 소유권 이전 기능이 없으므로 없는 행동('대표자 변경')을 요구하지 않는다.
+    'BUSINESS_OWNER_SUCCESSION_REQUIRED' =>
+      '대표자로 지정된 사업장 $n곳 — 탈퇴 후에도 활성으로 남아 모집이 불가능해집니다. 사업장 비활성화는 고객센터 문의 필요',
+    // [12-06 감사7 F7-10] 영문 유형 이름을 보이지 않는다.
+    _ => '탈퇴 전 처리해야 할 항목 $n건',
   };
 }
 
@@ -52,6 +78,7 @@ String withdrawHardBlockMessage(Map<String, dynamic> b) {
     // 구서버는 미서명 계약을 차단으로 보낸다(판정296 이전) — 그때의 안내 그대로.
     'UNSIGNED_CONTRACT' => '미서명 계약서($n건)를 먼저 서명해주세요.',
     'PENDING_WAGES' => '받지 못한 급여($n건)가 있어요. 관리자에게 이체를 요청한 뒤 탈퇴해주세요.',
-    _ => '탈퇴 전 처리해야 할 항목($n건)이 있습니다. 해결 후 다시 시도해주세요.',
+    // [12-06 감사7 F7-11] 그 밖의 유형도 무엇을 풀어야 하는지 공용 표 문구로(예: 대표자로 지정된 사업장).
+    _ => withdrawBlockLabel(b),
   };
 }

@@ -53,7 +53,7 @@ callableGetAdminAttendances	attendance	read	30	bundle	-
 callableGetAttendanceForClosing	attendance	read	60	-	-
 callableGetDayStaffingDetail	attendance	read	30	bundle	-
 callableGetStaffingReadiness	attendance	read	60	-	-
-callableMigrateNoShowLedger	attendance	write	60	-	-
+callableMigrateNoShowLedger	attendance	write	540	-	-
 callableReleaseManualRestriction	attendance	write	60	-	-
 callableReleaseNoshowSeat	attendance	write	20	-	-
 callableReportLate	attendance	write	10	-	-
@@ -82,7 +82,7 @@ callableSignupSessionStartAddRole	auth	write	20	-	-
 revokeUserSession	auth	write	10	-	-
 verifyPassAuth	auth	write	20	-	-
 callableAcceptInvitation	business	write	20	-	-
-callableArchiveOwnBusiness	business	write	60	-	-
+callableArchiveOwnBusiness	business	write	310	-	-
 callableBlacklistUser	business	write	60	-	-
 callableCheckPendingInvitation	business	read	15	-	-
 callableDeleteBusinessImage	business	write	60	-	-
@@ -93,7 +93,7 @@ callableGetMyBusiness	business	read	15	bundle	-
 callableGetOwnerInfosByIds	business	read	30	-	-
 callableGetSentPendingInvitations	business	read	15	-	-
 callableLeaveAsSubAdmin	business	write	15	-	-
-callableManageBusiness	business	write	15	-	-
+callableManageBusiness	business	write	60	-	-
 callableRecheckBusinessApproval	business	write	60	-	-
 callableRegisterBusinessLicense	business	write	60	-	-
 callableRemoveMember	business	write	15	-	-
@@ -143,7 +143,7 @@ callableCreateTO	posting	write	60	-	-
 callableDeleteSlots	posting	write	60	-	-
 callableDeleteTO	posting	write	20	-	-
 callableGetAdminTOs	posting	read	30	bundle	-
-callableGetPostingQuotaSummary	posting	read	15	-	-
+callableGetPostingQuotaSummary	posting	read	15	bundle	-
 callableGetPublishedTOs	posting	read	20	-	-
 callableGetPublishedTOsPaged	posting	read	20	bundle	-
 callableGetTOsByBiz	posting	read	30	-	-
@@ -160,7 +160,7 @@ callableCheckIdCardAccess	profile	read	15	-	-
 callableCheckIdCardAccessBatch	profile	write	20	-	-
 callableCleanupApplicationData	profile	write	20	-	-
 callableCreateIdCardAccessRequest	profile	write	20	-	-
-callableDeleteAccountApplications	profile	write	30	-	-
+callableDeleteAccountApplications	profile	write	120	-	-
 callableDeleteAccountFinal	profile	write	300	-	-
 callableDeleteAccountPreData	profile	write	120	-	-
 callableDeleteIdCard	profile	write	60	-	-
@@ -173,7 +173,7 @@ callableGetMyIdCardRequests	profile	read	30	-	-
 callableGetMyIdCardRequestsAsAdmin	profile	read	15	-	-
 callableGetUserByPhone	profile	read	15	-	-
 callableGetUsersBatch	profile	read	30	bundle	-
-callableGetWithdrawBlockers	profile	read	25	-	-
+callableGetWithdrawBlockers	profile	read	120	-	-
 callableGetWorkerBasicProfile	profile	read	60	-	-
 callableMarkIdCardVerified	profile	write	15	-	-
 callableMigrateUserWorkHours	profile	write	60	-	-
@@ -201,7 +201,7 @@ callableGetInterimSettlements	wage	read	30	-	-
 callableGetMyInterimSettlements	wage	read	30	-	-
 callableGetPaymentChangeRequests	wage	read	30	-	-
 callableGetPayrollBankbookUrl	wage	read	60	-	-
-callableGetPayrollMonthLedgerCounts	wage	read	30	bundle	-
+callableGetPayrollMonthLedgerCounts	wage	read	60	bundle	-
 callableGetPayrollReadinessBatch	wage	read	60	-	-
 callableGetPayrollSummaries	wage	read	30	bundle	-
 callableGetTaxIdentityIdCardUrl	wage	read	60	-	-

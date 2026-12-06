@@ -125,9 +125,10 @@ describe('U-CREATE: users 문서 생성 (회원가입)', () => {
     phone: '01012345678',
   };
 
-  test('U-CREATE-01 ✅ 본인 uid로 민감 필드 없이 생성 가능', async () => {
+  // [KAKAO-CF-ONLY · rules users create=false] 카카오 가입 CF 전용 — 클라이언트 users create 는 내용과 무관하게 닫혔다.
+  test('U-CREATE-01 ❌ [KAKAO-CF-ONLY · rules users create=false] 본인 uid·민감 필드 없음이어도 클라이언트 생성 차단 — CF 전용', async () => {
     const db = getAuth(env, newUid);
-    await assertSucceeds(setDoc(doc(db, 'users', newUid), safeData));
+    await assertFails(setDoc(doc(db, 'users', newUid), safeData));
   });
 
   test('U-CREATE-02 ❌ 비로그인 상태에서 생성 불가', async () => {
@@ -145,11 +146,11 @@ describe('U-CREATE: users 문서 생성 (회원가입)', () => {
     await assertFails(setDoc(doc(db, 'users', newUid), { ...safeData, role: 'SUPER_ADMIN' }));
   });
 
-  test('U-CREATE-05 ✅ role=BUSINESS_ADMIN 포함 생성 허용 (사업장관리자 자기 등록 — AUTH-H1/M6 FIX)', async () => {
+  test('U-CREATE-05 ❌ [KAKAO-CF-ONLY · rules users create=false] role=BUSINESS_ADMIN 포함 클라이언트 생성 차단 — CF 전용', async () => {
     // 이전 규칙은 role 키 자체를 차단했으나, UserModel.toMap()이 항상 role 필드를 포함해 전송하므로
     // 현재 규칙은 키 존재는 허용하되 SUPER_ADMIN 승격만 차단 (in ['USER', 'BUSINESS_ADMIN'])
     const db = getAuth(env, newUid);
-    await assertSucceeds(setDoc(doc(db, 'users', newUid), { ...safeData, role: 'BUSINESS_ADMIN' }));
+    await assertFails(setDoc(doc(db, 'users', newUid), { ...safeData, role: 'BUSINESS_ADMIN' }));
   });
 
   test('U-CREATE-06 ❌ isBlacklisted=true 포함 생성 차단 (초기값 false만 허용)', async () => {
@@ -163,10 +164,10 @@ describe('U-CREATE: users 문서 생성 (회원가입)', () => {
     await assertFails(setDoc(doc(db, 'users', newUid), { ...safeData, ciHash: 'fakehash' }));
   });
 
-  test('U-CREATE-08 ✅ accountStatus=active 포함 생성 허용 (한국인 가입), ❌ approved는 차단', async () => {
-    // 'active'/'pending'은 허용 (한국인/외국인 가입), 그 외 값(approved 등)은 차단
+  test('U-CREATE-08 ❌ [KAKAO-CF-ONLY · rules users create=false] accountStatus=active·approved 모두 클라이언트 생성 차단 — CF 전용', async () => {
+    // 옛 규칙은 active 허용·approved 차단이었으나, 지금은 create 자체가 닫혀 둘 다 차단
     const db = getAuth(env, newUid);
-    await assertSucceeds(setDoc(doc(db, 'users', newUid), { ...safeData, accountStatus: 'active' }));
+    await assertFails(setDoc(doc(db, 'users', newUid), { ...safeData, accountStatus: 'active' }));
     // approved는 슈퍼관리자 승인 우회 시도 → 차단
     const db2 = getAuth(env, newUid + '2');
     await assertFails(setDoc(doc(db2, 'users', newUid + '2'), { ...safeData, accountStatus: 'approved' }));
@@ -177,10 +178,10 @@ describe('U-CREATE: users 문서 생성 (회원가입)', () => {
     await assertFails(setDoc(doc(db, 'users', newUid), { ...safeData, sealBase64: 'data:...' }));
   });
 
-  test('U-CREATE-10 ✅ restrictedUntil=null 포함 생성 허용, ❌ 날짜값은 차단 (제재 우회 방지)', async () => {
-    // null은 "미설정"이므로 허용 (UserModel.toMap()이 null로 전송), 실제 날짜값(제재 기간)은 차단
+  test('U-CREATE-10 ❌ [KAKAO-CF-ONLY · rules users create=false] restrictedUntil=null·날짜값 모두 클라이언트 생성 차단 — CF 전용', async () => {
+    // 옛 규칙은 null 허용·날짜값 차단이었으나, 지금은 create 자체가 닫혀 둘 다 차단
     const db = getAuth(env, newUid);
-    await assertSucceeds(setDoc(doc(db, 'users', newUid), { ...safeData, restrictedUntil: null }));
+    await assertFails(setDoc(doc(db, 'users', newUid), { ...safeData, restrictedUntil: null }));
     // 가입 시 제재 날짜 설정은 CF Admin SDK 전용 → 차단
     const db2 = getAuth(env, newUid + 'r');
     await assertFails(setDoc(doc(db2, 'users', newUid + 'r'), {
@@ -215,9 +216,9 @@ describe('U-CREATE: users 문서 생성 (회원가입)', () => {
   //   isDummy는 이제 firestore.rules 어디에서도 읽히지 않는다(전수 grep 0건,
   //   functions/src/index.ts 도 0건). 값이 들어 있어도 아무 권한도 만들지 않는다.
   //   → 남겨 두면 "막혀 있다"는 착각을 주므로, 현재 사실(그냥 일반 필드)을 기록한다.
-  test('U-CREATE-14 ✅ isDummy는 rules가 읽지 않는 일반 필드다 (삭제 규칙 제거로 위험 소멸)', async () => {
+  test('U-CREATE-14 ❌ [KAKAO-CF-ONLY · rules users create=false] isDummy 포함 클라이언트 생성 차단 — CF 전용', async () => {
     const db = getAuth(env, newUid);
-    await assertSucceeds(setDoc(doc(db, 'users', newUid), {
+    await assertFails(setDoc(doc(db, 'users', newUid), {
       ...safeData,
       isDummy: true,  // rules/CF 모두 미참조 — 권한 효과 없음
     }));
@@ -225,9 +226,9 @@ describe('U-CREATE: users 문서 생성 (회원가입)', () => {
 
   // SEC-102 회귀: Dart UserModel.toMap()은 한국인도 foreignIdNumber:null 키를 항상 포함
   // !('foreignIdNumber' in data) 조건 대신 get('foreignIdNumber', null)==null 로 수정 검증
-  test('U-CREATE-15 ✅ 한국인 가입 시 foreignIdNumber:null 포함해도 생성 가능 (SEC-102 회귀)', async () => {
+  test('U-CREATE-15 ❌ [KAKAO-CF-ONLY · rules users create=false] foreignIdNumber:null + active 클라이언트 생성 차단 — CF 전용', async () => {
     const db = getAuth(env, newUid);
-    await assertSucceeds(setDoc(doc(db, 'users', newUid), {
+    await assertFails(setDoc(doc(db, 'users', newUid), {
       ...safeData,
       foreignIdNumber: null,   // Dart toMap()이 항상 포함 — 한국인은 null
       accountStatus: 'active', // 한국인은 active로 가입 가능
@@ -253,13 +254,14 @@ describe('U-CREATE: users 문서 생성 (회원가입)', () => {
   //   클라이언트가 accountStatus를 update하는 경로는 rules에서 여전히 차단됨.
 
   // FOREIGN-SIGNUP-01: registration_pending + foreignIdNumber sentinel → ALLOW
-  test('FOREIGN-SIGNUP-01 ✅ 외국인 V3 가입: accountStatus=registration_pending + sentinel 허용 (Phase B)', async () => {
+  test('FOREIGN-SIGNUP-01 ❌ [KAKAO-CF-ONLY · rules users create=false] 외국인 옛 V3 가입(registration_pending + sentinel) 클라이언트 생성 차단 — CF 전용', async () => {
+    // 옛 외국인 별도 가입 마법사는 신규 가입에서 닫혔다(정책 9 · 공통 카카오 흐름).
     // 실기기 오류 재현: foreign_register_screen.dart signUp()에서
     //   accountStatus: 'registration_pending', foreignIdNumber: '001020-5******' (sentinel)
     // 이 CREATE가 PERMISSION_DENIED였음 → rules 수정으로 해결
     const foreignUid = 'uid-foreign-new';
     const db = getAuth(env, foreignUid);
-    await assertSucceeds(setDoc(doc(db, 'users', foreignUid), {
+    await assertFails(setDoc(doc(db, 'users', foreignUid), {
       ...safeData,
       accountStatus: 'registration_pending',  // 외국인 V3 가입 전용 상태
       foreignIdNumber: '001020-5******',       // sentinel (마스킹 완료, 원문 아님)

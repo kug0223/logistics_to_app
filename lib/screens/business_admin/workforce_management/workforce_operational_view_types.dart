@@ -10,8 +10,10 @@ enum _AttStatus {
   present,      // 출근
   late,         // 지각
   checkedOut,   // 퇴근
+  missedCheckout, // [12-06 표시 B] 출근 뒤 퇴근 기록 없이 근무 종료 시각이 지남(또는 서버 missed_checkout) — 근태 표 '퇴근 미확인'
   noShow,       // 노쇼
   absent,       // 결근 (관리자 확정 absent)
+  review,       // [P2-귀책] 출근 확인 필요(사업주 원인 의심 · 관리자 처리 대상)
   /// 근태가 있지만 **어느 근무의 것인지 특정할 수 없다**
   ///   (applicationId 없는 옛 근태 + 같은 날 같은 사람의 근무가 둘 이상).
   ///   임의로 한 행에 붙이지 않고, 이 행에서 근태 수정도 열지 않는다.
@@ -111,7 +113,15 @@ class _WorkerEntry {
     if (att == null) return _AttStatus.notCheckedIn;
     if (att.status == AttendanceModel.statusNoShow) return _AttStatus.noShow;
     if (att.status == AttendanceModel.statusAbsent) return _AttStatus.absent;
+    if (att.status == AttendanceModel.statusNoShowReview) return _AttStatus.review;
     if (att.checkOutAt != null) return _AttStatus.checkedOut;
+    // [12-06 표시 B] 퇴근 기록 없이 근무 종료가 지났으면 '근무 중'이 아니다 — 근태 대화상자('퇴근 미확인')와 같은 판정.
+    //   종료 시각 = ApplicationModel.shiftEndInstantOn(근태 근무일) · 장기도 그날 기준.
+    if (att.checkInAt != null &&
+        (att.status == AttendanceModel.statusMissedCheckout ||
+            application.hasShiftEndedOn(att.workDate, AppClock.now()))) {
+      return _AttStatus.missedCheckout;
+    }
     if (att.status == AttendanceModel.statusLate) return _AttStatus.late;
     if (att.checkInAt != null) return _AttStatus.present;
     return _AttStatus.notCheckedIn;
@@ -122,6 +132,8 @@ class _WorkerEntry {
     switch (attStatus) {
       case _AttStatus.unresolved:   return 0;
       case _AttStatus.notCheckedIn: return 0;
+      case _AttStatus.review:       return 0;
+      case _AttStatus.missedCheckout: return 0;
       case _AttStatus.late:         return 1;
       case _AttStatus.noShow:       return 2;
       case _AttStatus.present:      return 3;

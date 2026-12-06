@@ -32,6 +32,7 @@ import 'package:ALfit/utils/network_checker.dart';
 import 'package:ALfit/theme/role_theme.dart';
 import 'package:ALfit/utils/navigation_key.dart';
 
+import 'support/confirmed_policy_fixture.dart';
 import 'support/du1_vq_capture.dart';
 import 'support/visible_text.dart'; // [impl_21] TextLayout 문구는 보이는 글자로 찾는다
 
@@ -93,7 +94,7 @@ void main() {
       if (path == 'businesses/$kBiz') {
         data = {
           'name': 'QA 물류센터', 'businessNumber': '000-00-00000', 'category': '물류', 'subCategory': '포장', 'address': '서울시 QA구 1',
-          'ownerId': kOwner, 'adminIds': [kOwner], 'isApproved': true, 'createdAt': Timestamp.fromDate(DateTime(2026, 10, 1)),
+          'ownerId': kOwner, 'adminIds': [kOwner], 'isApproved': true, ...confirmedPolicyFields(), 'createdAt': Timestamp.fromDate(DateTime(2026, 10, 1)),
           'businessLicenseImageUrl': 'https://example.invalid/qa-license.png',
         };
       } else if (path == 'settings/wage_config') {
@@ -168,7 +169,7 @@ void main() {
       return const StandardMessageCodec().encodeMessage(<Object?>[
         'internal',
         'LOCAL-C1-CREATE-FAILURE',
-        <String, Object?>{'code': 'internal', 'message': 'LOCAL-C1-CREATE-FAILURE'},
+        <String, Object?>{'code': 'invalid-argument', 'message': 'LOCAL-C1-CREATE-FAILURE'}, // [12-06 감사3 #4] internal 은 결과 모름(공용 기준) — 확정 실패 토스트를 보려면 확정 거절 코드
       ]);
     });
   }
@@ -281,7 +282,7 @@ void main() {
           'physicalInsetBottomNow': t.view.viewInsets.bottom, 'keyboard': '합성 없음(inset 0)',
           'fonts': 'vqLoadFonts: NotoSansKR Regular+Bold · Roboto=NotoSansKR · MaterialIcons(SDK)',
           'data': 'biz approved·license canonical·owner seal·workTypes 1(포장)·daily template 1·wage_config 2026=10320/2027=10700(LOCAL fixture)',
-          'createTO': 'callableCreateTO@asia-northeast3 → 호출마다 gate 보류 → internal/LOCAL-C1-CREATE-FAILURE',
+          'createTO': 'callableCreateTO@asia-northeast3 → 호출마다 gate 보류 → invalid-argument/LOCAL-C1-CREATE-FAILURE',
           'prefs': 'setMockInitialValues({})', 'clock': '미주입(DateTime.now=$now)', 'date': '${day.year}-${day.month}-${day.day}',
           'state': state, 'calls': calls.toString(), 'fnRequests': fnRequests.length, 'routeResults': results.toString()};
       }

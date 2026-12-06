@@ -27,9 +27,19 @@ class WorkerWageStatus {
       final p = StatusPresentations.ofAttendance(att.status);
       return (label: '${p.label} 처리됨', color: p.fg);
     }
+    // [P2-귀책] 출근 확인 필요 — 급여 미확정 · 지급 예정으로 말하지 않는다(상태 이름·색 = 근태 표).
+    if (att.status == AttendanceModel.statusNoShowReview) {
+      final p = StatusPresentations.ofAttendance(att.status);
+      return (label: p.label, color: p.fg);
+    }
     // presentation-ok: 지급정보 준비 안내 문장(표의 상태 이름이 아님)
     if (att.wageStatus == AttendanceModel.wageConfirmed && att.wageAccountReviewRequired == true) {
       return (label: '지급정보 확인 필요', color: StatusTone.warning.colors.solid);
+    }
+    // [12-06 감사8 F8] 중간정산으로 묶인 건은 정기 지급일에 나가지 않는다 — '지급 예정'(정기 예정일)으로 말하지 않는다.
+    // presentation-ok: 지급 경로 안내 문장(표의 상태 이름이 아님)
+    if (att.wageStatus == AttendanceModel.wageConfirmed && (att.activeInterimSettlementId ?? '').isNotEmpty) {
+      return (label: '중간정산 진행 중', color: StatusTone.scheduled.colors.solid);
     }
     switch (att.wageStatus) {
       case AttendanceModel.wageConfirmed:
@@ -46,6 +56,7 @@ class WorkerWageStatus {
   static bool showsDueDate(AttendanceModel att) =>
       att.paymentDueDate != null &&
       att.wageStatus == AttendanceModel.wageConfirmed &&
+      (att.activeInterimSettlementId ?? '').isEmpty && // [12-06 감사8 F8] 중간정산 건은 정기 예정일이 지급일이 아니다
       att.status != AttendanceModel.statusNoShow &&
       att.status != AttendanceModel.statusAbsent;
 

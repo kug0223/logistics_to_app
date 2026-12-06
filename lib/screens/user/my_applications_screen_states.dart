@@ -3,6 +3,20 @@ part of 'my_applications_screen.dart';
 // 내 지원 화면 — 목록 상태 화면(조회 실패 · 더 보기 실패 · 자동 불러오기 멈춤 · 오래된 정보 안내 · 지원 없음 · 필터 결과 없음).
 // my_applications_screen.dart 에서 나눔(④b 12-05 · 1,500줄 기준 · 동작 동일).
 extension _MyApplicationsStates on _MyApplicationsScreenState {
+  // ─── [U1 · 판정302 §3 · 12-05] 빈 지원 → 일자리 찾기 ──────────────────────────
+  //   일자리 탭 안(TabBarView)이면 onBack = 안쪽 탭 0. push 로 열렸으면(홈·알림·설정) 이 화면을 닫고
+  //   일자리 탭(1)으로 — 셸 안이면 가장 가까운 범위, 앱 최상위 Navigator 면 등록된 root 가 바꾼다.
+  Future<void> _goToJobSearch() async {
+    final back = widget.onBack;
+    if (back != null) {
+      back();
+      return;
+    }
+    final switchTab = UserTabScope.switcherFor(context);
+    await Navigator.of(context).maybePop();
+    switchTab?.call(1);
+  }
+
   // ─── [DU547] 목록 조회 실패 ─────────────────────────────────────────────────
   //   공용 빈 상태 위젯 — 관리자 지원 검토 · 고정근무자 관리 조회 실패와 같은 아이콘 · 색 · 버튼.
   //   '다시 시도' = 같은 읽기(_loadApplications) — 누르면 곧 로딩으로 바뀌어 버튼이 빠진다(중복 탭 방지).
@@ -153,7 +167,8 @@ extension _MyApplicationsStates on _MyApplicationsScreenState {
                   height: 52,
                   width: 220,
                   child: FilledButton(
-                    onPressed: () => widget.onBack?.call(),
+                    // [U1 · 판정302 §3 · 12-05] 홈·알림·설정에서 push 로 열리면 onBack 이 없어 눌러도 반응이 없었다.
+                    onPressed: _goToJobSearch,
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.brand,
                       shape: RoundedRectangleBorder(

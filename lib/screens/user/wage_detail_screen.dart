@@ -5,6 +5,7 @@ import '../../models/core/attendance_model.dart';
 import '../../models/core/wage_detail_model.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
+import '../../utils/calendar_helper.dart';
 import '../../utils/format_helper.dart';
 import '../../utils/text_layout.dart';
 import '../../utils/transfer_export_plan.dart';
@@ -64,23 +65,12 @@ class WageDetailScreen extends StatelessWidget {
   ///   마감 취소로 calculated 로 돌아간 건은 남아 있는 finalWage·wageDetail 을 보여 주지 않는다.
   bool get _hasConfirmedWage => attendance?.displayWage != null;
 
-  /// 표시 금액 — 확정된 금액(displayWage) 우선, 없으면 예상 일당
-  int get _displayWage {
-    final fw = attendance?.displayWage;
-    if (fw != null) return fw;
-    if (application.wageType == 'hourly') {
-      int toMin(String t) {
-        final p = t.split(':');
-        if (p.length < 2) return 0;
-        return (int.tryParse(p[0]) ?? 0) * 60 + (int.tryParse(p[1]) ?? 0);
-      }
-      int startMin = toMin(application.startTime);
-      int endMin = toMin(application.endTime);
-      if (endMin <= startMin) endMin += 1440; // 야간 교대
-      return ((endMin - startMin) / 60 * application.wage).round();
-    }
-    return application.wage;
-  }
+  /// 표시 금액 — 확정된 금액(displayWage) 우선, 없으면 예상 금액.
+  ///   [Q01 · 판정302 §3 · 12-05] 예상 금액은 목록(수입 상세)과 같은 [CalendarHelper.expectedShiftWage] 한 벌 —
+  ///   예전 이 화면만 체류시간 × 시급(휴게 미차감)·월급을 그대로 말해 목록과 금액이 달랐다.
+  ///   null = 계산할 수 없음(약속 휴게 모름 · 월급 · 유형 모름) — 0원으로 말하지 않는다.
+  int? get _displayWage =>
+      attendance?.displayWage ?? CalendarHelper.expectedShiftWage(application);
 
   /// 분 단위 시간 → 계산식 표시용 소수 포맷 (예: 90 → "1.5시간", 120 → "2시간")
   String _formulaHours(int minutes) {
@@ -482,7 +472,7 @@ class WageDetailScreen extends StatelessWidget {
       return _detailRow(
         s: s,
         label: _hasConfirmedWage ? '총 급여' : '예상 급여',
-        value: FormatHelper.formatWage(_displayWage),
+        value: _displayWage == null ? '금액 확인 필요' : FormatHelper.formatWage(_displayWage!),
         valueBold: true,
       );
     }
@@ -578,23 +568,22 @@ class WageDetailScreen extends StatelessWidget {
 
     // ── 세금·보험 공제 항목 ────────────────────────────────────
     final deductionRows = <Widget>[];
-    void addDeductRow(String label, int amount) {
-      if (amount <= 0) return;
+    // [12-05] 공제 줄은 모델 canonical 목록(WageDetailModel.deductionLines) — 소급·이월·한도 넘김까지 같은 이름·순서.
+    for (final line in wd.deductionLines) {
       deductionRows.add(SizedBox(height: 8 * s));
       deductionRows.add(_detailRow(
         s: s,
-        label: label,
-        value: '-${FormatHelper.formatWage(amount)}',
+        label: line.label,
+        value: FormatHelper.formatDeduction(line.amount),
         valueColor: AppColors.textSecondary,
       ));
     }
-
-    addDeductRow('고용보험', wd.employmentInsuranceDeduction);
-    addDeductRow('국민연금', wd.nationalPensionDeduction);
-    addDeductRow('건강보험', wd.healthInsuranceDeduction);
-    addDeductRow('장기요양보험', wd.ltcInsuranceDeduction);
-    addDeductRow('소득세', wd.incomeTaxDeduction);
-    addDeductRow('소급공제', wd.retroactiveDeduction);
+    final notice = wd.deductionNotice;
+    if (notice != null) {
+      deductionRows.add(SizedBox(height: 8 * s));
+      deductionRows.add(Text(TextLayout.keepWords(notice),
+          style: AppTextStyles.meta()));
+    }
 
     if (deductionRows.isNotEmpty) {
       rows.addAll(deductionRows);

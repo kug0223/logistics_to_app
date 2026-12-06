@@ -1,3 +1,6 @@
+import 'dart:async';
+import '../../utils/notification_audience.dart';
+import '../../utils/server_reject_codes.dart' show actionErrorMessage, actionOutcomeUnknown;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/notification_provider.dart';
@@ -12,6 +15,7 @@ import '../../utils/dialog_helper.dart';
 import '../../providers/user_provider.dart';
 // 네비게이션 대상 화면들
 import '../user/my_applications_screen.dart';
+import '../user/interim_settlement_result_destination.dart';
 import '../user/my_schedule_screen.dart';
 import '../user/renewal_proposal_screen.dart';
 import '../user/user_contracts_screen.dart';

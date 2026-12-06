@@ -175,10 +175,14 @@ void main() {
           reason: '기기 시간대에 따라 날짜가 달라지던 표기');
     });
 
-    test('OX-14 판정식은 바꾸지 않았다 — 절대 시각 비교 그대로', () {
+    // [P-제한A · 판정302 §2-1 · 12-05] 로그인 차단 판정은 RestrictionPolicy.blocksLogin(기한 없는 제한만 · 절대 시각 비교)로 바뀌었다.
+    test('OX-14 판정식 — 절대 시각 비교 · 기한 없는 제한만 로그인 차단(RestrictionPolicy)', () {
       final c = _code('lib/services/auth_service.dart');
-      expect(c.contains('restrictedUntilTs.toDate().isAfter(AppClock.now())'), isTrue,
-          reason: '표시만 고친다. 차단 조건은 기존 계약이다');
+      // [12-06 감사7 F7-02] signIn 은 LoginGate 한 벌 — 판정식은 LoginGate 안 RestrictionPolicy.blocksLogin.
+      expect(c.contains('LoginGate.fromMap(data)'), isTrue);
+      expect(_code('lib/services/auth/login_gate.dart').contains('RestrictionPolicy.blocksLogin('), isTrue);
+      expect(_code('lib/services/auth/restriction_policy.dart').contains('until.isAfter(now ?? AppClock.now())'), isTrue,
+          reason: '정각 = 해제(서버 until > now 와 같다)');
       expect(c.contains('await _auth.signOut();'), isTrue);
     });
 
@@ -189,9 +193,9 @@ void main() {
     });
 
     test('OX-16 restrictedUntil 이 없거나 형식이 다르면 안내를 만들지 않는다', () {
-      final c = _code('lib/services/auth_service.dart');
-      expect(c.contains('if (restrictedUntilTs is Timestamp)'), isTrue,
-          reason: '형식이 아니면 제재 분기 자체에 들어가지 않는다');
+      // [12-06 감사7 F7-02] 형식 판정은 LoginGate.fromMap 한 곳(Timestamp 가 아니면 제한 없음 · AKA-G3).
+      final g = _code('lib/services/auth/login_gate.dart');
+      expect(g.contains('is Timestamp'), isTrue, reason: '형식이 아니면 제재 분기 자체에 들어가지 않는다');
     });
 
     test('OX-17 서버 writer·정책은 건드리지 않았다', () {

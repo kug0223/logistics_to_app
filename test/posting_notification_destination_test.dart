@@ -174,8 +174,10 @@ void main() {
       final body = _codeOf(_bodyOf(
           _src(_notifPath), 'Future<void> _openWorkApplicantsFromNotification('));
       expect(body.contains("var toId = data['toId']?.toString();"), true);
-      expect(body.contains("final applicationId = data['applicationId']?.toString();"),
-          true);
+      // [Q35 · 12-05] applicationId 우선 · 없으면 확정 근무 변경 '진행 못 함' 알림의 sourceApplicationId(같은 역추적 · 같은 businessId 바인딩).
+      // [12-06 감사6 N-07] 이용 제한 알림의 applicationIds 첫 건도 같은 역추적(같은 businessId 바인딩).
+      expect(body.contains("final applicationId = (data['applicationId'] ?? data['sourceApplicationId'] ??"), true);
+      expect(body.contains("(sanctionedIds is List && sanctionedIds.isNotEmpty ? sanctionedIds.first : null))"), true);
       // [R2-T2] 지원서 읽기는 화면 경계 reads 파일로 옮겼다(같은 문서 get).
       expect(body.contains('await readNotificationApplication(applicationId)'), true,
           reason: 'CALLER1-PATCH 역추적 경로가 사라졌다');
@@ -498,10 +500,14 @@ void main() {
       expect(body.contains("payload['notificationId']?.toString() ?? ''"), true);
     });
 
-    test('11-c 알림함을 거치지 않는 FCM 경로도 읽음 처리한다', () {
-      final block = _flat(_codeOf(_caseBlock(_src(_fcmPath), "case 'toDetail':")));
-      expect(block.contains('if (switched) { _markNotificationReadFromPayload(data);'),
-          true);
+    // [12-06 감사6 N-06] 읽음 처리를 toDetail 한 분기에서 공통 문(_navigateByPayload)으로 올렸다 —
+    //   알림함을 거치지 않는 모든 FCM 경로가 같은 방식(payload 의 notificationId 하나)으로 처리된다.
+    test('11-c 알림함을 거치지 않는 FCM 경로도 읽음 처리한다(공통 문 · 수신자 확인 뒤)', () {
+      final body = _flat(_codeOf(_bodyOf(_src(_fcmPath), 'void _navigateByPayload(')));
+      final gate = body.indexOf('if (!payloadNavigable(data, _currentUserId))');
+      final mark = body.indexOf('_markNotificationReadFromPayload(data);');
+      expect(gate, greaterThanOrEqualTo(0));
+      expect(mark, greaterThan(gate), reason: '다른 수신자 payload 로 읽음 처리하면 안 된다');
     });
 
     test('11-d id가 없으면 아무 문서도 읽음 처리하지 않는다 (§CASE C 금지)', () {
@@ -527,7 +533,7 @@ void main() {
     test('11-e 다른 FCM route의 읽음 처리를 바꾸지 않았다', () {
       final code = _codeOf(_src(_fcmPath));
       expect('_markNotificationReadFromPayload('.allMatches(code).length, 2,
-          reason: '정의 1 + toDetail 1 — unrelated 타입까지 손대면 안 된다');
+          reason: '정의 1 + 공통 문 1 — 분기마다 따로 부르지 않는다(12-06 감사6 N-06)');
     });
   });
 

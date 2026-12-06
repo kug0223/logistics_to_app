@@ -220,6 +220,12 @@ export const callableAcceptInvitation = onCall(
       if (!bizSnap.exists) {
         throw new HttpsError("not-found", "해당 사업장이 존재하지 않습니다.");
       }
+      // [12-06 감사4 #2] 운영을 종료한 사업장의 초대는 수락하지 않는다 — 종료 뒤 멤버 행·subAdminBusinessIds 가 새로 생기지 않게.
+      //   같은 거래에서 사업장 문서를 읽으므로 운영 종료 거래와 겹치면 재실행에서 종료를 본다.
+      if (bizSnap.get("deactivatedAt") != null) {
+        throw new HttpsError("failed-precondition", "운영을 종료한 사업장이라 초대를 수락할 수 없어요.",
+          {code: "BUSINESS_CLOSED"});
+      }
       // [R7-P4.4E.11C.0C.0a.3 §27·§31] 탈퇴 freeze 가 선 계정의 수락을 막는다.
       //   members 행에는 이름과 전화번호가 들어간다. cleanup 직후 수락이
       //   성립하면 그 개인정보가 다시 생긴다. 이 snapshot 은 이미 읽고 있던
@@ -288,9 +294,11 @@ export const callableAcceptInvitation = onCall(
 /**
  * [INVITE-ROLE-GRANT] 멤버(서브관리자) 초대 수락 — 권한을 받을 수 있는 계정인가.
  *
- *   블랙리스트, 그리고 **노쇼 제재가 살아 있는 동안**(기간형·영구 모두)은 새 서브관리자
- *   권한을 받을 수 없다. 이미 가진 권한은 여기서 회수하지 않는다(수락 시점 판정뿐).
- *   경계: 해제 시각 ≤ 지금이면 허용 — 제한 종료 정각부터 수락할 수 있다.
+ *   블랙리스트와 **영구 제한**은 새 서브관리자 권한을 받을 수 없다. 이미 가진 권한은 여기서
+ *   회수하지 않는다(수락 시점 판정뿐).
+ *   [P-제한A · 판정302 §2-1 · 명시 정책 정정 12-05] **기간형(유한) 제한은 더 이상 거절하지 않는다** —
+ *   권한 수락은 새 근무 약속이 아니다(제한 A = 로그인 허용 · 새 근로 약속만 차단). 권한·관계·위임·
+ *   초대 유효성 · 블랙 · 영구 · freeze(deleting) 판정은 호출부 거래에서 그대로다.
  *   영구 제한(해제 시각의 KST 연도 ≥ 9999)은 따로 코드를 준다. KST 9999-01-01 00:00 은
  *   UTC 9998년이라 UTC 연도로 재면 놓친다(CheckIn 과 같은 경계).
  *
@@ -313,9 +321,7 @@ function srvAssertMemberInvitationGrantAllowed(
       "서비스 이용이 영구 제한된 계정은 초대를 수락할 수 없습니다.",
       {code: "ACCOUNT_PERMANENTLY_RESTRICTED"});
   }
-  throw new HttpsError("failed-precondition",
-    "노쇼 제재 기간에는 관리자 초대를 수락할 수 없습니다. 제한이 끝난 뒤 다시 수락해 주세요.",
-    {code: "WORKER_RESTRICTED", restrictedUntilMs: untilMs});
+  // 유한 제한 — 허용(위 [P-제한A] 정정).
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -438,7 +444,11 @@ export const callableLeaveAsSubAdmin = onCall(
       if (!userSnap.exists) throw new HttpsError("not-found", "사용자를 찾을 수 없습니다.");
 
       const subAdminIds = (userSnap.data()?.subAdminBusinessIds ?? []) as string[];
-      if (!subAdminIds.includes(businessId)) {
+      // [12-06 감사4 #4] 옛 필드(subAdminOf)만 가진 서브관리자도 같은 사업장 소속으로 본다 — callableRemoveMember 와 같은 판정.
+      //   예전에는 새 배열에 없으면 성공만 돌려주고 아무것도 바꾸지 않아, 앱(옛 필드도 읽는다)에 그 사업장이 계속 남았다.
+      const legacySubAdminOf = userSnap.data()?.subAdminOf as string | undefined;
+      const isLegacy = legacySubAdminOf === businessId;
+      if (!subAdminIds.includes(businessId) && !isLegacy) {
         // 이미 해제된 상태이면 멱등 처리 (에러 없이 성공 반환)
         return;
       }
@@ -449,9 +459,10 @@ export const callableLeaveAsSubAdmin = onCall(
         tx.delete(memberRef);
       }
 
-      // 2. users.subAdminBusinessIds 에서 해당 businessId 제거
+      // 2. users.subAdminBusinessIds 에서 해당 businessId 제거 (+ 옛 필드가 이 사업장이면 같이 지운다)
       tx.update(userRef, {
         subAdminBusinessIds: admin.firestore.FieldValue.arrayRemove(businessId),
+        ...(isLegacy ? {subAdminOf: admin.firestore.FieldValue.delete()} : {}),
       });
     });
 

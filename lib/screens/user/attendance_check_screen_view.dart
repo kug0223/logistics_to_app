@@ -135,12 +135,12 @@ extension _AttendanceCheckView on _AttendanceCheckScreenState {
       CheckInContractState.employerPending => (
           '사업주 서명을 기다리고 있어요',
           '사업주가 서명한 계약서를 받으면 동의 후 출근할 수 있어요. '
-              '근무가 가까우면 사업장 관리자에게 문의해 주세요.',
+              '근무가 가까우면 근무 상세에서 사업장 연락처를 확인해 주세요.',
         ),
       CheckInContractState.missing => (
           '아직 근로계약서를 받지 않았어요',
           '사업장에서 계약서를 보내면 동의 후 출근할 수 있어요. '
-              '근무가 가까우면 사업장 관리자에게 문의해 주세요.',
+              '근무가 가까우면 근무 상세에서 사업장 연락처를 확인해 주세요.',
         ),
       CheckInContractState.unknown => (
           '계약서 상태를 확인하지 못했어요',
@@ -230,6 +230,22 @@ extension _AttendanceCheckView on _AttendanceCheckScreenState {
             ),
           ),
           SizedBox(height: ResponsiveHelper.spacing(context, 8)),
+        ] else if (gate.state == CheckInContractState.employerPending ||
+            gate.state == CheckInContractState.missing) ...[
+          // [U3 / W301-04 · 판정302 §3 · 12-05] '관리자에게 문의' 만 있고 연락할 길이 없었다 —
+          //   일정 카드와 같은 근무 상세(사업장 주소·전화하기)를 그대로 연다. 새 연락 채널·추가 조회 0(상세가 스스로 읽는다).
+          //   번호가 없는 사업장은 상세에 주소만 보인다 — 없는 번호를 만들지 않는다. 계약 gate·노쇼 정책은 그대로.
+          TextButton.icon(
+            onPressed: () => DialogHelper.showSheet(
+              context,
+              isScrollControlled: true,
+              useRootNavigator: true,
+              builder: (_) => ScheduleDetailDialog(application: work),
+            ),
+            icon: const Icon(Icons.contact_phone_outlined, size: 18),
+            label: const Text('근무 상세·연락처 보기'),
+          ),
+          SizedBox(height: ResponsiveHelper.spacing(context, 8)),
         ] else if (gate.state == CheckInContractState.unknown) ...[
           TextButton.icon(
             onPressed: _isLoading ? null : _loadTodayWorks,
@@ -247,14 +263,14 @@ extension _AttendanceCheckView on _AttendanceCheckScreenState {
   Widget _buildWorkCard(ApplicationModel work, AttendanceModel? attendance) {
     final hasCheckedIn = attendance?.hasCheckedIn ?? false;
     final hasCheckedOut = attendance?.hasCheckedOut ?? false;
-    // [DEVICE-MISMATCH-FIX] 출근 기록 없이 예정 시간이 끝난 단기 근무.
-    //   DEV 실측 Zdn7(10:00~11:00): 14:58 에도 `출근하기`·`네, 출근합니다`·
-    //   `아니요, 취소할게요`가 모두 눌릴 수 있었다. 이 화면에서 닫는다.
-    //   ※ 배포 서버 callableCheckIn 에는 종료 상한이 없다 — 이 UI 차단은
-    //     서버 결함을 고친 것이 아니다(별도 서버 수정 필요).
-    final shiftEnded = !hasCheckedIn && work.hasShiftEndedAt(_now());
+    // [DEVICE-MISMATCH-FIX] 출근 기록 없이 예정 시간이 끝난 근무 — 이 화면에서 출근 버튼을 닫는다
+    //   (DEV 실측 Zdn7 10:00~11:00: 14:58 에도 출근 버튼이 눌렸다).
+    //   서버 callableCheckIn 도 같은 경계로 거절한다([CHECKIN-END-GUARD] SHIFT_ENDED).
+    //   [12-06] 장기 근무도 오늘(KST) 근무의 종료로 판정한다(예전: 단기만 · 장기는 버튼이 보이고 서버가 거절).
+    final kstToday = FormatHelper.toKstDate(_now());
+    final shiftEnded = !hasCheckedIn && work.hasShiftEndedOn(kstToday, _now());
     if (!hasCheckedIn && !shiftEnded) {
-      final endsAt = work.shiftEndInstant;
+      final endsAt = work.shiftEndInstantOn(kstToday);
       if (endsAt != null) _scheduleShiftEndRebuild(endsAt);
     }
 
@@ -748,7 +764,10 @@ extension _AttendanceCheckView on _AttendanceCheckScreenState {
             ),
             SizedBox(height: ResponsiveHelper.spacing(context, 4)),
             Text(
-              '근무 시간: ${attendance.workHours?.toStringAsFixed(1) ?? '-'}시간',
+              // [12-06 표시 A] 급여 계산 뒤 = 실근무(휴게 제외) · 계산 전 = 출근~퇴근 경과(휴게 포함)라고 이름을 붙인다.
+              attendance.recognizedWorkMinutes != null
+                  ? '근무 시간: ${(attendance.recognizedWorkMinutes! / 60).toStringAsFixed(1)}시간 (휴게 제외)'
+                  : '출근~퇴근: ${attendance.workHours?.toStringAsFixed(1) ?? '-'}시간 (휴게 포함)',
               style: ResponsiveHelper.smallStyle(context).copyWith(
                 fontWeight: FontWeight.bold,
                 color: AppColors.grey800,

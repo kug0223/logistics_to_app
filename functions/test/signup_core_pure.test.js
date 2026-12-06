@@ -87,6 +87,17 @@ t('SC-V2 블랙 · 거절 · 제재 · 미완료 — 아이디 로그인(AS:113-
     false, T0).kind, 'OK', '해제 시각 정각이면 OK');
 });
 
+t('SC-V3 [P-제한A] RESTRICTED.permanent — 유한 false · KST 9999-01-01 경계/source=permanent true', () => {
+  const PERM = Date.UTC(9999, 0, 1) - 9 * 3600e3;
+  const v = (ms, src) => C.accountStateVerdict({accountStatus: 'active', restrictedUntil: {toMillis: () => ms},
+    restrictionSource: src}, false, T0);
+  assert.strictEqual(v(T0 + 1, 'auto').permanent, false);
+  assert.strictEqual(v(T0 + 1, 'manual').permanent, false);
+  assert.strictEqual(v(PERM - 1, null).permanent, false, '경계 직전');
+  assert.strictEqual(v(PERM, null).permanent, true, '경계 정각');
+  assert.strictEqual(v(T0 + 1, 'permanent').permanent, true);
+});
+
 // ── KG 응답 ───────────────────────────────────────────────────────────
 const RES = (o) => ({code: 0, response: Object.assign({certified: true, unique_key: 'SYNTH-CI-1',
   name: ' 홍길동 ', birthday: '1990-01-15', phone: '010-1234-5678', gender: 'male',

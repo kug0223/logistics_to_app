@@ -81,14 +81,17 @@ void main() {
 
     test('수락 경로의 판정 규칙은 그대로다 — 최종 권한', () {
       // [R4-T2] 수락 거래의 같은 날 판정 = KST 장치 kstDayNum 대조(옛 +9h 연·월·일 셋 비교와 같은 판정).
-      expect(cf.contains('const txDayNum = kstDayNum(txWorkDateMs);'), true);
-      expect(cf.contains('if (kstDayNum(cWorkDateTs) !== txDayNum) continue;'), true,
+      // [12-06 같은 유형 점검] 수락 거래의 판정 = 좌석 확정 엔진과 같은 술어(같은 KST 날짜 · 장기 휴무·퇴사일 반영).
+      //   옛 사본(같은 KST 날짜만)은 장기 요일 겹침을 놓쳤다.
+      expect(cf.contains('if (!srvCommitmentConflictsWith(freshData, doc.data())) continue;'), true,
           reason: '초대는 사전 안내이고, 수락이 여전히 최종 검증이다');
     });
 
     test('두 자리가 같은 겹침 판정 함수를 쓴다', () {
+      // 초대 보내기(invitation.ts)는 _hasTimeOverlap · 수락(사전 + 거래)은 좌석 엔진 술어 — 둘 다 같은 시각 겹침 식 위에 있다.
       expect(cf.contains('_hasTimeOverlap(startTime, endTime, cStart, cEnd)'), true);
-      expect(cf.contains('_hasTimeOverlap(txFreshStart, txFreshEnd, cStart, cEnd)'), true);
+      expect(cf.contains('if (!srvCommitmentConflictsWith(appData, app)) continue;'), true);
+      expect(cf.contains('if (!srvCommitmentConflictsWith(freshData, doc.data())) continue;'), true);
     });
   });
 

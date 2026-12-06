@@ -284,8 +284,10 @@ void main() {
     test('PM-81 lock 이 걸린 건의 이체 제외를 서버가 계속 판정한다', () {
       final body = _flat(_codeOf(_cf(fn, 'callableMarkTransferredBatch')));
       expect(body, contains('lockedBySettlement'));
-      // 클라이언트가 lock 을 스스로 풀지 않는다
-      expect(code.contains('activeInterimSettlementId'), false);
+      // 클라이언트가 lock 을 스스로 풀지 않는다 — 쓰기(맵 키·필드 삭제) 0.
+      //   [12-06 감사8 F1] 읽기는 허용: 잠긴 근무일을 미이체 목록·엑셀에서 빼는 판정(서버 settlementLocked 와 같음).
+      expect(code.contains("'activeInterimSettlementId':"), false);
+      expect(RegExp(r"activeInterimSettlementIds*=").hasMatch(code), false);
     });
 
     test('PM-82 승인이 확정된 급여의 지급방식을 클라이언트에서 고치지 않는다', () {

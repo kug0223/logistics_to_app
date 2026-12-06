@@ -5,43 +5,13 @@ extension _MyApplicationsStatus on _MyApplicationsScreenState {
   /// [SYSTEM-INTEGRATION-R2.2] [app]을 함께 받는다 — REJECTED 하나에 관리자 거절과
   /// 근로자의 초대 거절이 같이 들어 있어 상태 값만으로는 라벨을 정할 수 없다.
   _StatusInfo _statusInfo(String status, {ApplicationModel? app}) {
-    switch (status) {
-      // [R6-B J31 · A7 §5-1] 대기 = 표 '대기 중'(아래 표 위임으로 내려간다).
-      case AppStatus.contractPending: // presentation-ok: 근무일 지난 계약 대기만 맥락 이름(그 밖은 표)
-        // [B2 · 2026-12-02] 근무일이 지났는데 계약이 끝나지 않았으면 `진행 중` 이 아니다 — 서버 상태는 그대로,
-        //   이름만 사실대로(미출근·퇴근 기록 없음과 같은 warning 짝).
-        if (app != null && app.isContractPendingPastWorkAt(_now())) {
-          return const _StatusInfo(
-            label: '계약 미완료',
-            color: AppColors.warningDark,
-            bgColor: AppColors.warningBg,
-          );
-        }
-      case AppStatus.rejected: // presentation-ok: 내가 거절한 초대만 맥락 이름(그 밖은 표)
-        // 내가 거절한 초대를 '거절당함'으로 읽히게 두지 않는다.
-        if (app?.invitedAt != null) {
-          return const _StatusInfo(
-            label: '초대 거절',
-            color: AppColors.textSecondary,
-            bgColor: AppColors.grey100,
-          );
-        }
-      case AppStatus.autoCanceled: // presentation-ok: 제안 수락으로 접힌 지원만 맥락 이름(그 밖은 표)
-        // 제안을 받아들여 접힌 지원은 취소가 아니다.
-        //   generic '자동 취소' 배지로 보이면 근로자 이력에 없는 사건이
-        //   있는 것처럼 읽힌다 — 판정은 cancelReason 하나로 한다.
-        if (app?.isReassignedAway ?? false) {
-          return const _StatusInfo(
-            label: '다른 업무로 확정됨',
-            color: AppColors.successDark,
-            bgColor: AppColors.successBg,
-          );
-        }
-      // [R6-B J31 · A7 §5-9] 초대 만료 = 표 '초대 만료'(아래 표 위임).
-    }
-    // 대기 중 · 계약 진행 중 · 확정 · 지원 종료 · 취소 · 자동 취소 · 근무 초대 · 초대 만료 = 근로자 표 그대로.
+    // [12-06 표시 E] 맥락 이름(계약 미완료 · 초대 거절 · 다른 업무로 확정됨)은 공통 판정 한 곳
+    //   StatusPresentations.workerApplicationContext — 공고 상세 '내 지원' 카드와 같은 답.
+    //   대기 중 · 계약 진행 중 · 확정 · 지원 종료 · 취소 · 자동 취소 · 근무 초대 · 초대 만료 = 근로자 표 그대로.
     //   [R6-B J31 · A7 §5-10] 모르는 값 = 표 '확인 필요'(check) — 다른 상태로 접지 않는다.
-    final p = StatusPresentations.ofApplication(status, audience: StatusAudience.worker);
+    final p = app != null
+        ? StatusPresentations.ofWorkerApplication(app, _now())
+        : StatusPresentations.ofApplication(status, audience: StatusAudience.worker);
     return _StatusInfo(label: p.label, color: p.fg, bgColor: p.bg);
   }
 
@@ -96,9 +66,12 @@ extension _MyApplicationsStatus on _MyApplicationsScreenState {
   Future<void> _openReassignmentSheet(ConfirmedReassignmentProposal p) async {
     final decision = await ConfirmedReassignmentSheet.decide(context, p);
     if (!mounted || decision == ReassignmentDecision.dismissed) return;
-    ToastHelper.showSuccess(decision == ReassignmentDecision.changed
-        ? '변경된 근무로 확정됐습니다.'
-        : '기존 근무 조건을 유지합니다.');
+    // [12-06 감사2 F5] 결과 모름 — 성공이라 말하지 않고 서버 상태로 다시 읽는다(서비스가 이미 안내했다).
+    if (decision != ReassignmentDecision.unknown) {
+      ToastHelper.showSuccess(decision == ReassignmentDecision.changed
+          ? '변경된 근무로 확정됐습니다.'
+          : '기존 근무 조건을 유지합니다.');
+    }
     await _loadReassignProposals();
     if (!mounted) return;
     await _loadApplications();
@@ -131,20 +104,21 @@ extension _MyApplicationsStatus on _MyApplicationsScreenState {
     }
 
     final banners = <Widget>[];
-    final mdFmt   = DateFormat('MM.dd');
+    // [12-06 표시 2] 퇴사·해지 날짜 = KST 달력일(기기 시간대 무관)
+    String mdFmt(DateTime d) => Kst.format(d, 'MM.dd');
 
     if (resignStatus != null) {
       final (icon, color, bgColor, label) = switch (resignStatus) {
         'PENDING' => ( // presentation-ok: J31 날짜·사유 포함 안내 문장(보존) · 색 = 퇴사·해지 표(J32)
             Icons.exit_to_app_outlined, StatusPresentations.ofResign(resignStatus).fg, StatusPresentations.ofResign(resignStatus).bg,
-            app.resignRequestDate != null
-                ? '퇴사 신청 중 · 희망일 ${mdFmt.format(app.resignRequestDate!)}'
-                : '퇴사 신청 중',
+            // [U5 · 판정302 §3 · 12-05] 언제 처리되는지 — 관리자 카드·장기 관리 대화상자와 같은 자동 승인 판정(D+3 · 소급 제외).
+            '${app.resignRequestDate != null ? '퇴사 신청 중 · 희망일 ${mdFmt(app.resignRequestDate!)}' : '퇴사 신청 중'}'
+                ' · ${ResignAutoApproval.of(requestedAt: app.resignRequestedAt, requestDate: app.resignRequestDate, now: _now()).workerDetailText}',
           ),
         'APPROVED' || 'AUTO_APPROVED' => ( // presentation-ok: J31 날짜·사유 포함 안내 문장(보존) · 색 = 퇴사·해지 표(J32)
             Icons.check_circle_outline, StatusPresentations.ofResign(resignStatus).fg, StatusPresentations.ofResign(resignStatus).bg,
             app.actualResignDate != null
-                ? '퇴사 확정 · ${mdFmt.format(app.actualResignDate!)}'
+                ? '퇴사 확정 · ${mdFmt(app.actualResignDate!)}'
                 : '퇴사 확정',
           ),
         'REJECTED' => ( // presentation-ok: J31 날짜·사유 포함 안내 문장(보존) · 색 = 퇴사·해지 표(J32) — 퇴사 거절 error → neutral(A7 §5-19)
@@ -169,7 +143,7 @@ extension _MyApplicationsStatus on _MyApplicationsScreenState {
         'APPROVED' || 'AUTO_APPROVED' => ( // presentation-ok: J31 날짜·사유 포함 안내 문장(보존) · 색 = 퇴사·해지 표(J32) — 해지 완료 info → success(A7 §5-19)
             Icons.assignment_turned_in_outlined, StatusPresentations.ofResign(terminationStatus).fg, StatusPresentations.ofResign(terminationStatus).bg,
             app.terminationEffectiveDate != null
-                ? '계약해지 완료 · ${mdFmt.format(app.terminationEffectiveDate!)}'
+                ? '계약해지 완료 · ${mdFmt(app.terminationEffectiveDate!)}'
                 : '계약해지 완료',
           ),
         'REJECTED' => ( // presentation-ok: J31 날짜·사유 포함 안내 문장(보존) · 색 = 퇴사·해지 표(J32)

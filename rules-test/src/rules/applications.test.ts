@@ -490,14 +490,15 @@ describe('APP-UPDATE: 상태 전이 및 필드 수정', () => {
 // APP-DELETE: 삭제
 // ─────────────────────────────────────────────────────
 describe('APP-DELETE: 지원서 삭제', () => {
-  test('APP-DELETE-01 ✅ 슈퍼어드민은 지원서를 삭제할 수 있다', async () => {
+  // [APP-DELETE-BLOCK] 지원서 클라이언트 직접 삭제 전면 차단 — 종료는 상태 전이(CF), 정리는 Admin SDK.
+  test('APP-DELETE-01 ❌ [APP-DELETE-BLOCK] 슈퍼어드민도 지원서 직접 삭제 차단', async () => {
     const db = getAuth(env, IDS.superAdmin);
-    await assertSucceeds(deleteDoc(doc(db, 'applications', APP_ID)));
+    await assertFails(deleteDoc(doc(db, 'applications', APP_ID)));
   });
 
-  test('APP-DELETE-02 ✅ 해당 사업장 관리자는 지원서를 삭제할 수 있다', async () => {
+  test('APP-DELETE-02 ❌ [APP-DELETE-BLOCK] 해당 사업장 관리자도 지원서 직접 삭제 차단', async () => {
     const db = getAuth(env, IDS.admin);
-    await assertSucceeds(deleteDoc(doc(db, 'applications', APP_ID)));
+    await assertFails(deleteDoc(doc(db, 'applications', APP_ID)));
   });
 
   test('APP-DELETE-03 ❌ 지원자 본인도 지원서를 직접 삭제할 수 없다', async () => {

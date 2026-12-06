@@ -71,7 +71,9 @@ void main() {
       final seg = cf.substring(i, cf.indexOf('\nexport const ', i + 10));
       expect(seg, contains('const moneyBizIds = bizSnap.docs.map((d) => d.id);'));
       expect(seg, contains('if (moneyBizIds.length === 0) {'));
-      expect('moneyBatches.map('.allMatches(seg).length, 2, reason: '미지급 급여 + 정산 대기');
+      // [M-1 · 12-05] 미지급 급여는 사업장마다 지급 대상 공통 함수(전체 사업장 moneyBizIds) · 정산 대기는 moneyBatches.
+      expect('moneyBatches.map('.allMatches(seg).length, 1, reason: '정산 대기');
+      expect(seg, contains('moneyBizIds.map((b) => srvCountPayableUnpaidWages("businessId", b))'));
     });
     test('FX-23 근로자: 일했지만 계산 전(pending + 실근무)을 세고 미래 예정은 세지 않는다', () {
       final b = fnBody('async function srvCountWorkerUnpaidPayableWages(');
@@ -238,13 +240,15 @@ void main() {
       expect(fnBody('async function processContractRenewalChecks('),
           contains('if (bizData?.deactivatedAt != null) return;'));
     });
-    test('FX-65 화면: 닫힌 사업장 장기 근무는 위치 확인 전에 출근을 막는다', () {
+    test('FX-65 화면: 닫힌 사업장 근무(장기·단기)는 위치 확인 전에 출근을 막는다', () {
       final s = _read('lib/screens/user/attendance_check_screen.dart');
       final gate = s.indexOf('if (AttendanceCheckScreen.closedForNewCheckIn(');
       final loc = s.indexOf("final type = business.attendanceType;");
       expect(gate, greaterThan(0));
       expect(gate, lessThan(loc));
-      expect(s, contains('if (!work.isLongTermApplication) return false;'));
+      // [12-06] 서버 ARCHIVE-FUTURE-WORK-FENCE 와 같은 범위 — 단기는 저장된 근무일로 판정
+      expect(s.contains('if (!work.isLongTermApplication) return false;'), isFalse);
+      expect(s, contains('work.isLongTermApplication ? kstToday : FormatHelper.toKstDate(work.workDate)'));
     });
   });
 

@@ -154,10 +154,8 @@ extension _AttendanceCheckActions on _AttendanceCheckScreenState {
     } catch (e) {
       debugPrint('❌ 출근 체크 실패: $e');
       if (mounted) {
-        await DialogHelper.showError(
-          context,
-          message: e.toString().replaceAll('Exception: ', ''),
-        );
+        // [12-06] 공통 분류 — 서버 거절은 서버 안내(코드 꼬리표 제거) · 결과 모름은 다시 읽은 상태를 보게 · 예외 문자열 0
+        await DialogHelper.showError(context, message: ApiErrorCopy.toast(ApiError.from(e), action: '출근'));
       }
       // 에러 후에도 재조회 — 배치 선처리(NO_SHOW 등)로 상태가 바뀐 경우 UI 동기화
       //   화면은 비우지 않는다. 거절 이유가 계약일 수 있으므로 계약 목록은 새로 받는다.
@@ -209,7 +207,10 @@ extension _AttendanceCheckActions on _AttendanceCheckScreenState {
     // 이미 권한을 확인하고 시작해 둔 측정. 있으면 고지·권한 확인을 건너뛴다
     //   (권한이 이미 있으면 고지 창도 원래 뜨지 않는다) — 없으면 아래 기존 순서 그대로.
     Future<LocationFix>? earlyFix,
+    // [U7 · 판정302 §3 · 12-05] 퇴근 경로도 이 함수를 쓴다 — 오류 문구를 출근으로 고정하지 않는다.
+    bool checkOut = false,
   }) async {
+    final punch = checkOut ? '퇴근' : '출근';
     if (earlyFix == null) {
     // [RELEASE-CORRECTION-PRIVACY-INLINE-DISCLOSURE]
     //   OS 권한 팝업이 뜨기 **직전에** 위치를 왜·언제 쓰는지 먼저 말한다.
@@ -328,10 +329,10 @@ extension _AttendanceCheckActions on _AttendanceCheckScreenState {
       );
       await DialogHelper.showError(
         context,
-        title: '출근 위치 오류',
+        title: '$punch 위치 오류',
         message: '사업장에서 너무 멉니다.\n'
             '현재 거리: ${LocationHelper.formatDistance(distance)}\n'
-            '사업장 근처(${gpsRadius.toInt()}m 이내)에서 출근해주세요.',
+            '사업장 근처(${gpsRadius.toInt()}m 이내)에서 $punch해주세요.',
       );
     }
 
@@ -345,7 +346,9 @@ extension _AttendanceCheckActions on _AttendanceCheckScreenState {
   Future<(bool, double?, double?)> _verifyByBeacon(
     BusinessModel business, {
     Future<LocationFix>? earlyFix,
+    bool checkOut = false, // [U7 · 12-05] 퇴근 경로 문구
   }) async {
+    final punch = checkOut ? '퇴근' : '출근';
     final uuid = business.beaconUUID;
     if (uuid == null || uuid.isEmpty) {
       if (mounted) {
@@ -430,7 +433,7 @@ extension _AttendanceCheckActions on _AttendanceCheckScreenState {
           message: (failure == LocationFixFailure.mocked ||
                   failure == LocationFixFailure.timeout)
               ? _fixFailureMessage(failure)
-              : '비콘 출근 시 GPS 위치도 확인이 필요합니다.\n'
+              : '비콘 $punch 시 GPS 위치도 확인이 필요합니다.\n'
                   'GPS를 활성화하고 다시 시도해주세요.',
         );
       }
@@ -469,7 +472,7 @@ extension _AttendanceCheckActions on _AttendanceCheckScreenState {
         if (mounted) {
           await DialogHelper.showError(
             context,
-            title: '수동 출근 방식',
+            title: '수동 출퇴근 방식',
             message: '이 사업장은 관리자가 직접 출퇴근을 처리합니다.\n관리자에게 문의해주세요.',
           );
         }
@@ -478,13 +481,13 @@ extension _AttendanceCheckActions on _AttendanceCheckScreenState {
 
       if (type == 'beacon') {
         // 비콘 전용: 비콘 스캔 후 GPS도 획득 — server GPS 거리 검증에 사용
-        final ok = await _verifyByBeacon(business);
+        final ok = await _verifyByBeacon(business, checkOut: true);
         if (!ok.$1 || !mounted) return;
         lat = ok.$2; lng = ok.$3;
         usedMethod = 'beacon';
       } else if (type == 'both') {
         // GPS + 비콘 병행: 출근과 동일하게 GPS 먼저, 실패 시 비콘 폴백
-        final gpsResult = await _verifyByGPS(business, silent: true);
+        final gpsResult = await _verifyByGPS(business, silent: true, checkOut: true);
         if (gpsResult != null && gpsResult.$1) {
           lat = gpsResult.$2; lng = gpsResult.$3;
           usedMethod = 'gps';
@@ -493,14 +496,14 @@ extension _AttendanceCheckActions on _AttendanceCheckScreenState {
           if (mounted) ToastHelper.showInfo('GPS 확인 불가 — 비콘으로 재시도합니다.');
           if (!mounted) return;
           // 비콘 폴백도 GPS 좌표 획득 필수
-          final beaconOk = await _verifyByBeacon(business);
+          final beaconOk = await _verifyByBeacon(business, checkOut: true);
           if (!beaconOk.$1 || !mounted) return;
           lat = beaconOk.$2; lng = beaconOk.$3;
           usedMethod = 'beacon';
         }
       } else {
         // GPS 전용: 반경 확인 후 퇴근 처리
-        final result = await _verifyByGPS(business, loadingMsg: 'GPS 확인 중...');
+        final result = await _verifyByGPS(business, loadingMsg: 'GPS 확인 중...', checkOut: true);
         if (result == null) return;
         final (ok, resultLat, resultLng) = result;
         if (!ok) return;
@@ -569,10 +572,7 @@ extension _AttendanceCheckActions on _AttendanceCheckScreenState {
     } catch (e) {
       debugPrint('❌ 퇴근 체크 실패: $e');
       if (mounted) {
-        await DialogHelper.showError(
-          context,
-          message: e.toString().replaceAll('Exception: ', ''),
-        );
+        await DialogHelper.showError(context, message: ApiErrorCopy.toast(ApiError.from(e), action: '퇴근'));
       }
       // 출근 실패와 같이 오류 뒤에도 다시 읽는다 — 응답만 늦고 서버는 퇴근을 기록했으면 '퇴근하기' 버튼이
       //   그대로 남아 다시 눌러도 '이미 퇴근' 오류만 반복됐다. 거절 이유가 계약일 수 있으므로 출근 실패처럼 계약도 새로 받는다.
@@ -660,21 +660,24 @@ extension _AttendanceCheckActions on _AttendanceCheckScreenState {
     setState(() => _isReconfirming = true);
     try {
       final responder = widget.reconfirmResponder;
-      final success = responder != null
-          ? await responder(work.id, response)
-          : await _firestoreService.respondToReconfirm(
-              work.id,
-              response: response,
-            );
+      // [12-06 감사9 A9-03] 서버 결과판 그대로 — 이미 다른 응답으로 처리됨·결과 모름을 '취소됨'/'실패'로 단정하지 않고,
+      //   어느 경우든(거절 포함) 목록을 다시 읽어 실제 상태를 보인다.
+      final r = responder != null
+          ? (await responder(work.id, response)
+              ? ReconfirmResult.applied(response)
+              : ReconfirmResult.fromError(const NetworkOfflineException('처리하지 못했어요'), response))
+          : await _firestoreService.respondToReconfirm(work.id, response: response);
       if (!mounted) return;
-      if (success) {
-        if (response == 'confirmed') {
-          ToastHelper.showSuccess('출근 확인이 완료되었습니다!');
-        } else {
-          ToastHelper.showInfo('근무가 취소되었습니다.');
-        }
-        await _loadTodayWorks();
+      final line = r.line;
+      switch (line.tone) {
+        case 'success':
+          ToastHelper.showSuccess(line.message);
+        case 'info':
+          ToastHelper.showInfo(line.message);
+        default:
+          ToastHelper.showError(line.message);
       }
+      await _loadTodayWorks();
     } finally {
       if (mounted) setState(() => _isReconfirming = false);
     }

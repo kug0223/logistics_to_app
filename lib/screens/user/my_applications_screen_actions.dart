@@ -218,7 +218,7 @@ extension _MyApplicationsActions on _MyApplicationsScreenState {
       _loadApplications();
     } on FirebaseFunctionsException catch (e) {
       if (mounted) {
-        ToastHelper.showError(e.message ?? '동의를 기록하지 못했어요. 다시 시도해 주세요.');
+        ToastHelper.showError(adminActionErrorMessage(e, fallback: '동의를 기록하지 못했어요. 다시 시도해 주세요.'));
         _loadApplications();
       }
     } catch (_) {
@@ -253,7 +253,7 @@ extension _MyApplicationsActions on _MyApplicationsScreenState {
     if (!meetsApplyPrerequisites(user,
         isFlexType: isFlex, taxStatus: acceptTax)) {
       ToastHelper.showWarning('근무 확정을 위해 서류 등록이 필요합니다.');
-      final ok = await ApplyPrerequisitesScreen.show(context, isFlexType: isFlex);
+      final ok = await ApplyPrerequisitesScreen.show(context, isFlexType: isFlex, taxStatus: acceptTax);
       if (!ok || !mounted) return;
     }
 
@@ -403,7 +403,7 @@ extension _MyApplicationsActions on _MyApplicationsScreenState {
       //   바뀌게 한다 — 근로자가 다음에 무엇을 해야 하는지가 카드에 보인다.
       // [MW-52] 서버 문장이 길다(최저임금 미달 초대 안내) — 기기에서 '요/청해'로 낱말 가운데가 끊겼다.
       // [impl_63] OVERLAP_CHECK_INCOMPLETE — 겹침 확인을 끝내지 못해 수락하지 않았다(확정 0) · 다시 시도 안내.
-      ToastHelper.showError(TextLayout.keepWords(inviteAcceptRejectMessageOf(e) ?? e.message ?? '수락하지 못했어요.'));
+      ToastHelper.showError(TextLayout.keepWords(inviteAcceptRejectMessageOf(e) ?? adminActionErrorMessage(e, fallback: '수락하지 못했어요.')));
       final details = e.details;
       if (details is Map && details['inviteAcceptReadiness'] != null) {
         _loadApplications();
@@ -436,7 +436,7 @@ extension _MyApplicationsActions on _MyApplicationsScreenState {
       ToastHelper.showInfo('초대를 거절했어요.');
       _loadApplications();
     } on FirebaseFunctionsException catch (e) {
-      if (mounted) ToastHelper.showError(e.message ?? '거절하지 못했어요.');
+      if (mounted) ToastHelper.showError(adminActionErrorMessage(e, fallback: '거절하지 못했어요.'));
     } catch (e) {
       if (mounted) ToastHelper.showError('거절하지 못했어요.');
     } finally {
@@ -458,29 +458,15 @@ extension _MyApplicationsActions on _MyApplicationsScreenState {
       );
       if (!confirmed || !mounted) return;
 
-      final success = await _firestoreService.cancelApplication(applicationId, uid);
+      await _firestoreService.cancelApplication(applicationId, uid);
       if (!mounted) return;
-      if (success) {
-        final idx = _applications.indexWhere((item) => item.application.id == applicationId);
-        if (idx >= 0) {
-          final old = _applications[idx];
-          setState(() {
-            _applications = List.from(_applications)
-              ..[idx] = _ApplicationWithTO(
-                application: old.application.copyWith(status: AppStatus.canceled),
-                to: old.to,
-              );
-            _contractMap.remove(applicationId);
-            _cachedFiltered = null;
-            _cancellingIds.remove(applicationId);
-          });
-        } else {
-          _loadApplications();
-        }
-      }
+      // [12-06 감사9 A9-05] 결과(성공·이미 거절됨·이미 취소됨·확정돼서 거절)는 서비스가 한 번 말한다.
+      //   화면은 상태를 '취소됨'으로 덮어쓰지 않고 다시 읽는다 — 예전엔 '이미 거절된 지원서'(true)도 취소됨으로 바뀌었고,
+      //   그 사이 확정돼 거절된 경우(false)도 낡은 '대기' 카드가 남았다.
+      unawaited(_loadApplications());
     } catch (e) {
       debugPrint('❌ 지원 취소 오류: $e');
-      if (mounted) ToastHelper.showError('지원을 취소하지 못했어요.');
+      if (mounted) ToastHelper.showError(actionErrorMessage(e, fallback: '지원을 취소하지 못했어요.'));
     } finally {
       if (mounted && _cancellingIds.contains(applicationId)) {
         setState(() => _cancellingIds.remove(applicationId));

@@ -14,7 +14,7 @@ class BusinessApi {
   Future<Map<String, dynamic>> acceptInvitation([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableAcceptInvitation, data, timeout: options.timeout);
 
-  /// `callableArchiveOwnBusiness` · 쓰기 · 60초
+  /// `callableArchiveOwnBusiness` · 쓰기 · 310초
   Future<Map<String, dynamic>> archiveOwnBusiness([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableArchiveOwnBusiness, data, timeout: options.timeout);
 
@@ -61,7 +61,7 @@ class BusinessApi {
   Future<Map<String, dynamic>> leaveAsSubAdmin([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableLeaveAsSubAdmin, data, timeout: options.timeout);
 
-  /// `callableManageBusiness` · 쓰기 · 15초
+  /// `callableManageBusiness` · 쓰기 · 60초
   Future<Map<String, dynamic>> manageBusiness([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableManageBusiness, data, timeout: options.timeout);
 

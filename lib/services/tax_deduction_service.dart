@@ -34,15 +34,18 @@ class TaxDeductionService {
     required String taxDeductionType,
     required int workYear,
   }) {
-    final rates = InsuranceRateService.getRates(workYear);
     final gross = base.totalAmount;
+    // 공제 없음은 요율을 쓰지 않는다 — 그 연도 표가 없어도 막지 않는다(서버와 같은 판정).
+    if (taxDeductionType == InsuranceRateModel.typeNone ||
+        !InsuranceRateModel.allTypes.contains(taxDeductionType)) {
+      return base.copyWith(
+        taxDeductionType: InsuranceRateModel.typeNone,
+        netWage: gross,
+      );
+    }
+    final rates = InsuranceRateService.getRates(workYear);
 
     switch (taxDeductionType) {
-      case InsuranceRateModel.typeNone:
-        return base.copyWith(
-          taxDeductionType: taxDeductionType,
-          netWage: gross,
-        );
 
       case InsuranceRateModel.typeFreelancer33:
         return _applyFreelancer33(base, rates, gross);
@@ -87,8 +90,7 @@ class TaxDeductionService {
       return stored.copyWith(memo: edited.memo);
     }
     final gross = edited.totalAmount;
-    if (gross == stored.totalAmount) {
-      return edited.copyWith(
+    WageDetailModel keepStoredDeductions() => edited.copyWith(
         taxDeductionType: stored.taxDeductionType,
         nationalPensionDeduction: stored.nationalPensionDeduction,
         healthInsuranceDeduction: stored.healthInsuranceDeduction,
@@ -98,8 +100,11 @@ class TaxDeductionService {
         retroactiveDeduction: stored.retroactiveDeduction,
         netWage: gross - stored.totalInsuranceDeduction,
       );
-    }
-    final rates = InsuranceRateService.getRates(workYear);
+    if (gross == stored.totalAmount) return keepStoredDeductions();
+    // [12-05] 그 연도 요율이 없으면(새해 고시 미등록) 화면을 죽이지 않고 저장 공제를 유지한다.
+    //   저장은 서버가 같은 이유로 거절하고 안내한다(srvInsuranceRatesUnavailableError) — 다른 연도 요율로 대체하지 않는다.
+    final rates = InsuranceRateService.ratesOrNull(workYear);
+    if (rates == null) return keepStoredDeductions();
     final zeroed = edited.copyWith(
       taxDeductionType: stored.taxDeductionType,
       nationalPensionDeduction: 0, healthInsuranceDeduction: 0, ltcInsuranceDeduction: 0,
@@ -113,15 +118,9 @@ class TaxDeductionService {
       final day9 = !day8 && (stored.nationalPensionDeduction > 0 ||
           stored.healthInsuranceDeduction > 0 || stored.ltcInsuranceDeduction > 0);
       if (!day8 && !day9) return _applyEmploymentAndIncomeTax(zeroed, rates, gross);
-      final four = _applyFourInsurance(zeroed, rates, gross);
-      final tax = _applyDailyWorker(zeroed, rates, gross).incomeTaxDeduction;
+      final d9 = _applyDay9Plus(zeroed, rates, gross);
       final retro = day8 ? stored.retroactiveDeduction : 0;
-      return four.copyWith(
-        taxDeductionType: InsuranceRateModel.typeDailyAuto8,
-        incomeTaxDeduction: tax,
-        retroactiveDeduction: retro,
-        netWage: four.netWage - tax - retro,
-      );
+      return d9.copyWith(retroactiveDeduction: retro, netWage: d9.netWage - retro);
     }
     switch (type) {
       case InsuranceRateModel.typeFreelancer33:
@@ -133,6 +132,27 @@ class TaxDeductionService {
       default:
         return zeroed.copyWith(netWage: gross);
     }
+  }
+
+  /// [12-05 급여·세금 전수] daily_auto_8 의 9일차 이후 — 4대보험 + 일용근로소득세(서버 srvApplyDay9Plus 와 같은 식).
+  ///   이전: 확정 미리보기(wage_confirm_dialog_actions)는 소득세를 빼고 4대보험만 공제해 서버 확정액보다 실수령이 크게 보였다.
+  static WageDetailModel applyDay9Plus({required WageDetailModel base, required int workYear}) {
+    final gross = base.totalAmount < 0 ? 0 : base.totalAmount;
+    final zeroed = base.copyWith(
+      nationalPensionDeduction: 0, healthInsuranceDeduction: 0, ltcInsuranceDeduction: 0,
+      employmentInsuranceDeduction: 0, incomeTaxDeduction: 0, retroactiveDeduction: 0,
+    );
+    return _applyDay9Plus(zeroed, InsuranceRateService.getRates(workYear), gross);
+  }
+
+  static WageDetailModel _applyDay9Plus(WageDetailModel zeroed, InsuranceRateModel rates, int gross) {
+    final four = _applyFourInsurance(zeroed, rates, gross);
+    final tax = _applyDailyWorker(zeroed, rates, gross).incomeTaxDeduction;
+    return four.copyWith(
+      taxDeductionType: InsuranceRateModel.typeDailyAuto8,
+      incomeTaxDeduction: tax,
+      netWage: four.netWage - tax,
+    );
   }
 
   // ── 3.3% 원천징수 (프리랜서·사업소득) ─────────────────────────
@@ -318,7 +338,7 @@ class TaxDeductionService {
       debugPrint(
         '⚠️ [8일 소급] 음수 netWage 발생: gross=$gross8원, 총공제=$totalDeduction원 '
         '(소급=$retroactive + 당일보험=${pension8 + health8 + ltc8 + employment8} + 세금=$totalTax8), '
-        'netWage=$netWage8원 — 초과분 ${-netWage8}원은 다음 급여에서 수동 공제 필요.',
+        'netWage=$netWage8원 — 초과분 ${-netWage8}원은 미리보기 값 — 서버 계산 확정이 하루 상한·다음 근무 이월로 처리한다(deduction_carry.ts).',
       );
     }
 

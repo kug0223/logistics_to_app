@@ -26,6 +26,7 @@ import '../../utils/toast_helper.dart';
 import '../../screens/contract/contract_sign_screen.dart';
 import '../../widgets/common/loading_widget.dart';
 import '../../widgets/common/app_empty_state.dart';
+import 'package:ALfit/time/kst.dart';
 
 class UserContractsScreen extends StatefulWidget {
   const UserContractsScreen({super.key});
@@ -695,8 +696,9 @@ class _ContractCard extends StatelessWidget {
   }
 
   /// DateTime → 'M월 D일(요일)'
-  String _koreanDateTime(DateTime dt) {
+  String _koreanDateTime(DateTime instant) {
     const weekdays = ['월', '화', '수', '목', '금', '토', '일'];
+    final dt = Kst.dayOf(instant); // [12-06 감사2 C1] KST 달력일(UTC 자정 달력 날짜도 같은 날로 남는다)
     return '${dt.month}월 ${dt.day}일(${weekdays[dt.weekday - 1]})';
   }
 

@@ -34,9 +34,11 @@ void main() {
     expect(biz.contains("'처리 실패: \$e'"), isFalse);
     // [.58] 수동·영구 제한 해제 실패도 목록을 다시 읽는다 — 블랙리스트 해제·등록·노쇼 리셋 3곳 + 수동 해제 1곳.
     expect('unawaited(_loadAllUsers());'.allMatches(users).length, 4);
-    // [.53] 승인 실패(서버 거절)도 목록을 다시 읽는다 — 3곳(비활성·승인 예외·재활성) + 승인 서버 거절 1곳.
-    expect('unawaited(_loadAllBusinesses());'.allMatches(biz).length, 4);
-    expect(users.contains("return '처리 결과를 확인하지 못했어요. 목록에서 현재 상태를 확인해 주세요.';"), isTrue);
+    // [12-06 감사10 A10-03] 승인·비활성·재활성 실패 = _showManageFailure 한 벌 — 결과 모름·승인 거절이면 다시 읽는다.
+    expect('_showManageFailure(e'.allMatches(biz).length, 3);
+    expect(biz.contains('if (reloadOnReject || actionOutcomeUnknown(e)) unawaited(_loadAllBusinesses());'), isTrue);
+    // [12-06 감사10 A10-06] 결과 모름 문구 = 공용(adminActionFailureMessage).
+    expect(users.contains('adminActionFailureMessage(e,'), isTrue);
   });
 
   test('SA49-4 홈 통계가 읽기 실패를 0명·0개로 말하지 않는다', () {

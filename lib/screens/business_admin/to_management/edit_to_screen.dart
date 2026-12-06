@@ -512,19 +512,20 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
         try {
           await _firestoreService.publishTO(widget.to.id);
         } on FirebaseFunctionsException catch (e) {
+          // [12-06 감사3 #7] 수정(updateTO)은 이미 저장됐다 — 공개만 못 했다는 것을 함께 말한다.
+          String saved(String reason) => '수정은 저장됐어요 · 공개는 못 했어요: $reason';
           // readiness 거부는 코드로 판별한다 — 서버 메시지를
           //   그대로 띄우면 `POSTING_NOT_READY:` 접두어가 샌다.
           if (PostingNotReady.parse(e) case final notReady?) {
-            if (mounted) ToastHelper.showError(notReady.message);
+            if (mounted) ToastHelper.showError(saved(notReady.message));
           } else if (postingPeriodEndedMessageOf(e) case final ended?) {
             // 게시 기간이 끝난 공고의 재공개 거절 — 공개 조건 일반 문구로 뭉개지 않는다.
-            if (mounted) ToastHelper.showError(ended);
+            if (mounted) ToastHelper.showError(saved(ended));
           } else if (e.code == ApiCode.failedPrecondition) {
-            if (mounted) ToastHelper.showError('공개 조건을 확인해 주세요');
-          } else if (e.toString().contains('MAX_ACTIVE_TO_LIMIT')) {
-            final parts = e.toString().split(':');
-            final limitStr = parts.length >= 2 ? parts.last : '4';
-            if (mounted) ToastHelper.showError('진행 중인 공고가 $limitStr개를 초과할 수 없습니다');
+            // 최저임금 미달 등 서버가 보여도 되는 사유를 보냈으면 그 문장을 쓴다.
+            if (mounted) ToastHelper.showError(saved(adminActionErrorMessage(e, fallback: '공개 조건을 확인해 주세요')));
+          } else if (postingLimitMessageOf(e) case final limit?) {
+            if (mounted) ToastHelper.showError(saved(limit));
           } else if (e.code == ApiCode.permissionDenied) {
             // [POSTING-QUOTA-42] 권한 거절은 '잠시 후 다시 시도'가 아니다.
             if (mounted) ToastHelper.showError('공고 관리 권한이 없습니다.\n공고 관리 권한이 있는 관리자에게 문의하세요.');
@@ -717,10 +718,18 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
   // 업무 관리 — Firestore 서브컬렉션 없이 로컬 리스트만 수정 후 저장 시 반영
   // ============================================================
 
+  /// [12-06] 이 공고의 근무 연도(KST) — 슬롯 날짜 키('YYYY-MM-DD') + 장기 시작·종료일.
+  Iterable<int> get _workYears => {
+        for (final k in widget.to.slotDateKeys) if (k.length >= 4) int.tryParse(k.substring(0, 4)),
+        if (widget.to.startDate != null) FormatHelper.toKstDate(widget.to.startDate!).year,
+        if (widget.to.endDate != null) FormatHelper.toKstDate(widget.to.endDate!).year,
+      }.whereType<int>();
+
   Future<void> _showAddWorkDialog() async {
     final result = await WorkDetailDialog.showAddDialog(
       context: context,
       businessWorkTypes: _businessWorkTypes,
+      workYears: _workYears, // [12-06] 최저시급 사전검사 = 근무 연도 기준
     );
     if (result != null && mounted) {
       // [4H.0C-DUP-01] 클라이언트 duplicate composite ID 검증
@@ -769,6 +778,7 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
       context: context,
       work: work,
       businessWorkTypes: _businessWorkTypes,
+      workYears: _workYears,
     );
     if (result != null && mounted) {
       // [4H.0C-DUP-02] 클라이언트 duplicate composite ID 검증 (자신 제외)
@@ -1278,7 +1288,7 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
         await _firestoreService.publishTO(widget.to.id);
       } on FirebaseFunctionsException catch (fe) {
         if (mounted) {
-          ToastHelper.showError(postingPeriodEndedMessageOf(fe) ?? '공고를 공개할 수 없습니다: ${fe.message ?? ''}');
+          ToastHelper.showError(postingPeriodEndedMessageOf(fe) ?? adminActionErrorMessage(fe, fallback: '공고를 공개하지 못했어요 · 잠시 뒤 다시 시도해 주세요'));
         }
         return false;
       } on Exception catch (e) {
@@ -1294,10 +1304,11 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
       if (!mounted) return false;
       if (mounted) ToastHelper.showInfo('미공개 공고가 즉시 공개로 전환되었습니다');
     } else {
-      final m = visibleFrom.month;
-      final d = visibleFrom.day;
-      final h = visibleFrom.hour.toString().padLeft(2, '0');
-      final min = visibleFrom.minute.toString().padLeft(2, '0');
+      final vfK = Kst.wall(visibleFrom); // [12-06 감사3 #8] 안내 시각 = KST 벽시계(visibleFrom 은 UTC instant)
+      final m = vfK.month;
+      final d = vfK.day;
+      final h = vfK.hour.toString().padLeft(2, '0');
+      final min = vfK.minute.toString().padLeft(2, '0');
       await _firestoreService.updateTO(widget.to.id, {
         'publishMode': 'scheduled',
         'publishAt': visibleFrom.toUtc().millisecondsSinceEpoch,  // ms → CF가 Timestamp 변환

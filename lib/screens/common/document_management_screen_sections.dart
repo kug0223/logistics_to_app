@@ -347,6 +347,47 @@ extension _DocSections on _DocumentManagementScreenState {
     );
   }
 
+  // [12-06 감사5] 본 파일 1,500줄 한도 — 신분증 삭제를 이 묶음으로 옮김(동작 그대로).
+  /// 신분증 삭제
+  Future<void> _deleteIdCard() async {
+    if (_isLoading) return;
+    final confirmed = await DialogHelper.showDangerConfirm(
+      context,
+      title: '신분증 삭제',
+      message: '삭제하면 다시 등록해야 합니다.\n등록된 신분증을 삭제하시겠습니까?',
+      confirmText: '삭제',
+    );
+
+    if (!confirmed || !mounted) return;
+
+    final userProvider = context.read<UserProvider>();
+    final user = userProvider.currentUser;
+
+    if (user == null) return;
+
+    _rebuild(() => _isLoading = true);
+
+    try {
+      // [HIGH-01] CF callableDeleteIdCard — Firestore 먼저 업데이트 + Storage best-effort 삭제 CF 내부 처리
+      await ApiTransport.instance.callRaw(ApiFns.callableDeleteIdCard, {}, timeout: const Duration(seconds: 60));
+
+      await userProvider.refreshCurrentUser();
+      if (!mounted) return;
+
+      ToastHelper.showSuccess('신분증이 삭제되었습니다');
+      _hasChanges = true;
+    } catch (e) {
+      debugPrint('❌ 신분증 삭제 실패: $e');
+      // [12-06 감사5 D5-02] 결과 모름·방금 바뀜(aborted)이면 다시 읽는다.
+      if (e is FirebaseFunctionsException && serverOutcomeUnknownCodes.contains(e.code)) {
+        try { await userProvider.refreshCurrentUser(); } catch (_) {}
+      }
+      if (mounted) ToastHelper.showError(documentActionErrorMessage(e, action: '신분증 삭제'));
+    } finally {
+      if (mounted) _rebuild(() => _isLoading = false);
+    }
+  }
+
   /// 급여정보 수정 다이얼로그
   Future<void> _showBankEditDialog() async {
     // [FC-DOC-02 OWNERSHIP FIX] _BankEditDialog(StatefulWidget)이 customBankCtrl을
@@ -377,17 +418,37 @@ extension _DocSections on _DocumentManagementScreenState {
 
     if (result == null || !mounted) return;
 
-    final previousBank = _selectedBank; // [BUG-ROLLBACK] 실패 시 롤백용 이전 은행명 보존
+    // [12-06 감사5 D5-03] 서버(callableUpdateBankAccount)는 호출마다 계좌가 바뀐 것으로 보고 통장사본을 지운다
+    //   (암호문 IV 가 매번 달라 같은 계좌인지 판별 불가). 바뀐 게 없으면 부르지 않고, 통장사본이 있으면 지워진다고 먼저 묻는다.
+    if (bankEditUnchanged(user, result.bankName, result.accountNumber, result.accountHolder)) {
+      ToastHelper.showInfo('바뀐 내용이 없어요');
+      return;
+    }
+    if (user?.hasBankbookDocument ?? false) {
+      final go = await DialogHelper.showConfirm(
+        context,
+        title: '계좌 변경',
+        message: '계좌를 바꾸면 등록한 통장사본이 지워져요.\n새 계좌의 통장사본을 다시 올려야 지원할 수 있어요.',
+        confirmText: '변경',
+      );
+      if (!go || !mounted) return;
+    }
+
+    final previousBank = _selectedBank; // [BUG-ROLLBACK] 실패 시 롤백용 이전 값 보존
+    final previousNumber = _accountNumberController.text;
     _rebuild(() {
       _selectedBank = result.bankName;
       _accountNumberController.text = result.accountNumber; // _saveBankInfo()가 읽는 컨트롤러 동기화
     });
-    try {
-      // [BUG-ROLLBACK FIX] CLAUDE.md '낙관적 업데이트 실패 시 롤백 필수' 준수
-      // [V3 FOREIGN HOLDER] 외국인이면 result.accountHolder를 CF로 전달
-      await _saveBankInfo(accountHolder: result.accountHolder);
-    } catch (_) {
-      if (mounted) _rebuild(() => _selectedBank = previousBank);
+    // [12-06 감사5 D5-10] _saveBankInfo 는 예외를 안에서 처리한다 — 결과(bool)로 되돌린다(은행·번호 둘 다).
+    // [V3 FOREIGN HOLDER] 외국인이면 result.accountHolder를 CF로 전달
+    final saved = await _saveBankInfo(accountHolder: result.accountHolder);
+    if (!saved && mounted) {
+      final u = context.read<UserProvider>().currentUser;
+      _rebuild(() {
+        _selectedBank = u?.bankName ?? previousBank;
+        _accountNumberController.text = u?.accountNumber ?? previousNumber;
+      });
     }
   }
 

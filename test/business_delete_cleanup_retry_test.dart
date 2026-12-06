@@ -273,7 +273,9 @@ void main() {
           'export const callableDeleteBusinessImage', 'Admin SDK로 삭제')));
       expect(del, contains('if (!srvIsOwnedBusinessStoragePath(businessId, filePath)) {'));
       // [R6-T2 J01] 소속 검증(소유자·adminIds)은 공용 판정표 ownerOrAdminOnly 로 — 하위 관리자 금지 경계 그대로.
-      expect(del, contains('await authorizeBusiness(callerUid, businessId, { ownerOrAdminOnly: true,'));
+      // [12-06 감사4 #3] 일반 사진 삭제 = 올리기와 같은 경계(canManageTo) · 사업자등록증만 소유자·공동관리자(하위 관리자 금지 경계 그대로).
+      expect(del, contains('await authorizeBusiness(callerUid, businessId, isLicensePath ? { ownerOrAdminOnly: true,'));
+      expect(del, contains('} : {perm: "canManageTo",'));
       expect(File('functions/src/common/guard.ts').readAsStringSync(), contains('if (adminIds.includes(callerUid)) return "admin";'));
       expect(del, isNot(contains('bizCleanup')));
       expect(deactivate(), isNot(contains('bizCleanup')));

@@ -12,12 +12,14 @@ class _WorkDetailEditorScreen extends StatefulWidget {
   final List<BusinessWorkTypeModel> businessWorkTypes;
   final WorkDetailData? existingWork;
   final int currentCount;
+  final List<int> workYears; // [12-06] 근무 연도(KST) — 최저시급 사전검사 기준
 
   const _WorkDetailEditorScreen({
     required this.isEdit,
     required this.businessWorkTypes,
     this.existingWork,
     this.currentCount = 0,
+    this.workYears = const [],
   });
 
   @override
@@ -56,7 +58,8 @@ class _WorkDetailEditorScreenState extends State<_WorkDetailEditorScreen> {
   Future<String?> _minimumWageViolationNow(int wage) async {
     await WageCalculator.loadMinimumWages();
     // [MW-52] 그 연도 기준을 확인할 수 없으면 저장하지 않는다(다른 연도 값으로 대신 통과시키지 않는다).
-    final year = WageCalculator.currentKstYear;
+    // [12-06] 근무 연도 중 가장 엄한 기준(서버는 근무일마다 그 해 기준) — 12월에 다음 해 공고를 올바르게 판정
+    final year = WageCalculator.strictestMinimumWageYear(widget.workYears);
     final minimum = WageCalculator.minimumWageForYear(year);
     if (minimum == null) return '$year년 최저임금 기준을 확인할 수 없어 저장하지 않았습니다. 관리자에게 문의해 주세요.';
     return WageCalculator.minimumWageViolation(
@@ -345,6 +348,7 @@ class _WorkDetailEditorScreenState extends State<_WorkDetailEditorScreen> {
               _startTime,
               _endTime,
               _breakMinutes,
+              minWageYear: WageCalculator.strictestMinimumWageYear(widget.workYears),
             ),
           ),
           const SizedBox(height: 20),
@@ -364,6 +368,7 @@ class _WorkDetailEditorScreenState extends State<_WorkDetailEditorScreen> {
                   _startTime,
                   _endTime,
                   _breakMinutes,
+                  minWageYear: WageCalculator.strictestMinimumWageYear(widget.workYears),
                 ),
               ),
             ),

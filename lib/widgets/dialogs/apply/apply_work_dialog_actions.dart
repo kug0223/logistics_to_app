@@ -118,7 +118,7 @@ extension _ApplyWorkActions on _ApplyWorkDialogState {
     }
     if (!meetsApplyPrerequisites(user,
         isFlexType: to.isFlexType, taxStatus: applyTax)) {
-      final ok = await ApplyPrerequisitesScreen.show(context, isFlexType: to.isFlexType);
+      final ok = await ApplyPrerequisitesScreen.show(context, isFlexType: to.isFlexType, taxStatus: applyTax);
       if (ok != true || !mounted) {
         if (mounted) setState(() => _isSubmitting = false);
         return;
@@ -442,10 +442,14 @@ extension _ApplyWorkActions on _ApplyWorkDialogState {
           ) ??
           _conflictService.shouldApplyPenalty(workDateForPenalty);
 
+      bool? serverNoShow;
       final canceled = await _firestoreService.cancelConfirmedApplication(
         application.id,
         applyNoShowPenalty: hasPenalty, // [GAP-2] 서버가 무시하고 직접 판정 후 처리
+        onSucceeded: (v) => serverNoShow = v,
       );
+      // [12-06 감사9 A9-02] 안내·노쇼 수는 서버 판정으로(예: 기기 시계가 틀리면 추정과 서버가 갈린다). 옛 서버(값 없음)만 추정값.
+      final penalized = serverNoShow ?? hasPenalty;
 
       // 서비스는 실패를 토스트 + false 로 알린다. 예전에는 이 값을 버려, 실패(거절·시간 초과·탈퇴 중)에도
       //   마지막에 '확정이 취소되었습니다' (· 노쇼 1회) 가 실패 토스트를 덮었다 — 확정이 남았는데 취소된 줄 알고 안 나가면
@@ -460,7 +464,7 @@ extension _ApplyWorkActions on _ApplyWorkDialogState {
         return;
       }
 
-      if (hasPenalty) {
+      if (penalized) {
         _userNoShowCount++;
       }
       
@@ -480,7 +484,7 @@ extension _ApplyWorkActions on _ApplyWorkDialogState {
       if (!mounted) return;
       _hasChanges = true;
 
-      if (hasPenalty) {
+      if (penalized) {
         ToastHelper.showWarning('확정이 취소되었습니다. 노쇼 1회가 기록되었습니다.');
       } else {
         ToastHelper.showSuccess('확정이 취소되었습니다');

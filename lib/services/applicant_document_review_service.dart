@@ -1,3 +1,4 @@
+import '../utils/server_reject_codes.dart' show adminActionErrorMessage;
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 
@@ -63,7 +64,7 @@ class ApplicantDocumentReviewService {
       return (Map<String, dynamic>.from(r as Map))['signedUrl'] as String?;
     } on FirebaseFunctionsException catch (e) {
       debugPrint('❌ documentUrl 실패: ${e.code} ${e.message}');
-      ToastHelper.showError(e.message ?? '서류를 불러오지 못했습니다.');
+      ToastHelper.showError(adminActionErrorMessage(e, fallback: '서류를 불러오지 못했습니다.'));
       return null;
     } finally {
       GlobalLoadingController.hide();
@@ -100,7 +101,7 @@ class ApplicantDocumentReviewService {
       return true;
     } on FirebaseFunctionsException catch (e) {
       debugPrint('❌ review 실패: ${e.code} ${e.message}');
-      ToastHelper.showError(e.message ?? '처리에 실패했습니다.');
+      ToastHelper.showError(adminActionErrorMessage(e, fallback: '처리에 실패했습니다.'));
       return false;
     } finally {
       GlobalLoadingController.hide();
@@ -129,7 +130,7 @@ class ApplicantDocumentReviewService {
       return true;
     } on FirebaseFunctionsException catch (e) {
       debugPrint('❌ requestCorrection 실패: ${e.code} ${e.message}');
-      ToastHelper.showError(e.message ?? '요청에 실패했습니다.');
+      ToastHelper.showError(adminActionErrorMessage(e, fallback: '요청에 실패했습니다.'));
       return false;
     } finally {
       GlobalLoadingController.hide();

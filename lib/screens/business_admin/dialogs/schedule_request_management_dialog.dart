@@ -1,13 +1,14 @@
 // lib/screens/business_admin/dialogs/schedule_request_management_dialog.dart
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../../models/core/schedule_change_request_model.dart';
 import '../../../services/firestore_service.dart';
 import '../../../providers/user_provider.dart';
+import '../../../time/time.dart';
 import '../../../utils/toast_helper.dart';
 import '../../../utils/request_relation_error.dart';
+import '../../../utils/server_reject_codes.dart' show requestActionErrorMessage, requestActionNeedsReload;
 import '../../../utils/responsive_helper.dart';
 import '../../../utils/format_helper.dart';
 import '../../../utils/loading_state_mixin.dart';
@@ -346,7 +347,7 @@ class _ScheduleRequestManagementDialogState
                 ),
                 SizedBox(width: ResponsiveHelper.spacing(context, 8)),
                 Text(
-                  '요청: ${DateFormat('M/d HH:mm').format(request.requestedAt)}',
+                  '요청: ${Kst.format(request.requestedAt, 'M/d HH:mm')}',
                   style: ResponsiveHelper.smallStyle(
                     context,
                     color: Theme.of(context).textTheme.bodySmall?.color,
@@ -421,7 +422,7 @@ class _ScheduleRequestManagementDialogState
                   ),
                   SizedBox(width: ResponsiveHelper.spacing(context, 8)),
                   Text(
-                    '처리: ${DateFormat('M/d HH:mm').format(request.respondedAt!)}',
+                    '처리: ${Kst.format(request.respondedAt!, 'M/d HH:mm')}',
                     style: ResponsiveHelper.smallStyle(context),
                   ),
                 ],
@@ -642,8 +643,6 @@ class _ScheduleRequestManagementDialogState
         ToastHelper.showSuccess('요청이 승인되었습니다');
         await _loadRequests();
         if (mounted) widget.onChanged();
-      } else if (mounted) {
-        ToastHelper.showError('승인 처리 중 오류가 발생했습니다');
       }
     } catch (e) {
       debugPrint('❌ 승인 실패: $e');
@@ -653,7 +652,9 @@ class _ScheduleRequestManagementDialogState
         if (held != null) {
           ToastHelper.showWarning(held);
         } else {
-          ToastHelper.showError('승인 처리 중 오류가 발생했습니다');
+          // [12-06 감사2 F4] 이미 처리됨·결과 모름 구분 + 다시 읽기
+          ToastHelper.showError(requestActionErrorMessage(e, action: '요청 승인'));
+          if (requestActionNeedsReload(e)) await _loadRequests();
         }
       }
     }
@@ -707,8 +708,6 @@ class _ScheduleRequestManagementDialogState
         ToastHelper.showSuccess('요청이 거절되었습니다');
         await _loadRequests();
         if (mounted) widget.onChanged();
-      } else if (mounted) {
-        ToastHelper.showError('거절 처리 중 오류가 발생했습니다');
       }
     } catch (e) {
       debugPrint('❌ 거절 실패: $e');
@@ -717,7 +716,8 @@ class _ScheduleRequestManagementDialogState
         if (held != null) {
           ToastHelper.showWarning(held);
         } else {
-          ToastHelper.showError('거절 처리 중 오류가 발생했습니다');
+          ToastHelper.showError(requestActionErrorMessage(e, action: '요청 거절'));
+          if (requestActionNeedsReload(e)) await _loadRequests();
         }
       }
     }

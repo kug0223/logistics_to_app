@@ -298,7 +298,8 @@ void main() {
     expect(src, contains('if (e is SignatureOutcomeUnknown && mounted) {'));
     expect(src, contains('setState(() => _signOutcomeUnknown = true);'));
     expect(src, contains('onPressed: (_agreed && !_isSigning && !_signOutcomeUnknown) ? _sign : null,'));
-    // 문구는 FirebaseFunctionsException.message 경로로 그대로 보인다
-    expect(src, contains('final msg = e is FirebaseFunctionsException'));
+    // 불명확 문구는 SignatureOutcomeUnknown.message 그대로 · 나머지는 공통 거르기(actionErrorMessage)
+    expect(src, contains('final msg = e is SignatureOutcomeUnknown'));
+    expect(src, contains('actionErrorMessage(e, fallback:'));
   });
 }

@@ -135,6 +135,16 @@ async function srvNotifyContractSigned(args: {
   });
 }
 
+/**
+ * [12-06 감사2 P1] 사업주 서명이 끝났는가 — URL(단계 A 호환) 또는 저장 경로(단계 B 이후 정본) 중 하나라도 비어 있지 않으면 true.
+ * @param {FirebaseFirestore.DocumentData} d 계약서 문서
+ * @return {boolean} 서명 근거가 있으면 true
+ */
+function srvHasEmployerSignature(d: FirebaseFirestore.DocumentData): boolean {
+  const ok = (v: unknown) => typeof v === "string" && v.trim().length > 0;
+  return ok(d["employerSignatureUrl"]) || ok(d["employerSignatureStoragePath"]);
+}
+
 export const callableFinalizeWorkerSignature = onCall(
   {region: "asia-northeast3", enforceAppCheck: true},
   async (request) => {
@@ -191,7 +201,8 @@ export const callableFinalizeWorkerSignature = onCall(
       if (preData["workerSignatureUrl"]) {
         throw new HttpsError("failed-precondition", "이미 근무자 서명이 완료된 계약서입니다.");
       }
-      if (!preData["employerSignatureUrl"]) {
+      // [12-06 감사2 P1] 사업주 서명 = URL 또는 저장 경로(단계 C 에서 URL writer 가 멈춰도 서명 완료를 알아본다 · 읽기 쪽 sigAvailable 과 같은 기준).
+      if (!srvHasEmployerSignature(preData)) {
         throw new HttpsError("failed-precondition", "사업주 서명이 완료되지 않은 계약서입니다.");
       }
       // [ARCHIVE-SEQ-FENCE] 닫힌 사업장이면 실근무 ref 를 미리 모은다(트랜잭션 판정 재료).
@@ -297,7 +308,7 @@ export const callableFinalizeWorkerSignature = onCall(
         }
         // [BUG-3] pending_worker 상태가 employer 서명 완료를 묵시적으로 보장하지만,
         // 단일 방어선 — 명시적으로 검증해 향후 상태 전이 변경에도 안전하게 방어
-        if (!data["employerSignatureUrl"]) {
+        if (!srvHasEmployerSignature(data)) {
           throw new HttpsError("failed-precondition", "사업주 서명이 완료되지 않은 계약서입니다.");
         }
 

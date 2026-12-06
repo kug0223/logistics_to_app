@@ -449,6 +449,8 @@ class ScheduleCard extends StatelessWidget {
         AttendanceModel.statusNoShow => Icons.cancel,
         // presentation-ok: J32 승인 예외 — 카드 전용 아이콘만 · 문구·색은 StatusPresentations.ofAttendance
         AttendanceModel.statusAbsent => Icons.event_busy,
+        // presentation-ok: [P2-귀책] 카드 전용 아이콘만 · 문구·색은 근태 표('출근 확인 필요')
+        AttendanceModel.statusNoShowReview => Icons.help_outline,
         _ => null,
       };
 
@@ -512,6 +514,16 @@ class ScheduleCard extends StatelessWidget {
         text: '확정',
         color: AppColors.successDark, bg: AppColors.successBg,
         icon: Icons.check_circle,
+      );
+    }
+
+    // 4-0. [12-06] 확정됐지만 계좌 재확인이 필요해 이체가 막힌 건 — '정산 완료'로 말하지 않는다
+    //   (월 근무 내역·급여 상세와 같은 판정 · WorkerWageStatus 문구 그대로).
+    if (attendance!.isWageConfirmed && attendance!.wageAccountReviewRequired == true) {
+      return _StatusInfo(
+        text: '지급정보 확인 필요',
+        color: AppColors.warningDark, bg: AppColors.warningBg,
+        icon: Icons.account_balance_outlined,
       );
     }
 

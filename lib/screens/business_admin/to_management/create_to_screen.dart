@@ -130,9 +130,13 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
   bool _isRecheckingApproval = false;
 
   /// [FP-03] 계약서 템플릿을 저장할 사업장.
+  // [#1 / Q26 · 12-05] 서버 공고 gate(srvAttendancePolicyBlock)가 요구하는 근태·급여 기준 확인도 본다 — 선택 사업장 문서 값(추가 조회 0).
+  //   예전엔 이 다섯 축만 보고 폼을 열어, 다 입력한 뒤 제출에서 막혔다. 확인을 대신 기록하지 않는다 — 사업장 설정이 owner 다.
+  bool get _policyConfirmed => _selectedBusiness?.isAttendancePolicyConfirmed ?? false;
+
   bool get _allPrerequisitesMet =>
       _businessApproved && _workTypesReady && _contractTemplatesReady &&
-      _hasLicense && _hasSeal;
+      _hasLicense && _hasSeal && _policyConfirmed;
 
   // TO 설정 — 'flex' 단기 / 'contract' 장기
   String _selectedJobType = TOType.flex;
@@ -998,9 +1002,13 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
         } else if (e is FirebaseFunctionsException &&
             e.code == ApiCode.failedPrecondition) {
           // 우리가 아는 코드가 아니다 — 준비 단계를 단정하지 않는다.
-          ToastHelper.showError('공고 등록 조건을 확인해 주세요');
+          // [12-06 감사3 #7] 서버가 보여도 되는 사유(최저임금 미달 등)를 보냈으면 그 문장을 쓴다.
+          ToastHelper.showError(adminActionErrorMessage(e, fallback: '공고 등록 조건을 확인해 주세요'));
+        } else if (e is FirebaseFunctionsException && serverOutcomeUnknownCodes.contains(e.code)) {
+          // [12-06 감사3 #4] 시간 초과·연결 끊김 — 서버가 이미 만들었을 수 있다. 실패라고 단정하면 다시 눌러 같은 공고가 둘 생긴다.
+          ToastHelper.showWarning('등록 결과를 확인하지 못했어요 · 공고 목록에서 등록됐는지 먼저 확인해 주세요');
         } else {
-          ToastHelper.showError('공고 등록에 실패했습니다');
+          ToastHelper.showError(adminActionErrorMessage(e, fallback: '공고 등록에 실패했습니다'));
         }
       }
     } finally {

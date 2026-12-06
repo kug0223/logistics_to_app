@@ -83,7 +83,7 @@ class _SentInvitesSheetState extends State<_SentInvitesSheet> {
     } on FirebaseFunctionsException catch (e) {
       if (!mounted) return;
       setState(() => _cancelingId = null);
-      ToastHelper.showError(e.message ?? '초대 취소에 실패했습니다.');
+      ToastHelper.showError(adminActionErrorMessage(e, fallback: '초대 취소에 실패했습니다.'));
     } catch (e) {
       if (!mounted) return;
       setState(() => _cancelingId = null);
@@ -220,6 +220,7 @@ class _SentInvitesSheetState extends State<_SentInvitesSheet> {
                   final workerName = inv['applicantName'] as String? ?? uid; // CF 저장 필드명 applicantName
                   final expiryLabel = _formatExpiry(inv);
                   final isCanceling = _cancelingId == appId;
+                  final docLine = sentInviteDocumentLine(inv);
 
                   return Container(
                     decoration: CommonWidgets.compactCardDecoration(),
@@ -245,6 +246,16 @@ class _SentInvitesSheetState extends State<_SentInvitesSheet> {
                                   style: ResponsiveHelper.smallStyle(
                                     context,
                                     color: AppColors.warning,
+                                  ),
+                                ),
+                              ],
+                              if (docLine != null) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  docLine,
+                                  style: ResponsiveHelper.smallStyle(
+                                    context,
+                                    color: AppColors.textSecondary,
                                   ),
                                 ),
                               ],

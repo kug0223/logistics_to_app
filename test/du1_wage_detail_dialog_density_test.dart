@@ -352,7 +352,7 @@ void main() {
       log.add('deductionToggle gesture=${rr(dTap)} offset=${pos.pixels.toStringAsFixed(1)}');
       await t.tap(dHeader.first);
       await _settle(t);
-      final item = findVisibleText('소득세·지방세');
+      final item = findVisibleText(w.incomeTaxLabel); // [12-05] 공제 줄 이름은 모델 canonical
       final itemRow = find.ancestor(of: item.first, matching: find.byType(Padding)).first;
       final amountTxt = find.descendant(of: itemRow, matching: find.textContaining('6,600'));
       log.add('deductionDetail label=${t.getRect(item.first)} row=${t.getRect(itemRow)} amount=${t.getRect(amountTxt.first)} rowInBody=${inV(t.getRect(itemRow))} offset=${pos.pixels.toStringAsFixed(1)}');

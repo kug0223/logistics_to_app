@@ -130,7 +130,7 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
       if (res.skipped.isNotEmpty) {
         // 건별 거래에서 급여 권한이 회수된 건(permissionRevoked)은 '급여계좌 확인 필요'로 뭉개지 않고
         //   '권한이 바뀌어 처리하지 않은 n건'으로 따로 말한다. 나머지 사유는 예전처럼 이름만 중복 없이.
-        final lines = refreshSkippedLines(res.skipped, PayrollReadinessReason.labelOf).join('\n');
+        final lines = refreshSkippedLines(res.skipped, PayrollReadinessReason.refreshSkipLabelOf).join('\n');
         await DialogHelper.showAlert(
           context,
           title: '갱신하지 못한 건이 있습니다',
@@ -201,6 +201,13 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
     );
   }
 
+  /// [12-06 감사8 F1] 지급 준비 조회로 받은 근로자별 **현재** 계좌 버전 — 이체 판정(엑셀·카드)이 서버 이체와 같은
+  ///   낡음 판정(stalePaymentSnapshot)을 하게 한다. 조회하지 못한 근로자는 맵에 없다 → '현재 계좌 확인 불가'.
+  Map<String, CurrentAccountVersions> _currentAccountVersions() => {
+        for (final e in _readiness.entries)
+          e.key: (account: e.value.accountVersion, bankbook: e.value.bankbookVersion),
+      };
+
   /// 카드에 표시할 계좌 한 줄 — 출처는 확정 시점 스냅샷이다.
   ///
   /// 스냅샷이 없으면 계좌를 지어내지 않고 **왜 없는지**를 말한다.
@@ -209,6 +216,7 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
     final plan = buildTransferExportPlan(
       records: recs,
       names: const {},
+      currentVersions: _currentAccountVersions(), // [12-06 감사8 F1] 카드 계좌 줄도 엑셀·서버와 같은 판정
       decrypt: EncryptionHelper.decrypt,
       formatDate: FormatHelper.formatDateDot,
     );
@@ -465,6 +473,8 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
     final target = _selectedTransferDate;
     final recs = _allRecords.where((r) {
       if (!r.isPayableForTransfer) return false; // [.6-P1]
+      // [12-06 감사8 F1] 승인된 중간정산이 잡은 근무일은 그 정산 카드로 지급한다 — 미이체 목록·합계에 두 번 세지 않는다(서버 settlementLocked).
+      if (r.activeInterimSettlementId?.isNotEmpty == true) return false;
       // [.81] 월 범위 진입 — 날짜로 거르지 않는다(지급 예정일이 없는 건도 이 달 미이체다).
       if (widget.pendingWholeMonth) return true;
       final due = r.paymentDueDate;
@@ -475,9 +485,11 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
     final map = <String, List<AttendanceModel>>{};
     for (final r in recs) {
       final due = r.paymentDueDate;
-      final duePart = due == null
+      // [12-06 감사8 F10] 묶음 키도 위 필터와 같은 KST 달력일(기기 시간대 성분 X).
+      final dueDay = due == null ? null : FormatHelper.toKstDate(due);
+      final duePart = dueDay == null
           ? 'no_date'
-          : '${due.year}-${due.month.toString().padLeft(2, '0')}-${due.day.toString().padLeft(2, '0')}';
+          : '${dueDay.year}-${dueDay.month.toString().padLeft(2, '0')}-${dueDay.day.toString().padLeft(2, '0')}';
       (map['${r.userId}::$duePart'] ??= []).add(r);
     }
 
@@ -804,6 +816,7 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
         records:    pendingRecs,
         businessId: widget.businessId,
         profiles:   _cachedProfilesFor(pendingRecs),
+        currentVersions: _currentAccountVersions(),
       );
     } catch (e) {
       debugPrint('❌ 이체 목록 준비 실패: $e');
@@ -1068,6 +1081,8 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
     } catch (e) {
       // [impl_58] 예외 문자열을 붙이지 않는다 — 처리와 같은 안내(금액 형식 WAGE_VALUE_INVALID · 계좌 스냅샷 · 서버 문구 · 일반).
       if (mounted) ToastHelper.showError(interimProcessErrorMessage(e));
+      // [12-06 감사8 F4] 결과 모름이면 승인됐을 수 있다 — 잠금·요청 상태를 다시 읽는다.
+      if (mounted && wageActionMayHaveApplied(e)) _refreshAfterMutation(base: true, settlements: true);
     } finally {
       if (mounted) setState(() => _isTransferring = false);
     }
@@ -1101,6 +1116,8 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
     } catch (e) {
       // [AUD-3 M4] 승인 뒤 계좌 변경 등 서버 거절은 다음 할 일('승인 취소' → 계좌 갱신 → 다시 승인)로 말한다 — 예외 문자열 0.
       if (mounted) ToastHelper.showError(interimProcessErrorMessage(e));
+      // [12-06 감사8 F4] 결과 모름이면 이체 처리됐을 수 있다 — 다시 처리하지 않게 상태를 다시 읽는다.
+      if (mounted && wageActionMayHaveApplied(e)) _refreshAfterMutation(base: true, settlements: true);
     } finally {
       if (mounted) setState(() => _isTransferring = false);
     }

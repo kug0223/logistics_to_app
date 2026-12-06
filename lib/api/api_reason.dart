@@ -9,6 +9,8 @@ abstract final class ApiReason {
   // ── 가입·로그인·본인확인·탈퇴(SignupCopy.reasonMessage) ──
   static const String accountBlacklisted = 'ACCOUNT_BLACKLISTED';
   static const String accountDeleted = 'ACCOUNT_DELETED';
+  /// [12-06 감사7 F7-05] 탈퇴 진행 중(tombstone) 계정의 비허용 callable — 서버 공통 진입 판정(common/callable.ts · details.reason).
+  static const String accountDeletionInProgress = 'ACCOUNT_DELETION_IN_PROGRESS';
   static const String accountIncomplete = 'ACCOUNT_INCOMPLETE';
   static const String accountRejected = 'ACCOUNT_REJECTED';
   static const String accountRestricted = 'ACCOUNT_RESTRICTED';
@@ -130,6 +132,12 @@ abstract final class ApiReason {
   static const String wageTotalMismatch = 'WAGE_TOTAL_MISMATCH';
   /// [R6 J19] 급여 정정 산식 불일치 — 실수령 ≠ 세전 − 공제(callableUpdateWageDetail).
   static const String wageNetMismatch = 'WAGE_NET_MISMATCH';
+  /// [12-06] 급여 확정 — 이미 처리된 급여(대기 아님 · 응답을 못 받고 다시 누른 경우)(callableCalculateAndConfirmWage).
+  static const String wageAlreadyProcessed = 'WAGE_ALREADY_PROCESSED';
+  /// [12-06] 지원 — 새 약관 미동의(callableApplyToTO 문구 앞 꼬리표 · 화면은 꼬리표를 떼고 보인다).
+  static const String legalReconsentRequired = 'LEGAL_RECONSENT_REQUIRED';
+  /// [12-06 감사2] 중간정산 요청 — 고른 근무일을 승인된 다른 중간정산이 잡고 있음(callableRequestInterimSettlement · 요청 0).
+  static const String interimAlreadyLocked = 'INTERIM_ALREADY_LOCKED';
 
   /// 앱이 아는 사유 코드 전부.
   static const Set<String> all = {
@@ -138,6 +146,7 @@ abstract final class ApiReason {
     accountIncomplete,
     accountRejected,
     accountRestricted,
+    accountDeletionInProgress,
     addRoleIdentityMismatch,
     applicationMismatch,
     applicationPolicyNotAcknowledged,
@@ -243,6 +252,9 @@ abstract final class ApiReason {
     wageChanged,
     wageTotalMismatch,
     wageNetMismatch,
+    wageAlreadyProcessed,
+    legalReconsentRequired,
+    interimAlreadyLocked,
     wageFieldMissing,
     wageTypeChanged,
     wageValueInvalid,

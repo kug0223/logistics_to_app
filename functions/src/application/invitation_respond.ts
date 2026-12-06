@@ -1,5 +1,6 @@
 // application/invitation_respond.ts — index.ts 에서 기계적으로 옮긴 파일(동작 변경 0 · 2026-12-04 S2-분할 · application/invitation.ts 에서 나눔).
 import {HttpsError} from "firebase-functions/v2/https";
+import {ENDED_OR_EXPIRED_APPLICATION_STATUSES} from "../common/statuses";
 import * as admin from "firebase-admin";
 import {
   ONB_MISSING_TAX_IDENTITY,
@@ -21,9 +22,9 @@ import {
   txReadinessReader,
 } from "./shared";
 import {
-  _hasTimeOverlap,
   srvApplySeatCommitOverlap,
   srvCollectSeatCommitOverlap,
+  srvCommitmentConflictsWith,
   srvInviteRecruitClosureBlock,
   srvIsLongTermInvite,
   srvTerminateWaitingApplicationInTx,
@@ -44,7 +45,6 @@ import {
 } from "../common/tax_identity";
 import {getWorkDetailCount} from "../common/to_counters";
 import {authorizeBusiness, requireAuth} from "../common/guard";
-import {kstDayNum, kstWall} from "../common/kst";
 import {SRV_INVITE_READINESS_WORKER_MESSAGE, srvInviteAcceptConsentPlan} from "./invitation";
 
 // ── callableAcceptTOInvitation ────────────────────────────────────────────────
@@ -142,12 +142,7 @@ export const callableAcceptTOInvitation = onCall(
     const startTime     = (appData.startTime  as string | undefined) ?? "";
     const endTime       = (appData.endTime    as string | undefined) ?? "";
     const workDateTs    = appData.workDate    as admin.firestore.Timestamp | undefined;
-    const workEndDateTs = appData.workEndDate as admin.firestore.Timestamp | undefined;
-    const workDays      = (appData.workDays   as string[] | undefined) ?? [];
-    // [BUG-12 수정] type 필드 우선 — workDays 빈 배열 장기 TO도 정확하게 판별
-    const appType       = (appData.type as string | undefined) ?? "";
-    const isLong        = appType === "long_term" || workDays.length > 0;
-    const weekdayNames  = ["일", "월", "화", "수", "목", "금", "토"];
+    // [12-06] 장기·단기 분류와 날짜 범위는 srvCommitmentConflictsWith 가 문서에서 직접 읽는다.
 
     if (startTime && endTime && workDateTs) {
       const [confirmedSnap, contractSnap] = await Promise.all([
@@ -158,54 +153,13 @@ export const callableAcceptTOInvitation = onCall(
       const confirmedApps: Array<Record<string, unknown>> = [...confirmedSnap.docs, ...contractSnap.docs]
         .map((d) => ({id: d.id, ...(d.data() as Record<string, unknown>)}));
 
-      const workDateDate = workDateTs.toDate();
-      const toDateOnly   = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-
+      // [12-06 같은 유형 점검] 겹침은 좌석 확정 엔진과 같은 술어(srvCommitmentConflictsWith) — KST 날짜 · 장기의 승인된
+      //   휴무·추가근무·퇴사일 반영. 예전 사본은 서버 로컬 달력·workDate~workEndDate 범위만 봐 정상 수락을 막았다.
       for (const app of confirmedApps) {
+        if (!srvCommitmentConflictsWith(appData, app)) continue;
         const appStart = (app["startTime"] as string | undefined) ?? "";
         const appEnd   = (app["endTime"]   as string | undefined) ?? "";
-        if (!_hasTimeOverlap(startTime, endTime, appStart, appEnd)) continue;
-
-        const appWorkDateTs = app["workDate"] as admin.firestore.Timestamp | undefined;
-        if (!appWorkDateTs) continue;
-        const appWorkDate = appWorkDateTs.toDate();
-        const appIsLong   = Array.isArray(app["workDays"]) && (app["workDays"] as string[]).length > 0;
-        const appWorkDays = (app["workDays"] as string[] | undefined) ?? [];
-
-        if (isLong) {
-          const newStart = toDateOnly(workDateDate);
-          const newEnd   = workEndDateTs ? toDateOnly(workEndDateTs.toDate()) : new Date(9999, 11, 31);
-          if (appIsLong) {
-            const appEndTs = app["workEndDate"] as admin.firestore.Timestamp | undefined;
-            const sStart   = toDateOnly(appWorkDate);
-            const sEnd     = toDateOnly(appEndTs?.toDate() ?? new Date(9999, 11, 31));
-            if (newEnd < sStart || newStart > sEnd) continue;
-            const conflictDay = workDays.find((d) => appWorkDays.includes(d));
-            if (!conflictDay) continue;
-            throw new HttpsError("permission-denied", `매주 ${conflictDay}에 ${appStart}~${appEnd} 확정된 근무가 있어 수락할 수 없습니다.`);
-          } else {
-            const sDate = toDateOnly(appWorkDate);
-            if (sDate < newStart || sDate > newEnd) continue;
-            const kst     = kstWall(appWorkDate.getTime());
-            const weekday = weekdayNames[kst.weekday];
-            if (!workDays.includes(weekday)) continue;
-            throw new HttpsError("permission-denied", `${kst.month}/${kst.day}에 ${appStart}~${appEnd} 확정된 근무가 있어 수락할 수 없습니다.`);
-          }
-        } else {
-          const workDateOnly = toDateOnly(workDateDate);
-          if (appIsLong) {
-            const appEndTs = app["workEndDate"] as admin.firestore.Timestamp | undefined;
-            const sStart   = toDateOnly(appWorkDate);
-            const sEnd     = toDateOnly(appEndTs?.toDate() ?? new Date(9999, 11, 31));
-            if (workDateOnly < sStart || workDateOnly > sEnd) continue;
-            const weekday = weekdayNames[kstWall(workDateDate.getTime()).weekday];
-            if (!appWorkDays.includes(weekday)) continue;
-            throw new HttpsError("permission-denied", `이미 ${appStart}~${appEnd}에 확정된 근무가 있습니다.`);
-          } else {
-            if (toDateOnly(appWorkDate).getTime() !== workDateOnly.getTime()) continue;
-            throw new HttpsError("permission-denied", `해당 날짜 ${appStart}~${appEnd}에 이미 확정된 근무가 있습니다.`);
-          }
-        }
+        throw new HttpsError("permission-denied", `이미 ${appStart}~${appEnd}에 확정된 근무가 있어 수락할 수 없습니다.`);
       }
     }
 
@@ -528,8 +482,7 @@ export const callableAcceptTOInvitation = onCall(
         const reassignSrcStatus = (reassignSrcData.status as string | undefined) ?? "";
         if (reassignSrcStatus === "PENDING") {
           reassignSourceActive = true;
-        } else if (!["AUTO_CANCELED", "CANCELED", "REJECTED", "EXPIRED"]
-          .includes(reassignSrcStatus)) {
+        } else if (!ENDED_OR_EXPIRED_APPLICATION_STATUSES.includes(reassignSrcStatus)) {
           // 이미 확정/계약 단계면 이 수락은 그 약속과 충돌한다 — 조용히 접지 않는다.
           throw new HttpsError(
             "failed-precondition", "원 지원이 이미 확정되어 제안을 수락할 수 없습니다.");
@@ -671,18 +624,10 @@ export const callableAcceptTOInvitation = onCall(
           throw new HttpsError("failed-precondition", "근무 일정 겹침을 확인하지 못했습니다. 관리자에게 문의해 주세요.",
             {code: "OVERLAP_CHECK_INCOMPLETE"});
         }
-        const txConflictSnap = {docs: txConflictAll.docs};
-        const txWorkDateMs = txFreshWorkDateTs.toMillis();
-        const txDayNum = kstDayNum(txWorkDateMs);
-        for (const doc of txConflictSnap.docs) {
+        // [12-06] 같은 술어(srvCommitmentConflictsWith) — 예전 사본은 같은 KST 날짜만 봐 장기 요일 겹침을 놓쳤다.
+        for (const doc of txConflictAll.docs) {
           if (doc.id === applicationId) continue;
-          const cData = doc.data();
-          const cStart = (cData.startTime as string | undefined) ?? "";
-          const cEnd   = (cData.endTime   as string | undefined) ?? "";
-          if (!_hasTimeOverlap(txFreshStart, txFreshEnd, cStart, cEnd)) continue;
-          const cWorkDateTs = cData.workDate as admin.firestore.Timestamp | undefined;
-          if (!cWorkDateTs) continue;
-          if (kstDayNum(cWorkDateTs) !== txDayNum) continue;
+          if (!srvCommitmentConflictsWith(freshData, doc.data())) continue;
           throw new HttpsError(
             "failed-precondition",
             `해당 시간대(${txFreshStart}~${txFreshEnd})에 이미 확정된 근무가 있어 수락할 수 없습니다.`

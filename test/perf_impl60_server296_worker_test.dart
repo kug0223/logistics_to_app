@@ -146,8 +146,9 @@ void main() {
 
   group('② · ③ 원문 보조', () {
     test('② 탈퇴 미리보기 경고에 UNSIGNED_CONTRACT 안내(무효 · 사업주 알림) · 구서버 hard 문구 보존', () {
-      final c = _code('lib/screens/common/settings_screen.dart');
-      final w = c.substring(c.indexOf('String warnLabel('), c.indexOf('String? blockNavKey('));
+      // [12-06 감사7 F7-10·11] 문구표 = withdraw_preview 한 벌.
+      final c = _code('lib/utils/withdraw_preview.dart');
+      final w = c.substring(c.indexOf('String withdrawWarningLabel('), c.indexOf('String withdrawBlockLabel('));
       expect(w.contains("'UNSIGNED_CONTRACT' => '서명하지 않은 계약서 \$n건 — 탈퇴하면 무효 처리되고 사업주에게 알려요'"), isTrue);
       expect(c.contains("'UNSIGNED_CONTRACT' => '미서명 계약서 \$n건',"), isTrue, reason: '구서버 hardBlocks 문구');
     });

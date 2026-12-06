@@ -1,3 +1,4 @@
+import '../../utils/server_reject_codes.dart' show adminActionErrorMessage;
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -955,7 +956,7 @@ class _PasswordResetSheetState extends State<_PasswordResetSheet> {
     } on FirebaseFunctionsException catch (e) {
       if (!mounted) return;
       setState(() => _isSendingOtp = false);
-      ToastHelper.showError(e.message ?? '입력한 정보를 확인할 수 없어요.');
+      ToastHelper.showError(adminActionErrorMessage(e, fallback: '입력한 정보를 확인할 수 없어요.'));
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSendingOtp = false);
@@ -991,7 +992,7 @@ class _PasswordResetSheetState extends State<_PasswordResetSheet> {
     } on FirebaseFunctionsException catch (e) {
       if (!mounted) return;
       setState(() => _isVerifyingOtp = false);
-      ToastHelper.showError(e.message ?? '인증번호가 올바르지 않습니다');
+      ToastHelper.showError(adminActionErrorMessage(e, fallback: '인증번호가 올바르지 않습니다'));
     } catch (e) {
       if (!mounted) return;
       setState(() => _isVerifyingOtp = false);

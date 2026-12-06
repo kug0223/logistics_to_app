@@ -170,7 +170,7 @@ void main() {
       expect(apply.contains('srvAssertAttendancePolicyConfirmed('), isFalse);
       // 확인 요구는 확정 writer 에 그대로 있다.
       final confirm = _code(_callable(cfRaw, 'callableConfirmApplication'));
-      expect(confirm.contains('srvApplicationPolicyOwnership(fd, cfmBizSnap.data())'),
+      expect(confirm.contains('srvAssertCommitmentContractReadyInTx(tx, businessId, cfmBizSnap.data(), fd, "확정")') /* [M-3 · 12-05] 공통 관문 */,
           isTrue);
     });
   });
@@ -298,7 +298,7 @@ void main() {
       expect(cf.contains('migrateAttendancePolicy'), isFalse);
       // 확정 시 legacy 채움은 `.3` 계약 그대로 남아 있다(지우지 않았다).
       final confirm = _code(_callable(cfRaw, 'callableConfirmApplication'));
-      expect(confirm.contains('if (fd["attendancePolicySnapshot"] == null) {'),
+      expect(confirm.contains('srvCommitmentPolicySnapshotFields(fd, cfmBizSnap.data())') /* [M-3 · 12-05] 덮지 않음 = 공통 함수 */,
           isTrue);
       // 계산 경로의 legacy 폴백도 그대로다.
       final resolver = _code(_slice(

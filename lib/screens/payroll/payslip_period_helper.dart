@@ -201,7 +201,10 @@ class AggregatedPayslipData {
   final int totalEmploymentInsurance;
   final int totalIncomeTax;
   final int totalRetroactiveDeduction;
-  final int totalInsuranceDeduction; // 총 공제액
+  final int totalInsuranceDeduction; // 총 공제액 = 실제로 뗀 공제 합(이월·한도 넘김 반영 · 세전 − 이 값 = 실수령)
+
+  /// [12-05] 공제 줄(모델 canonical 합 — WageDetailModel.sumDeductionLines). 명세서·화면은 이 목록만 나열한다.
+  final List<WageDeductionLine> deductionLines;
 
   // 실수령액
   final int totalNetWage;
@@ -266,6 +269,7 @@ class AggregatedPayslipData {
     required this.totalIncomeTax,
     required this.totalRetroactiveDeduction,
     required this.totalInsuranceDeduction,
+    this.deductionLines = const [],
     required this.totalNetWage,
     required this.taxDeductionTypeLabel,
     required this.dailyRecords,
@@ -273,6 +277,18 @@ class AggregatedPayslipData {
     this.notPayableDays = 0,
     this.unreadableDays = 0,
   });
+
+  /// [12-06 감사8 F7] 집계 명세서의 지급일 = 전부 이체 완료일 때 마지막 이체일 · 아니면 null.
+  static DateTime? aggregatedTransferDateOf(List<AttendanceModel> records) {
+    if (records.isEmpty) return null;
+    DateTime? last;
+    for (final r in records) {
+      final t = r.transferDate;
+      if (r.wageStatus != AttendanceModel.wageTransferred || t == null) return null; // presentation-ok: 지급일 근거 판정(상태 표시 아님)
+      if (last == null || t.isAfter(last)) last = t;
+    }
+    return last;
+  }
 
   /// AttendanceModel 리스트 → AggregatedPayslipData
   factory AggregatedPayslipData.fromRecords({
@@ -345,7 +361,8 @@ class AggregatedPayslipData {
       totalEmploymentInsurance:sumInt((r) => wd(r).employmentInsuranceDeduction),
       totalIncomeTax:          sumInt((r) => wd(r).incomeTaxDeduction),
       totalRetroactiveDeduction:sumInt((r) => wd(r).retroactiveDeduction),
-      totalInsuranceDeduction: sumInt((r) => wd(r).totalInsuranceDeduction),
+      totalInsuranceDeduction: WageDetailModel.sumCollectedDeduction(valid.map(wd)),
+      deductionLines: WageDetailModel.sumDeductionLines(valid.map(wd)),
       totalNetWage:            sumInt((r) => wd(r).effectiveNetWage),
       // [Q-03 fix] 기간 내 공제 유형이 혼재할 때 first 레코드 라벨만 사용하던 문제 수정.
       // 유의미한(non-none) 라벨 집합을 구해 단일이면 그 라벨, 복수이면 '·' 구분 결합.
@@ -360,7 +377,10 @@ class AggregatedPayslipData {
       // wageDetail 있는 레코드만 일별 상세에 포함 (빈 행 방지)
       dailyRecords: valid.map((r) => DailyRecord.fromAttendance(r)).toList()
         ..sort((a, b) => a.workDate.compareTo(b.workDate)),
-      paymentDate: paymentDate,
+      // [12-06 감사8 F7] 지급일은 실제 이체일에서만 — 모든 건이 이체 완료이고 이체일이 있으면 마지막 이체일.
+      //   하나라도 미이체·이체일 없음이면 null(PDF 가 행을 숨긴다 · 단건 명세서 PAYSLIP-07 과 같은 규칙).
+      //   예전에는 호출자가 넘기지 않아 '지급일: 연.월'(달 이름)을 지급일처럼 찍었다.
+      paymentDate: paymentDate ?? aggregatedTransferDateOf(valid),
       notPayableDays: notPayable,
       unreadableDays: unreadable,
     );
@@ -381,7 +401,7 @@ class AggregatedPayslipData {
     }
   }
 
-  bool get hasDeductions => totalInsuranceDeduction > 0;
+  bool get hasDeductions => deductionLines.isNotEmpty;
 
   /// 메모가 있는 일별 레코드 목록 (특이사항 섹션용)
   List<DailyRecord> get memoRecords =>

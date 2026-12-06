@@ -30,6 +30,7 @@ import '../../../utils/work_detail_helper.dart';
 import '../../../services/tax_deduction_service.dart';
 import '../../../services/insurance_rate_service.dart';
 import '../../../models/core/insurance_rate_model.dart';
+import '../../../models/core/deduction_policy.dart';
 import '../../../theme/app_colors.dart';
 import '../../../widgets/common/app_checkbox.dart';
 import '../../../widgets/common/app_tab_label.dart';
@@ -239,13 +240,13 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
     //   기다리지 않는다(응답이 늦으면 미리보기 전체가 멈춘다) — 다 읽은 뒤 요율이 바뀌었으면 미리보기를 다시 계산한다.
     //   읽기에 실패하면 기존 캐시 그대로 — 서버가 확정 때 다시 계산하고, 확정 결과 대조가 차이를 알린다.
     final rateYear = widget.date.year;
-    final ratesBefore = InsuranceRateService.getRates(rateYear).toMap();
+    final ratesBefore = InsuranceRateService.ratesOrNull(rateYear)?.toMap();
     // 시간 제한을 두지 않는다 — 읽기는 성공하거나 오류로 끝나고, 그때까지는 '확인 중' 이다.
     unawaited(InsuranceRateService.loadRates().then((ok) async {
       if (!mounted) return;
       setState(() => _ratesFresh = ok);
       if (!ok || _isProcessing) return;
-      if (mapEquals(ratesBefore, InsuranceRateService.getRates(rateYear).toMap())) return;
+      if (mapEquals(ratesBefore, InsuranceRateService.ratesOrNull(rateYear)?.toMap())) return;
       await _calculateAllWages();
       if (mounted) setState(() {});
     }));
@@ -336,7 +337,22 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
 
   /// [.60] 보험료율 확인 상태 띠 — 확인 전·실패 때 표시 금액이 확정 금액이 아님을 말한다.
   Widget _buildRatesBanner(BuildContext context) {
-    if (_ratesFresh == true) return const SizedBox.shrink();
+    // [12-05 연도별 기준값] 그 근무 연도의 요율이 없으면 다른 해 값으로 대신 계산하지 않는다 — 공제 있는 급여는
+    //   미리보기가 비고 서버도 확정을 거절한다(INSURANCE_RATES_UNAVAILABLE). 이유를 여기서 먼저 말한다.
+    final missingYear = _ratesFresh == true && InsuranceRateService.ratesOrNull(widget.date.year) == null;
+    if (_ratesFresh == true && !missingYear) return const SizedBox.shrink();
+    if (missingYear) {
+      return Container(
+        width: double.infinity,
+        color: AppColors.warning.withValues(alpha: 0.12),
+        padding: EdgeInsets.symmetric(
+            horizontal: ResponsiveHelper.spacing(context, 16), vertical: ResponsiveHelper.spacing(context, 8)),
+        child: Text(
+          TextLayout.keepWords('${widget.date.year}년 보험료·세율 기준이 아직 등록되지 않았어요 — 공제가 있는 급여는 등록 뒤에 확정할 수 있어요.'),
+          style: ResponsiveHelper.smallStyle(context, color: AppColors.warningDark),
+        ),
+      );
+    }
     final checking = _ratesFresh == null;
     return Container(
       width: double.infinity,
@@ -961,12 +977,13 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
           actions: [_buildConfirmButton(context, '확인', AppColors.brand)],
         );
       }
-    } on FirebaseFunctionsException catch (e) {
-      debugPrint('❌ 일괄 급여 확정 CF 오류 [${e.code}]: ${e.message}');
-      if (mounted) ToastHelper.showError('급여 확정 실패: ${e.message ?? e.code}');
     } catch (e) {
       debugPrint('❌ 일괄 급여 확정 실패: $e');
-      if (mounted) ToastHelper.showError('급여 확정에 실패했습니다');
+      if (wageActionMayHaveApplied(e)) {
+        _hasChanges = true;
+        widget.onConfirmed?.call();
+      }
+      if (mounted) ToastHelper.showError(TextLayout.keepWords(wageActionErrorMessage(e, action: '급여 확정')));
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }

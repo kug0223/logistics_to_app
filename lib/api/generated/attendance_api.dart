@@ -76,7 +76,7 @@ class AttendanceApi {
   Future<Map<String, dynamic>> getStaffingReadiness([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableGetStaffingReadiness, data, timeout: options.timeout);
 
-  /// `callableMigrateNoShowLedger` · 쓰기 · 60초
+  /// `callableMigrateNoShowLedger` · 쓰기 · 540초
   Future<Map<String, dynamic>> migrateNoShowLedger([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableMigrateNoShowLedger, data, timeout: options.timeout);
 

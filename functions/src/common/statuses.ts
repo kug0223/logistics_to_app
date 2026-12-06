@@ -31,7 +31,8 @@ const CONFIRMED_STATUSES = ["CONFIRMED", "CONTRACT_PENDING"];
 // ═══════════════════════════════════════════════════════════
 
 /** attendance.status 중 "근무하지 않았다"는 뜻의 terminal 기록. */
-const ATTENDANCE_NON_WORK_STATUSES = ["absent", "NO_SHOW"];
+//   [P2-귀책 12-05] NO_SHOW_REVIEW(사업주 원인 의심 · 확인 필요)도 근무하지 않은 기록이다(급여 미확정 · 벌점 0).
+const ATTENDANCE_NON_WORK_STATUSES = ["absent", "NO_SHOW", "NO_SHOW_REVIEW"];
 
 /** 정산이 개시된 wageStatus — 이후 일반 확정취소는 허용하지 않는다. */
 const WAGE_SETTLEMENT_STARTED_STATUSES = ["calculated", "confirmed", "transferred"];
@@ -39,6 +40,26 @@ const SRV_UNSIGNED_CONTRACT_STATUSES = ["pending_employer", "pending_worker", "d
 
 /** 검토 대상이 될 수 있는 지원 상태 — 직접 지원과 초대 모두. */
 const APPLICANT_REVIEW_STATUSES = ["PENDING", "INVITED"];
+
+/**
+ * [12-06 핵심 흐름 점검] 관리자 확정·승인(→ CONTRACT_PENDING)으로 들어갈 수 있는 지원 상태 — 허용 목록.
+ *   초대(INVITED)는 근로자 수락(callableAcceptTOInvitation)으로만 확정된다 · 만료(EXPIRED)·종료 상태는 확정 대상이 아니다.
+ *   확정(confirm_application)과 승인 검토(confirm) 두 경로가 같은 목록을 쓴다(금지 목록 방식 금지 — 새 상태가 생겨도 열리지 않는다).
+ */
+const CONFIRMABLE_APPLICATION_STATUSES = ["PENDING"];
+
+/**
+ * [12-06] 확정 두 번째 쓰기(batch2: 이력·종료일·알림 작업) 미완료 표지 — 확정 트랜잭션이 true 로 쓰고 batch2 가 지운다.
+ *   CONTRACT_PENDING 재호출은 이 표지가 있을 때만 batch2 재시도·실패 복구를 한다.
+ *   (표지 없는 CONTRACT_PENDING = 이미 끝난 확정 또는 다른 경로(승인·초대 수락·재배치) → 멱등 성공 · 되돌리기 0)
+ */
+const CONFIRM_FINALIZE_PENDING_FIELD = "confirmFinalizePending";
+
+/**
+ * [12-06 같은 유형 점검] 관리자 지원 거절(callableRejectApplication → REJECTED)이 받는 상태 — 허용 목록.
+ *   초대(INVITED)는 초대 취소 경로가 따로 있다(거절하면 초대 때 올린 대기 카운터가 남았다) · 만료·종료는 거절 대상 아님.
+ */
+const REJECTABLE_APPLICATION_STATUSES = ["PENDING"];
 
 // ═══════════════════════════════════════════════════════════
 // 📋 Review eligibility — canonical contract
@@ -104,6 +125,18 @@ const CONTRACT_ENDED_STATUSES = ["APPROVED", "AUTO_APPROVED"];
  */
 const CONTRACT_BLOCKING_ATTENDANCE_STATUSES = ["NO_SHOW", "absent"];
 
+// [12-06 상태 목록 공통화] 여러 파일에 같은 값으로 적혀 있던 지원 상태 묶음 — 이름 하나로.
+/** 끝난 지원(취소·자동취소·거절) — 같은 자리 재지원 시 재활성화 · 미서명 계약 정리 대상. */
+const ENDED_APPLICATION_STATUSES = ["CANCELED", "AUTO_CANCELED", "REJECTED"];
+/** 끝난 지원 + 만료(초대·제안) — 재배치 원본 비활성 · 제안 대상 문서 재사용 판정. */
+const ENDED_OR_EXPIRED_APPLICATION_STATUSES = [...ENDED_APPLICATION_STATUSES, "EXPIRED"];
+/** applications.status 의 모든 값 — 조회 인자 허용 목록. */
+const ALL_APPLICATION_STATUSES = [
+  "PENDING", "CONTRACT_PENDING", "CONFIRMED", "REJECTED", "CANCELED", "AUTO_CANCELED", "INVITED", "EXPIRED",
+];
+/** 퇴사(resignStatus)·계약 해지(terminationStatus) 요청 상태의 모든 값 — 조회 인자 허용 목록. */
+const RESIGN_REQUEST_STATUSES = ["PENDING", "APPROVED", "REJECTED", "AUTO_APPROVED"];
+
 // 같은 도메인·다른 도메인의 분리 파일이 쓰는 선언(index.ts 재수출 대상 아님).
 export {
   CONFIRMED_STATUSES,
@@ -111,9 +144,16 @@ export {
   WAGE_SETTLEMENT_STARTED_STATUSES,
   SRV_UNSIGNED_CONTRACT_STATUSES,
   APPLICANT_REVIEW_STATUSES,
+  CONFIRMABLE_APPLICATION_STATUSES,
+  CONFIRM_FINALIZE_PENDING_FIELD,
+  REJECTABLE_APPLICATION_STATUSES,
   ACTUAL_WORK_STATUSES,
   FINALIZED_WAGE_STATUSES,
   CONTRACT_SEAT_STATUSES,
   CONTRACT_ENDED_STATUSES,
   CONTRACT_BLOCKING_ATTENDANCE_STATUSES,
+  ENDED_APPLICATION_STATUSES,
+  ENDED_OR_EXPIRED_APPLICATION_STATUSES,
+  ALL_APPLICATION_STATUSES,
+  RESIGN_REQUEST_STATUSES,
 };

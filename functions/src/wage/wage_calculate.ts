@@ -16,8 +16,15 @@ import {
 import type {NsLedgerEntry} from "../common/noshow";
 import {_sendReviewRequestNotification, srvPersistNotificationWithId} from "../common/notify";
 import {srvAssertPayScheduleValid} from "../common/payroll";
-import {srvMinutesBetween, srvNoShowDayKey, srvParseTime, srvWorkDateParts, parseKstMonthKey, parseKstDayKey} from "../common/kst";
+import {srvMinutesBetween, srvNoShowDayKey, srvParseTime, srvWorkDateParts, parseKstMonthKey, parseKstDayKey, kstMonthRangeMs} from "../common/kst";
+import {
+  SRV_CARRY_DELTA_FIELD,
+  srvApplyCarryAndCap,
+  srvDailyDeductionCap,
+  srvFourInsuranceAppliesThisMonth,
+} from "./deduction_carry";
 import {requireAuth} from "../common/guard";
+import {srvAssertBreakBreakdown, srvAssertBreakWithinPresence} from "./break_validation";
 import {
   srvWageCallerAuthorization,
   srvResolvePromisedPaySchedule,
@@ -344,9 +351,23 @@ const SRV_INSURANCE_RATES_BY_YEAR: Record<number, SrvInsuranceRates> = {
     employmentInsuranceRate: 0.9, dailyWageExemption: 150000, dailyWorkerTaxRate: 2.7,
     localIncomeTaxRate: 10.0, businessIncomeRate: 3.0, businessIncomeLocalRate: 0.3,
   },
-  // [특이사항] 2026년 보험료율 미확정 — 정부고시 후 실제 값으로 교체 필요 (현재 2025년 값 임시 사용)
+  // [12-05 급여·세금 전수] 2026 고시값 — 국민연금 9.5%(근로자 4.75%) · 건강보험 7.19%(근로자 3.595%)
+  //   · 장기요양 = 건강보험료 × 13.14%(소득 대비 0.9448%) · 고용보험 근로자 0.9%(동결).
+  //   이전에는 '미확정 · 2025년 값 임시'로 남아 있었고 DEV settings/wage_config 에 insuranceRates 가 없어
+  //   2026 확정 급여가 2025 요율로 공제됐다(앱 미리보기 = 2026 요율과 불일치).
+  //   앱 표(lib/models/core/insurance_rate_model.dart)와 연도별 동일 — test/insurance_rate_parity_guard_test.dart.
   2026: {
-    nationalPensionRate: 4.5, healthInsuranceRate: 3.545, ltcInsuranceRate: 12.95,
+    nationalPensionRate: 4.75, healthInsuranceRate: 3.595, ltcInsuranceRate: 13.14,
+    employmentInsuranceRate: 0.9, dailyWageExemption: 150000, dailyWorkerTaxRate: 2.7,
+    localIncomeTaxRate: 10.0, businessIncomeRate: 3.0, businessIncomeLocalRate: 0.3,
+  },
+  // [12-06 대표 지시] 2027 고시값 — 국민연금 10%(근로자 5.0% · 2025 개정 국민연금법 매년 +0.5%p)
+  //   · 건강보험 7.19% 동결(근로자 3.595% · 2026-09-08 제15차 건강보험정책심의위원회)
+  //   · 장기요양 = 건강보험료 × 13.90%(소득 대비 0.9994% · 2026-10-30 제5차 장기요양위원회 · 보건복지부 보도자료)
+  //   · 고용보험 근로자 0.9% — 실업급여 1.8%→2.0%(근로자 1.0%) 안은 시행령 공포 전이라 반영하지 않음(공포되면 이 값과 앱 표를 함께 바꾼다)
+  //   · 일용 비과세 1일 15만 원(소득세법 제47조 ②) · 세율 2.7%(6% × 45%) 변경 없음.
+  2027: {
+    nationalPensionRate: 5.0, healthInsuranceRate: 3.595, ltcInsuranceRate: 13.90,
     employmentInsuranceRate: 0.9, dailyWageExemption: 150000, dailyWorkerTaxRate: 2.7,
     localIncomeTaxRate: 10.0, businessIncomeRate: 3.0, businessIncomeLocalRate: 0.3,
   },
@@ -375,22 +396,90 @@ function srvNightMinutes(start: string, end: string): number {
   return ov(0, 360) + ov(1320, 1440) + ov(1440, 1800);
 }
 
-function srvGetRates(year: number, fs: Record<number, Partial<SrvInsuranceRates>>): SrvInsuranceRates {
-  const latestYear = Math.max(...Object.keys(SRV_INSURANCE_RATES_BY_YEAR).map(Number));
-  const base = SRV_INSURANCE_RATES_BY_YEAR[year] ?? SRV_INSURANCE_RATES_BY_YEAR[latestYear];
+// [12-05 연도별 기준값 · 공용 장치 하나] 그 근무 연도(KST)의 요율만 쓴다 — 설정(settings/wage_config.insuranceRates[연도])
+//   > 내장 표[연도]. 둘 다 없거나 설정 값이 숫자가 아니면(내장으로 채울 수도 없으면) null.
+//   이전: 없는 연도는 **가장 최근 연도 표로 조용히** 계산했다(2026 이 2025 값으로 확정된 원인과 같은 꼴 · 2027 1월도 그랬을 것).
+const SRV_RATE_KEYS: Array<keyof SrvInsuranceRates> = [
+  "nationalPensionRate", "healthInsuranceRate", "ltcInsuranceRate", "employmentInsuranceRate",
+  "dailyWageExemption", "dailyWorkerTaxRate", "localIncomeTaxRate", "businessIncomeRate", "businessIncomeLocalRate",
+];
+function srvGetRates(year: number, fs: Record<number, Partial<SrvInsuranceRates>>): SrvInsuranceRates | null {
+  const base = SRV_INSURANCE_RATES_BY_YEAR[year];
   const raw = fs[year];
-  if (!raw) return base;
-  return {
-    nationalPensionRate: raw.nationalPensionRate ?? base.nationalPensionRate,
-    healthInsuranceRate: raw.healthInsuranceRate ?? base.healthInsuranceRate,
-    ltcInsuranceRate: raw.ltcInsuranceRate ?? base.ltcInsuranceRate,
-    employmentInsuranceRate: raw.employmentInsuranceRate ?? base.employmentInsuranceRate,
-    dailyWageExemption: raw.dailyWageExemption ?? base.dailyWageExemption,
-    dailyWorkerTaxRate: raw.dailyWorkerTaxRate ?? base.dailyWorkerTaxRate,
-    localIncomeTaxRate: raw.localIncomeTaxRate ?? base.localIncomeTaxRate,
-    businessIncomeRate: raw.businessIncomeRate ?? base.businessIncomeRate,
-    businessIncomeLocalRate: raw.businessIncomeLocalRate ?? base.businessIncomeLocalRate,
-  };
+  if (!raw) return base ?? null;
+  const out: Partial<SrvInsuranceRates> = {};
+  for (const k of SRV_RATE_KEYS) {
+    const v = (raw as Record<string, unknown>)[k];
+    if (typeof v === "number" && Number.isFinite(v) && v >= 0) out[k] = v;
+    else if (base) out[k] = base[k];
+    else return null;
+  }
+  return out as SrvInsuranceRates;
+}
+function srvRatesFromCfg(year: number, cfg: FirebaseFirestore.DocumentData): SrvInsuranceRates | null {
+  const fsRates: Record<number, Partial<SrvInsuranceRates>> = {};
+  if (cfg && cfg.insuranceRates && typeof cfg.insuranceRates === "object") {
+    for (const [k, v] of Object.entries(cfg.insuranceRates as Record<string, unknown>)) {
+      const yr = parseInt(k, 10);
+      if (!isNaN(yr) && v && typeof v === "object") fsRates[yr] = v as Partial<SrvInsuranceRates>;
+    }
+  }
+  return srvGetRates(year, fsRates);
+}
+
+// 9일차 이후(daily_auto_8): 4대보험 + 일용근로소득세 — 계산 확정 · 정정 검증이 같이 쓴다.
+function srvApplyDay9Plus(base: SrvWageResult, r: SrvInsuranceRates): SrvWageResult {
+  const four = srvApplyFourInsurance(base, r, "daily_auto_8");
+  const g = Math.max(0, base.totalAmount);
+  const t = Math.max(0, g - r.dailyWageExemption);
+  const inc = t > 0 ? Math.round(t * r.dailyWorkerTaxRate / 100) : 0;
+  const loc = inc > 0 ? Math.round(inc * r.localIncomeTaxRate / 100) : 0;
+  return {...four, incomeTaxDeduction: inc + loc, netWage: four.netWage - inc - loc};
+}
+
+const SRV_DEDUCTION_FIELDS = ["nationalPensionDeduction", "healthInsuranceDeduction", "ltcInsuranceDeduction",
+  "employmentInsuranceDeduction", "incomeTaxDeduction", "retroactiveDeduction"] as const;
+
+/**
+ * [12-05 급여·세금 전수] 정정(callableUpdateWageDetail) 때 공제 6항목의 **서버 기대값**.
+ *   이전: 정정 경로는 앱이 보낸 공제액을 '세전 − 공제 = 실수령' 산수로만 봤다 — 요율이 틀리거나 0 이어도 저장됐다.
+ *   앱 TaxDeductionService.recomputeForAdjustment 와 같은 규칙:
+ *   · 세전이 그대로면 저장된 공제 그대로
+ *   · 공제 방식은 저장값(바꾸지 않는다) · 그 근무 연도 요율 · daily_auto_8 은 저장 공제에서 순번(8일차=소급 있음 · 9일차+=연금/건강 있음)을 읽는다
+ *   요율이 없으면 null(호출부가 INSURANCE_RATES_UNAVAILABLE 로 거절).
+ */
+function srvExpectedAdjustmentDeductions(
+  stored: Record<string, unknown>, newTotal: number, r: SrvInsuranceRates | null,
+): Record<string, number> | "RATES_MISSING" {
+  const n = (k: string) => (typeof stored[k] === "number" ? stored[k] as number : 0);
+  const keep = () => Object.fromEntries(SRV_DEDUCTION_FIELDS.map((k) => [k, n(k)]));
+  if (newTotal === n("totalAmount")) return keep();
+  const type = typeof stored.taxDeductionType === "string" ? stored.taxDeductionType as string : "none";
+  const zero = Object.fromEntries(SRV_DEDUCTION_FIELDS.map((k) => [k, 0])) as Record<string, number>;
+  if (!["freelancer_3_3", "daily_worker", "daily_auto_8", "four_insurance_fixed"].includes(type)) return zero;
+  if (r === null) return "RATES_MISSING";
+  const base = {totalAmount: newTotal} as SrvWageResult;
+  let res: SrvWageResult;
+  if (type === "daily_auto_8") {
+    const day8 = n("retroactiveDeduction") > 0;
+    const day9 = !day8 && (n("nationalPensionDeduction") > 0 || n("healthInsuranceDeduction") > 0 || n("ltcInsuranceDeduction") > 0);
+    if (!day8 && !day9) res = srvApplyEmpIncomeTax(base, r);
+    else {
+      res = srvApplyDay9Plus(base, r);
+      if (day8) res = {...res, retroactiveDeduction: n("retroactiveDeduction")};
+    }
+  } else {
+    res = srvApplyDeduction(base, type, r);
+  }
+  const out = {...zero};
+  for (const k of SRV_DEDUCTION_FIELDS) out[k] = typeof res[k] === "number" ? res[k] as number : 0;
+  return out;
+}
+
+function srvInsuranceRatesUnavailableError(year: number): HttpsError {
+  return new HttpsError("failed-precondition",
+    `${year}년 보험료·세율 기준이 등록되지 않아 급여를 확정하지 않았습니다. 관리자에게 문의해 주세요.`,
+    {code: "INSURANCE_RATES_UNAVAILABLE", year});
 }
 
 function srvWageCalculate(p: {
@@ -599,7 +688,7 @@ function srvApplyDay8Retroactive(base: SrvWageResult, prevGross: number, r: SrvI
 // 두 함수가 동일한 3회 tx.get을 실행하여 8일차에 6회 중복 → 3회로 절감
 async function srvGetMonthlyStatsTx(
   tx: FirebaseFirestore.Transaction, userId: string, biz: string, ym: string, excl: string
-): Promise<{workDays: number; prevGrossTotal: number}> {
+): Promise<{workDays: number; prevGrossTotal: number; workedOnDay1: boolean}> {
   const base = db.collection("attendance")
     .where("userId", "==", userId).where("businessId", "==", biz).where("yearMonth", "==", ym);
   const snaps = await Promise.all(
@@ -607,6 +696,7 @@ async function srvGetMonthlyStatsTx(
   );
   const dates = new Set<string>();
   let total = 0;
+  let workedOnDay1 = false;
   for (const snap of snaps) {
     for (const doc of snap.docs) {
       if (doc.id === excl) continue;
@@ -614,11 +704,13 @@ async function srvGetMonthlyStatsTx(
       const ts = data.workDate;
       // srv-common-ok: UTC 달력 키로 서로 다른 근무일 수를 센다(옛 식 그대로 — KST 키로 바꾸면 자정 아닌 시각에서 수가 달라질 수 있다)
       if (ts && ts.toDate) dates.add((ts.toDate() as Date).toISOString().substring(0, 10));
+      // [12-05 첫 달 규칙] 당월 1일 근무 여부는 KST 날짜로 본다.
+      if (ts && ts.toDate && srvWorkDateParts(ts).date.endsWith("-01")) workedOnDay1 = true;
       const wd = data.wageDetail;
       if (wd && typeof wd.totalAmount === "number") total += wd.totalAmount;
     }
   }
-  return {workDays: dates.size, prevGrossTotal: total};
+  return {workDays: dates.size, prevGrossTotal: total, workedOnDay1};
 }
 
 // ── callableCalculateAndConfirmWage ──────────────────────────
@@ -758,30 +850,14 @@ export const callableCalculateAndConfirmWage = onCall(
       }
     }
     if (typeof d.breakMinutes === "number" && (d.breakMinutes < 0 || d.breakMinutes > 1440)) {
-      throw new HttpsError("invalid-argument", "breakMinutes는 0 이상 1440 이하여야 합니다.");
+      throw new HttpsError("invalid-argument", "휴게시간은 0분 이상 24시간 이하로 입력해 주세요", {code: "BREAK_BREAKDOWN_INVALID", field: "breakMinutes"});
     }
     if (typeof d.scheduledBreakMinutes === "number" && (d.scheduledBreakMinutes < 0 || d.scheduledBreakMinutes > 1440)) {
-      throw new HttpsError("invalid-argument", "scheduledBreakMinutes는 0 이상 1440 이하여야 합니다.");
+      throw new HttpsError("invalid-argument", "예정 휴게시간은 0분 이상 24시간 이하로 입력해 주세요", {code: "BREAK_BREAKDOWN_INVALID", field: "scheduledBreakMinutes"});
     }
-    // [Phase 3.1] break 상세 필드 검증 (신규 클라이언트)
+    // [Phase 3.1] break 상세 필드 검증 — [12-06] 급여 수정과 같은 공용 검사(break_validation.ts)
     const hasBreakBreakdown = d.appliedScheduledBreakMinutes !== undefined || d.additionalBreakMinutes !== undefined;
-    if (hasBreakBreakdown) {
-      const applied = typeof d.appliedScheduledBreakMinutes === "number" ? d.appliedScheduledBreakMinutes : -1;
-      const additional = typeof d.additionalBreakMinutes === "number" ? d.additionalBreakMinutes : -1;
-      const schedBreakForCheck = typeof d.scheduledBreakMinutes === "number" ? d.scheduledBreakMinutes : (typeof d.breakMinutes === "number" ? d.breakMinutes : 0);
-      if (applied < 0) throw new HttpsError("invalid-argument", "appliedScheduledBreakMinutes는 0 이상이어야 합니다.");
-      if (additional < 0) throw new HttpsError("invalid-argument", "additionalBreakMinutes는 0 이상이어야 합니다.");
-      if (applied > schedBreakForCheck) {
-        throw new HttpsError("invalid-argument",
-          `appliedScheduledBreakMinutes(${applied})는 scheduledBreakMinutes(${schedBreakForCheck}) 이하여야 합니다.`);
-      }
-      const expectedTotal = applied + additional;
-      const actualTotal = typeof d.breakMinutes === "number" ? d.breakMinutes : 0;
-      if (expectedTotal !== actualTotal) {
-        throw new HttpsError("invalid-argument",
-          `breakMinutes(${actualTotal}) = appliedScheduledBreakMinutes(${applied}) + additionalBreakMinutes(${additional}) 합계가 일치하지 않습니다.`);
-      }
-    }
+    srvAssertBreakBreakdown(d as unknown as Record<string, unknown>);
 
     // 1+2+3. attendance · 호출자 권한 · wage_config 병렬 조회 (서로 독립)
     const attRef2 = db.collection("attendance").doc(d.attendanceId);
@@ -895,25 +971,11 @@ export const callableCalculateAndConfirmWage = onCall(
     const wageAuth = await wageAuthP;
     if (!wageAuth.authorized) throw wageAuth.error;
     const cfg = cfgSnap.data() ?? {};
-    const fsMinWages: Record<number, number> = {};
-    if (cfg.minimumWages && typeof cfg.minimumWages === "object") {
-      for (const [k, v] of Object.entries(cfg.minimumWages as Record<string, unknown>)) {
-        const yr = parseInt(k, 10);
-        if (!isNaN(yr) && typeof v === "number") fsMinWages[yr] = v;
-      }
-    }
-    const fsRates: Record<number, Partial<SrvInsuranceRates>> = {};
-    if (cfg.insuranceRates && typeof cfg.insuranceRates === "object") {
-      for (const [k, v] of Object.entries(cfg.insuranceRates as Record<string, unknown>)) {
-        const yr = parseInt(k, 10);
-        if (!isNaN(yr) && v && typeof v === "object") fsRates[yr] = v as Partial<SrvInsuranceRates>;
-      }
-    }
 
     // 4. 계산
     // [.6-P3] 최저임금 연도는 근태의 KST 연도다 — 연말 경계에서 갈린다.
     const workYear2 = canon.year;
-    const minimumWage2 = srvGetMinimumWage(workYear2, fsMinWages);
+    const minimumWage2 = srvGetMinimumWage(workYear2, cfg);
     // [WAG-02] 시급제: baseWage가 해당 연도 법적 최저임금 미만이면 차단
     if (promised.wageType === "hourly" && minimumWage2 > 0 && effectiveBaseWage < minimumWage2) {
       throw new HttpsError("invalid-argument",
@@ -935,7 +997,10 @@ export const callableCalculateAndConfirmWage = onCall(
         }
       }
     }
-    const rates2 = srvGetRates(workYear2, fsRates);
+    // 공제 없음(none)은 요율을 쓰지 않는다 — 그 연도 표가 없어도 막지 않는다.
+    const rates2OrNull = srvRatesFromCfg(workYear2, cfg);
+    if (rates2OrNull === null && promised.taxDeductionType !== "none") throw srvInsuranceRatesUnavailableError(workYear2);
+    const rates2: SrvInsuranceRates = rates2OrNull ?? SRV_INSURANCE_RATES_BY_YEAR[2026];
     // 실제 휴게(breakMins)는 관리자가 관측한 사실이라 그대로 둔다.
     // 소정 휴게(schedBreakMins)는 **약속**이라 서버가 정한다.
     const breakMins = typeof d.breakMinutes === "number" ? d.breakMinutes : 0;
@@ -946,10 +1011,7 @@ export const callableCalculateAndConfirmWage = onCall(
       const [bh, bm] = d.actualEnd.split(":").map(Number);
       let actualPresence = (bh * 60 + bm) - (ah * 60 + am);
       if (actualPresence < 0) actualPresence += 1440;
-      if (breakMins > actualPresence) {
-        throw new HttpsError("invalid-argument",
-          `breakMinutes(${breakMins})가 실제 근무 체류시간(${actualPresence}분)을 초과합니다.`);
-      }
+      srvAssertBreakWithinPresence(breakMins, actualPresence); // [12-06] 공용 검사
     }
 
     const base2 = srvWageCalculate({
@@ -974,33 +1036,50 @@ export const callableCalculateAndConfirmWage = onCall(
     await db.runTransaction(async (tx) => {
       const latestSnap = await tx.get(attRef2);
       const cur = (latestSnap.data()?.wageStatus as string) ?? "pending";
-      if (cur !== "pending") throw new HttpsError("failed-precondition", `이미 처리된 급여입니다 (${cur})`);
+      if (cur !== "pending") throw new HttpsError("failed-precondition", "이미 처리된 급여입니다.", {code: "WAGE_ALREADY_PROCESSED", wageStatus: cur}); // [12-06] 재시도·중복 확정은 사유 코드로 앱이 구분
 
       // [M-4] daily_auto_8: prevDays/prevGross를 트랜잭션 내부에서 조회 — 동시 확정 경쟁 차단
       // [PERF-H4] srvGetMonthlyStatsTx 한 번 호출로 workDays+prevGrossTotal 동시 계산 (6→3회 tx.get)
+      // [12-05 일용 8일 규칙] 첫 달 규칙 · 하루 상한 · 이월 — 명세 WAGE_D8_carry_spec_2026-12-05.md
+      let carry: ReturnType<typeof srvApplyCarryAndCap> | null = null;
+      let firstMonthExempt = false;
       if (promised.taxDeductionType === "daily_auto_8") {
         // [.6-P3] 월 공제 모집단은 근태가 속한 달이다.
-        const {workDays: prevDays, prevGrossTotal: prevGross} =
+        const {workDays: prevDays, prevGrossTotal: prevGross, workedOnDay1} =
           await srvGetMonthlyStatsTx(
             tx, userId2, businessId2, canon.yearMonth, d.attendanceId);
-        if (prevDays + 1 === 8) {
+        const monthStartMs = kstMonthRangeMs(canon.year, canon.month).startMs;
+        const priorSnap = await tx.get(db.collection("attendance")
+          .where("businessId", "==", businessId2).where("userId", "==", userId2)
+          .where("wageStatus", "in", ["calculated", "confirmed", "transferred"])
+          .where("workDate", "<", admin.firestore.Timestamp.fromMillis(monthStartMs)).limit(1));
+        const carrySnap = await tx.get(db.collection("attendance")
+          .where("userId", "==", userId2).where("businessId", "==", businessId2)
+          .where(SRV_CARRY_DELTA_FIELD, "!=", 0));
+        const applies = srvFourInsuranceAppliesThisMonth(
+          !priorSnap.empty, workedOnDay1 || canon.date.endsWith("-01"));
+        firstMonthExempt = !applies && prevDays + 1 >= 8;
+        if (!applies) {
+          wageResult2 = srvApplyEmpIncomeTax(base2, rates2);
+        } else if (prevDays + 1 === 8) {
           wageResult2 = srvApplyDay8Retroactive(base2, prevGross, rates2);
         } else if (prevDays + 1 > 8) {
           // 9일차 이후: 4대보험 + 일용근로소득세 계속 공제
           // srvApplyFourInsurance는 소득세 미포함 → 별도 계산 후 합산
-          const fourIns9 = srvApplyFourInsurance(base2, rates2, "daily_auto_8");
-          const g9 = Math.max(0, base2.totalAmount);
-          const tx9 = Math.max(0, g9 - rates2.dailyWageExemption);
-          const inc9 = tx9 > 0 ? Math.round(tx9 * rates2.dailyWorkerTaxRate / 100) : 0;
-          const loc9 = inc9 > 0 ? Math.round(inc9 * rates2.localIncomeTaxRate / 100) : 0;
-          wageResult2 = {
-            ...fourIns9,
-            incomeTaxDeduction: inc9 + loc9,
-            netWage: fourIns9.netWage - inc9 - loc9,
-          };
+          wageResult2 = srvApplyDay9Plus(base2, rates2);
         } else {
           wageResult2 = srvApplyEmpIncomeTax(base2, rates2);
         }
+        let carryIn = 0;
+        for (const doc of carrySnap.docs) {
+          if (doc.id === d.attendanceId) continue;
+          const v = doc.get(SRV_CARRY_DELTA_FIELD);
+          if (typeof v === "number" && Number.isFinite(v)) carryIn += v;
+        }
+        const g = Math.max(0, wageResult2.totalAmount);
+        const statutory = g - wageResult2.netWage;
+        carry = srvApplyCarryAndCap(g, statutory, carryIn, srvDailyDeductionCap(cfg));
+        wageResult2 = {...wageResult2, netWage: carry.net};
       }
       effectiveNetWage2 = Math.max(0, wageResult2.netWage);
 
@@ -1047,10 +1126,18 @@ export const callableCalculateAndConfirmWage = onCall(
       // Phase 6: canonical extra-work breakdown
       wd.contractExcessMinutes = wageResult2.contractExcessMinutes;
       wd.premiumOvertimeMinutes = wageResult2.premiumOvertimeMinutes;
+      if (carry) {
+        wd.dailyDeductionCap = srvDailyDeductionCap(cfg);
+        if (carry.carriedIn !== 0) wd.carriedInDeduction = carry.carriedIn;
+        if (carry.deferred !== 0) wd.deferredDeduction = carry.deferred;
+      }
+      if (firstMonthExempt) wd.firstMonthExempt = true;
+      const carryDelta = carry ? carry.deferred - carry.carriedIn : 0;
 
       tx.update(attRef2, {
         wageStatus: "calculated",
         finalWage: effectiveNetWage2,
+        [SRV_CARRY_DELTA_FIELD]: carryDelta !== 0 ? carryDelta : admin.firestore.FieldValue.delete(),
         wageDetail: wd,
         yearMonth: canon.yearMonth, // [.6-P3] 근태에서 파생
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -1085,3 +1172,6 @@ export const callableCalculateAndConfirmWage = onCall(
     };
   },
 );
+
+// 정정 검증(wage_finalize)이 같은 규칙·같은 요율 출처를 쓰도록 내보낸다.
+export {srvApplyDeduction, srvApplyDay9Plus, srvApplyDay8Retroactive, srvRatesFromCfg, srvExpectedAdjustmentDeductions, srvInsuranceRatesUnavailableError, SRV_DEDUCTION_FIELDS, SRV_INSURANCE_RATES_BY_YEAR};

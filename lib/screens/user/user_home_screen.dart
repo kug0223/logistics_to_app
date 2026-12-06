@@ -36,6 +36,7 @@ import '../../utils/dialog_helper.dart';
 import '../../utils/toast_helper.dart';
 import '../../utils/tour_helper.dart';
 import '../../widgets/auth/account_status_banner.dart';
+import '../../widgets/home/restriction_notice_card.dart';
 import '../../widgets/common/legal_task_card.dart';
 import '../../widgets/common/business_selector_sheet.dart';
 import '../../widgets/common/notification_badge.dart';

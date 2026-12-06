@@ -877,7 +877,7 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
           await _reloadAfterAmbiguousConfirm();
         } else {
           // 겹침 확인 미완료(OVERLAP_CHECK_INCOMPLETE · 확정 0)는 다시 시도하라고 말한다.
-          ToastHelper.showError(overlapCheckIncompleteMessageOf(e) ?? e.message ?? '확정 처리 중 오류가 발생했습니다');
+          ToastHelper.showError(overlapCheckIncompleteMessageOf(e) ?? adminActionErrorMessage(e, fallback: '확정하지 못했어요 · 목록을 새로 고친 뒤 다시 시도해 주세요'));
         }
       }
     } catch (e) {

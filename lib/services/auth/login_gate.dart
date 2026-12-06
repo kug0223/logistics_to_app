@@ -17,8 +17,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../models/core/user_model.dart';
-import '../../time/time.dart';
 import '../auth_service.dart';
+import 'restriction_policy.dart';
 
 enum LoginGateKind {
   /// 로그인해도 된다.
@@ -34,7 +34,7 @@ enum LoginGateKind {
   /// 가입 거절.
   rejected,
 
-  /// 기간 이용 제한 중.
+  /// 기한 없는 이용 제한(계정 정지). [P-제한A] 유한 제한은 ok(로그인 허용).
   restricted,
 
   /// 탈퇴 진행 중 — 막지 않고 삭제 재개로 보낸다.
@@ -103,8 +103,9 @@ class LoginGate {
             : '가입이 거절되었습니다.\n고객센터에 문의해주세요.',
       );
     }
+    // [P-제한A · 판정302 §2-1] 유한 제한은 로그인 허용(새 근무 약속만 서버가 거절) — 기한 없는 제한만 막는다.
     if (restrictedUntil != null) {
-      if (restrictedUntil.isAfter(now ?? AppClock.now())) {
+      if (RestrictionPolicy.blocksLogin(restrictedUntil, restrictionSource, now: now)) {
         return LoginGateVerdict(
           LoginGateKind.restricted,
           AuthService.restrictionLoginMessage(restrictedUntil, restrictionSource),

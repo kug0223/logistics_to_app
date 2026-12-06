@@ -39,6 +39,7 @@ import '../../../utils/format_helper.dart';
 import '../../../utils/posting_presentation_mode.dart';
 import '../../../utils/posting_partial_revoke.dart';
 // [ISG2] 초대 수락 마감 식은 모델 쪽 canonical 함수 하나를 쓴다.
+import '../invite_state_label.dart' show sentInviteDocumentLine;
 import '../../../models/core/application_model.dart'
     show effectiveInviteDeadlineOf;
 
@@ -302,13 +303,9 @@ class _TOGroupCardState extends State<TOGroupCard> {
   // [4I.1] CF 에러 → 사용자 메시지 변환 헬퍼
   // FirebaseFunctionsException의 message(서버 반환 문자열)를 우선 사용.
   // 서버 메시지가 없으면 fallback 사용.
-  String _cfErrorMessage(Object error, {required String fallback}) {
-    if (error is FirebaseFunctionsException) {
-      final msg = error.message;
-      if (msg != null && msg.isNotEmpty) return msg;
-    }
-    return fallback;
-  }
+  // [12-06 감사3 #6] 공고 목록 창(to_list_dialogs)과 같은 규칙 — 한도 거절은 안내 문장 · 보여도 되는 서버 문장만 그대로.
+  String _cfErrorMessage(Object error, {required String fallback}) =>
+      postingLimitMessageOf(error) ?? adminActionErrorMessage(error, fallback: fallback);
 
   /// 날짜 종료가 (일부라도) 반영된 뒤 목록·Home 인력 현황을 새로 읽는다 — 성공 경로와 같은 신호.
   void _refreshAfterClose(String toId) {

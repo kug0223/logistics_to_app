@@ -205,7 +205,10 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
                 title: widget.outstandingDueByToday
                     ? '오늘까지 지급할 미이체 급여가 없습니다'
                     : '미이체 급여가 없습니다',
-                subtitle: '확정된 미이체 건이 없거나 모두 처리되었습니다',
+                subtitle: '확정된 미이체 건이 없거나 모두 처리되었습니다\n$kPayrollEmptyConfirmHint',
+                action: payrollOpenUnclosedQueueAction(context, onChanged: () {
+                  if (mounted) _loadAllOutstanding();
+                }),
               )
             : RefreshIndicator(
                 onRefresh: _loadAllOutstanding,
@@ -421,7 +424,10 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
                     : isToday
                         ? '오늘 이체할 내역이 없습니다'
                         : '${d.month}월 ${d.day}일 이체할 내역이 없습니다',
-                subtitle: '미이체 건이 없거나 모두 처리되었습니다',
+                subtitle: '미이체 건이 없거나 모두 처리되었습니다\n$kPayrollEmptyConfirmHint',
+                action: payrollOpenUnclosedQueueAction(context, onChanged: () {
+                  if (mounted) _load();
+                }),
               )
             : RefreshIndicator(
                 onRefresh: _load,

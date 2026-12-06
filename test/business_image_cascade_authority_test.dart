@@ -275,7 +275,9 @@ void main() {
       expect(del, contains('if (!srvIsOwnedBusinessStoragePath(businessId, filePath)) {'));
       // 기존 소속 검증(adminIds)은 그대로다 — 권한 축을 바꾸지 않았다.
       //   [R6-T2 J01] 공용 판정표 ownerOrAdminOnly(소유자·adminIds·슈퍼관리자 · 하위 관리자 거절)로 옮겼다.
-      expect(del, contains('await authorizeBusiness(callerUid, businessId, { ownerOrAdminOnly: true,'));
+      // [12-06 감사4 #3] 일반 사진 = 올리기와 같은 canManageTo · 사업자등록증은 소유자·공동관리자만(하위 관리자 거절 그대로).
+      expect(del, contains('await authorizeBusiness(callerUid, businessId, isLicensePath ? { ownerOrAdminOnly: true,'));
+      expect(del, contains('} : {perm: "canManageTo",'));
       expect(File('functions/src/common/guard.ts').readAsStringSync(), contains('if (adminIds.includes(callerUid)) return "admin";'));
     });
 

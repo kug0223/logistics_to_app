@@ -12,7 +12,7 @@ import {
   type ThumbSyncDeps,
 } from "../business_image_thumb";
 import {srvIsOwnedBusinessStoragePath} from "./shared";
-import {assertBizAdmin, requireAuth, requireSuperAdmin, authorizeBusiness} from "../common/guard";
+import {requireAuth, requireSuperAdmin, authorizeBusiness} from "../common/guard";
 import {onCall} from "../common/callable";
 import {db} from "../common/firebase";
 
@@ -191,11 +191,15 @@ export const callableDeleteBusinessImage = onCall(
 
     // [H-1 수정 2026-07-15] managedBusinessIds 클라이언트 오염 취약 → businesses.adminIds 기반 검증
     // callableCreateTO HIGH-04-FIX와 동일 패턴: managedBusinessIds는 arrayUnion으로 임의 businessId 추가 가능
-    // [J01] 사업장 자산 삭제 = 소유자·adminIds·슈퍼관리자 경계(공용 판정표 · 계정 상태 포함). 하위 관리자는 열지 않는다.
-    await authorizeBusiness(callerUid, businessId, {
+    // [J01 · 12-06 감사4 #3] 삭제 권한 = 올리기 권한과 같은 경계(callableUploadBusinessImage).
+    //   사업자등록증(license/) = 소유자·공동관리자 · 그 밖 사업장 사진 = canManageTo(SubAdmin 은 권한 플래그까지).
+    //   예전에는 일반 사진도 소유자·공동관리자만 지울 수 있어, canManageTo 서브관리자가 사진을 바꾸면
+    //   옛 사진 삭제가 거절되고 앱은 그 실패를 삼켜 Storage 에 고아 파일이 쌓였다.
+    const isLicensePath = filePath.startsWith(`businesses/${businessId}/license/`);
+    await authorizeBusiness(callerUid, businessId, isLicensePath ? {
       ownerOrAdminOnly: true,
       ownerOrAdminOnlyMessage: "소속 사업장의 이미지만 삭제 가능합니다.",
-    });
+    } : {perm: "canManageTo", deniedMessage: "사업장 이미지를 지울 권한이 없습니다."});
 
     // [WORKTYPE-IDENTITY] 업무유형 문서가 **지금 참조하는** 사진은 지우지 않는다(비활성 업무 포함).
     //   기존 공고·예정 근무는 그 업무의 최신 사진을 보여 준다. 이전 버전 앱은 업무를 비활성화한 뒤
@@ -264,7 +268,11 @@ export const callableUploadBusinessImage = onCall(
     const safeContentType = (typeof contentType === "string" && contentType.startsWith("image/"))
       ? contentType : "image/jpeg";
 
-    await assertBizAdmin(callerUid, businessId);
+    // [M-32 · 판정302 §3 · 12-05] 관계 + 목적 capability(SubAdmin 은 권한 플래그까지) — assertBizAdmin 은 멤버십만 봤다.
+    //   사업자등록증 = 사업장 문서와 같은 경계(소유자·공동관리자) · 일반 사진 = 업무 유형 사진도 올리므로 canManageTo(rules workTypes 와 같음).
+    await authorizeBusiness(callerUid, businessId, fileType === "businessLicense" ?
+      {ownerOrAdminOnly: true, deniedMessage: "사업자등록증은 사업장 소유자·공동관리자만 올릴 수 있습니다."} :
+      {perm: "canManageTo", deniedMessage: "사업장 이미지를 올릴 권한이 없습니다."});
 
     const ext = safeContentType.includes("png") ? "png" : "jpg";
     const timestamp = Date.now();

@@ -1,3 +1,4 @@
+import '../utils/server_reject_codes.dart' show adminActionErrorMessage, serverOutcomeUnknownCodes;
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 
@@ -15,7 +16,8 @@ import '../utils/toast_helper.dart';
 ///   consentRequired 서버가 원 근무의 동의를 승계할 수 없다고 답했다(쓰기 0 · 제안 열림).
 ///                   시트가 같은 자리에서 v4 카드를 보여주고 명시 동의를 받는다. 토스트 0.
 ///   failed          그 밖의 실패(대상 불가·기한·권한 등) — 서버 문구를 토스트로 보인다.
-enum ReassignAcceptResult { accepted, consentRequired, failed }
+/// [12-06 감사2 F5] unknown = 시간 초과·연결 끊김 — 서버가 반영했을 수 있다(실패라고 말하지 않고 목록을 다시 읽는다).
+enum ReassignAcceptResult { accepted, consentRequired, failed, unknown }
 
 /// [CROSS-DOMAIN-R5.3E.2] 확정 근로자 업무 변경 제안.
 ///
@@ -90,7 +92,7 @@ class ConfirmedReassignmentService {
       return m['proposalId'] as String?;
     } on FirebaseFunctionsException catch (e) {
       debugPrint('❌ propose 실패: ${e.code} ${e.message}');
-      ToastHelper.showError(e.message ?? '변경 제안에 실패했습니다.');
+      ToastHelper.showError(adminActionErrorMessage(e, fallback: '변경 제안에 실패했습니다.'));
       return null;
     } finally {
       GlobalLoadingController.hide();
@@ -124,6 +126,14 @@ class ConfirmedReassignmentService {
   static bool isConsentRequired(Object? details) =>
       details is Map && details['code'] == ApiReason.consentRequired;
 
+  /// 결과를 알 수 없는 실패인가(서버가 반영했을 수 있다).
+  @visibleForTesting
+  static bool isOutcomeUnknown(FirebaseFunctionsException e) => serverOutcomeUnknownCodes.contains(e.code);
+
+  static void _invalidateMine() => ReadBundleHub.instance.invalidate(const [
+        'callableGetMyConfirmedReassignmentProposals', 'callableGetMyApplications', 'getMyContracts',
+      ]);
+
   /// 근로자 — 변경을 수락한다. 이 호출이 성공한 순간에만 근무가 바뀐다.
   Future<ReassignAcceptResult> accept({
     required String proposalId,
@@ -155,7 +165,12 @@ class ConfirmedReassignmentService {
       // 자리가 없거나 근무가 시작된 경우도 여기로 온다 —
       // 서버 문구가 이미 "기존 근무가 유지됩니다"를 말한다.
       debugPrint('❌ accept 실패: ${e.code} ${e.message}');
-      ToastHelper.showError(e.message ?? '변경을 반영하지 못했습니다.');
+      if (isOutcomeUnknown(e)) {
+        _invalidateMine();
+        ToastHelper.showWarning('변경 수락 결과를 확인하지 못했어요 · 목록을 다시 불러올게요');
+        return ReassignAcceptResult.unknown;
+      }
+      ToastHelper.showError(adminActionErrorMessage(e, fallback: '변경을 반영하지 못했습니다.'));
       return ReassignAcceptResult.failed;
     } finally {
       GlobalLoadingController.hide();
@@ -163,7 +178,8 @@ class ConfirmedReassignmentService {
   }
 
   /// 근로자 — 기존 조건을 유지한다.
-  Future<bool> decline(String proposalId) async {
+  /// null = 결과 모름(시간 초과·연결 끊김) — 화면이 목록을 다시 읽는다.
+  Future<bool?> decline(String proposalId) async {
     GlobalLoadingController.show('처리 중...');
     try {
       await _call(ApiFns.callableDeclineConfirmedReassignment, {'proposalId': proposalId});
@@ -172,7 +188,12 @@ class ConfirmedReassignmentService {
       return true;
     } on FirebaseFunctionsException catch (e) {
       debugPrint('❌ decline 실패: ${e.code} ${e.message}');
-      ToastHelper.showError(e.message ?? '처리에 실패했습니다.');
+      if (isOutcomeUnknown(e)) {
+        _invalidateMine();
+        ToastHelper.showWarning('처리 결과를 확인하지 못했어요 · 목록을 다시 불러올게요');
+        return null;
+      }
+      ToastHelper.showError(adminActionErrorMessage(e, fallback: '처리에 실패했습니다.'));
       return false;
     } finally {
       GlobalLoadingController.hide();
@@ -187,7 +208,9 @@ class ConfirmedReassignmentService {
       return true;
     } on FirebaseFunctionsException catch (e) {
       debugPrint('❌ cancel 실패: ${e.code} ${e.message}');
-      ToastHelper.showError(e.message ?? '철회에 실패했습니다.');
+      ToastHelper.showError(isOutcomeUnknown(e)
+          ? '철회 결과를 확인하지 못했어요 · 목록을 다시 열어 확인해 주세요'
+          : adminActionErrorMessage(e, fallback: '철회에 실패했습니다.'));
       return false;
     } finally {
       GlobalLoadingController.hide();

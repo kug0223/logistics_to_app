@@ -1,5 +1,6 @@
 // application/apply_to.ts — index.ts 에서 기계적으로 옮긴 파일(동작 변경 0 · 2026-12-04 S2-분할 · application/apply.ts 에서 나눔).
 import {HttpsError} from "firebase-functions/v2/https";
+import {ENDED_APPLICATION_STATUSES} from "../common/statuses";
 import * as admin from "firebase-admin";
 import {allowsNewCommitment as lrAllowsNewCommitment} from "../legal_readiness";
 import {
@@ -218,7 +219,8 @@ export const callableApplyToTO = onCall(
       if (!lrAllowsNewCommitment(applyLegal.status)) {
         throw new HttpsError(
           "failed-precondition",
-          "LEGAL_RECONSENT_REQUIRED 변경된 약관에 동의한 뒤 지원할 수 있어요.");
+          "LEGAL_RECONSENT_REQUIRED 변경된 약관에 동의한 뒤 지원할 수 있어요.",
+          {code: "LEGAL_RECONSENT_REQUIRED"}); // [12-06] 앱은 details.code 로 판정(문구 앞 꼬리표는 옛 앱 호환)
       }
     } catch (e) {
       if (e instanceof HttpsError) throw e;
@@ -250,7 +252,7 @@ export const callableApplyToTO = onCall(
     if (!isForeignApplicant && !userData["passVerifiedAt"]) {
       throw new HttpsError(
         "failed-precondition",
-        "본인인증 후 지원할 수 있습니다. 설정 > 본인인증에서 완료해주세요."
+        "본인인증 기록이 없는 계정이라 지원할 수 없습니다."
       );
     }
     // [ALFIT-AUTH-KAKAO-ONBOARDING.1 · 판정278 §3] 서류 분류 전(unknown) 방어선 — 정상 흐름에서는
@@ -399,8 +401,10 @@ export const callableApplyToTO = onCall(
     ) {
       throw new HttpsError("permission-denied", "마감된 공고입니다.");
     }
-    const publishEndDateTs = toData["publishEndDate"] as admin.firestore.Timestamp | undefined;
-    if (publishEndDateTs && publishEndDateTs.toDate() < new Date()) {
+    // [12-06 같은 유형 점검] 게시 만료 = postingExpiryDate(스케줄러·할당량 판정과 같은 필드). 예전에는 아무도 쓰지 않는
+    //   publishEndDate 를 봐서, 만료 뒤 스케줄러가 닫기 전(최대 1시간) 지원이 들어왔다.
+    const publishEndDateTs = toData["postingExpiryDate"] as admin.firestore.Timestamp | undefined;
+    if (publishEndDateTs && typeof publishEndDateTs.toDate === "function" && publishEndDateTs.toDate() < new Date()) {
       throw new HttpsError("permission-denied", "게시 기간이 만료된 공고입니다.");
     }
     const toDeadlineTs =
@@ -622,7 +626,7 @@ export const callableApplyToTO = onCall(
         if (activeStates.includes(exStatus)) {
           throw new HttpsError("already-exists", "이미 지원한 업무입니다.");
         }
-        const inactiveStates = ["CANCELED", "AUTO_CANCELED", "REJECTED"];
+        const inactiveStates = ENDED_APPLICATION_STATUSES;
         if (inactiveStates.includes(exStatus)) {
           isReactivation = true;
         }
@@ -820,7 +824,7 @@ export const callableApplyToTO = onCall(
           if (["CONFIRMED", "CONTRACT_PENDING", "PENDING"].includes(exS)) {
             throw new HttpsError("already-exists", "이미 지원한 업무입니다.");
           }
-          if (["CANCELED", "AUTO_CANCELED", "REJECTED"].includes(exS)) {
+          if (ENDED_APPLICATION_STATUSES.includes(exS)) {
             txIsReactivation = true;
           }
         }
@@ -938,12 +942,12 @@ export const callableApplyToTO = onCall(
           const wdc = ld["workDetailCounts"] as Record<string, {confirmedCount?: number}> | undefined;
           const entry = wdc?.[txWdId];
           if (entry === undefined) {
-            throw new HttpsError("failed-precondition", `업무 모집 인원 정보가 누락되어 지원할 수 없습니다. (wdId=${txWdId})`);
+            throw new HttpsError("failed-precondition", "업무 모집 인원 정보가 없어 지원할 수 없어요 · 관리자에게 문의해 주세요", {code: "WORK_DETAIL_COUNT_MISSING", wdId: txWdId});
           }
           cnt = entry.confirmedCount ?? 0;
         } else {
           // [Phase 8.1E.5] wdId 없는 슬롯 → fail-closed
-          throw new HttpsError("failed-precondition", "업무 식별자(wdId)가 없는 슬롯입니다. 슬롯을 재생성해주세요.");
+          throw new HttpsError("failed-precondition", "업무 정보가 오래된 공고라 지원할 수 없어요 · 관리자에게 문의해 주세요", {code: "WORK_DETAIL_ID_MISSING"});
         }
         if (req > 0 && cnt >= req) {
           throw new HttpsError("permission-denied", "방금 마감된 업무입니다. (정원 초과)");

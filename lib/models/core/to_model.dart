@@ -722,9 +722,10 @@ class TOModel {
   bool get isPostingExpired {
     final d = postingExpiryDate;
     if (d == null) return false;
-    // 만료일 당일은 표시, 다음날 00:00(KST) 이후 숨김
-    final now = AppClock.now();
-    return FormatHelper.toKstDate(now).isAfter(FormatHelper.toKstDate(d));
+    // [12-06 감사9 A9-06] 서버와 같은 순간 기준 — 지원 서버(apply_to)·한도(posting/shared)·스케줄러 모두 `만료 시각 < 지금`.
+    //   예전엔 '만료일 당일은 표시, 다음날 00:00(KST) 이후 숨김'이라, 만료 시각 뒤 자정까지 열린 공고로 보였고
+    //   지원을 누르면 서버가 '게시 기간이 만료된 공고입니다'로 거절했다.
+    return d.isBefore(AppClock.now());
   }
 
   String get closedReason {

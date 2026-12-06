@@ -1,3 +1,4 @@
+import '../../utils/server_reject_codes.dart' show adminActionErrorMessage;
 import 'package:flutter/material.dart';
 // GradientScaffold(지원자 공통 레이아웃) → AppPageScaffold
 //   (D0 관리자 표준 flat shell). 이 화면은 headerContent 를 쓰지 않고 헤더에
@@ -141,7 +142,7 @@ class _MinimumWageSettingsScreenState extends State<MinimumWageSettingsScreen>
       debugPrint('⚠️ 최저시급 저장 거절: ${e.code}');
       if (!mounted) return;
       // 서버 문장(법정 최저임금 미만·충돌·권한)을 그대로 보인다. 충돌이면 최신 값으로 다시 그린다.
-      ToastHelper.showError(TextLayout.keepWords(e.message ?? '저장하지 못했습니다.'));
+      ToastHelper.showError(TextLayout.keepWords(adminActionErrorMessage(e, fallback: '저장하지 못했습니다.')));
       if (e.code == ApiCode.aborted) await _load();
     } catch (e) {
       debugPrint('⚠️ 최저시급 저장 실패: $e');

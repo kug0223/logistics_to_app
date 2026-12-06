@@ -25,6 +25,7 @@ import 'package:ALfit/screens/business_admin/to_management/widgets/to_date_selec
 import 'package:ALfit/theme/role_theme.dart';
 import 'package:ALfit/utils/navigation_key.dart';
 
+import 'support/confirmed_policy_fixture.dart';
 import 'support/du1_vq_capture.dart';
 
 class _FakeApp extends Fake with MockPlatformInterfaceMixin implements FirebaseAppPlatform {
@@ -90,7 +91,7 @@ void main() {
       if (path == 'businesses/$kBiz') {
         data = {
           'name': 'QA 물류센터', 'businessNumber': '000-00-00000', 'category': '물류', 'subCategory': '포장', 'address': '서울시 QA구 1',
-          'ownerId': kOwner, 'adminIds': [kOwner], 'isApproved': true, 'createdAt': Timestamp.fromDate(DateTime(2026, 10, 1)),
+          'ownerId': kOwner, 'adminIds': [kOwner], 'isApproved': true, ...confirmedPolicyFields(), 'createdAt': Timestamp.fromDate(DateTime(2026, 10, 1)),
           'businessLicenseImageUrl': 'https://example.invalid/qa-license.png',
         };
       } else if (path == 'users/$kOwner') {

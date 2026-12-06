@@ -51,6 +51,19 @@ class WageCalculator {
     return builtin;
   }
 
+  /// [12-06 같은 유형 점검] 근무 연도들 중 **최저시급 판정 기준이 가장 엄한 연도** — 서버 srvMinWageSlotViolations52 는
+  ///   근무일마다 그 해 기준으로 본다. 앱 사전검사(업무 편집)는 날짜별로 나누지 않으므로 가장 높은 기준 하나로 보면
+  ///   서버가 통과시킬 때만 통과한다. 기준을 확인할 수 없는 연도가 있으면 그 연도를 돌려준다(호출부가 저장을 막는다).
+  ///   [years] 가 비면 오늘(KST) 연도.
+  static int strictestMinimumWageYear(Iterable<int> years) {
+    final ys = years.toSet();
+    if (ys.isEmpty) return currentKstYear;
+    for (final y in ys) {
+      if (minimumWageForYear(y) == null) return y;
+    }
+    return ys.reduce((a, b) => (minimumWageForYear(a)! >= minimumWageForYear(b)!) ? a : b);
+  }
+
   /// 시험 전용 — 캐시를 직접 채운다.
   @visibleForTesting
   static void debugSetMinimumWageCache(Map<int, int>? valid, {Set<int> corrupt = const {}}) {

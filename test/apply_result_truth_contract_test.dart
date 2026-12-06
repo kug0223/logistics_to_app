@@ -82,7 +82,8 @@ void main() {
 
     test('AR-21 도메인 실패는 서버 문장을 그대로 들고 간다', () {
       expect(sf, contains('return ApplyResult.failed(msg, code: e.code);'));
-      expect(sf, contains("final msg = e.message ?? '지원 중 오류가 발생했습니다.';"));
+      // [12-06 핀 갱신] 서버 문장은 공통 거르기(userFacingServerMessage)를 지나 그대로 간다 — 꼬리표·개발 문장만 걸러진다.
+      expect(sf, contains("final msg = userFacingServerMessage(e.message) ??"));
     });
 
     test('AR-22 already-exists 는 실패가 아니라 "이미 지원중"이다', () {

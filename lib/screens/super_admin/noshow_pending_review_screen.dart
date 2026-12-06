@@ -26,6 +26,7 @@ import '../../utils/text_layout.dart';
 import '../../widgets/common/app_page_scaffold.dart';
 import '../../widgets/common/common_widgets.dart';
 import 'noshow_pending_reads.dart';
+import '../../utils/server_reject_codes.dart' show adminActionErrorMessage;
 
 /// 서버가 돌려준 보류 한 건(읽기 전용 요약).
 class NoShowPendingSummary {
@@ -230,10 +231,11 @@ class _NoShowPendingReviewScreenState extends State<NoShowPendingReviewScreen> {
         //   다시 시도(재인증 뒤 같은 화면에서 다시 읽기)할 수 있게 실패 화면에 안내한다.
         if (e.code == ApiCode.permissionDenied) {
           _view = _View.forbidden;
-          _failMessage = e.message;
+          _failMessage = adminActionErrorMessage(e, fallback: '슈퍼관리자만 볼 수 있어요'); // [12-06 감사10 A10-08] 개발 문장 거르기
         } else {
           _view = _View.failed;
-          _failMessage = e.code == ApiCode.unauthenticated ? '로그인 정보를 확인하지 못했어요. 다시 로그인한 뒤 시도해 주세요.' : e.message;
+          _failMessage = e.code == ApiCode.unauthenticated ? '로그인 정보를 확인하지 못했어요. 다시 로그인한 뒤 시도해 주세요.'
+              : adminActionErrorMessage(e, fallback: '목록을 불러오지 못했어요 · 다시 시도해 주세요');
         }
       });
     } catch (_) {
@@ -378,7 +380,7 @@ class _NoShowPendingReviewScreenState extends State<NoShowPendingReviewScreen> {
         _outcomeUnknown = false;
         _resultText = changed
             ? '확인한 뒤 열린 보류가 바뀌어 해소하지 않았습니다. 현재 상태를 다시 불러왔습니다.'
-            : (e.message ?? '요청이 거절됐습니다.');
+            : adminActionErrorMessage(e, fallback: '요청이 거절됐어요 · 현재 상태를 다시 불러왔어요'); // [12-06 감사10 A10-08]
       } else {
         // 응답 불명확 — 서버에 기록됐을 수 있다. 같은 requestId·같은 집합으로만 다시 확인한다.
         _outcomeUnknown = true;

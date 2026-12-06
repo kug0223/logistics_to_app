@@ -6,7 +6,7 @@
 //   표에 없는 값은 [StatusPresentation.unknown]('확인 필요').
 import 'package:flutter/material.dart';
 
-import '../models/core/application_model.dart' show AppStatus;
+import '../models/core/application_model.dart' show AppStatus, ApplicationModel;
 import '../models/core/attendance_model.dart' show AttendanceModel;
 import '../models/core/employment_contract_model.dart' show ContractStatus, ContractStatusX;
 import '../models/core/id_card_access_request_model.dart' show IdCardAccessStatus;
@@ -47,6 +47,27 @@ abstract final class StatusPresentations {
       application[raw] ??
       StatusPresentation.unknown;
 
+  /// [12-06 표시 E] 근로자에게 상태 값만으로는 정할 수 없는 맥락 이름 — 내 지원 · 공고 상세 · 어디서나 같은 판정.
+  ///   ① 근무일 지난 계약 대기 = '계약 미완료'(서버 상태 그대로 · 이름만 사실대로)
+  ///   ② 내가 거절한 초대(REJECTED + invitedAt) = '초대 거절'(거절당함으로 읽히지 않게)
+  ///   ③ 제안 수락으로 접힌 지원 = '다른 업무로 확정됨'(취소 아님 · 판정은 isReassignedAway)
+  ///   해당 없으면 null → [ofApplication](근로자 표).
+  static StatusPresentation? workerApplicationContext(ApplicationModel app, DateTime now) {
+    switch (app.status) {
+      case AppStatus.contractPending:
+        if (app.isContractPendingPastWorkAt(now)) return const _P('계약 미완료', _T.warning);
+      case AppStatus.rejected:
+        if (app.invitedAt != null) return const _P('초대 거절', _T.neutral);
+      case AppStatus.autoCanceled:
+        if (app.isReassignedAway) return const _P('다른 업무로 확정됨', _T.success);
+    }
+    return null;
+  }
+
+  /// 근로자 화면의 지원 상태 — 맥락 이름 먼저, 없으면 근로자 표.
+  static StatusPresentation ofWorkerApplication(ApplicationModel app, DateTime now) =>
+      workerApplicationContext(app, now) ?? ofApplication(app.status, audience: StatusAudience.worker);
+
   // ───────────────────────── 퇴사·계약 해지(resignStatus · terminationStatus) ─────────────────────────
 
   static const Map<String, StatusPresentation> resign = {
@@ -68,6 +89,8 @@ abstract final class StatusPresentations {
     AttendanceModel.statusAbsent: _P('결근', _T.error),
     AttendanceModel.statusNoShow: _P('노쇼', _T.error),
     AttendanceModel.statusMissedCheckout: _P('퇴근 미확인', _T.check),
+    // [P2-귀책] 사업주 원인으로 출근이 막혔을 수 있는 근무 — 노쇼로 단정하지 않는다(확인 필요 purple 짝).
+    AttendanceModel.statusNoShowReview: _P('출근 확인 필요', _T.check, short: '확인 필요', icon: Icons.help_outline),
     AttendanceModel.statusUnconfirmed: _P('근태 확인 필요', _T.check, short: '확인 필요', icon: Icons.help_outline),
   };
 

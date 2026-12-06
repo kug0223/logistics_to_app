@@ -284,7 +284,8 @@ void main() {
           .hasMatch(body), isTrue);
       expect(body.contains("'중간정산이 처리되었습니다'"), isFalse, reason: '고정 성공 문구는 결과 객체로 옮김');
       expect(body.contains(r'$e'), isFalse);
-      expect(body.contains('e.message!'), isTrue);
+      // [12-06 감사8 F4] 서버 문구 표시는 중간정산 공용 안내(interimProcessErrorMessage · 판정296 서버 문구 그대로 + 결과 모름 분리)로.
+      expect(body.contains('ToastHelper.showError(interimProcessErrorMessage(e));'), isTrue);
     });
 
     for (final (w, s) in [(320.0, 1.3), (320.0, 2.0), (392.0, 2.0)]) {

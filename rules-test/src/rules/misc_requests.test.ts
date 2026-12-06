@@ -151,11 +151,27 @@ describe('MEMBER_INVITATIONS: 초대장 접근 제어', () => {
     );
   });
 
-  test('INV-UPDATE-01 수신자가 pending→accepted 전환 허용 (SEC-FIX)', async () => {
+  // [INVITE-ROLE-GRANT] 'accepted' 는 권한 부여 — callableAcceptInvitation 전용(만료·멤버·계정 상태를 서버가 같은 거래에서 확인).
+  test('INV-UPDATE-01 ❌ [INVITE-ROLE-GRANT] 수신자의 pending→accepted 직접 전환 차단 — CF 전용', async () => {
     const db = getAuth(env, IDS.user);
-    await assertSucceeds(
+    await assertFails(
       updateDoc(doc(db, 'member_invitations', 'inv-test'), {
         status: 'accepted',
+        respondedAt: '2024-01-15T10:00:00Z',
+      }),
+    );
+  });
+
+  // [INVITE-ROLE-GRANT] 수신자가 직접 할 수 있는 전이는 거절뿐 — status/respondedAt 만 바꿀 때 허용.
+  test('INV-UPDATE-01b ✅ [INVITE-ROLE-GRANT] 수신자의 pending→rejected 거절은 허용', async () => {
+    await seedDoc(env, 'member_invitations', 'inv-reject', {
+      targetUid: IDS.user, invitedBy: IDS.admin,
+      businessId: IDS.business, status: 'pending',
+    });
+    const db = getAuth(env, IDS.user);
+    await assertSucceeds(
+      updateDoc(doc(db, 'member_invitations', 'inv-reject'), {
+        status: 'rejected',
         respondedAt: '2024-01-15T10:00:00Z',
       }),
     );
@@ -219,12 +235,18 @@ describe('PAYMENT_CHANGE_REQUESTS: 지급방식 변경 요청', () => {
   // [R8-P3B.3A.1] 정책은 그대로다 — fixture가 허용 필드 목록 밖의 requestedAt을 보냈다.
   //   [LOW-FIX] keys().hasOnly([...]) 화이트리스트가 붙어 processedBy/processedAt 등
   //   처리 결과 필드를 create 시점에 심지 못하게 한다. requestedAt은 그 목록에 없다.
-  test('PCR-CREATE-01 근무자 본인이 소속 사업장으로 생성 허용', async () => {
+  // [판정297 · F296-56b] 근로자 갈래는 지원서 결속(isValidApplicantRequest) — applications/{id}.uid == 본인 ·
+  //   .businessId == 요청 businessId. legacy users.businessId 자격은 제거됐다.
+  test('PCR-CREATE-01 ✅ [F296-56b] 근무자 본인이 자기 지원서(applicationId) 결속 사업장으로 생성 허용', async () => {
+    await seedDoc(env, 'applications', 'app-pcr-own', {
+      uid: IDS.user, businessId: IDS.business, status: 'CONFIRMED',
+    });
     const db = getAuth(env, IDS.user);
     await assertSucceeds(
       setDoc(doc(db, 'payment_change_requests', 'pcr-user-new'), {
+        applicationId: 'app-pcr-own',
         workerId: IDS.user,
-        businessId: IDS.business,  // 소속 사업장
+        businessId: IDS.business,  // 지원서와 같은 사업장
         status: 'PENDING',
         createdAt: serverTimestamp(),  // [TS-FIX] 서버 시각 강제
       }),
@@ -331,9 +353,10 @@ describe('INTERIM_SETTLEMENT_REQUESTS: 중간정산 요청', () => {
   });
 
   // [R8-P3B.3A.1] 정책은 그대로다 — PCR과 같은 화이트리스트 문제(requestedAt).
-  test('ISR-CREATE-01 근무자 본인이 소속 사업장으로 생성 허용', async () => {
+  // [rules_298 · F296-56c I1] 근로자 직접 create 갈래 삭제 — 근로자 요청은 callableRequestInterimSettlement 전용.
+  test('ISR-CREATE-01 ❌ [F296-56c] 근무자 본인 직접 생성 차단 — CF(callableRequestInterimSettlement) 전용', async () => {
     const db = getAuth(env, IDS.user);
-    await assertSucceeds(
+    await assertFails(
       setDoc(doc(db, 'interim_settlement_requests', 'isr-user-new'), {
         workerId: IDS.user,
         businessId: IDS.business,

@@ -89,7 +89,8 @@ extension _GroupCardMenu on _TOGroupCardState {
         //   FULL / TIME_EXPIRED / eligible slots 없음 → HIDE
         if (canManageTo) ...[
           if (isContract) ...[
-            if (!isClosed)
+            // [12-06 감사3 #5] 미공개(DRAFT)는 서버 종료 대상(ACTIVE/FULL/SCHEDULED)이 아니다 — 삭제만 보인다.
+            if (!isClosed && !isDraft)
               [
                 AppMenuSheetItem(
                   icon: Icons.lock_outline,

@@ -81,7 +81,7 @@ extension AttendanceFirestore on FirestoreService {
       return attendanceId;
     } on FirebaseFunctionsException catch (e) {
       debugPrint('❌ 출근 체크 실패 (CF): ${e.code} ${e.message}');
-      throw Exception(e.message ?? '출근 처리 중 오류가 발생했습니다.');
+      rethrow; // [12-06] details.code 를 지키고 화면이 공통 분류(ApiError)로 안내한다 — 예외 문자열 감싸기 금지
     } catch (e) {
       debugPrint('❌ 출근 체크 실패: $e');
       rethrow;
@@ -165,7 +165,7 @@ extension AttendanceFirestore on FirestoreService {
       return (success: true, isZeroWork: zero is bool ? zero : null);
     } on FirebaseFunctionsException catch (e) {
       debugPrint('❌ 퇴근 체크 실패 (CF): ${e.code} ${e.message}');
-      throw Exception(e.message ?? '퇴근 처리 중 오류가 발생했습니다.');
+      rethrow; // [12-06] details.code 를 지키고 화면이 공통 분류(ApiError)로 안내한다 — 예외 문자열 감싸기 금지
     } catch (e) {
       debugPrint('❌ 퇴근 체크 실패: $e');
       rethrow;
@@ -187,7 +187,8 @@ extension AttendanceFirestore on FirestoreService {
       att.checkOut != null ||
       att.status == 'missed_checkout' ||
       att.status == AttendanceModel.statusNoShow ||
-      att.status == AttendanceModel.statusAbsent;
+      att.status == AttendanceModel.statusAbsent ||
+      att.status == AttendanceModel.statusNoShowReview; // [P2-귀책] 판정이 내려진 지난 근무(출근 불가)
 
   /// workDate 범위 쿼리 대신 docId 직접 조회를 사용해야 하는 이유:
   ///   - 단기 야간 근무: workDate = 어제(근무 시작일) → 어제 docId로 퇴근 전까지 유지
@@ -700,14 +701,13 @@ extension AttendanceFirestore on FirestoreService {
       // 캐시 무효화: 관리자 기기에는 근무자의 "내 지원 목록" 캐시가 없으므로 no-op
       return true;
     } catch (e) {
-      // [impl_42] 요청-지원서 불일치·종류 오류 보류(SCR_RELATION_MISMATCH/SCR_TYPE_INVALID)는 false 로 접지 않는다 — 화면이 안내한다.
-      if (requestHeldMessageOf(e) != null) rethrow;
+      // [impl_42 · 12-06 감사2] 모든 실패를 올린다 — 화면이 보류(requestHeldMessageOf)·이미 처리됨·결과 모름을 구분한다.
       if (e.toString().contains('이미 처리된 요청')) {
         debugPrint('⚠️ 이미 처리된 요청: $requestId');
       } else {
         debugPrint('❌ 스케줄 변경 요청 승인 실패: $e');
       }
-      return false;
+      rethrow; // [12-06 감사2 F4] false 로 접지 않는다 — 화면이 이미 처리됨·결과 모름을 구분해 말한다(requestActionErrorMessage).
     } finally {
       GlobalLoadingController.hide();
     }
@@ -730,14 +730,13 @@ extension AttendanceFirestore on FirestoreService {
       debugPrint('✅ 스케줄 변경 요청 거절 완료 (CF): $requestId');
       return true;
     } catch (e) {
-      // [impl_42] 요청-지원서 불일치·종류 오류 보류(SCR_RELATION_MISMATCH/SCR_TYPE_INVALID)는 false 로 접지 않는다 — 화면이 안내한다.
-      if (requestHeldMessageOf(e) != null) rethrow;
+      // [impl_42 · 12-06 감사2] 모든 실패를 올린다 — 화면이 보류(requestHeldMessageOf)·이미 처리됨·결과 모름을 구분한다.
       if (e.toString().contains('이미 처리된 요청')) {
         debugPrint('⚠️ 이미 처리된 요청: $requestId');
       } else {
         debugPrint('❌ 스케줄 변경 요청 거절 실패: $e');
       }
-      return false;
+      rethrow; // [12-06 감사2 F4] false 로 접지 않는다 — 화면이 이미 처리됨·결과 모름을 구분해 말한다(requestActionErrorMessage).
     } finally {
       GlobalLoadingController.hide();
     }
@@ -798,10 +797,10 @@ extension AttendanceFirestore on FirestoreService {
       return true;
     } on FirebaseFunctionsException catch (e) {
       debugPrint('❌ 스케줄 변경 요청 취소 CF 오류: ${e.code} / ${e.message}');
-      return false;
+      rethrow; // [12-06 감사2 F4] false 로 접지 않는다 — 화면이 이미 처리됨·결과 모름을 구분해 말한다(requestActionErrorMessage).
     } catch (e) {
       debugPrint('❌ 스케줄 변경 요청 취소 실패: $e');
-      return false;
+      rethrow; // [12-06 감사2 F4] false 로 접지 않는다 — 화면이 이미 처리됨·결과 모름을 구분해 말한다(requestActionErrorMessage).
     } finally {
       GlobalLoadingController.hide();
     }

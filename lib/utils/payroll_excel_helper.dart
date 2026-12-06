@@ -17,6 +17,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../services/firestore_service.dart';
 import '../models/core/attendance_model.dart';
+import '../models/core/wage_detail_model.dart';
 import 'encryption_helper.dart';
 import 'format_helper.dart';
 import 'toast_helper.dart';
@@ -39,12 +40,15 @@ class PayrollExcelHelper {
     /// 화면이 같은 사업장·같은 용도(purposeWorkerDirectory)로 이미 받은 이름·번호. 기록의 **모든**
     ///   근로자가 들어 있을 때만 주고, 그러면 다시 읽지 않는다. 하나라도 없으면 null 로 두어 예전처럼 읽는다.
     WorkerProfiles? profiles,
+    /// [12-06 감사8 F1] uid → 현재 계좌 버전(화면의 지급 준비 조회). 주면 서버 이체와 같은 낡음 판정까지 한다.
+    Map<String, CurrentAccountVersions>? currentVersions,
   }) async {
     final p = profiles ?? await _loadWorkerProfiles(records, businessId);
     return buildTransferExportPlan(
       records: records,
       names: p.names,
       personNos: p.personNos,
+      currentVersions: currentVersions,
       decrypt: EncryptionHelper.decrypt,
       formatDate: FormatHelper.formatDateDot,
     );
@@ -177,20 +181,34 @@ class PayrollExcelHelper {
     excel.delete('Sheet1');
 
     final sheet = excel['급여현황'];
-    _setColWidths(sheet, [10, 12, 16, 12, 14, 10, 12, 12, 10, 10, 10, 10, 12, 10, 14]);
+    // [12-05] 공제 열은 모델 canonical(WageDeductionId 전부) — 소득세·8일째 소급·이월까지 싣는다.
+    //   한 행에서 세전 − 공제합계 = 세후 가 늘 맞는다(공제합계 = totalCollectedDeduction).
+    const dedIds = WageDeductionId.values;
+    const colGross = 7;
+    const colDedStart = 8;
+    final colDedTotal = colDedStart + dedIds.length;
+    final colNet = colDedTotal + 1;
+    final colXfer = colNet + 1;
+    final colXferDate = colNet + 2;
+    _setColWidths(sheet, [
+      10, 12, 16, 12, 14, 10, 12, 12,
+      for (final _ in dedIds) 12,
+      12, 12, 10, 14,
+    ]);
 
     // 제목 행
     _cell(sheet, 0, 0, title, bold: true, fontSize: 13);
     sheet.merge(
       CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: 0),
-      CellIndex.indexByColumnRow(columnIndex: 14, rowIndex: 0),
+      CellIndex.indexByColumnRow(columnIndex: colXferDate, rowIndex: 0),
     );
 
     // 헤더
     final headers = [
       PersonLabel.fieldLabel, '근로자명', '사업장', '업무', '근무시간', '급여형태', '근무일',
-      '세전금액', '국민연금', '건강보험', '장기요양', '고용보험',
-      '세후금액', '이체상태', '이체일',
+      '세전금액',
+      for (final id in dedIds) WageDeductionLine.columnLabel(id),
+      '공제합계', '세후금액', '이체상태', '이체일',
     ];
     for (int c = 0; c < headers.length; c++) {
       _cell(sheet, 1, c, headers[c], bold: true, bgHex: 'FFD6F0E4');
@@ -219,28 +237,22 @@ class PayrollExcelHelper {
       });
 
     // 합계 누산
-    int sumGross = 0, sumPension = 0, sumHealth = 0;
-    int sumLtc   = 0, sumEmploy  = 0, sumNet    = 0;
+    int sumGross = 0, sumDed = 0, sumNet = 0;
+    final sumById = {for (final id in dedIds) id: 0};
 
     for (int i = 0; i < sorted.length; i++) {
       final r   = sorted[i];
       final wd  = r.wageDetail;
       final row = 2 + i;
 
-      final gross    = wd?.totalAmount            ?? 0;
-      final pension  = wd?.nationalPensionDeduction  ?? 0;
-      final health   = wd?.healthInsuranceDeduction  ?? 0;
-      final ltc      = wd?.ltcInsuranceDeduction     ?? 0;
-      final employ   = wd?.employmentInsuranceDeduction ?? 0;
-      final net      = wd?.effectiveNetWage          ?? 0;
-      final isXfer   = r.wageStatus == AttendanceModel.wageTransferred;
+      final gross  = wd?.totalAmount             ?? 0;
+      final ded    = wd?.totalCollectedDeduction ?? 0;
+      final net    = wd?.effectiveNetWage        ?? 0;
+      final isXfer = r.wageStatus == AttendanceModel.wageTransferred;
 
-      sumGross   += gross;
-      sumPension += pension;
-      sumHealth  += health;
-      sumLtc     += ltc;
-      sumEmploy  += employ;
-      sumNet     += net;
+      sumGross += gross;
+      sumDed   += ded;
+      sumNet   += net;
 
       // 출퇴근이 아직 없으면 '-' 로 둔다. 빈 칸은 "같은 근무"로 읽힌다.
       final span = (r.checkIn == null && r.checkOut == null)
@@ -254,26 +266,30 @@ class PayrollExcelHelper {
       _cell(sheet, row, 4,  span);
       _cell(sheet, row, 5,  _payTypeLabel(wd?.payScheduleType));
       _cell(sheet, row, 6,  FormatHelper.formatDateDot(r.workDate));
-      _numCell(sheet, row, 7, gross);
-      if (pension > 0) _numCell(sheet, row, 8, pension);
-      if (health  > 0) _numCell(sheet, row, 9, health);
-      if (ltc     > 0) _numCell(sheet, row, 10, ltc);
-      if (employ  > 0) _numCell(sheet, row, 11, employ);
-      _numCell(sheet, row, 12, net);
-      _cell(sheet, row, 13, isXfer ? '이체완료' : '미이체');
-      _cell(sheet, row, 14,
+      _numCell(sheet, row, colGross, gross);
+      for (var k = 0; k < dedIds.length; k++) {
+        final v = wd?.deductionAmountOf(dedIds[k]) ?? 0;
+        sumById[dedIds[k]] = sumById[dedIds[k]]! + v;
+        if (v != 0) _numCell(sheet, row, colDedStart + k, v);
+      }
+      if (ded != 0) _numCell(sheet, row, colDedTotal, ded);
+      _numCell(sheet, row, colNet, net);
+      _cell(sheet, row, colXfer, payrollExcelTransferLabel(isXfer: isXfer, net: net,
+          interimLocked: (r.activeInterimSettlementId ?? '').isNotEmpty));
+      _cell(sheet, row, colXferDate,
           r.transferDate != null ? FormatHelper.formatDateDot(r.transferDate!) : '');
     }
 
     // 합계 행
     final totalRow = 2 + sorted.length;
     _cell(sheet, totalRow, 6,    '합계',    bold: true, bgHex: 'FFEAF4FF');
-    _numCell(sheet, totalRow, 7, sumGross,  bold: true, bgHex: 'FFEAF4FF');
-    if (sumPension > 0) _numCell(sheet, totalRow, 8, sumPension, bold: true, bgHex: 'FFEAF4FF');
-    if (sumHealth  > 0) _numCell(sheet, totalRow, 9, sumHealth,  bold: true, bgHex: 'FFEAF4FF');
-    if (sumLtc     > 0) _numCell(sheet, totalRow, 10, sumLtc,    bold: true, bgHex: 'FFEAF4FF');
-    if (sumEmploy  > 0) _numCell(sheet, totalRow, 11, sumEmploy, bold: true, bgHex: 'FFEAF4FF');
-    _numCell(sheet, totalRow, 12, sumNet,   bold: true, bgHex: 'FFEAF4FF');
+    _numCell(sheet, totalRow, colGross, sumGross,  bold: true, bgHex: 'FFEAF4FF');
+    for (var k = 0; k < dedIds.length; k++) {
+      final v = sumById[dedIds[k]]!;
+      if (v != 0) _numCell(sheet, totalRow, colDedStart + k, v, bold: true, bgHex: 'FFEAF4FF');
+    }
+    if (sumDed != 0) _numCell(sheet, totalRow, colDedTotal, sumDed, bold: true, bgHex: 'FFEAF4FF');
+    _numCell(sheet, totalRow, colNet, sumNet,   bold: true, bgHex: 'FFEAF4FF');
 
     if (!context.mounted) return;
     await _shareExcel(context, excel, filename);
@@ -391,4 +407,13 @@ class PayrollExcelHelper {
     'same_day' || 'next_day'   => '일급',
     _                          => '',
   };
+}
+
+/// [12-06 감사8 F9] 급여 엑셀 '이체' 칸 — 보낼 돈이 없는 건(0원)·중간정산으로 나가는 건을 '미이체'(보내야 할 돈)로 적지 않는다.
+// presentation-ok: 엑셀 지급 칸 문장(화면 상태 표가 아님)
+String payrollExcelTransferLabel({required bool isXfer, required int net, required bool interimLocked}) {
+  if (isXfer) return '이체완료';
+  if (interimLocked) return '중간정산 진행 중';
+  if (net <= 0) return '지급 없음';
+  return '미이체';
 }

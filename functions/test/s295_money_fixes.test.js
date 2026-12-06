@@ -100,13 +100,13 @@ function m2Base() {
   base();
   F.put('attendance/w1', {userId: 'w1', businessId: 'b1', wageStatus: 'calculated', workDate: new Ts(NOW - 5 * DAY),
     finalWage: 96000, wageDetail: {wageType: 'hourly', baseWage: 12000, baseAmount: 96000, overtimeAmount: 0, nightAmount: 0,
-      additionalAmount: 0, deductionAmount: 0, weeklyHolidayAmount: 0, totalAmount: 96000, netWage: 96000, taxDeductionType: 'none'}});
+      additionalAmount: 0, deductionAmount: 0, weeklyHolidayAmount: 0, totalAmount: 96000, incomeTaxDeduction: 3168, netWage: 92832, taxDeductionType: 'freelancer_3_3'}});
 }
 // 앱 WageDetailDialog 와 같은 식으로 만든 정상 정정(추가수당 10,000 · 3.3% 공제)
 const okMap = (o = {}) => Object.assign({wageType: 'hourly', baseWage: 12000, baseAmount: 96000, overtimeAmount: 0, nightAmount: 0,
   additionalAmount: 10000, deductionAmount: 0, weeklyHolidayAmount: 0, totalAmount: 106000, taxDeductionType: 'freelancer_3_3',
-  incomeTaxDeduction: 3490, employmentInsuranceDeduction: 0, nationalPensionDeduction: 0, healthInsuranceDeduction: 0,
-  ltcInsuranceDeduction: 0, retroactiveDeduction: 0, netWage: 102510, workMinutes: 480, breakMinutes: 60, memo: '추가 작업'}, o);
+  incomeTaxDeduction: 3498, employmentInsuranceDeduction: 0, nationalPensionDeduction: 0, healthInsuranceDeduction: 0,
+  ltcInsuranceDeduction: 0, retroactiveDeduction: 0, netWage: 102502, workMinutes: 480, breakMinutes: 60, memo: '추가 작업'}, o);
 const upd = (map) => go(X.callableUpdateWageDetail, {attendanceId: 'w1', wageDetailMap: map});
 const w1 = () => F.get('attendance/w1');
 
@@ -114,15 +114,15 @@ test('W1 정상 정정 동치 — 저장 결과(finalWage·wageDetail 숫자) �
   m2Base();
   const o = await upd(okMap());
   assert.ok(o.ok, o.e && o.e.message);
-  assert.strictEqual(w1().finalWage, 102510);
-  assert.strictEqual(w1().wageDetail.netWage, 102510);
+  assert.strictEqual(w1().finalWage, 102502);
+  assert.strictEqual(w1().wageDetail.netWage, 102502);
   assert.strictEqual(w1().wageDetail.totalAmount, 106000);
   assert.strictEqual(w1().wageDetail.memo, '추가 작업');
 });
 
-test('W2 문자열 금액("102510") — 거절(WAGE_FIELD_INVALID) · 저장 0', async () => {
+test('W2 문자열 금액("102502") — 거절(WAGE_FIELD_INVALID) · 저장 0', async () => {
   m2Base();
-  const o = await upd(okMap({netWage: '102510', totalAmount: '106000'}));
+  const o = await upd(okMap({netWage: '102502', totalAmount: '106000'}));
   if (OLD) {
     assert.ok(o.ok);
     assert.strictEqual(typeof w1().wageDetail.netWage, 'string', '음성 대조: 이전 원문은 문자열을 그대로 저장');
@@ -146,7 +146,7 @@ test('W4 실수령 ≠ 세전 − 공제 — 거절(WAGE_NET_MISMATCH)', async (
   const o = await upd(okMap({netWage: 105000}));
   if (OLD) { assert.ok(o.ok); assert.strictEqual(w1().finalWage, 105000, '음성 대조: 공제와 맞지 않는 실수령 저장'); return; }
   assert.strictEqual(code(o), 'WAGE_NET_MISMATCH');
-  assert.strictEqual(o.e.details.expected, 102510);
+  assert.strictEqual(o.e.details.expected, 102502);
 });
 
 test('W5 시급 최저임금 미만(2026 · 5,000원) — 거절(WAGE_BELOW_MINIMUM)', async () => {
@@ -158,12 +158,12 @@ test('W5 시급 최저임금 미만(2026 · 5,000원) — 거절(WAGE_BELOW_MINI
 
 test('W6 소수 원 공제 · 음수 항목 — 거절', async () => {
   m2Base();
-  let o = await upd(okMap({incomeTaxDeduction: 3489.5, netWage: 102510.5}));
+  let o = await upd(okMap({incomeTaxDeduction: 3497.5, netWage: 102502.5}));
   if (OLD) return;
   assert.strictEqual(o.e.code, 'invalid-argument'); // 기존 실수령 정수 검사 또는 새 필드 검사가 먼저 막는다
-  o = await upd(okMap({incomeTaxDeduction: 3489.5}));
+  o = await upd(okMap({incomeTaxDeduction: 3497.5}));
   assert.strictEqual(code(o), 'WAGE_FIELD_INVALID');
-  o = await upd(okMap({overtimeAmount: -1, totalAmount: 105999, netWage: 102509}));
+  o = await upd(okMap({overtimeAmount: -1, totalAmount: 105999, netWage: 102501}));
   assert.strictEqual(code(o), 'WAGE_FIELD_INVALID');
   assert.strictEqual(w1().finalWage, 96000, '쓰기 0');
 });
@@ -172,7 +172,7 @@ test('W7 T-01 레거시(실수령 0 · 세전 > 0) — 지금처럼 서버가 �
   m2Base();
   const o = await upd(okMap({netWage: 0}));
   assert.ok(o.ok, o.e && o.e.message);
-  assert.strictEqual(w1().finalWage, 102510);
+  assert.strictEqual(w1().finalWage, 102502);
 });
 
 // ═════════════ impl_37 — 중간정산 처리 거절 사유 코드 ═════════════

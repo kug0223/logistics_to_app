@@ -891,6 +891,10 @@ String interimProcessErrorMessage(Object error) {
   // 근태 금액 형식 오류(WAGE_VALUE_INVALID · 승인·처리·직접 정산 공용) — 근태 id 가 섞인 서버 문구 대신
   //   다음 할 일(급여 정정)을 말한다. 처리 0 은 그대로다.
   if (wageValueInvalidMessageOf(error) case final wv?) return wv;
+  // [12-06 감사8 F4] 시간 초과·연결 끊김 = 서버가 이미 처리했을 수 있다 — '실패'로 단정하지 않는다(호출부가 목록을 다시 읽는다).
+  if (error is FirebaseFunctionsException && serverOutcomeUnknownCodes.contains(error.code)) {
+    return interimOutcomeUnknownMessage;
+  }
   if (error is FirebaseFunctionsException) {
     final msg = error.message ?? '';
     if (error.code == ApiCode.failedPrecondition) {
@@ -905,10 +909,13 @@ String interimProcessErrorMessage(Object error) {
         return interimProcessAccountBlockMessage;
       }
     }
+    // [판정296] 모르는 사유도 서버 문구 그대로(서버가 말한 사유를 바꾸지 않는다).
     if (msg.isNotEmpty) return msg;
   }
   return '처리에 실패했습니다. 잠시 뒤 다시 시도해주세요.';
 }
+
+const String interimOutcomeUnknownMessage = '처리 결과를 확인하지 못했어요 · 목록을 다시 불러왔으니 상태를 확인해 주세요';
 
 // ─── 이체 처리 결과 ───────────────────────────────────────────────
 

@@ -126,6 +126,24 @@ async function srvRunBusinessArchiveCascade(businessId: string): Promise<SrvArch
     fail("초대 철회", e);
   }
 
+  // 1-b) [12-06 감사4 #2] 대기 중인 서브관리자 초대(member_invitations)도 취소 — 위 철회는 근무 초대(applications)만 다룬다.
+  //   수락 callable 도 종료 사업장을 거절하지만, 받은 사람 목록에 살아 있는 초대가 남지 않게 정리한다(멱등 · 남은 것이 없을 때까지).
+  try {
+    for (let i = 0; i < 100; i++) {
+      const pend = await db.collection("member_invitations")
+        .where("businessId", "==", businessId)
+        .where("status", "==", "pending")
+        .limit(400).get();
+      if (pend.empty) break;
+      const b = db.batch();
+      for (const d of pend.docs) b.update(d.ref, {status: "cancelled", canceledAt: ts(), cancelReason: "BUSINESS_DEACTIVATED"});
+      await b.commit();
+      if (pend.size < 400) break;
+    }
+  } catch (e) {
+    fail("서브관리자 초대 취소", e);
+  }
+
   // 2) 열린 공고 → CLOSED
   for (const st of ["ACTIVE", "FULL", "SCHEDULED"]) {
     try {
@@ -863,7 +881,7 @@ export const callableArchiveOwnBusiness = onCall(
 //   Trust Boundary Charter: 법적 상태 전이(isApproved) + 감사 추적 필드(*By) CF 전용
 // ─────────────────────────────────────────────────────────────────────────────
 export const callableManageBusiness = onCall(
-  {region: "asia-northeast3", enforceAppCheck: true, maxInstances: 20},
+  {region: "asia-northeast3", enforceAppCheck: true, maxInstances: 20, timeoutSeconds: 60},
   async (request) => {
     const callerUid = requireAuth(request);
 
@@ -929,27 +947,40 @@ export const callableManageBusiness = onCall(
             return { success: true, alreadyActive: true };
         throw new HttpsError("failed-precondition", "비활성화된 사업장이 아닙니다. 승인 대기 사업장은 승인으로 처리해 주세요.");
     }
-    let updateData: Record<string, unknown>;
-    if (action === "deactivate") {
-      updateData = {
-        isApproved: false,
-        deactivatedAt: admin.firestore.FieldValue.serverTimestamp(),
-        deactivatedBy: callerUid,
-      };
-    } else {
+    // [12-06 감사10 A10-04] 비활성·재활성을 같은 거래에서 판정한다.
+    //   · 비활성 반복 = 새 사건 아님(비활성 시각·처리자를 덮어쓰지 않고 alreadyDeactivated) — 화면은 이 값을 이미 읽는다.
+    //   · 재활성 = 승인된 적이 있는 사업장만 승인 상태로. 예전에는 늘 isApproved: true 라, 승인 전(대기)에 비활성된
+    //     사업장이 재활성만으로 등록증 확인 없이 승인됐다(위 '승인 우회 방어'의 남은 구멍).
+    //     판단 근거 = approvedAt — 모든 승인 경로(수동·자동·재평가)가 남기고, 비활성이 지우지 않으며, 사업장 관리자는
+    //     rules 로 쓸 수 없다(새 필드를 두면 거부 목록 rules 에 빠져 소유자가 직접 쓸 수 있으므로 두지 않는다).
+    const result = await db.runTransaction(async (tx) => {
+      const fresh: Record<string, any> = (await tx.get(bizRef)).data() ?? {};
+      if (action === "deactivate") {
+        if (fresh.deactivatedAt != null) return {success: true, alreadyDeactivated: true};
+        tx.update(bizRef, {
+          isApproved: false,
+          deactivatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          deactivatedBy: callerUid,
+        });
+        return {success: true};
+      }
       // reactivate
-      updateData = {
-        isApproved: true,
+      if (fresh.deactivatedAt == null) {
+        if (fresh.isApproved === true) return {success: true, alreadyActive: true};
+        throw new HttpsError("failed-precondition", "비활성화된 사업장이 아닙니다. 승인 대기 사업장은 승인으로 처리해 주세요.");
+      }
+      const wasApproved = fresh.approvedAt != null;
+      tx.update(bizRef, {
+        isApproved: wasApproved,
         deactivatedAt: admin.firestore.FieldValue.delete(),
         deactivatedBy: admin.firestore.FieldValue.delete(),
         reactivatedAt: admin.firestore.FieldValue.serverTimestamp(),
         reactivatedBy: callerUid,
-      };
-    }
-
-    await bizRef.update(updateData);
+      });
+      return wasApproved ? {success: true} : {success: true, returnedToPending: true};
+    });
     console.log(`✅ [callableManageBusiness] action=${action} businessId=${businessId} by=${callerUid}`);
-    return {success: true};
+    return result;
   }
 );
 

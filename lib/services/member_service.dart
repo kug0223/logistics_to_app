@@ -9,6 +9,16 @@ import '../models/core/notification_model.dart';
 import '../time/time.dart';
 import 'firestore_service.dart';
 
+/// [Q44 · 판정302 §3 · 12-05] 같은 번호의 근로자 계정이 여럿 — 서버가 임의로 고르지 않고
+///   후보 정보 없이 이 사유만 돌려준다. '미가입'(null 반환)과 다른 안내를 위해 따로 던진다.
+class PhoneLookupAmbiguous implements Exception {
+  const PhoneLookupAmbiguous();
+
+  /// 두 검색 화면이 같은 말을 쓴다.
+  static const message = '이 번호를 쓰는 계정이 여러 개라 초대할 계정을 정할 수 없어요. '
+      '근로자에게 앱에 등록한 연락처를 확인해 달라고 한 뒤 다시 검색해 주세요.';
+}
+
 class MemberService {
   final _db = FirebaseFirestore.instance;
   final _firestoreService = FirestoreService();
@@ -25,12 +35,17 @@ class MemberService {
     try {
       final data = await AlfitApi.instance.profile.getUserByPhone({'phone': phone});
       final uid = data['uid'] as String?;
-      if (uid == null) return null;
+      if (uid == null) {
+        if (data['reason'] == 'AMBIGUOUS') throw const PhoneLookupAmbiguous();
+        return null;
+      }
       return {
         'uid': uid,
         'name': data['name'] as String? ?? '',
         'phone': data['phone'] as String? ?? '',
       };
+    } on PhoneLookupAmbiguous {
+      rethrow;
     } catch (e) {
       // null 반환 시 "사용자 없음"과 "CF 오류"를 호출자가 구분 불가
       debugPrint('전화번호 검색 실패: $e');

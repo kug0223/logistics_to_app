@@ -357,9 +357,11 @@ class ApplicationModel {
   /// 이 지원서에 **채용 검토 목적 열람**을 담은 동의(V3 또는 초대 v1)가
   /// 기록되어 있는가(지원서 단위). 집합은 동의 문구의 단일 소유자에서 온다.
   bool get hasReviewPurposeConsent =>
-      documentAccessConsentGiven &&
-      DocumentAccessConsent.reviewPurposeVersions
-          .contains(documentAccessConsentVersion);
+      reviewPurposeConsentOf(documentAccessConsentGiven, documentAccessConsentVersion);
+
+  /// [Q29 · 12-05] 같은 판정을 모델로 바꾸지 않은 행(서버 JSON 목록)에도 쓴다 — 판정식은 여기 하나.
+  static bool reviewPurposeConsentOf(bool given, String? version) =>
+      given && DocumentAccessConsent.reviewPurposeVersions.contains(version);
 
   // [ID-CONSENT] 신분증 열람 사전동의 — CF 서버 타임스탬프로 기록 (legacy, 하위 호환 유지)
   final bool idCardConsentGiven;       // 지원 시 동의 여부 (항상 true, 미동의 시 지원 불가)
@@ -712,6 +714,15 @@ class ApplicationModel {
       // [INVITE-TERMINAL] 사업장 쪽 종료로 철회된 초대(callable 철회와 같은 CANCELED).
       case 'RECRUIT_CLOSED':            return '사업장이 모집을 마감해 초대가 취소됐어요';
       case 'BUSINESS_DEACTIVATED':      return '사업장 운영이 중단되어 취소됐어요';
+      // [12-05 상태값 전수] 서버가 쓰는데 사전에 없어 generic 으로 떨어지던 코드
+      //   (서버 cancelReason 리터럴 ⊂ 이 사전 — test/cancel_reason_registry_guard_test.dart).
+      case 'USER_DELETED':              return '탈퇴 처리로 종료된 지원이에요';
+      case 'AUTO_EXPIRED':              return '근무일이 지나 자동 취소되었어요';
+      case 'BUSINESS_DELETED':          return '사업장이 삭제되어 취소됐어요';
+      // 블랙리스트 사실은 근로자에게 사유로 밝히지 않는다(관리자 재량 · 중립 문장).
+      case 'BLACKLISTED':               return '사업장 사정으로 지원이 종료되었어요';
+      case 'RESIGNATION_EFFECTIVE':     return '퇴사 처리로 종료된 근무예요';
+      case 'TERMINATION_EFFECTIVE':     return '계약 해지로 종료된 근무예요';
       default:                          return '취소된 지원이에요';
     }
   }
@@ -1050,15 +1061,23 @@ class ApplicationModel {
   /// 화면 표시 판정용이다 — 서버 상태·근태를 바꾸지 않는다.
   bool hasShiftEndedOn(DateTime day, DateTime now) {
     if (!isLongTermApplication) return hasShiftEndedAt(now);
+    final endAt = shiftEndInstantOn(day);
+    if (endAt == null) {
+      return FormatHelper.toKstDate(now)
+          .isAfter(FormatHelper.toKstDate(day).add(const Duration(days: 1)));
+    }
+    return !now.isBefore(endAt);
+  }
+
+  /// [12-06] [day] 하루 근무의 종료 절대 시각 — 단기는 [shiftEndInstant], 장기는 그 날(KST)의 startTime~endTime
+  /// (자정을 넘기면 다음 날). 시각을 못 읽으면 null. 서버 callableCheckIn 의 SHIFT_ENDED 판정(장기 = 출근하는 날)과 같은 기준.
+  DateTime? shiftEndInstantOn(DateTime day) {
+    if (!isLongTermApplication) return shiftEndInstant;
     final d = FormatHelper.toKstDate(day);
     final start = FormatHelper.kstWallClockInstant(d, startTime);
     final end = FormatHelper.kstWallClockInstant(d, endTime);
-    if (start == null || end == null) {
-      return FormatHelper.toKstDate(now)
-          .isAfter(d.add(const Duration(days: 1)));
-    }
-    final endAt = end.isAfter(start) ? end : end.add(const Duration(days: 1));
-    return !now.isBefore(endAt);
+    if (start == null || end == null) return null;
+    return end.isAfter(start) ? end : end.add(const Duration(days: 1));
   }
 
   /// [B2 · 2026-12-02] 계약 진행 중(CONTRACT_PENDING)인데 근무일이 이미 지났는가.
@@ -1278,28 +1297,40 @@ class ApplicationModel {
   /// 야간 근무(22:00~02:00 등 자정 경계)를 정확히 처리합니다.
   /// end <= start 이면 야간 시프트로 간주하여 +24h 정규화 후 비교.
   static bool hasTimeOverlap(String s1, String e1, String s2, String e2) {
+    // [12-06 핵심 흐름 점검] 서버 확정 판정(functions/src/common/application.ts _hasTimeOverlap)과 **같은 식**.
+    //   예전 앱 식(±24시간 세 번 비교)은 서버(12시간 기준 하루 당김)와 경계 사례에서 답이 달라, 지원 창 안내와
+    //   확정 자동취소가 엇갈렸다. 시각을 못 읽으면(조각 수 ≠ 2 · 숫자 아님) 서버처럼 '겹침 아님' — 예전 int.parse 예외 0.
+    //   골든: test/fixtures/time_overlap_golden.json (scripts/gen_time_overlap_golden.js · 시험 time_overlap_parity_guard_test).
     if (s1.isEmpty || e1.isEmpty || s2.isEmpty || e2.isEmpty) return false;
-    int toMin(String t) {
-      final p = t.split(':');
-      if (p.length < 2) return 0;
-      return int.parse(p[0]) * 60 + int.parse(p[1]);
+    var start1 = _overlapMinutes(s1), end1 = _overlapMinutes(e1);
+    var start2 = _overlapMinutes(s2), end2 = _overlapMinutes(e2);
+    if (start1 < 0 || end1 < 0 || start2 < 0 || end2 < 0) return false;
+    // 자정 넘김: 종료 <= 시작이면 다음 날
+    if (end1 <= start1) end1 += 1440;
+    if (end2 <= start2) end2 += 1440;
+    // 기준 통일: 한쪽이 12시간 넘게 늦으면 전날로
+    if (start1 > start2 + 720) {
+      start1 -= 1440;
+      end1 -= 1440;
     }
+    if (start2 > start1 + 720) {
+      start2 -= 1440;
+      end2 -= 1440;
+    }
+    return start1 < end2 && start2 < end1;
+  }
 
-    final a1 = toMin(s1);
-    final rawB1 = toMin(e1);
-    final a2 = toMin(s2);
-    final rawB2 = toMin(e2);
-
-    // 야간 시프트: end <= start → end + 24h 로 정규화
-    final b1 = rawB1 <= a1 ? rawB1 + 1440 : rawB1;
-    final b2 = rawB2 <= a2 ? rawB2 + 1440 : rawB2;
-
-    bool overlaps(int x1, int y1, int x2, int y2) => x1 < y2 && x2 < y1;
-
-    // 동일 날짜, 다음 날 shift2, 이전 날 shift2 세 가지 경우 검사
-    return overlaps(a1, b1, a2, b2) ||
-        overlaps(a1, b1, a2 + 1440, b2 + 1440) ||
-        overlaps(a1, b1, a2 - 1440, b2 - 1440);
+  /// 서버 `_timeToMinutes`(kst.ts)와 같다 — 'H:M' 두 조각 · 각 조각은 앞쪽 정수(parseInt) · 못 읽으면 -1.
+  static int _overlapMinutes(String t) {
+    final p = t.split(':');
+    if (p.length != 2) return -1;
+    int? lead(String x) {
+      final m = RegExp(r'^\s*([+-]?\d+)').firstMatch(x);
+      return m == null ? null : int.parse(m.group(1)!);
+    }
+    final h = lead(p[0]), m = lead(p[1]);
+    if (h == null || m == null) return -1;
+    return h * 60 + m;
   }
 
   /// 퇴사 또는 계약해지가 승인 완료된 상태 (APPROVED / AUTO_APPROVED)

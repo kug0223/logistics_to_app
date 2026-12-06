@@ -85,9 +85,10 @@ void main() {
       expect(serverRejectCodeOf(thrown!), ServerRejectCode.contractScanTruncated);
     });
 
-    test('그 밖의 실패는 기존 그대로 false', () async {
+    test('그 밖의 실패도 올린다(12-06 감사2 F4 · 예전: false 로 접음)', () async {
       respondError(null);
-      expect(await FirestoreService().rejectTermination(applicationId: 'app1'), isFalse);
+      await expectLater(FirestoreService().rejectTermination(applicationId: 'app1'),
+          throwsA(isA<FirebaseFunctionsException>()));
     });
   });
 
@@ -96,11 +97,11 @@ void main() {
         isTrue);
     expect(
         _code('lib/screens/user/my_applications_screen.dart')
-            .contains("inviteAcceptRejectMessageOf(e) ?? e.message ?? '수락하지 못했어요.'"),
+            .contains("inviteAcceptRejectMessageOf(e) ?? adminActionErrorMessage(e, fallback: '수락하지 못했어요.')"),
         isTrue);
     expect(
         _code('lib/screens/common/job_posting_screen.dart')
-            .contains("inviteAcceptRejectMessageOf(e) ?? e.message ?? '수락하지 못했어요.'"),
+            .contains("inviteAcceptRejectMessageOf(e) ?? adminActionErrorMessage(e, fallback: '수락하지 못했어요.')"),
         isTrue);
   });
 }

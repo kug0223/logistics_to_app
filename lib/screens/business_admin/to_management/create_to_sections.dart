@@ -9,6 +9,11 @@ extension _CreateTOSections on _AdminCreateTOScreenState {
   ///   여기서 다시 세면 두 화면이 다른 숫자를 말한다(실제로 4 vs 5 였다).
   ///   Home 이 아직 계산하지 않았으면 숫자를 지어내지 않는다.
   String _pendingSetupSentence() {
+    // [Q26 · 12-05] 다른 축은 끝났고 선택 사업장의 근태·급여 기준 확인만 남았다 — Home 집계(다른 사업장 기준)로 말하지 않는다.
+    if (!_policyConfirmed &&
+        _businessApproved && _workTypesReady && _contractTemplatesReady && _hasLicense && _hasSeal) {
+      return '이 사업장의 근태·급여 처리 기준 확인이 필요해요.\n사업장 설정에서 기준을 확인하면 공고를 등록할 수 있어요.';
+    }
     final snap = FirstPostingReadinessStore.current.value;
     // 다시 세는 동안에도 아는 값으로 말한다(공용 판단 `displayValue`).
     final r = snap.displayValue;

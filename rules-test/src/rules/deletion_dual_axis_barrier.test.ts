@@ -225,10 +225,11 @@ describe('MR-DUAL: 월간리뷰는 두 축 모두 막는다', () => {
       }));
   });
 
-  test('MR-DUAL-06 삭제 중 근로자의 USER_TO_BUSINESS 도 막지 않는다 (§34)', async () => {
-    // 정책을 넓히지 않는다 — 이 문서에는 삭제 대상 UID 가 남지 않는다.
+  // [판정281 B280-02 · callerNotDeleting] 탈퇴 freeze 가 선 caller 는 모든 클라이언트 쓰기가 막힌다 —
+  //   §34 의 '축 무관 USER_TO_BUSINESS 허용'보다 앞선 공통 펜스(create 규칙 첫 조건).
+  test('MR-DUAL-06 ❌ [callerNotDeleting] 삭제 중 근로자의 USER_TO_BUSINESS 생성도 막는다 (caller 펜스)', async () => {
     const db = getAuth(env, WORKER_DEL, { role: 'USER' });
-    await assertSucceeds(setDoc(
+    await assertFails(setDoc(
       doc(db, 'monthly_reviews', 'da-mr-06'),
       {
         reviewType: 'USER_TO_BUSINESS',

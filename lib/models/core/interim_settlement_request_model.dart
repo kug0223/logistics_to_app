@@ -6,6 +6,7 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+import 'package:ALfit/time/kst.dart';
 
 class InterimSettlementRequestModel {
   // ── 상태 상수 ────────────────────────────────────────────────
@@ -172,8 +173,12 @@ class InterimSettlementRequestModel {
   }
 
   /// 정산 기간 레이블 (예: "5/1 ~ 5/15")
-  String get periodLabel =>
-      '${periodStart.month}/${periodStart.day} ~ ${periodEnd.month}/${periodEnd.day}';
+  /// [12-06 감사2 F7] KST 달력일 — 기기 시간대와 무관(근무일 = KST 자정 instant).
+  String get periodLabel {
+    final s = Kst.dayOf(periodStart);
+    final e = Kst.dayOf(periodEnd);
+    return '${s.month}/${s.day} ~ ${e.month}/${e.day}';
+  }
 
   /// 정산 출근기록 건수
   int get recordCount => attendanceIds.length;

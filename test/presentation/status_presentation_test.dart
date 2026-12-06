@@ -74,7 +74,7 @@ void main() {
       final c = _constsOf('lib/models/core/attendance_model.dart', 'AttendanceModel');
       final status = {for (final e in c.entries) if (e.key.startsWith('status')) e.value};
       final wage = {for (final e in c.entries) if (RegExp(r'^wage[A-Z]').hasMatch(e.key)) e.value};
-      expect(status, hasLength(7));
+      expect(status, hasLength(8));
       expect(wage, hasLength(4));
       expect(S.attendance.keys.toSet(), status);
       expect(S.wage.keys.toSet(), wage);

@@ -128,6 +128,9 @@ AttendanceModel _att({
       wageAccountHolder: snapshot ? holder : null,
       wageAccountSnapshotAt: snapshot ? _kDay : null,
       wageAccountSnapshotVersion: snapshot ? snapshotVersion : null,
+      // [12-06 감사8 F1] 서버 확정(wage_finalize)이 스냅샷과 함께 쓰는 근거 버전.
+      wageAccountSourceBankAccountVersion: 1,
+      wageAccountSourceBankbookDocumentVersion: 1,
     );
 
 TransferExportPlan _plan(
@@ -459,6 +462,9 @@ void main() {
         wageAccountHolder: '이둘',
         wageAccountSnapshotAt: _kDay,
         wageAccountSnapshotVersion: 1,
+        // [12-06 감사8 F1] 서버 확정(wage_finalize)이 스냅샷과 함께 쓰는 근거 버전.
+        wageAccountSourceBankAccountVersion: 1,
+        wageAccountSourceBankbookDocumentVersion: 1,
       ),
     ], names: {'u1': '김하나', 'u2': '이둘'});
 

@@ -129,13 +129,13 @@ export function getWorkDetailCount(
     );
     throw new HttpsError(
       "failed-precondition",
-      `업무 모집 인원 정보가 누락되어 지원할 수 없습니다. (wdId=${wdId})`
+      "업무 모집 인원 정보가 없어 지원할 수 없어요 · 관리자에게 문의해 주세요", {code: "WORK_DETAIL_COUNT_MISSING", wdId}
     );
   }
 
   // [Phase 8.1E.5] wdId 없는 슬롯 → fail-closed (legacy workTypeCounts fallback 제거됨)
   console.error("[getWorkDetailCount] wdId 없는 슬롯 — legacy workTypeCounts fallback 제거됨");
-  throw new HttpsError("failed-precondition", "업무 식별자(wdId)가 없는 슬롯입니다. 슬롯을 재생성해주세요.");
+  throw new HttpsError("failed-precondition", "업무 정보가 오래된 공고라 지원할 수 없어요 · 관리자에게 문의해 주세요", {code: "WORK_DETAIL_ID_MISSING"});
 }
 
 // ═══════════════════════════════════════════════════════════

@@ -8,7 +8,7 @@ import {
   srvWithLegacyIdCardObject,
 } from "./shared";
 import {srvApplicantReviewAccessBlockAsync} from "../common/application";
-import {assertBizAdmin, srvCanReviewApplicantDocuments, requireAuth} from "../common/guard";
+import {assertBizAdmin, authorizeBusiness, srvCanReviewApplicantDocuments, requireAuth} from "../common/guard";
 import {onCall} from "../common/callable";
 import {
   BIZ_DOC_REVIEW_COL,
@@ -108,7 +108,12 @@ export const callableGetApplicantDocumentReview = onCall(
       throw new HttpsError(
         "invalid-argument", "applicationId와 businessId가 필요합니다.");
     }
-    await assertBizAdmin(callerUid, businessId);
+    // [M-32 · 판정302 §3 · 12-05] 관계 + 목적 capability(SubAdmin 은 권한 플래그까지) — assertBizAdmin 은 멤버십만 봤다.
+    //   지원 검토(canManageTo) · 근무자 상세(canManageWorkers) · 계약(canManageContract) 화면이 연다. 계좌는 아래 canSeeDocs 로 따로.
+    await authorizeBusiness(callerUid, businessId, {
+      anyPerm: ["canManageTo", "canManageWorkers", "canManageContract"],
+      deniedMessage: "지원자 서류 상태를 볼 권한이 없습니다.",
+    });
 
     const appSnap =
       await db.collection("applications").doc(applicationId).get();

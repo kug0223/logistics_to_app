@@ -502,6 +502,15 @@ extension _JobPostingWork on _JobPostingScreenState {
                       style: ConceptText.meta().copyWith(color: AppColors.textSecondary),
                       // [DU1-F2] 공제 방식은 실수령에 영향 — 읽을 수 있는 대비
                     ),
+                    // [12-05] 근로자 지원 전 공제 방식 안내(첫 달·하루 상한·이월) — DeductionPolicy 한 곳
+                    if (DeductionPolicy.workerGuide(work.taxDeductionType) case final guide?) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        TextLayout.keepWords(guide),
+                        semanticsLabel: guide,
+                        style: ConceptText.meta().copyWith(color: AppColors.textSecondary),
+                      ),
+                    ],
                   ],
                 ],
               ),

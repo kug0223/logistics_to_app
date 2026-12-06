@@ -28,6 +28,10 @@ class AttendanceModel {
   static const String statusNoShow     = 'NO_SHOW';
   /// 출근 기록은 있고 퇴근이 없어 스케줄러(processMissedCheckouts)가 표시한 상태 — 결근이 아니다.
   static const String statusMissedCheckout = 'missed_checkout';
+  /// [P2-귀책 · 판정302 §2-2] 출근 기록이 없지만 **사업주 쪽 원인**(계약 미발송·사업주 미서명·좌표 없음·
+  ///   관리자 기록 사업장·운영 종료)으로 출근이 막혔을 수 있는 근무 — 서버 자동 판정이 노쇼 대신 쓴다.
+  ///   급여 미확정(wageStatus 없음) · 벌점 0 · 관리자가 출근 입력/결근/노쇼로 정리한다. 원인 = noShowReviewCause.
+  static const String statusNoShowReview = 'NO_SHOW_REVIEW';
   /// [UNKNOWN-ATTENDANCE] 저장된 status 가 없거나 알 수 없는 값 — **클라이언트 표시 전용, DB 에 쓰지 않는다.**
   ///   통계가 원본에서 status 를 확인하지 못했을 때만 붙인다(fromMap 의 'absent' 기본값은 그대로).
   static const String statusUnconfirmed = 'attendance_unconfirmed';
@@ -36,6 +40,7 @@ class AttendanceModel {
   ///   '근태 확인 필요' — 결근도 출근도 아니다.
   static const Set<String> knownStatuses = {
     statusPresent, statusLate, statusEarlyLeave, statusAbsent, statusNoShow, statusMissedCheckout,
+    statusNoShowReview,
   };
 
   /// [ATTENDANCE-UNKNOWN-DEST.28] **원본 map** 의 status 를 화면 표시용으로 고른다 — 모르면 [statusUnconfirmed].
@@ -568,6 +573,8 @@ class AttendanceModel {
   bool get isEarlyLeave  => status == statusEarlyLeave;
   bool get isNoShow      => status == statusNoShow;
   bool get isAbsent      => status == statusAbsent;
+  /// [P2-귀책] 사업주 원인 의심 · 관리자 확인 필요(근무 안 함 · 급여 미확정 · 벌점 0).
+  bool get isNoShowReview => status == statusNoShowReview;
   bool get isMissedCheckout => hasCheckedIn && !hasCheckedOut && !isNoShow;
 
   /// [.6-P1] 지급할 것이 없는 종결 상태.
@@ -604,6 +611,11 @@ class AttendanceModel {
   bool get isWageCalculated => wageStatus == wageCalculated;
   bool get isWageConfirmed  => wageStatus == wageConfirmed;
   bool get isWageTransferred => wageStatus == wageTransferred;
+
+  /// [12-06 표시 A] 인정 근무시간(분) = 급여 계산의 실근무(출퇴근 − 휴게). 급여 계산 전이면 null.
+  ///   `workHours`(최상위)는 출근~퇴근 경과 시간이라 휴게가 빠지지 않는다 — '근무 시간'으로 보이면 안 된다.
+  int? get recognizedWorkMinutes =>
+      (wageDetail != null && !isWagePending) ? wageDetail!.workMinutes : null;
 
   /// [R6-B J31 · A7 §5-12·13] 급여 단계 이름 = 급여 표(관리자) — '검토중' → '정산 중' · '송금완료' → '이체 완료'.
   ///   모르는 값은 기존처럼 미계산(표 pending)으로 본다.

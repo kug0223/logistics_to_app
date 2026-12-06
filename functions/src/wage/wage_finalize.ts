@@ -19,6 +19,7 @@ import {
 import type {SrvPayrollReadiness} from "../common/payroll";
 import {srvKstMonthDay, kstWall, kstYearMonthLoose} from "../common/kst";
 import {srvWriteMoneyAudit} from "./shared";
+import {srvAssertBreakBreakdown} from "./break_validation";
 import {
   srvMoneyAuditWageDiff,
   PAYROLL_CORRECTION_STATES,
@@ -29,6 +30,13 @@ import {
   srvResolvePromisedPaySchedule,
   srvGetMinimumWage,
 } from "./wage_confirm";
+import {srvDailyDeductionCap} from "./deduction_carry";
+import {
+  SRV_DEDUCTION_FIELDS,
+  srvExpectedAdjustmentDeductions,
+  srvInsuranceRatesUnavailableError,
+  srvRatesFromCfg,
+} from "./wage_calculate";
 
 // ─── 지급 예정일 계산 헬퍼 (PaymentDueDateCalculator Dart → TS 포팅) ─────────
 function srvNextWeekday(from: Date, targetWeekday: number): Date {
@@ -158,6 +166,8 @@ export const callableConfirmFinalWage = onCall(
     const now = admin.firestore.FieldValue.serverTimestamp();
     let successCount = 0;
     const skipped: string[] = [];
+    const alreadyClosed: string[] = []; // [12-06 감사8 F2]
+    const skippedReasons: Record<string, string> = {}; // [12-06 감사8 F2]
 
     // [BATCH-1A] 급여 이체 계좌 스냅샷 준비
     // attendanceIds → userId 수집 → 배치 조회 → 스냅샷 맵 구성
@@ -298,13 +308,13 @@ export const callableConfirmFinalWage = onCall(
             const snap = await tx.get(ref);
             if (!snap.exists) {
               console.warn(`[confirmFinalWage] skip ${id}: 문서 없음`);
-              return "skip";
+              return "notFound";
             }
             const data = snap.data()!;
             // [SEC] businessId 교차검증
             if (data.businessId !== businessId) {
               console.warn(`[confirmFinalWage] skip ${id}: businessId 불일치 (doc=${data.businessId})`);
-              return "skip";
+              return "otherBusiness";
             }
             // 이미 마감됐거나 송금완료이면 멱등 skip (클라이언트와 동일 동작)
             if (data.wageStatus === "confirmed" || data.wageStatus === "transferred") {
@@ -314,7 +324,7 @@ export const callableConfirmFinalWage = onCall(
             // wageCalculated 상태만 마감 가능
             if (data.wageStatus !== "calculated") {
               console.warn(`[confirmFinalWage] skip ${id}: wageStatus=${data.wageStatus} (calculated 아님)`);
-              return "skip";
+              return "notCalculated";
             }
 
             const existingWd = (data.wageDetail ?? {}) as Record<string, unknown>;
@@ -431,10 +441,15 @@ export const callableConfirmFinalWage = onCall(
         if (r.status === "fulfilled" && r.value === "ok") {
           successCount++;
           confirmedIds.push(chunk[j]); // [R8-P3B.2] 알림 대상
+        } else if (r.status === "fulfilled" && r.value === "already_closed") {
+          // [12-06 감사8 F2] 이미 마감·이체된 건 = 멱등 성공(시간 초과 뒤 재시도 포함) — 실패(skipped)로 세지 않는다.
+          alreadyClosed.push(chunk[j]);
         } else {
           if (r.status === "rejected") console.error(`마감 실패 (${chunk[j]}):`, r.reason);
           // [P0.1] no_due_date = prevalidation 통과 후 race condition — skip 처리
           skipped.push(chunk[j]);
+          // [12-06 감사8 F2] 왜 건너뛰었는지 — 화면이 '다시 시도'로 뭉개지 않게.
+          skippedReasons[chunk[j]] = r.status === "fulfilled" ? String(r.value) : "error";
         }
       });
     }
@@ -479,8 +494,7 @@ export const callableConfirmFinalWage = onCall(
               (d.workDate as admin.firestore.Timestamp | undefined)
                 ?.toMillis() ?? null,
             // 화면이 쓰던 값과 같은 순서: 실수령액 우선, 없으면 확정 금액.
-            amount: (wd.netWage as number | undefined) ??
-              (d.finalWage as number | undefined) ?? 0,
+            amount: (wd.netWage as number | undefined) ?? (d.finalWage as number | undefined) ?? 0,
           };
         }));
     } catch (e) {
@@ -490,6 +504,7 @@ export const callableConfirmFinalWage = onCall(
     return {
       success: true, processed: successCount, skipped,
       correctionsOpened,
+      alreadyClosed, skippedReasons, // [12-06 감사8 F2]
     };
   }
 );
@@ -516,6 +531,8 @@ export const callableCancelFinalConfirmation = onCall(
     const now = admin.firestore.FieldValue.serverTimestamp();
     let successCount = 0;
     const skipped: string[] = [];
+    const ccAlreadyReopened: string[] = []; // [12-06 감사8 F3]
+    const ccSkippedReasons: Record<string, string> = {}; // [12-06 감사8 F3]
 
     // [R7-RER.2 §3B·§4] 마감 취소보다 **먼저** 리뷰 자격을 보류한다.
     //
@@ -565,13 +582,16 @@ export const callableCancelFinalConfirmation = onCall(
           const ref = db.collection("attendance").doc(id);
           return db.runTransaction(async (tx) => {
             const snap = await tx.get(ref);
-            if (!snap.exists) return null;
+            // [12-06 감사8 F3] 건너뛰는 이유를 돌려준다(예전: null 하나 — 화면이 사유 없이 '실패'만 셌다).
+            if (!snap.exists) return "notFound" as const;
             const data = snap.data()!;
             // [SEC] businessId 교차검증 — 다른 사업장 근태 조작 차단
-            if (data.businessId !== businessId) return null;
+            if (data.businessId !== businessId) return "otherBusiness" as const;
             // [PAY-08] 중간정산 APPROVED lock — 마감 취소 차단
-            if (data.activeInterimSettlementId) return null;
-            if (data.wageStatus === "transferred" || data.wageStatus !== "confirmed") return null;
+            if (data.activeInterimSettlementId) return "settlementLocked" as const;
+            if (data.wageStatus === "transferred") return "transferred" as const;
+            if (data.wageStatus === "calculated") return "already_reopened" as const;
+            if (data.wageStatus !== "confirmed") return "notConfirmed" as const;
             // [R8-P3B.2] 알림에 쓸 사실을 트랜잭션 안에서 읽은 값으로 담는다.
             const cancelNotifyRow = {
               attendanceId: id,
@@ -627,12 +647,16 @@ export const callableCancelFinalConfirmation = onCall(
         })
       );
       chunkResults.forEach((r, j) => {
-        if (r.status === "fulfilled" && r.value) {
+        if (r.status === "fulfilled" && typeof r.value === "object" && r.value) {
           successCount++;
           canceledRows.push(r.value);
+        } else if (r.status === "fulfilled" && r.value === "already_reopened") {
+          // [12-06 감사8 F3] 이미 마감 취소된 건 = 멱등 성공(시간 초과 뒤 재시도 포함).
+          ccAlreadyReopened.push(chunk[j]);
         } else {
           if (r.status === "rejected") console.error(`마감 취소 실패 (${chunk[j]}):`, r.reason);
           skipped.push(chunk[j]);
+          ccSkippedReasons[chunk[j]] = r.status === "fulfilled" ? String(r.value) : "error";
         }
       });
     }
@@ -674,7 +698,8 @@ export const callableCancelFinalConfirmation = onCall(
       console.error("[cancelFinalConfirmation] 취소 알림 실패(취소는 유지):", e);
     }
 
-    return {success: true, processed: successCount, skipped};
+    return {success: true, processed: successCount, skipped,
+      alreadyReopened: ccAlreadyReopened, skippedReasons: ccSkippedReasons}; // [12-06 감사8 F3]
   }
 );
 
@@ -718,6 +743,8 @@ export const callableWageCancel = onCall(
         wageStatus: "pending",
         finalWage: admin.firestore.FieldValue.delete(),
         wageDetail: admin.firestore.FieldValue.delete(),
+        // [12-05 이월] 이 근태가 받아 온/넘긴 이월을 함께 지운다 — 남은 이월(살아 있는 근태 합)이 자동으로 맞는다.
+        deductionCarryDelta: admin.firestore.FieldValue.delete(),
         // yearMonth 삭제 — pending 복귀 시 _getPrevGrossTotal 집계 제외, stale 필드 방지
         yearMonth: admin.firestore.FieldValue.delete(),
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -827,30 +854,17 @@ export const callableUpdateWageDetail = onCall(
       const dedSum = num("employmentInsuranceDeduction") + num("nationalPensionDeduction") + num("healthInsuranceDeduction") +
         num("ltcInsuranceDeduction") + num("incomeTaxDeduction") + num("retroactiveDeduction");
       const legacyNetFallback = num("netWage") === 0 && num("totalAmount") > 0;
-      if (!legacyNetFallback && num("netWage") !== Math.max(0, num("totalAmount")) - dedSum) {
+      // [12-05 이월] 실수령 = 세전 − 공제 6항목 − 받아 온 이월 + 넘긴 이월(이월 값은 트랜잭션에서 저장값으로 다시 맞춘다).
+      const expNet = Math.max(0, num("totalAmount")) - dedSum - num("carriedInDeduction") + num("deferredDeduction");
+      if (!legacyNetFallback && num("netWage") !== expNet) {
         throw new HttpsError("invalid-argument", "실수령 금액이 세전에서 공제를 뺀 값과 다릅니다. 다시 계산해 주세요.",
-          {code: "WAGE_NET_MISMATCH", expected: Math.max(0, num("totalAmount")) - dedSum, received: num("netWage")});
+          {code: "WAGE_NET_MISMATCH", expected: expNet, received: num("netWage")});
       }
     }
 
     // [Phase 3.1] 휴게 breakdown 불변식 검증 (필드가 존재할 때만)
     const rawWDM = wageDetailMap as Record<string, unknown>;
-    const hasBreakBreakdownUpdate = rawWDM.appliedScheduledBreakMinutes !== undefined
-      || rawWDM.additionalBreakMinutes !== undefined;
-    if (hasBreakBreakdownUpdate) {
-      const applied = typeof rawWDM.appliedScheduledBreakMinutes === "number"
-        ? rawWDM.appliedScheduledBreakMinutes : -1;
-      const additional = typeof rawWDM.additionalBreakMinutes === "number"
-        ? rawWDM.additionalBreakMinutes : -1;
-      const breakTotal = Number(rawWDM.breakMinutes ?? 0);
-      const schedBreak = Number(rawWDM.scheduledBreakMinutes ?? breakTotal);
-      if (applied < 0) throw new HttpsError("invalid-argument", "appliedScheduledBreakMinutes는 0 이상이어야 합니다.");
-      if (additional < 0) throw new HttpsError("invalid-argument", "additionalBreakMinutes는 0 이상이어야 합니다.");
-      if (applied > schedBreak) throw new HttpsError("invalid-argument",
-        `appliedScheduledBreakMinutes(${applied})가 scheduledBreakMinutes(${schedBreak})를 초과합니다.`);
-      if (applied + additional !== breakTotal) throw new HttpsError("invalid-argument",
-        `휴게 합계 불일치: applied(${applied}) + additional(${additional}) ≠ breakMinutes(${breakTotal})`);
-    }
+    srvAssertBreakBreakdown(rawWDM); // [12-06] 급여 확정과 같은 공용 검사(break_validation.ts)
 
     // [.60] 이 수정의 기준이 된 저장 버전 — 지금 저장값과 다르면 덮지 않는다(다른 관리자 수정·서버 재계산·앱의 낡은 공제).
     //   값이 없으면(구 앱) 기존 동작. 비교하는 것은 화면이 저장값에서 가져온 숫자뿐이다.
@@ -916,22 +930,21 @@ export const callableUpdateWageDetail = onCall(
       if (wdm1.wageType === "hourly" && typeof wdm1.baseWage === "number") {
         const cfgSnapU = await db.collection("settings").doc("wage_config").get();
         const cfgU = cfgSnapU.data() ?? {};
-        const fsMinWagesU: Record<number, number> = {};
-        if (cfgU.minimumWages && typeof cfgU.minimumWages === "object") {
-          for (const [k, v] of Object.entries(cfgU.minimumWages as Record<string, unknown>)) {
-            const yr = parseInt(k, 10);
-            if (!isNaN(yr) && typeof v === "number") fsMinWagesU[yr] = v;
-          }
-        }
         const wdTsU = attData.workDate as admin.firestore.Timestamp | undefined;
         const yrU = kstWall(wdTsU?.toMillis() ?? Date.now()).year;
-        const minU = srvGetMinimumWage(yrU, fsMinWagesU);
+        const minU = srvGetMinimumWage(yrU, cfgU);
         if (minU > 0 && (wdm1.baseWage as number) < minU) {
           throw new HttpsError("invalid-argument", `시급(${wdm1.baseWage}원)이 ${yrU}년 최저임금(${minU}원) 미만입니다.`,
             {code: "WAGE_BELOW_MINIMUM", minimumWage: minU});
         }
       }
     }
+
+    // [12-05 급여·세금 전수] 공제 6항목은 서버가 그 근무 연도 요율로 다시 계산한 값과 같아야 한다.
+    //   (세전이 그대로면 저장 공제 그대로 · 공제 방식은 저장값 · 규칙은 앱 recomputeForAdjustment 와 같다.)
+    const cfgDed = (await db.collection("settings").doc("wage_config").get()).data() ?? {};
+    const yrDed = kstWall((attData.workDate as admin.firestore.Timestamp | undefined)?.toMillis() ?? Date.now()).year;
+    const ratesDed = srvRatesFromCfg(yrDed, cfgDed);
 
     // 3. 트랜잭션 (wageStatus 재확인 + 업데이트 — race condition 방어)
     await db.runTransaction(async (tx) => {
@@ -946,6 +959,12 @@ export const callableUpdateWageDetail = onCall(
       if (wageStatus === "confirmed") {
         throw new HttpsError("failed-precondition", "이미 확정된 급여는 수정할 수 없습니다.");
       }
+      // [12-06 같은 유형 점검] 허용 목록 — 계산된(확정 대기) 급여만 정정한다. 예전에는 이체·확정만 막아 미계산(pending)
+      //   근태에도 finalWage·wageDetail 이 써졌다(급여 취소 callableWageCancel 은 이미 calculated 만 받는다).
+      if (wageStatus !== "calculated") {
+        throw new HttpsError("failed-precondition", "급여를 먼저 계산(확정)한 뒤 수정해 주세요.",
+          {code: "WAGE_NOT_EDITABLE", wageStatus: wageStatus ?? null});
+      }
       if (expectedCurrent) {
         const stored = (freshData.wageDetail ?? {}) as Record<string, unknown>;
         const cur: Record<string, number> = {};
@@ -954,6 +973,62 @@ export const callableUpdateWageDetail = onCall(
           throw new HttpsError("failed-precondition",
             "이 급여가 그 사이 바뀌었습니다. 다시 불러온 내용을 확인한 뒤 수정해 주세요.",
             {code: "WAGE_CHANGED", current: cur});
+        }
+      }
+      // [12-06] 공제 검증은 상태·변경 확인(이체·확정·WAGE_CHANGED) 뒤 — 낡은 화면이면 "그 사이 바뀜"을 먼저 알린다.
+      // [F2] 아래 블록이 저장된 이월 값으로 검증한 실수령 — finalWage 는 이 값을 그대로 쓴다(정상 0원 포함).
+      let verifiedNet: number | null = null;
+      {
+        const storedDed = (freshData.wageDetail ?? {}) as Record<string, unknown>;
+        const wdmD = wageDetailMap as Record<string, unknown>;
+        if (typeof storedDed.taxDeductionType === "string" && wdmD.taxDeductionType != null &&
+            wdmD.taxDeductionType !== storedDed.taxDeductionType) {
+          throw new HttpsError("invalid-argument", "공제 방식은 정정에서 바꿀 수 없습니다.",
+            {code: "WAGE_DEDUCTION_TYPE_CHANGED"});
+        }
+        // [12-05 이월] 이월을 받아 왔거나 넘긴 근태는 금액 정정 대신 계산 취소 후 재계산(이월 사슬이 같이 움직여야 한다).
+        const sNum = (k: string) => (typeof storedDed[k] === "number" ? storedDed[k] as number : 0);
+        const amountChanged = Number(wdmD.totalAmount ?? 0) !== sNum("totalAmount");
+        if (amountChanged && (sNum("carriedInDeduction") !== 0 || sNum("deferredDeduction") !== 0)) {
+          throw new HttpsError("failed-precondition",
+            "이월 공제가 걸린 급여는 금액을 고칠 수 없습니다. 급여 계산을 취소한 뒤 다시 계산해 주세요.",
+            {code: "WAGE_CARRY_LOCKED"});
+        }
+        for (const k of ["carriedInDeduction", "deferredDeduction", "firstMonthExempt", "dailyDeductionCap"]) {
+          if (k in storedDed) wdmD[k] = storedDed[k]; else delete wdmD[k];
+        }
+        const exp = srvExpectedAdjustmentDeductions(storedDed, Number(wdmD.totalAmount ?? 0), ratesDed);
+        if (exp === "RATES_MISSING") throw srvInsuranceRatesUnavailableError(yrDed);
+        const got = (k: string) => (typeof wdmD[k] === "number" ? wdmD[k] as number : 0);
+        const diff = SRV_DEDUCTION_FIELDS.filter((k) => got(k) !== exp[k]);
+        if (diff.length > 0) {
+          throw new HttpsError("invalid-argument",
+            "세금·보험 공제가 기준과 다릅니다. 화면을 다시 불러온 뒤 수정해 주세요.",
+            {code: "WAGE_DEDUCTION_MISMATCH", fields: diff, expected: exp});
+        }
+        // [12-05 이월] 실수령은 저장된 이월 값으로 다시 본다(앱이 보낸 이월 값은 쓰지 않는다).
+        const expSum = SRV_DEDUCTION_FIELDS.reduce((a, k) => a + exp[k], 0);
+        const totalD = Math.max(0, Number(wdmD.totalAmount ?? 0));
+        const netByStored = totalD - expSum - sNum("carriedInDeduction") + sNum("deferredDeduction");
+        const legacyNet0 = got("netWage") === 0 && totalD > 0;
+        if (!legacyNet0 && got("netWage") !== netByStored) {
+          throw new HttpsError("invalid-argument", "실수령 금액이 세전에서 공제를 뺀 값과 다릅니다. 다시 계산해 주세요.",
+            {code: "WAGE_NET_MISMATCH", expected: netByStored, received: got("netWage")});
+        }
+        verifiedNet = netByStored;
+        // [F2 · 기존 표시 잔여] 초과근무 설명(연장·가산 분)은 계산 writer 가 저장한다. 앱 값은 믿지 않고,
+        //   근무·예정 분이 저장본과 같으면 저장본 값을 유지 · 달라졌으면 지운다(화면은 기존 표시로 돌아간다).
+        const sameMinutes = ["workMinutes", "scheduledMinutes", "scheduledBreakMinutes"]
+          .every((k) => Number(wdmD[k] ?? 0) === sNum(k));
+        for (const k of ["contractExcessMinutes", "premiumOvertimeMinutes"]) {
+          if (sameMinutes && k in storedDed) wdmD[k] = storedDed[k]; else delete wdmD[k];
+        }
+        // 일용 8일 규칙: 정정한 공제가 하루 상한·세전을 넘으면 이월이 필요하다 — 계산 취소 후 재계산으로.
+        if (amountChanged && storedDed.taxDeductionType === "daily_auto_8" &&
+            expSum > Math.min(totalD, srvDailyDeductionCap(cfgDed))) {
+          throw new HttpsError("failed-precondition",
+            "고친 금액으로는 하루 공제 한도를 넘어 다음 근무로 넘겨야 합니다. 급여 계산을 취소한 뒤 다시 계산해 주세요.",
+            {code: "WAGE_CARRY_LOCKED"});
         }
       }
 
@@ -970,7 +1045,10 @@ export const callableUpdateWageDetail = onCall(
         Number(wageDetailMap.retroactiveDeduction ?? 0);
       const netWage = Number(wageDetailMap.netWage ?? 0);
       let finalWage: number;
-      if (netWage === 0 && totalAmount > 0) {
+      if (verifiedNet != null) {
+        // [F2] 새 이월 제도에서 0원은 정상 실수령일 수 있다 — 이월을 뺀 옛 폴백식으로 바꾸지 않는다.
+        finalWage = Math.max(0, Math.min(verifiedNet, 999999999));
+      } else if (netWage === 0 && totalAmount > 0) {
         finalWage = Math.max(0, Math.min(totalAmount - totalInsuranceDeduction, 999999999));
       } else {
         finalWage = Math.max(0, Math.min(netWage, 999999999));
@@ -997,6 +1075,10 @@ export const callableUpdateWageDetail = onCall(
         "payScheduleType", "payScheduleDay",
         // [M11-MEMO-FIX] memo 미포함 시 wageDetail 전체 map replacement에서 삭제됨
         "memo",
+        // [F2] 이월 메타 — 위 공제 검증 블록이 저장본 값으로 되돌려 둔 것(앱 값 아님). 빠지면 맵 교체로 지워졌다.
+        "carriedInDeduction", "deferredDeduction", "firstMonthExempt", "dailyDeductionCap",
+        // [F2 · 기존 표시 잔여] 초과근무 설명 — 위 블록에서 저장본 값 유지 또는 삭제로 정리됨
+        "contractExcessMinutes", "premiumOvertimeMinutes",
       ];
       const safeWageDetailMap: Record<string, unknown> = {};
       const rawWDMap = wageDetailMap as Record<string, unknown>;

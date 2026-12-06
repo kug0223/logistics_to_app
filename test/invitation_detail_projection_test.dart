@@ -440,9 +440,11 @@ void main() {
 
   group('source A는 이력에서 취소로 보이지 않는다', () {
     test('내 지원 배지가 다른 업무로 확정됨이다', () {
+      // [12-06 표시 E] 내 지원 배지는 공통 맥락 판정을 지난다(같은 답 · 한 곳).
+      expect(_load(_myApps).contains('StatusPresentations.ofWorkerApplication(app, _now())'), true);
       expect(
-          _load(_myApps).contains("if (app?.isReassignedAway ?? false) { "
-              "return const _StatusInfo( label: '다른 업무로 확정됨',"),
+          _load('lib/presentation/status_tables.dart')
+              .contains("if (app.isReassignedAway) return const _P('다른 업무로 확정됨', _T.success);"),
           true);
     });
 
@@ -454,9 +456,11 @@ void main() {
     });
 
     test('상세 설명도 취소라고 하지 않는다', () {
-      final s = _load(_screen);
-      expect(s.contains("case 'REASSIGNMENT_ACCEPTED':"), true);
-      expect(s.contains('제안받은 다른 업무로 확정되어'), true);
+      // [12-05 상태값 전수 · 핀 갱신] 화면 사본을 지우고 문장은 모델 canonical(workerEndReasonSentence) 한 곳에서 온다.
+      final s = _load('lib/screens/common/job_posting_my_application.dart');
+      expect(s.contains('final base = app.workerEndReasonSentence;'), true);
+      final m = _load('lib/models/core/application_model.dart');
+      expect(m.contains("case 'REASSIGNMENT_ACCEPTED': return '제안받은 다른 업무로 확정됐어요';"), true);
     });
 
     test('판정은 cancelReason 하나로 한다', () {

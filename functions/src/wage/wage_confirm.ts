@@ -18,10 +18,11 @@ import {
   PR_BANK_MISMATCH,
   PR_MISSING_BANKBOOK,
   PR_MISSING_BANK_ACCOUNT,
-  SRV_MINIMUM_WAGE_BY_YEAR,
   srvFindFinalizedWorkDocId,
   srvIsActualFinalizedWork,
   srvIsNonPayableZero,
+  srvMinWageFromCfg52,
+  srvMinWageUnavailableError52,
   srvReadPaySchedule,
   srvResolveBaseHourlyWageMode,
 } from "../common/payroll";
@@ -822,11 +823,13 @@ function srvResolvePromisedCompensation(
   };
 }
 
-function srvGetMinimumWage(year: number, fs: Record<number, number>): number {
-  if (fs[year] !== undefined) return fs[year];
-  if (SRV_MINIMUM_WAGE_BY_YEAR[year]) return SRV_MINIMUM_WAGE_BY_YEAR[year];
-  const latest = Math.max(...Object.keys(SRV_MINIMUM_WAGE_BY_YEAR).map(Number));
-  return SRV_MINIMUM_WAGE_BY_YEAR[latest];
+// [12-05 연도별 기준값 · 공용 장치 하나] 급여 확정·정정의 최저임금도 지원·공고와 같은 판정(srvMinWageFromCfg52)을 쓴다.
+//   이전: 그 연도 값이 없으면 **가장 최근 연도 값으로 조용히** 계산했고, 깨진 설정값·내장값보다 낮은 설정값도 그대로 썼다.
+//   지금: 그 연도 값(설정 > 내장 · 내장보다 낮은 설정은 내장 하한)이 없으면 처리하지 않고 'YYYY년 최저임금 기준' 오류(MIN_WAGE_UNAVAILABLE).
+function srvGetMinimumWage(year: number, cfg: FirebaseFirestore.DocumentData): number {
+  const r = srvMinWageFromCfg52(year, cfg);
+  if (r.wage === null) throw srvMinWageUnavailableError52(year, r.reason);
+  return r.wage;
 }
 
 // 같은 도메인·다른 도메인의 분리 파일이 쓰는 선언(index.ts 재수출 대상 아님).

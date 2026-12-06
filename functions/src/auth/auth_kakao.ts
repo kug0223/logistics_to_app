@@ -427,6 +427,10 @@ export function createAuthKakao(d: AuthKakaoDeps) {
     case "REJECTED":
       return E("permission-denied", "ACCOUNT_REJECTED", "이용할 수 없는 계정입니다.");
     case "RESTRICTED":
+      // [P-제한A · 판정302 §2-1 · 대표 결정 12-01] 유한 제한은 로그인 허용 — 새 근무 약속(지원·초대 수락·확정·
+      //   근무 변경 수락·연장 수락)은 각 writer 의 서버 gate 가 거절한다. 기한 없는 제한만 로그인 거절(앱 LoginGate 와 같다).
+      //   역할 추가(add_role)는 이 함수를 쓰지 않는다 — kind !== OK 거절 그대로.
+      if (!v.permanent) return null;
       return E("permission-denied", "ACCOUNT_RESTRICTED", "이용 제한 기간입니다.",
         {restrictedUntilMs: v.untilMs, restrictionSource: v.source});
     case "INCOMPLETE_LEGACY":

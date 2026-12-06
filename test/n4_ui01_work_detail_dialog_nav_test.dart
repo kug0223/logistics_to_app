@@ -21,7 +21,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:provider/provider.dart';
 
-import 'package:ALfit/models/core/business_member_model.dart' show MemberPermissions;
 import 'package:ALfit/models/core/slot_model.dart' show SlotModel, SlotStatus;
 import 'package:ALfit/models/core/to_model.dart';
 import 'package:ALfit/models/core/user_model.dart';
@@ -30,6 +29,7 @@ import 'package:ALfit/models/ui/admin_to_list_ui_models.dart';
 import 'package:ALfit/providers/user_provider.dart';
 import 'package:ALfit/screens/business_admin/dialogs/to_list_dialogs.dart';
 import 'package:ALfit/services/firestore_service.dart';
+import 'package:ALfit/utils/navigation_key.dart';
 import 'package:ALfit/widgets/admin/cards/admin_to_group_card.dart';
 
 import 'support/visible_text.dart';
@@ -72,15 +72,16 @@ class _FakeFs extends Fake implements FirestoreService {
   int stopCalls = 0;
   String mode = 'ok';
   Completer<void> gate = Completer<void>();
-  Future<({Set<String> applied, Set<String> failed})> _result(List<String> ids) async {
+  Future<({Set<String> applied, Set<String> failed, bool postingSyncFailed})> _result(List<String> ids) async {
     if (mode == 'throw') throw StateError('서버 오류(시험)');
     if (mode == 'hang') await gate.future;
-    if (mode == 'partial') return (applied: <String>{}, failed: ids.toSet());
-    return (applied: ids.toSet(), failed: <String>{});
+    if (mode == 'partial') return (applied: <String>{}, failed: ids.toSet(), postingSyncFailed: false);
+    if (mode == 'syncfail') return (applied: ids.toSet(), failed: <String>{}, postingSyncFailed: true);
+    return (applied: ids.toSet(), failed: <String>{}, postingSyncFailed: false);
   }
 
   @override
-  Future<({Set<String> applied, Set<String> failed})> closeWorkDetails({
+  Future<({Set<String> applied, Set<String> failed, bool postingSyncFailed})> closeWorkDetails({
     required String toId, required List<String> workDetailIds, required String adminUID, String? slotId}) async {
     closeCalls++;
     return _result(workDetailIds);
@@ -90,11 +91,12 @@ class _FakeFs extends Fake implements FirestoreService {
   Future<({Set<String> applied, Set<String> failed})> stopEmergencyRecruitments({
     required String toId, required List<String> workDetailIds, String? slotId}) async {
     stopCalls++;
-    return _result(workDetailIds);
+    final r = await _result(workDetailIds);
+    return (applied: r.applied, failed: r.failed);
   }
 
   @override
-  Future<({Set<String> applied, Set<String> failed})> reopenWorkDetails({
+  Future<({Set<String> applied, Set<String> failed, bool postingSyncFailed})> reopenWorkDetails({
     required String toId, required List<String> workDetailIds, required String adminUID, String? slotId}) async {
     reopenCalls++;
     return _result(workDetailIds);
@@ -131,7 +133,7 @@ TOGroupItem _group({bool emergency = false}) {
 }
 
 /// 관리자 셸과 같은 꼴 — 루트 MaterialApp(대화상자가 뜨는 곳) 안에 탭 Navigator, 그 첫 페이지에 공고 카드.
-Future<_FakeFs> _pumpShell(WidgetTester t, {bool emergency = false, String mode = 'ok'}) async {
+Future<_FakeFs> _pumpShell(WidgetTester t, {bool emergency = false, String mode = 'ok', bool appNavKey = false}) async {
   t.view.physicalSize = const Size(411, 1400);
   t.view.devicePixelRatio = 1.0;
   addTearDown(t.view.reset);
@@ -140,6 +142,7 @@ Future<_FakeFs> _pumpShell(WidgetTester t, {bool emergency = false, String mode 
   await t.pumpWidget(ChangeNotifierProvider<UserProvider>(
     create: (_) => _P(),
     child: MaterialApp(
+      navigatorKey: appNavKey ? navigatorKey : null, // [H-M7] ⑩ 만 실제 앱과 같게 — 토스트가 이 overlay 에 뜬다
       home: Scaffold(
         body: Navigator(
           onGenerateRoute: (s) => MaterialPageRoute(
@@ -252,6 +255,20 @@ void main() {
     expect(_dialogTitle, findsNothing);
     expect(find.byType(TOGroupCard), findsOneWidget);
     expect(findVisibleText('TAB-BAR'), findsOneWidget);
+  });
+
+  // [H-M7 · C05] 업무는 반영됐는데 공고 상태 맞추기가 실패하면 성공 토스트로 덮지 않는다(예전: 항상 실패 · 성공 표시).
+  testWidgets('⑩ 공고 상태 반영 실패 — 성공 문구 대신 새로고침 안내 · 창만 닫힘', (t) async {
+    final fs = await _pumpShell(t, mode: 'syncfail', appNavKey: true);
+    await _openDialog(t);
+    await _act(t, '1개 마감', '마감');
+    expect(fs.closeCalls, 1);
+    expect(t.takeException(), isNull);
+    expect(find.textContaining('공고 상태를 바꾸지 못했어요'), findsOneWidget);
+    expect(find.textContaining('업무가 마감되었습니다'), findsNothing);
+    expect(_dialogTitle, findsNothing);
+    expect(find.byType(TOGroupCard), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
   });
 
   testWidgets('⑤ 예외(마감·재오픈) — 창만 닫히고 공고 화면이 남는다', (t) async {

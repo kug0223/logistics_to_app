@@ -1560,9 +1560,10 @@ service cloud.firestore {
                        //   그 밖의 status 변경(예: present → checked_out)과 다른 필드는 이전처럼 허용.
                        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['noShowPenaltyTimestamp']) &&
                        !(request.resource.data.diff(resource.data).affectedKeys().hasAny(['status']) &&
-                         (resource.data.get('status', '') == 'NO_SHOW' ||
-                          request.resource.data.get('status', '') == 'NO_SHOW' ||
+                         (resource.data.get('status', '') in ['NO_SHOW', 'NO_SHOW_REVIEW'] ||
+                          request.resource.data.get('status', '') in ['NO_SHOW', 'NO_SHOW_REVIEW'] ||
                           !('status' in request.resource.data))))
+                       // [P2-귀책 12-05] NO_SHOW_REVIEW(사업주 원인 확인 필요)도 CF 전용 전이 — 관리자 정정(BatchCheckIn · BatchSetNoShow)만.
                     ));
 
       // 관리자: 소속 사업장 출근 기록 삭제 허용 (TO 삭제 시 고아 데이터 정리)

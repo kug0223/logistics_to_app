@@ -122,10 +122,20 @@ enum NotificationType {
   // [R5-F.1] 서류 재등록 요청 — 근로자가 다시 올려야 한다.
   //   서버 type: "documentReuploadRequested".
   documentReuploadRequested,
+  // [12-05 알림 전수] 관리자 서류 확인 결과(승인·반려·재등록) — 서버 type: "documentReviewed". 예전엔 파서가 몰라 other.
+  documentReviewed,
+  // [12-05 알림 전수] 본인확인 정보로 다른 카카오 계정에서 가입 시도 — 보안 안내(열 화면 없음 · 전문 표시).
+  //   서버 type: "signupAttemptExistingAccount". 예전엔 other.
+  signupAttemptExistingAccount,
 
   workReassignmentOffered,  // 다른 업무 제안 도착 (근로자에게, actionable, CF: "workReassignmentOffered")
   workReassignmentAccepted, // 제안 수락됨 (제안한 관리자에게, informational, CF: "workReassignmentAccepted")
   workReassignmentDeclined, // 제안 거절됨 (제안한 관리자에게, informational, CF: "workReassignmentDeclined")
+  // [Q35 · 판정302 §3 · 12-05] 확정 근무 변경 제안의 결과 — 서버가 보내던 문자열을 파서가 몰라 other 로 떨어졌다.
+  confirmedReassignmentAccepted,   // 수락됨 (제안한 관리자에게 · canManageTo)
+  confirmedReassignmentDeclined,   // 거절됨 (제안한 관리자에게 · canManageTo)
+  confirmedReassignmentSuperseded, // 조건 변경으로 진행 못 함 (제안한 관리자에게 · canManageTo)
+  confirmedReassignmentCanceled,   // 관리자가 철회 (근로자에게 · 기존 근무 유지 → 내 일정)
 
   // 출퇴근 재확인 관련 (근무 당일 H-2/H-1 스케줄러)
   reconfirmRequest,        // 오늘 근무 확인 요청 (근로자에게, CF: "reconfirmRequest")
@@ -182,10 +192,15 @@ const Set<String> kPermissionBearingNotifTypes = {
   //   제안 자체(workReassignmentOffered)는 근로자 수신이라 여기 없다.
   'workReassignmentAccepted',
   'workReassignmentDeclined',
+  // [Q35] 확정 근무 변경 결과(관리자 수신)도 같은 canManageTo 게이트.
+  'confirmedReassignmentAccepted',
+  'confirmedReassignmentDeclined',
+  'confirmedReassignmentSuperseded',
   'scheduleChangeRequested',
   'contractSigned',
   'contractRequested',
   'contractExpiringReminder',
+  'renewalAccepted', 'renewalDeclined', // [12-06 감사6 N-03] 같은 고정 근로자 관리 · canManageContract
   'terminationRequested',
   'terminationApproved',
   'terminationRejected',
@@ -253,6 +268,9 @@ const Set<NotificationType> kAdminNotifTypes = {
   // [R5.3B] 다른 업무 제안 결과 (제안한 관리자에게)
   NotificationType.workReassignmentAccepted,
   NotificationType.workReassignmentDeclined,
+  NotificationType.confirmedReassignmentAccepted,
+  NotificationType.confirmedReassignmentDeclined,
+  NotificationType.confirmedReassignmentSuperseded,
 
   // 출퇴근 재확인 (관리자 수신)
   NotificationType.reconfirmAdminWarning,
@@ -590,10 +608,19 @@ class NotificationModel {
         return 'swap_horiz';
       case NotificationType.documentReuploadRequested:
         return 'upload_file';
+      case NotificationType.documentReviewed:
+        return 'fact_check';
+      case NotificationType.signupAttemptExistingAccount:
+        return 'security';
       case NotificationType.workReassignmentAccepted:
+      case NotificationType.confirmedReassignmentAccepted:
         return 'how_to_reg';
       case NotificationType.workReassignmentDeclined:
+      case NotificationType.confirmedReassignmentDeclined:
+      case NotificationType.confirmedReassignmentSuperseded:
         return 'person_remove';
+      case NotificationType.confirmedReassignmentCanceled:
+        return 'event_available';
       // 출퇴근 재확인 관련
       case NotificationType.reconfirmRequest:
         return 'check_circle_outline';
@@ -669,6 +696,10 @@ class NotificationModel {
       case NotificationImportance.reminderInfo:   return 'reminderInfo';
     }
   }
+
+  /// [12-05] 서버 type ↔ 파서 전수 시험(notification_type_registry_guard_test)용 — 판정은 아래 하나.
+  @visibleForTesting
+  static NotificationType parseType(String value) => _typeFromString(value);
 
   static NotificationType _typeFromString(String value) {
     switch (value) {
@@ -756,9 +787,17 @@ class NotificationModel {
         return NotificationType.confirmedReassignmentProposed;
       case 'documentReuploadRequested':
         return NotificationType.documentReuploadRequested;
+      case 'documentReviewed':
+        return NotificationType.documentReviewed;
+      case 'signupAttemptExistingAccount':
+        return NotificationType.signupAttemptExistingAccount;
       case 'workReassignmentOffered': return NotificationType.workReassignmentOffered;
       case 'workReassignmentAccepted': return NotificationType.workReassignmentAccepted;
       case 'workReassignmentDeclined': return NotificationType.workReassignmentDeclined;
+      case 'confirmedReassignmentAccepted': return NotificationType.confirmedReassignmentAccepted;
+      case 'confirmedReassignmentDeclined': return NotificationType.confirmedReassignmentDeclined;
+      case 'confirmedReassignmentSuperseded': return NotificationType.confirmedReassignmentSuperseded;
+      case 'confirmedReassignmentCanceled': return NotificationType.confirmedReassignmentCanceled;
       // 출퇴근 재확인 관련
       case 'reconfirmRequest': return NotificationType.reconfirmRequest;
       case 'reconfirmAdminWarning': return NotificationType.reconfirmAdminWarning;
@@ -852,9 +891,17 @@ class NotificationModel {
         return 'confirmedReassignmentProposed';
       case NotificationType.documentReuploadRequested:
         return 'documentReuploadRequested';
+      case NotificationType.documentReviewed:
+        return 'documentReviewed';
+      case NotificationType.signupAttemptExistingAccount:
+        return 'signupAttemptExistingAccount';
       case NotificationType.workReassignmentOffered: return 'workReassignmentOffered';
       case NotificationType.workReassignmentAccepted: return 'workReassignmentAccepted';
       case NotificationType.workReassignmentDeclined: return 'workReassignmentDeclined';
+      case NotificationType.confirmedReassignmentAccepted: return 'confirmedReassignmentAccepted';
+      case NotificationType.confirmedReassignmentDeclined: return 'confirmedReassignmentDeclined';
+      case NotificationType.confirmedReassignmentSuperseded: return 'confirmedReassignmentSuperseded';
+      case NotificationType.confirmedReassignmentCanceled: return 'confirmedReassignmentCanceled';
       // 출퇴근 재확인 관련
       case NotificationType.reconfirmRequest: return 'reconfirmRequest';
       case NotificationType.reconfirmAdminWarning: return 'reconfirmAdminWarning';

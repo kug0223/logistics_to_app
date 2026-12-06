@@ -991,7 +991,10 @@ extension _HomeTopSections on _BusinessAdminHomeScreenState {
               icon: Icons.store_outlined,
               label: '사업장 등록',
               // 등록됐지만 아직 승인 전이면 완료로 세지 않는다
-              pendingHint: r.hasAnyBusiness && !r.businessReady ? '승인 진행 중' : null,
+              // [Q26 · 12-05] 승인·등록증이 끝났고 근태·급여 기준 확인만 남았으면 그 일을 말한다(같은 칸 · 같은 사업장 설정 목적지).
+              pendingHint: r.hasAnyBusiness && !r.businessReady
+                  ? (r.businessPolicyPending ? '근태·급여 기준 확인 필요' : '승인 진행 중')
+                  : null,
               onTap: () => _safeNavigate(() async {
                 await Navigator.push(
                   context,
@@ -1027,7 +1030,7 @@ extension _HomeTopSections on _BusinessAdminHomeScreenState {
               //    이후에 붙는다는 말이지, 이미 했다는 말이 아니다.)
               pendingHint: r.workTypesUnknown
                   ? '상태를 확인하지 못했어요'
-                  : (r.hasAnyBusiness && !r.businessReady
+                  : (r.hasAnyBusiness && !r.businessReady && !r.businessPolicyPending
                       ? '사업장 승인 후 반영돼요'
                       : null),
               onTap: wtTarget == null

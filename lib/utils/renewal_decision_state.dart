@@ -174,3 +174,19 @@ int compareRenewalUrgency(
   if (ae == null || be == null) return 0;
   return FormatHelper.toKstDate(ae).compareTo(FormatHelper.toKstDate(be));
 }
+
+/// [12-06 감사2 C5] 연장 **제안**을 보낼 수 없는 이유(보낼 수 있으면 null) — 서버 `callableCreateRenewalProposal` 거래 안 판정과 같은 순서·조건.
+///   결정 대상([renewalDecisionStateOf])은 서명 대기(CONTRACT_PENDING)도 세지만(홈 숫자와 같은 모집단),
+///   제안은 서명이 끝난 CONFIRMED 에만 갈 수 있다 — 버튼이 서버가 거절할 요청을 보내지 않게 여기서 먼저 말한다.
+String? renewalOfferBlockReason(ApplicationModel app) {
+  if (app.renewalDecision != null) return '이미 연장·종료 결정이 끝난 근무자예요';
+  const ended = [AppStatus.approved, AppStatus.autoApproved];
+  if (ended.contains(app.resignStatus)) return '퇴사가 승인된 근무자는 연장할 수 없어요';
+  if (app.isTerminationApproved || ended.contains(app.terminationStatus)) {
+    return '계약해지가 승인된 근무자는 연장할 수 없어요';
+  }
+  if (app.workDays == null || app.workDays!.isEmpty) return '근무 요일이 정해진 장기 근무만 연장을 제안할 수 있어요'; // 서버와 같은 기준(workDays)
+  // presentation-ok: 서버 연장 제안 거절 사유와 같은 문장(표시 표가 아니라 서버 판정 대응 · 상태 표시 아님)
+  if (app.status != AppStatus.confirmed) return '계약서 서명이 끝난 뒤에 연장을 제안할 수 있어요';
+  return null;
+}

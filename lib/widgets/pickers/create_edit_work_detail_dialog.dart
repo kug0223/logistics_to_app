@@ -7,6 +7,7 @@ import '../../utils/labor_standards.dart';
 import '../../utils/responsive_helper.dart';
 import '../../models/work_detail_input.dart';
 import '../../models/core/insurance_rate_model.dart';
+import '../../models/core/deduction_policy.dart';
 import '../work_type_icon.dart';
 import '../../utils/format_helper.dart';
 import '../../utils/text_layout.dart';
@@ -31,6 +32,7 @@ class WorkDetailDialog {
   static Future<WorkDetailInput?> showAddDialog({
     required BuildContext context,
     required List<BusinessWorkTypeModel> businessWorkTypes,
+    Iterable<int> workYears = const [], // [12-06] 근무 연도(KST) — 최저시급 사전검사 기준(없으면 오늘 연도)
   }) {
     return Navigator.of(context, rootNavigator: true).push<WorkDetailInput>(
       MaterialPageRoute(
@@ -38,6 +40,7 @@ class WorkDetailDialog {
         builder: (_) => _WorkDetailEditorScreen(
           isEdit: false,
           businessWorkTypes: businessWorkTypes,
+          workYears: workYears.toList(),
         ),
       ),
     );
@@ -49,6 +52,7 @@ class WorkDetailDialog {
     required WorkDetailData work,
     List<BusinessWorkTypeModel>? businessWorkTypes,
     int currentCount = 0,
+    Iterable<int> workYears = const [], // [12-06] 근무 연도(KST) — 최저시급 사전검사 기준
   }) {
     return Navigator.of(context, rootNavigator: true).push<Map<String, dynamic>>(
       MaterialPageRoute(
@@ -58,6 +62,7 @@ class WorkDetailDialog {
           businessWorkTypes: businessWorkTypes ?? const [],
           existingWork: work,
           currentCount: currentCount,
+          workYears: workYears.toList(),
         ),
       ),
     );
@@ -652,8 +657,11 @@ class WorkDetailDialog {
     TextEditingController wageController,
     String? startTime,
     String? endTime,
-    int breakMinutes,
-  ) {
+    int breakMinutes, {
+    int? minWageYear, // [12-06] 판정 기준 연도(근무 연도 중 가장 엄한 해) — 없으면 오늘 연도
+  }) {
+    final mwYear = minWageYear ?? WageCalculator.currentKstYear;
+    final mwWage = WageCalculator.minimumWageForYear(mwYear) ?? WageCalculator.currentMinimumWage;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -734,8 +742,8 @@ class WorkDetailDialog {
               // [DU1 구현56] 320·2.0 에서 0.7px 넘쳤다 — 남은 폭 안에서 단어 단위 줄바꿈(접근성 이름은 원문)
               Expanded(
                 child: Text(
-                  TextLayout.keepWords('${WageCalculator.currentKstYear}년 최저시급 ${LaborStandards.formatCurrencyWithUnit(LaborStandards.currentMinimumWage)}'),
-                  semanticsLabel: '${WageCalculator.currentKstYear}년 최저시급 ${LaborStandards.formatCurrencyWithUnit(LaborStandards.currentMinimumWage)}',
+                  TextLayout.keepWords('$mwYear년 최저시급 ${LaborStandards.formatCurrencyWithUnit(mwWage)}'),
+                  semanticsLabel: '$mwYear년 최저시급 ${LaborStandards.formatCurrencyWithUnit(mwWage)}',
                   style: ResponsiveHelper.captionStyle(context,
                       color: AppColors.grey500),
                 ),
@@ -746,7 +754,7 @@ class WorkDetailDialog {
             valueListenable: wageController,
             builder: (context, value, _) {
               final wage = int.tryParse(value.text.replaceAll(',', ''));
-              final minWage = WageCalculator.currentMinimumWage;
+              final minWage = mwWage;
               if (wage == null || wage <= 0 ||
                   WageCalculator.minimumWageViolation(wageType: 'hourly', wage: wage, minimumWage: minWage,
                           startTime: '', endTime: '', breakMinutes: 0) ==
@@ -799,7 +807,7 @@ class WorkDetailDialog {
               int e = toMins(endTime);
               if (e <= s) e += 1440;
               final workMins = (e - s - breakMinutes).clamp(1, 1440);
-              final minWage = WageCalculator.currentMinimumWage;
+              final minWage = mwWage;
               // [SA-MINWAGE.51] 서버와 같은 판정(최저일급 올림). 반올림 환산시급 비교는 450분·77,399원을 통과시켰다.
               final minDaily = WageCalculator.minimumDailyWage(minWage, workMins);
               final isMet = WageCalculator.minimumWageViolation(
@@ -1040,13 +1048,16 @@ class WorkDetailDialog {
     TextEditingController baseHourlyWageController,
     String? startTime,
     String? endTime,
-    int breakMinutes,
-  ) {
+    int breakMinutes, {
+    int? minWageYear, // [12-06] 판정 기준 연도(근무 연도 중 가장 엄한 해) — 없으면 오늘 연도
+  }) {
+    final mwYear = minWageYear ?? WageCalculator.currentKstYear;
+    final mwWage = WageCalculator.minimumWageForYear(mwYear) ?? WageCalculator.currentMinimumWage;
     final dailyWage =
         int.tryParse(wageController.text.replaceAll(',', '')) ?? 0;
     final hasWageAndTimes =
         dailyWage > 0 && startTime != null && endTime != null;
-    final minimumWage = WageCalculator.currentMinimumWage;
+    final minimumWage = mwWage;
     final rawOrdinaryHourly = hasWageAndTimes
         ? WageCalculator.computeOrdinaryHourlyWage(
             scheduledStart: startTime,

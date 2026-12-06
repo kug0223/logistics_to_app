@@ -328,10 +328,10 @@ describe('AT-UPDATE: 근무자 퇴근 수정', () => {
 // ─── AT-UPDATE: 관리자 제한 ───────────────────────────────────────────
 
 describe('AT-UPDATE: 관리자 수정 제한', () => {
-  test('AT-UPDATE-05a ✅ 관리자가 finalWage만 수정 허용 (calculated 상태)', async () => {
+  test('AT-UPDATE-05a ❌ [ATT-CLIENT-WRITE-LOCK] 관리자 finalWage 직접 수정 차단 — callable 전용', async () => {
     // wageStatus 변경 없이 finalWage만 변경 — pending 상태 ATT에서 허용
     const db = getAuth(env, IDS.admin, { businessId: IDS.business });
-    await assertSucceeds(
+    await assertFails(
       updateDoc(doc(db, 'attendance', ATT), {
         finalWage: 60000,
         updatedAt: '2024-01-15T20:00:00Z',
@@ -422,9 +422,9 @@ describe('AT-UPDATE: 관리자 수정 제한', () => {
     );
   });
 
-  test('AT-UPDATE-13 관리자 본인 uid로 transferredBy 설정은 허용', async () => {
+  test('AT-UPDATE-13 ❌ [ATT-CLIENT-WRITE-LOCK] 관리자 transferredBy 직접 설정 차단(본인 uid 여도) — callable 전용', async () => {
     const db = getAuth(env, IDS.admin, { businessId: IDS.business });
-    await assertSucceeds(
+    await assertFails(
       updateDoc(doc(db, 'attendance', ATT), {
         transferredBy: IDS.admin,  // 본인 uid
         updatedAt: '2024-01-15T20:00:00Z',
@@ -442,6 +442,19 @@ describe('AT-UPDATE: 관리자 수정 제한', () => {
         updatedAt: '2024-01-15T20:00:00Z',
       }),
     );
+  });
+
+  // [P2-귀책 12-05] NO_SHOW_REVIEW 전이는 CF 전용 — 슈퍼관리자 클라이언트도 직접 바꾸지 않는다(NO_SHOW 와 같은 보호).
+  test('AT-UPDATE-P2a 슈퍼어드민도 NO_SHOW_REVIEW → present 직접 전환 차단', async () => {
+    await seedDoc(env, 'attendance', 'att-p2-review', {...baseAtt, status: 'NO_SHOW_REVIEW', wageStatus: null, finalWage: null, checkIn: null});
+    const db = getAuth(env, IDS.superAdmin, { role: 'SUPER_ADMIN' });
+    await assertFails(updateDoc(doc(db, 'attendance', 'att-p2-review'), {status: 'present', updatedAt: '2024-01-15T20:00:00Z'}));
+  });
+  test('AT-UPDATE-P2b 슈퍼어드민도 NO_SHOW_REVIEW 로 직접 지정 차단 · 다른 status 변경은 그대로 허용', async () => {
+    await seedDoc(env, 'attendance', 'att-p2-plain', {...baseAtt, status: 'scheduled', wageStatus: 'pending', checkIn: null});
+    const db = getAuth(env, IDS.superAdmin, { role: 'SUPER_ADMIN' });
+    await assertFails(updateDoc(doc(db, 'attendance', 'att-p2-plain'), {status: 'NO_SHOW_REVIEW', updatedAt: '2024-01-15T20:00:00Z'}));
+    await assertSucceeds(updateDoc(doc(db, 'attendance', 'att-p2-plain'), {status: 'present', updatedAt: '2024-01-15T20:00:00Z'}));
   });
 
   test('AT-UPDATE-15 타 사업장 관리자는 출근 기록 수정 차단', async () => {
@@ -670,9 +683,9 @@ describe('AT-LIST: 목록 쿼리', () => {
 describe('RULE-WAGE: 확정/이체 급여 finalWage/wageDetail 불변성', () => {
   // ── 정상 경로 (calculated 상태) ──────────────────────────────────────
 
-  test('RULE-WAGE-01 ✅ calculated 상태에서 BUSINESS_ADMIN의 wageDetail 수정 허용', async () => {
+  test('RULE-WAGE-01 ❌ [ATT-CLIENT-WRITE-LOCK] calculated 상태에서도 BUSINESS_ADMIN wageDetail 직접 수정 차단', async () => {
     const db = getAuth(env, IDS.admin, { businessId: IDS.business });
-    await assertSucceeds(
+    await assertFails(
       updateDoc(doc(db, 'attendance', 'att-calculated'), {
         wageDetail: { totalAmount: 55000, netWage: 55000, workMinutes: 480 },
         updatedAt: '2024-01-15T20:00:00Z',
@@ -680,9 +693,9 @@ describe('RULE-WAGE: 확정/이체 급여 finalWage/wageDetail 불변성', () =>
     );
   });
 
-  test('RULE-WAGE-02 ✅ calculated 상태에서 BUSINESS_ADMIN의 finalWage 수정 허용', async () => {
+  test('RULE-WAGE-02 ❌ [ATT-CLIENT-WRITE-LOCK] calculated 상태에서도 BUSINESS_ADMIN finalWage 직접 수정 차단', async () => {
     const db = getAuth(env, IDS.admin, { businessId: IDS.business });
-    await assertSucceeds(
+    await assertFails(
       updateDoc(doc(db, 'attendance', 'att-calculated'), {
         finalWage: 55000,
         updatedAt: '2024-01-15T20:00:00Z',

@@ -554,6 +554,8 @@ extension _WorkforceOperationalSections on _WorkforceOperationalViewState {
         case _AttStatus.unresolved:
           return const SizedBox.shrink();
         case _AttStatus.notCheckedIn: // presentation-ok: 행 행동 버튼 문구·색(상태 표시 아님)
+        case _AttStatus.review:
+        case _AttStatus.missedCheckout: // presentation-ok: 행 행동 버튼 문구·색(상태 표시 아님)
           label = '근태 처리';
           bg = Theme.of(context).primaryColor;
           fg = AppColors.textOnDark;
@@ -616,6 +618,8 @@ extension _WorkforceOperationalSections on _WorkforceOperationalViewState {
     switch (s) {
       case _AttStatus.late:
         return table(AttendanceModel.statusLate);
+      case _AttStatus.missedCheckout:
+        return table(AttendanceModel.statusMissedCheckout);
       case _AttStatus.noShow:
         return table(AttendanceModel.statusNoShow);
       // presentation-ok: J31 오늘 보기 진행 문구 — 출근 뒤 아직 퇴근 전(퇴근 뒤는 '퇴근 완료'로 따로 갈림) · 색 = 근태 표 출근
@@ -625,6 +629,8 @@ extension _WorkforceOperationalSections on _WorkforceOperationalViewState {
       // [R6 J32 · A7 §5-21] 결근 = 근태 표(error 짝 · PP-STATUS-PAIR)
       case _AttStatus.absent:
         return table(AttendanceModel.statusAbsent);
+      case _AttStatus.review:
+        return table(AttendanceModel.statusNoShowReview);
       case _AttStatus.notCheckedIn: // presentation-ok: 화면 파생 상태(근태 문서 없음 · 표에 없음)
         return (text: '미출근', fg: AppColors.grey500, bg: AppColors.grey100);
       case _AttStatus.checkedOut: // presentation-ok: 화면 파생 상태(퇴근 기록 있음 · 표에 없음)

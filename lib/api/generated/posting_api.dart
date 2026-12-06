@@ -41,9 +41,12 @@ class PostingApi {
   /// `callableGetAdminTOs` 미리 받기 항목(AlfitApi.readBundle.prefetch).
   ReadBundleItem getAdminTOsItem([Map<String, dynamic> data = const {}]) => ReadBundleItem(ApiFns.callableGetAdminTOs.name, data);
 
-  /// `callableGetPostingQuotaSummary` · 읽기 · 15초
+  /// `callableGetPostingQuotaSummary` · 읽기 · 15초 · 묶음 경유
   Future<Map<String, dynamic>> getPostingQuotaSummary([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
-      _t.call(ApiFns.callableGetPostingQuotaSummary, data, timeout: options.timeout);
+      _t.call(ApiFns.callableGetPostingQuotaSummary, data, timeout: options.timeout, viaBundle: options.viaBundle);
+
+  /// `callableGetPostingQuotaSummary` 미리 받기 항목(AlfitApi.readBundle.prefetch).
+  ReadBundleItem getPostingQuotaSummaryItem([Map<String, dynamic> data = const {}]) => ReadBundleItem(ApiFns.callableGetPostingQuotaSummary.name, data);
 
   /// `callableGetPublishedTOs` · 읽기 · 20초
   Future<Map<String, dynamic>> getPublishedTOs([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>

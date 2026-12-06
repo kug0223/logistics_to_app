@@ -263,7 +263,9 @@ void main() {
       expect(
           s.contains("ToastHelper.showError(e.message ?? '수락하지 못했어요.');") ||
               s.contains("ToastHelper.showError(TextLayout.keepWords(e.message ?? '수락하지 못했어요.'));") ||
-              s.contains("ToastHelper.showError(TextLayout.keepWords(inviteAcceptRejectMessageOf(e) ?? e.message ?? '수락하지 못했어요.'));"),
+              s.contains("ToastHelper.showError(TextLayout.keepWords(inviteAcceptRejectMessageOf(e) ?? e.message ?? '수락하지 못했어요.'));") ||
+              // [12-06 핀 갱신] 서버 문장은 공통 거르기(adminActionErrorMessage)를 지나 그대로 — 개발 문장만 기본 안내
+              s.contains("ToastHelper.showError(TextLayout.keepWords(inviteAcceptRejectMessageOf(e) ?? adminActionErrorMessage(e, fallback: '수락하지 못했어요.')));"),
           true, reason: 'generic 문구로 덮으면 왜 안 되는지 알 수 없다');
     });
 
@@ -271,7 +273,8 @@ void main() {
       final s = _flat(_codeOf(_src('lib/screens/common/job_posting_screen.dart')));
       // [impl_63 핀 갱신] 알려진 서버 거절 코드만 그 코드의 안내가 먼저 · 그 밖은 서버 문장 그대로.
       expect(s.contains("ToastHelper.showError(e.message ?? '수락하지 못했어요.');") ||
-          s.contains("ToastHelper.showError(inviteAcceptRejectMessageOf(e) ?? e.message ?? '수락하지 못했어요.');"), true);
+          s.contains("ToastHelper.showError(inviteAcceptRejectMessageOf(e) ?? e.message ?? '수락하지 못했어요.');") ||
+          s.contains("ToastHelper.showError(inviteAcceptRejectMessageOf(e) ?? adminActionErrorMessage(e, fallback: '수락하지 못했어요.'));"), true);
     });
 
     test('수락은 언제나 서버를 거친다', () {

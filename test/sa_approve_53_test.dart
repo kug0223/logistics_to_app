@@ -24,7 +24,8 @@ void main() {
   test('BA53-3 이미 승인·검토 후 변경을 구별하고, 실패 뒤 목록을 다시 읽는다(예외 원문 접두 없음)', () {
     expect(approve.contains("res['alreadyApproved'] == true"), isTrue); // [R1-T1] AlfitApi 응답 = Map(.data 없음)
     expect(approve.contains("'처리 실패: \${e.message}'"), isFalse);
-    expect(approve.contains('unawaited(_loadAllBusinesses());'), isTrue);
+    // [12-06 감사10 A10-03] 실패 처리 한 벌(_showManageFailure) — 승인 거절도 다시 읽는다.
+    expect(approve.contains("_showManageFailure(e, fallback: '승인하지 못했습니다.', reloadOnReject: true);"), isTrue);
     expect(approve.contains('사업자번호 \${item.business.formattedBusinessNumber}'), isTrue, reason: '확인 창의 대상이 분명해야 한다(목록과 같은 표기)');
   });
 

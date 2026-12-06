@@ -354,6 +354,7 @@ extension _CreateTOLoadExisting on _AdminCreateTOScreenState {
     final result = await WorkDetailDialog.showAddDialog(
       context: context,
       businessWorkTypes: _businessWorkTypes,
+      workYears: _selectedDates.map((d) => d.year), // [12-06] 고른 근무일(달력 성분 = KST 날짜)의 연도
     );
 
     if (result != null && mounted) {
@@ -399,6 +400,7 @@ extension _CreateTOLoadExisting on _AdminCreateTOScreenState {
       context: context,
       work: tempData,
       businessWorkTypes: _businessWorkTypes,
+      workYears: _selectedDates.map((d) => d.year),
     );
 
     if (result != null && mounted) {

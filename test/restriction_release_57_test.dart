@@ -185,7 +185,8 @@ void main() {
         findVisibleTextContaining(
             '남는 것: 관리자 수동 제한(${_kst(_manual)}까지) — 이 버튼으로는 풀리지 않아요'),
         findsOneWidget);
-    expect(findVisibleTextContaining('해제 뒤에도 로그인·지원이 제한돼요.'),
+    // [12-06 감사10 A10-01 · 판정302] 유한 수동 제한만 남으면 로그인은 되고 새 약속만 막힌다 — 그대로 말한다.
+    expect(findVisibleTextContaining('해제 뒤 로그인은 되지만, 제한이 끝날 때까지'),
         findsOneWidget);
     expect(findVisibleTextContaining('바로 로그인'), findsNothing);
     expect(findVisibleTextContaining('즉시 이용 가능'), findsNothing);
@@ -221,7 +222,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(
         findVisibleTextContaining(
-            '이용 제한(${_kst(_auto)}까지)은 이 버튼으로 풀리지 않아 해제 뒤에도 로그인·지원이 제한돼요.'),
+            // [12-06 감사10 A10-01 · 판정302] 유한 제한 = 로그인은 되고 새 약속만 막힌다.
+            '이용 제한(${_kst(_auto)}까지)은 이 버튼으로 풀리지 않아요. 해제 뒤 로그인은 되지만 제한이 끝날 때까지 새 지원·근무 약속은 막혀요.'),
         findsOneWidget);
     expect(findVisibleTextContaining('다시 로그인할 수 있어요'), findsNothing);
     await tester.tap(findVisibleText('취소'));

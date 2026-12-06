@@ -342,7 +342,8 @@ extension ApplicationStatusFirestore on FirestoreService {
       return true;
     } catch (e) {
       debugPrint('❌ 지원 취소 실패: $e');
-      ToastHelper.showError('지원 취소에 실패했습니다.');
+      // [12-06 감사9 A9-05] 거래 안 거절('확정된 TO는 취소할 수 없습니다.')은 그 이유를 말한다.
+      ToastHelper.showError(actionErrorMessage(e, fallback: '지원 취소에 실패했습니다.'));
       return false;
     }
   }
@@ -362,6 +363,8 @@ extension ApplicationStatusFirestore on FirestoreService {
     bool applyNoShowPenalty = false,
     String? canceledBy,   // 하위 호환 — CF가 callerUid로 대체, 이 값은 무시됨
     String? cancelReason, // 관리자 취소 사유
+    // [12-06 감사9 A9-02] 성공 시 서버 노쇼 판정을 알려 준다(근무자 화면이 자기 추정 대신 이 값으로 안내).
+    void Function(bool? serverNoShow)? onSucceeded,
   }) async {
     NetworkChecker.instance.assertOnline('확정 취소를 하려면 인터넷 연결이 필요합니다.');
     final r = await cancelConfirmedApplicationWithResult(
@@ -370,6 +373,7 @@ extension ApplicationStatusFirestore on FirestoreService {
       cancelReason: cancelReason,
     );
     if (!r.success) ToastHelper.showError(r.message);
+    if (r.success) onSucceeded?.call(r.noShowApplied);
     return r.success;
   }
 
@@ -400,7 +404,6 @@ extension ApplicationStatusFirestore on FirestoreService {
       if (uid.isEmpty) return const ConfirmCancelResult.unknown();
 
       final toId = cfData['toId'] as String?;
-      final slotId = cfData['slotId'] as String?;
       final businessId = cfData['businessId'] as String?;
       final isAdminCancel = cfData['isAdminCancel'] as bool? ?? false;
       // 서버가 판정한 penalty 여부를 사용 (client boolean 무시)
@@ -417,14 +420,15 @@ extension ApplicationStatusFirestore on FirestoreService {
       final cleanupBusinessId = isAdminCancel
           ? (businessId?.isEmpty ?? true) ? null : businessId
           : null;
-      await Future.wait([
-        if (toId != null && slotId != null) _recalculateSlotStatus(toId, slotId),
-        _cleanupApplicationRelatedData(
-          applicationId: applicationId,
-          uid: uid,
-          businessId: cleanupBusinessId,
-        ),
-      ]);
+      // [12-05 상태값 전수 · 슬롯 status 주인] 여기서 슬롯 open/full 을 다시 쓰던 낙관적 재계산을 지웠다.
+      //   슬롯 status 의 주인은 카운터를 센 트랜잭션(syncTOStats → srvSyncSlotCountersTx) 하나다.
+      //   앱이 두 번째 writer 가 되면 낡은 status 덮어쓰기와 같은 뿌리이고, 근로자 세션은 rules 에
+      //   막혀 조용히 실패했다(관리자에게만 즉시 반영되는 불일치). 가드: test/cancel_reason_registry_guard_test.dart SSO-01.
+      await _cleanupApplicationRelatedData(
+        applicationId: applicationId,
+        uid: uid,
+        businessId: cleanupBusinessId,
+      );
 
       // 6. 알림 — [R8-P3B.1] callableCancelConfirmedApplication CF 안으로 이관.
       //
@@ -438,7 +442,7 @@ extension ApplicationStatusFirestore on FirestoreService {
       //   (confirmationCanceled 는 원래 서브어드민 팬아웃 대상이 아니다.)
 
       debugPrint('✅ 확정 취소 완료 (관리자: $isAdminCancel, 패널티(서버판정): $serverShouldPenalty)');
-      return const ConfirmCancelResult.succeeded();
+      return ConfirmCancelResult.succeeded(noShowApplied: cfData['shouldApplyNoShowPenalty'] as bool?);
     } on FirebaseFunctionsException catch (e) {
       // [impl_59] 예전: not-found · failed-precondition 만 사유 토스트(서버 문구 그대로 — '[Fix-A] …' 개발 문장 포함), 나머지 일반 문구.
       //   이제 사유를 돌려준다 — not-found/permission-denied 는 고정 안내, 그 밖의 거절은 보여도 되는 서버 문구, 시간 초과 등은 결과 모름.
@@ -456,11 +460,18 @@ extension ApplicationStatusFirestore on FirestoreService {
   ///
   /// [response]: 'confirmed' (출근 확인) | 'declined' (취소)
   /// declined 시 CF에서 취소 처리 + TrustScore -1 적용 후 슬롯 감소.
-  Future<bool> respondToReconfirm(
+  //   [12-06 감사9 A9-03] 결과판 — 토스트를 띄우지 않는다(화면이 [ReconfirmResult.line] 으로 한 번).
+  //   오프라인 확인도 결과판 안에서(예전엔 try 밖이라 예외가 화면까지 샜다). 'already-processed' 는 존재하지 않는
+  //   HttpsError 코드라 지웠다 — 이미 응답됨은 성공 응답의 alreadyProcessed 로 온다.
+  Future<ReconfirmResult> respondToReconfirm(
     String applicationId, {
     required String response,
   }) async {
-    NetworkChecker.instance.assertOnline('리컨펌 응답을 전송하려면 인터넷 연결이 필요합니다.');
+    try {
+      NetworkChecker.instance.assertOnline('리컨펌 응답을 전송하려면 인터넷 연결이 필요합니다.');
+    } on NetworkOfflineException catch (e) {
+      return ReconfirmResult.fromError(e, response);
+    }
     GlobalLoadingController.show('처리 중...');
     try {
       final cfResult = await AlfitApi.instance.application.respondToReconfirm({
@@ -476,16 +487,10 @@ extension ApplicationStatusFirestore on FirestoreService {
         if (toId != null) clearCache(toId: toId);
       }
 
-      return true;
-    } on FirebaseFunctionsException catch (e) {
-      if (e.code == 'already-processed') return true;
-      debugPrint('❌ respondToReconfirm CF 실패: code=${e.code}, message=${e.message}');
-      ToastHelper.showError(e.message ?? '처리에 실패했습니다. 다시 시도해주세요.');
-      return false;
+      return ReconfirmResult.fromResponse(cfData, response);
     } catch (e) {
       debugPrint('❌ respondToReconfirm 실패: $e');
-      ToastHelper.showError('처리에 실패했습니다. 다시 시도해주세요.');
-      return false;
+      return ReconfirmResult.fromError(e, response);
     } finally {
       GlobalLoadingController.hide();
     }
@@ -692,42 +697,6 @@ extension ApplicationStatusFirestore on FirestoreService {
   //   같은 판단을 두 군데서 하지 않기 위해 여기 남겨 두지 않는다.
 
   // ───────────────────────────────────────────────────────
-  // 슬롯 상태 재계산
-  // ───────────────────────────────────────────────────────
-
-  /// 확정 인원 변경 후 슬롯 status('open'↔'full') 재계산
-  /// CLOSED 슬롯은 건드리지 않음
-  ///
-  /// [특이사항] CF syncTOStats도 동일한 슬롯 status를 count() 기반으로 덮어씀(이중 갱신).
-  ///   이 함수는 CF 실행 전까지 즉각 UI 반영을 위한 낙관적 업데이트.
-  ///   최종 status는 CF가 교정하므로 이 함수의 실패(catch)는 데이터 무결성에 영향 없음.
-  Future<void> _recalculateSlotStatus(String toId, String slotId) async {
-    final slotRef = _firestore
-        .collection('tos').doc(toId)
-        .collection('slots').doc(slotId);
-    try {
-      await _firestore.runTransaction((tx) async {
-        final snap = await tx.get(slotRef);
-        if (!snap.exists) return;
-        final data = snap.data()!;
-        // isManualClosed 가드 추가 — updateSlotStats와 일관성 유지
-        if (data['status'] == 'closed' || data['isManualClosed'] == true) return;
-        final confirmed = (data['confirmedCount'] as num?)?.toInt() ?? 0;
-        final workDetails = data['workDetails'] as List? ?? [];
-        final totalRequired = workDetails.fold<int>(
-          0, (acc, d) => acc + (((d as Map<String, dynamic>)['requiredCount'] as num?)?.toInt() ?? 0));
-        if (totalRequired <= 0) return;
-        final newStatus = confirmed >= totalRequired ? 'full' : 'open';
-        if (data['status'] != newStatus) {
-          tx.update(slotRef, {'status': newStatus});
-        }
-      });
-    } catch (e) {
-      debugPrint('⚠️ 슬롯 상태 재계산 실패 ($slotId): $e');
-    }
-  }
-
-  // ───────────────────────────────────────────────────────
   // 연관 데이터 정리
   // ───────────────────────────────────────────────────────
 
@@ -852,21 +821,19 @@ extension ApplicationStatusFirestore on FirestoreService {
     String? supersedeProposalId,
   }) async {
     NetworkChecker.instance.assertOnline('연장 제안 중 네트워크 연결이 필요합니다.');
-    try {
-      final r = await ApiTransport.instance.callRaw(ApiFns.callableCreateRenewalProposal, {
-        'oldApplicationId': oldApplicationId,
-        'effectiveStartMs': effectiveStart.millisecondsSinceEpoch,
-        'effectiveEndMs': effectiveEnd.millisecondsSinceEpoch,
-        if (supersedeProposalId != null)
-          'supersedeProposalId': supersedeProposalId,
-      });
-      final data = (r as Map<dynamic, dynamic>?) ?? {};
-      final id = data['proposalId'] as String? ?? '';
-      if (id.isEmpty) throw Exception('연장 제안 응답에 제안 ID가 없습니다.');
-      return id;
-    } on FirebaseFunctionsException catch (e) {
-      throw Exception(e.message ?? '연장 제안 중 오류가 발생했습니다.');
-    }
+    // [12-06 감사9 A9-07] 서버 예외를 Exception(message)로 감싸지 않는다 — 감싸면 코드(시간 초과 = 결과 모름 · 제한 사유)를
+    //   잃어, 서버가 처리했을 수도 있는 시간 초과가 '하지 못했어요'로 보였다. 호출 화면이 공용 판정으로 받는다.
+    final r = await ApiTransport.instance.callRaw(ApiFns.callableCreateRenewalProposal, {
+      'oldApplicationId': oldApplicationId,
+      'effectiveStartMs': effectiveStart.millisecondsSinceEpoch,
+      'effectiveEndMs': effectiveEnd.millisecondsSinceEpoch,
+      if (supersedeProposalId != null)
+        'supersedeProposalId': supersedeProposalId,
+    });
+    final data = (r as Map<dynamic, dynamic>?) ?? {};
+    final id = data['proposalId'] as String? ?? '';
+    if (id.isEmpty) throw Exception('연장 제안 응답에 제안 ID가 없습니다.');
+    return id;
   }
 
   /// 관리자: 이 사업장에서 응답을 기다리는 제안.
@@ -903,9 +870,7 @@ extension ApplicationStatusFirestore on FirestoreService {
       final r = await ApiTransport.instance.callRaw(ApiFns.callableAcceptRenewalProposal, {'proposalId': proposalId});
       final data = (r as Map<dynamic, dynamic>?) ?? {};
       return data['newApplicationId'] as String? ?? '';
-    } on FirebaseFunctionsException catch (e) {
-      throw Exception(e.message ?? '연장 수락 중 오류가 발생했습니다.');
-    } finally {
+    } finally { // [12-06 감사9 A9-07] 서버 예외는 그대로 올린다(감싸기 0)
       GlobalLoadingController.hide();
     }
   }
@@ -913,11 +878,8 @@ extension ApplicationStatusFirestore on FirestoreService {
   /// 근로자 거절 — 해지도 퇴사도 아니다. 기존 계약은 종료일까지 유지된다.
   Future<void> declineRenewalProposal(String proposalId) async {
     NetworkChecker.instance.assertOnline('연장 거절 중 네트워크 연결이 필요합니다.');
-    try {
-      await ApiTransport.instance.callRaw(ApiFns.callableDeclineRenewalProposal, {'proposalId': proposalId});
-    } on FirebaseFunctionsException catch (e) {
-      throw Exception(e.message ?? '연장 거절 중 오류가 발생했습니다.');
-    }
+    // [12-06 감사9 A9-07] 서버 예외 그대로(감싸기 0).
+    await ApiTransport.instance.callRaw(ApiFns.callableDeclineRenewalProposal, {'proposalId': proposalId});
   }
 
   /// statusHistory 배열에 새 항목 추가 후 최근 20개만 유지

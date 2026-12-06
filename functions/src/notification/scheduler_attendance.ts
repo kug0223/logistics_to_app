@@ -23,6 +23,7 @@ import {
 } from "../common/kst";
 import {srvDropForeignFcmTokens, srvFilterOwnedFcmTokens, srvSchedulerEventNotificationId} from "./shared";
 import {_syncTOCounters} from "../posting/to_stats";
+import {ATTENDANCE_STATUS_NO_SHOW_REVIEW, srvLoadNoShowEmployerCause} from "../attendance/noshow_cause";
 
 /**
  * [BUSINESS-ARCHIVE] 사업장별 운영 종료(비활성) 시작일(KST YYYYMMDD). 비활성이 아니면 0.
@@ -396,7 +397,8 @@ function srvKstMonthDayKo(t: SrvInstant): string {
   return `${w.month}월 ${w.day}일`;
 }
 // [NOSHOW-ATOMICITY] 결과 상태(출근 사실 또는 이미 내려진 판정) — 이게 있으면 새 노쇼를 만들지 않는다
-const SRV_NS_OUTCOME_STATUSES = new Set(["present", "late", "early_leave", "missed_checkout", "absent", "NO_SHOW"]);
+const SRV_NS_OUTCOME_STATUSES = new Set(["present", "late", "early_leave", "missed_checkout", "absent", "NO_SHOW",
+  ATTENDANCE_STATUS_NO_SHOW_REVIEW]); // [P2-귀책] 확인 필요도 판정이 내려진 상태 — 같은 근무에 새 NO_SHOW 0
 function srvNsYmdOf(ts: unknown): string | null {
   const t = ts as {toMillis?: () => number} | null | undefined;
   if (!t || typeof t.toMillis !== "function") return null;
@@ -431,6 +433,10 @@ async function srvAutoNoShowJudge(
   const end = await srvNsShiftEnd(appRef, preData, day.startUTC.getTime());
   if (!end.ok) return bump(end.reason === "SHIFT_TIME_INVALID" ? "SHIFT_TIME_INVALID" : "SHIFT_END_UNKNOWN");
   if (now.toMillis() < end.endMs) return bump("NOT_ENDED");
+  // [P2-귀책 · 판정302 §2-2] 사업주 원인으로 출근이 막힌 근무면 NO_SHOW 대신 NO_SHOW_REVIEW(급여 미확정 · 벌점 0).
+  //   판정 재료를 못 읽으면 쓰지 않는다(다음 실행 · 모름 → 벌점 없음).
+  const cause = await srvLoadNoShowEmployerCause(appRef.id, preData, kind, srvKstDateNum(day.startUTC));
+  if (cause === "UNKNOWN") return bump("CAUSE_UNKNOWN");
   const docId = `${appRef.id}_${day.dateStr}`;
   const attRef = db.collection("attendance").doc(docId);
   const result = await db.runTransaction(async (tx) => {
@@ -446,7 +452,13 @@ async function srvAutoNoShowJudge(
     const others = sameWork.docs.filter((x) => x.id !== docId && srvNsYmdOf(x.data().workDate) === day.dateStr);
     if (others.some((x) => x.data().checkIn != null || SRV_NS_OUTCOME_STATUSES.has(x.data().status))) return "OTHER_RECORD";
     if (others.length > 1 || others.some((x) => x.data().canceledWithApplication === true || x.data().status !== "scheduled")) return "AMBIGUOUS";
-    const nsFields = {
+    const nsFields: Record<string, unknown> = cause ? {
+      // [P2-귀책] 확인 필요 — wageStatus·finalWage 를 쓰지 않는다(확정 0원이면 급여·근무일·실근무 판정에 새어 든다).
+      status: ATTENDANCE_STATUS_NO_SHOW_REVIEW,
+      noShowReviewCause: cause,
+      noShowReviewAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    } : {
       status: "NO_SHOW",
       finalWage: 0,
       wageStatus: "confirmed",
@@ -456,7 +468,7 @@ async function srvAutoNoShowJudge(
     if (others.length === 1) {
       // 같은 근무의 레거시 예정 문서 한 건 — 새 문서를 만들지 않고 그 사건을 노쇼로 확정한다(근태 1건 유지)
       tx.update(others[0].ref, nsFields);
-      return "CONVERTED";
+      return cause ? "REVIEW_CONVERTED" : "CONVERTED";
     }
     tx.set(attRef, {
       applicationId: appRef.id,
@@ -472,7 +484,7 @@ async function srvAutoNoShowJudge(
       // [PREDEVICE-NOSHOW-VISIBLE] createdAt 필수 — 없으면 관리자 근태 목록에서 사라진다.
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
     });
-    return "CREATED";
+    return cause ? "REVIEW_CREATED" : "CREATED";
   });
   return bump(result);
 }
@@ -667,7 +679,8 @@ async function sendWorkReminders(now: Timestamp): Promise<void> {
                 notification: {title: "내일 근무 알림 📅", body: fcmBody},
                 // [FCM-05 수정] screen 필드 추가 — 탭 시 _navigateByPayload가 mySchedule로 이동
                 // 기존엔 screen 없어 default → 알림 목록으로만 이동했음
-                data: {type: "workReminder", applicationId: jobs[0].id, screen: "mySchedule",
+                // [12-06 감사6 N-06] 알림 문서 id — 앱이 푸시로 바로 열어도 그 문서를 읽음 처리한다.
+                data: {type: "workReminder", applicationId: jobs[0].id, screen: "mySchedule", notificationId: notifRef.id,
                   businessId: jobs[0].data().businessId ?? "", recipientUid: userId}, // [AUD-5 ①-1]
                 android: {priority: "high", notification: {channelId: "alfit_notifications", sound: "default"}},
                 apns: {payload: {aps: {sound: "default", badge: 1}}},

@@ -768,7 +768,9 @@ extension _AttStatusBatchProcess on _AttendanceStatusDialogState {
     try {
       final result = await AlfitApi.instance.wage.cancelFinalConfirmation({'businessId': _selectedBusinessId, 'attendanceIds': attendanceIds});
       if (!mounted) return;
-      final processed = result['processed'] as int? ?? 0;
+      // [12-06 감사8 F3] 이미 마감 취소된 건(재시도)은 성공 · 건너뛴 건(이체 완료·정산 잠금 등)은 사유를 보인다.
+      final outcome = WageBatchOutcome.fromResult(result, attendanceIds);
+      final processed = outcome.doneIds.length;
 
       // [R8-P3B.2] 마감취소 알림은 callableCancelFinalConfirmation 가 보낸다.
       //   취소 CF 가 끝난 뒤 인원수만큼 알림 callable 을 다시 불렀다 —
@@ -778,12 +780,23 @@ extension _AttStatusBatchProcess on _AttendanceStatusDialogState {
 
       if (!mounted) return;
       _hasChanges = true;
-      ToastHelper.showSuccess('$processed명 마감취소 완료');
+      if (outcome.skippedReasons.isEmpty) {
+        ToastHelper.showSuccess('$processed명 마감취소 완료');
+      } else {
+        final reasons = outcome.skippedReasons.values.map(wageBatchSkipReasonLabel).toSet().join(' · ');
+        ToastHelper.showWarning('$processed명 마감취소 · ${outcome.skippedReasons.length}명 제외 ($reasons)');
+      }
       // [R8-P1C] 서버가 바꾼 것은 근태 문서뿐이다 (마감취소).
       await _refreshAttendanceOnly();
     } catch (e) {
       debugPrint('❌ 마감 취소 실패: $e');
-      if (mounted) ToastHelper.showError('마감취소에 실패했습니다');
+      if (!mounted) return;
+      ToastHelper.showError(wageActionErrorMessage(e, action: '마감 취소'));
+      // 결과 모름이면 실제로 취소됐을 수 있다 — 근태를 다시 읽는다.
+      if (wageActionMayHaveApplied(e)) {
+        _hasChanges = true;
+        await _refreshAttendanceOnly();
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

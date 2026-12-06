@@ -133,7 +133,12 @@ void main() {
 
     test('TIME-4 확정은 기존 snapshot 을 덮지 않는다', () {
       final confirm = _code(_callable(cfRaw, 'callableConfirmApplication'));
-      expect(confirm.contains('if (fd["attendancePolicySnapshot"] == null) {'),
+      // [M-3 · 12-05] 확정·승인 공통 함수가 '이미 있으면 덮지 않음'을 판정한다.
+      expect(confirm.contains('srvCommitmentPolicySnapshotFields(fd, cfmBizSnap.data())'),
+          isTrue);
+      expect(
+          _slice(cfRaw, 'function srvCommitmentPolicySnapshotFields(', '\n}\n')
+              .contains('if (appData["attendancePolicySnapshot"] != null) return {};'),
           isTrue,
           reason: '지원 당시 조건을 확정 시점 값으로 덮으면 조건이 몰래 바뀐다');
     });
@@ -322,11 +327,16 @@ void main() {
       // [R7-PAYROLL-POLICY.4A] 판정 대상이 **사업장 현재 기준**에서
       //   **이 지원서에 고정된 기준**으로 좁아졌다. 지키려던 계약은 그대로다 —
       //   확정은 확인된 기준에서만 일어난다. 더 강해졌을 뿐이다.
+      // [M-3 · 12-05] 확정·승인 공통 관문(commitment_gates) 경유 — 판정식은 그 본문.
       expect(
           confirm.contains(
-              'srvApplicationPolicyOwnership(fd, cfmBizSnap.data())'),
+              'srvAssertCommitmentContractReadyInTx(tx, businessId, cfmBizSnap.data(), fd, "확정")'),
           isTrue,
           reason: '첫 공고 gate 만으로는 이미 열린 공고의 대기 지원서를 막지 못한다');
+      expect(
+          _slice(cfRaw, 'function srvAssertCommitmentContractReadyInTx(', '\n}\n')
+              .contains('srvApplicationPolicyOwnership(appData, bizData)'),
+          isTrue);
       // 트랜잭션 안에서 읽은 사업장 문서를 쓴다 — 확인과 commit 사이가 결정적이다.
       expect(confirm.contains('const cfmBizSnap = await tx.get(cfmBizRef);'),
           isTrue);
@@ -384,7 +394,8 @@ void main() {
       // 이미 CONFIRMED / CONTRACT_PENDING 은 gate 앞에서 돌아간다.
       final iAlready = confirm.indexOf('alreadyConfirmed = true;');
       final iRetry = confirm.indexOf('isContractPendingRetry = true;');
-      final iGate = confirm.indexOf('srvApplicationPolicyOwnership(');
+      // [M-3 · 12-05] 관문 = 공통 모듈 호출(본문에 srvApplicationPolicyOwnership).
+      final iGate = confirm.indexOf('srvAssertCommitmentContractReadyInTx(');
       expect(iGate, greaterThan(-1));
       expect(iAlready, greaterThan(-1));
       expect(iAlready, lessThan(iGate),

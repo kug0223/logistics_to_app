@@ -754,8 +754,10 @@ export const callableRespondToReconfirm = onCall(
 
     // 멱등성 가드 — 이미 응답된 경우 재처리 방지
     const currentReconfirmStatus = appData.reconfirmStatus as string | undefined;
+    // [12-06 감사9 A9-03] action = **기록된** 응답 — 예전엔 요청값(response)을 그대로 돌려줘, '출근 확인' 뒤 '출근 불가'를
+    //   누르면 취소 없이도 앱이 '근무가 취소되었습니다'라고 말했다.
     if (currentReconfirmStatus === "confirmed" || currentReconfirmStatus === "declined") {
-      return {success: true, action: response, alreadyProcessed: true};
+      return {success: true, action: currentReconfirmStatus, alreadyProcessed: true};
     }
 
     const businessId = (appData.businessId as string | undefined) ?? "";

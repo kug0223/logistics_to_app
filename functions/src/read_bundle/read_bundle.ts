@@ -9,7 +9,7 @@ import {onCall} from "../common/callable";
 import {srvHandleGetMyContracts} from "../contract/contracts";
 import {srvHandleGetContractsByBiz} from "../contract/contract_files";
 import {srvHandleFlexSlotsView, srvHandleWorkTypesView} from "./admin_home_bundle";
-import {srvHandleGetAdminTOs, srvHandleGetPublishedTOsPaged} from "../posting/to_reads";
+import {srvHandleGetAdminTOs, srvHandleGetPostingQuotaSummary, srvHandleGetPublishedTOsPaged} from "../posting/to_reads";
 import {srvIdCardAccessBatchRead} from "../profile/idcard_access";
 import {srvHandleGetUsersBatch} from "../profile/users";
 import {srvAhbSettle} from "./shared";
@@ -71,6 +71,8 @@ function srvRbHandler(fn: string): ((r: CallableRequest<any>) => Promise<unknown
   //   callableCheckIdCardAccessBatch 는 넣지 않는다(만료 승인 문서에 status:expired 를 쓰는 읽기 중 쓰기 · 판정317) —
   //   [bundle7] 판정만 떼어 낸 idCardAccessBatchView 를 아래에 둔다.
   case "callableGetAdminTOs": return srvHandleGetAdminTOs;
+  // [12-06 속도] 공고 탭 한도 요약 — 사업장마다 canManageTo 인가(읽기 전용 거래) · 응답·오류 code 동일
+  case "callableGetPostingQuotaSummary": return srvHandleGetPostingQuotaSummary;
   case "callableGetDayStaffingDetail": return srvHandleGetDayStaffingDetail;
   // [bundle7 · 감사317 §5 후보③] 신분증 상태 — 판정만(쓰기 0) 새 이름으로. 개별 callableCheckIdCardAccessBatch(만료 정리 쓰기 포함)는
   //   여전히 목록 밖이다. 응답 = 개별 endpoint 응답(같은 판정 함수 srvIdCardAccessBatchRead).

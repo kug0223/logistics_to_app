@@ -1,5 +1,6 @@
 // application/reassignment_respond.ts — index.ts 에서 기계적으로 옮긴 파일(동작 변경 0 · 2026-12-04 S2-분할 · application/reassignment.ts 에서 나눔).
 import {HttpsError} from "firebase-functions/v2/https";
+import {ENDED_OR_EXPIRED_APPLICATION_STATUSES} from "../common/statuses";
 import * as admin from "firebase-admin";
 import {cr4ConsentInheritance, cr4LineageBlock} from "../consent_r4";
 import {
@@ -13,7 +14,7 @@ import {
   srvActualWorkAttendanceRefs,
   srvActualWorkReasonOf,
 } from "../common/attendance";
-import {assertBizAdmin, requireAuth, authorizeBusiness} from "../common/guard";
+import {requireAuth, authorizeBusiness} from "../common/guard";
 import {ARCHIVE_NEW_WORK_MESSAGE, srvAssertBizOpenInTx} from "../common/business";
 import {onCall} from "../common/callable";
 import {SUPPORTED_DOCUMENT_ACCESS_CONSENT_VERSIONS} from "../common/consent";
@@ -186,8 +187,7 @@ export const callableAcceptConfirmedReassignment = onCall(
     const acAltRef = acAltRelated.length > 0 ? acAltRelated[0].ref : null;
 
     const acNow = admin.firestore.Timestamp.now();
-    const CR_REUSABLE_TARGET =
-      ["REJECTED", "CANCELED", "AUTO_CANCELED", "EXPIRED"];
+    const CR_REUSABLE_TARGET = ENDED_OR_EXPIRED_APPLICATION_STATUSES;
 
     /**
      * 트랜잭션 결과. 수락이 성립하지 못한 경우에도 **제안은 정리한다** —
@@ -761,7 +761,11 @@ export const callableGetConfirmedReassignmentProposalsByBiz = onCall(
     if (!businessId) {
       throw new HttpsError("invalid-argument", "businessId가 필요합니다.");
     }
-    await assertBizAdmin(callerUid, businessId);
+    // [M-32 · 판정302 §3 · 12-05] 관계 + 목적 capability(SubAdmin 은 권한 플래그까지) — assertBizAdmin 은 멤버십만 봤다.
+    await authorizeBusiness(callerUid, businessId, {
+      anyPerm: ["canManageTo", "canManageWorkers"],
+      deniedMessage: "재배치 제안을 볼 권한이 없습니다.",
+    });
     let q: admin.firestore.Query = db.collection(CR_PROPOSAL_COL)
       .where("businessId", "==", businessId);
     if (includeTerminal !== true) q = q.where("status", "==", CR_PROPOSED);

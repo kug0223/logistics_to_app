@@ -1,7 +1,6 @@
 // lib/screens/user/dialogs/my_requests_dialog.dart
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import '../../../models/core/schedule_change_request_model.dart';
 import '../../../models/core/id_card_access_request_model.dart';
 import '../../../models/core/application_model.dart';
@@ -18,8 +17,10 @@ import '../../../widgets/dialogs/styled_dialog.dart';
 import '../../../widgets/common/app_empty_state.dart';
 import '../../../utils/text_layout.dart';
 import '../../../utils/worker_reject_messages.dart';
+import '../../../utils/server_reject_codes.dart' show requestActionErrorMessage, requestActionNeedsReload;
 import '../../../theme/app_colors.dart';
 import '../../../time/app_clock.dart';
+import '../../../time/kst.dart';
 
 /// 통합 알림 아이템 타입
 enum NotificationItemType {
@@ -398,11 +399,11 @@ class _MyRequestsDialogState extends State<MyRequestsDialog> {
         ToastHelper.showSuccess('요청이 취소되었습니다');
         widget.onChanged();
         await _loadAllNotifications();
-      } else {
-        ToastHelper.showError('요청 취소에 실패했습니다');
       }
     } catch (e) {
-      if (mounted) ToastHelper.showError('요청 취소에 실패했습니다');
+      // [12-06 감사2 F4] 이미 처리된 요청·결과 모름을 구분해 말하고 목록을 다시 읽는다.
+      if (mounted) ToastHelper.showError(requestActionErrorMessage(e, action: '요청 취소'));
+      if (mounted && requestActionNeedsReload(e)) await _loadAllNotifications();
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
@@ -475,7 +476,7 @@ class _MyRequestsDialogState extends State<MyRequestsDialog> {
     final icon = isPending ? Icons.hourglass_top : Icons.event_available;
     final statusLabel = isPending ? '승인 대기' : '승인됨 · 이체 대기';
     final transferText = req.isApproved && req.scheduledTransferDate != null
-        ? '이체 예정일: ${DateFormat('MM월 dd일').format(req.scheduledTransferDate!)}'
+        ? '이체 예정일: ${Kst.format(req.scheduledTransferDate!, 'MM월 dd일')}'
         : null;
 
     return _requestCard(
@@ -656,22 +657,30 @@ class _MyRequestsDialogState extends State<MyRequestsDialog> {
 
     if (!confirmed || !mounted) return;
 
-      final success = await _firestoreService.approveIdCardAccessRequest(request.id);
+      // [12-06 감사9 A9-04] 이미 처리됨·결과 모름을 '승인 실패'로 접지 않는다 — 어느 쪽이든 목록을 다시 읽는다.
+      final applied = await _firestoreService.approveIdCardAccessRequest(request.id);
       if (!mounted) return;
-      if (success) {
+      if (applied) {
         ToastHelper.showSuccess('승인되었습니다');
-        await _loadAllNotifications();
-        if (!mounted) return;
-        widget.onChanged();
       } else {
-        ToastHelper.showError('승인 실패');
+        ToastHelper.showInfo('이미 처리된 요청이에요');
       }
+      await _reloadAfterIdCardAction();
     } catch (e) {
       debugPrint('❌ 신분증 승인 오류: $e');
-      if (mounted) ToastHelper.showError('처리 중 오류가 발생했습니다');
+      if (!mounted) return;
+      ToastHelper.showError(requestActionErrorMessage(e, action: '열람 승인'));
+      if (requestActionNeedsReload(e)) await _reloadAfterIdCardAction();
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
+  }
+
+  /// [12-06 감사9 A9-04] 신분증 열람 요청 처리 뒤(성공·이미 처리·결과 모름) 목록·부모를 다시 읽는다.
+  Future<void> _reloadAfterIdCardAction() async {
+    await _loadAllNotifications();
+    if (!mounted) return;
+    widget.onChanged();
   }
 
   Future<void> _handleIdCardReject(IdCardAccessRequestModel request) async {
@@ -693,22 +702,22 @@ class _MyRequestsDialogState extends State<MyRequestsDialog> {
 
     if (reason == null || !mounted) return;
 
-      final success = await _firestoreService.rejectIdCardAccessRequest(
+      final applied = await _firestoreService.rejectIdCardAccessRequest(
         request.id,
         reason: reason.isEmpty ? null : reason,
       );
       if (!mounted) return;
-      if (success) {
+      if (applied) {
         ToastHelper.showSuccess('거절되었습니다');
-        await _loadAllNotifications();
-        if (!mounted) return;
-        widget.onChanged();
       } else {
-        ToastHelper.showError('거절 실패');
+        ToastHelper.showInfo('이미 처리된 요청이에요');
       }
+      await _reloadAfterIdCardAction();
     } catch (e) {
       debugPrint('❌ 신분증 거절 오류: $e');
-      if (mounted) ToastHelper.showError('처리 중 오류가 발생했습니다');
+      if (!mounted) return;
+      ToastHelper.showError(requestActionErrorMessage(e, action: '열람 거절'));
+      if (requestActionNeedsReload(e)) await _reloadAfterIdCardAction();
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
@@ -727,7 +736,8 @@ class _MyRequestsDialogState extends State<MyRequestsDialog> {
       title: '계약해지 승인',
       message: '${app.businessName}과의 계약을 해지합니다.'
           '${app.terminationReason != null ? '\n\n해지 사유: ${app.terminationReason}' : ''}'
-          '\n\n승인 시 즉시 계약이 해지됩니다.',
+          // [12-06 감사2 F3] 서버는 해지 효력일에 끝낸다(승인 즉시 아님) — 그 날짜를 KST 로 보여 준다.
+          '\n\n${app.terminationEffectiveDate != null ? '승인하면 ${FormatHelper.formatDate(app.terminationEffectiveDate!)}에 계약이 끝나요.' : '승인하면 해지일에 계약이 끝나요.'}',
       confirmText: '승인 (해지)',
       // [DU267] 되돌릴 수 없는 확정 순간의 위험색은 유지하고 읽히게(error 3.68 → errorDark)
       confirmColor: AppColors.errorDark,
@@ -740,16 +750,16 @@ class _MyRequestsDialogState extends State<MyRequestsDialog> {
       final success = await _firestoreService.approveTermination(app.id);
       if (!mounted) return;
       if (success) {
-        ToastHelper.showSuccess('계약이 해지되었습니다');
+        ToastHelper.showSuccess('계약해지를 승인했어요');
         await _loadAllNotifications();
         if (!mounted) return;
         widget.onChanged();
-      } else {
-        ToastHelper.showError('처리 실패');
       }
     } catch (e) {
       debugPrint('❌ 계약해지 승인 오류: $e');
-      if (mounted) ToastHelper.showError('처리 중 오류가 발생했습니다');
+      // [12-06 감사2 F4] 서버 사유·결과 모름 구분 · 상태가 바뀌었으면 다시 읽는다.
+      if (mounted) ToastHelper.showError(requestActionErrorMessage(e, action: '계약해지 승인'));
+      if (mounted && requestActionNeedsReload(e)) await _loadAllNotifications();
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
@@ -784,15 +794,14 @@ class _MyRequestsDialogState extends State<MyRequestsDialog> {
         await _loadAllNotifications();
         if (!mounted) return;
         widget.onChanged();
-      } else {
-        ToastHelper.showError('거절 실패');
       }
     } catch (e) {
       debugPrint('❌ 계약해지 거절 오류: $e');
       // [impl_63] CONTRACT_SCAN_TRUNCATED — 처리하지 않았다(해지 요청 그대로). 다시 시도하면 되는 일이라고 말하고, 목록은 서버 상태로 다시 읽는다.
+      // [12-06 감사2 F4] 그 밖의 거절·결과 모름도 같은 공용 안내로.
       final known = terminationRejectMessageOf(e);
-      if (mounted) ToastHelper.showError(known ?? '처리 중 오류가 발생했습니다');
-      if (known != null && mounted) await _loadAllNotifications();
+      if (mounted) ToastHelper.showError(known ?? requestActionErrorMessage(e, action: '계약해지 거절'));
+      if ((known != null || requestActionNeedsReload(e)) && mounted) await _loadAllNotifications();
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }

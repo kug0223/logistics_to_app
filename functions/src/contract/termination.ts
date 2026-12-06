@@ -182,7 +182,14 @@ export const callableRequestTermination = onCall(
       //   totalConfirmed 이중 감소 + revokeRefreshTokens 중복 호출 가능
       const currentTermStatus = snap.data()?.terminationStatus as string | null | undefined;
       if (currentTermStatus != null && currentTermStatus !== "REJECTED") {
-        throw new HttpsError("failed-precondition", `계약해지 재요청 불가 — 현재 상태: ${currentTermStatus}`);
+        throw new HttpsError("failed-precondition", "이미 계약해지 요청이 진행 중이거나 처리된 근로자입니다.",
+          {code: "TERMINATION_ALREADY_REQUESTED", terminationStatus: currentTermStatus});
+      }
+      // [12-06 같은 유형 점검] 승인(callableApproveTermination)과 같은 조건 — 확정 상태가 아닌 지원서에는 요청을 만들지 않는다
+      //   (예전: 취소·대기 지원서에도 PENDING 이 생기고 근로자에게 알림이 갔지만 승인은 막혀 걸려 있었다).
+      if (!CONFIRMED_STATUSES.includes((snap.data()?.status as string | undefined) ?? "")) {
+        throw new HttpsError("failed-precondition", "확정된 근무에만 계약해지를 요청할 수 있습니다.",
+          {code: "APPLICATION_NOT_ACTIVE", status: snap.data()?.status ?? null});
       }
       // [EXIT-MUTEX] 반대 방향도 같다 — 진행 중인 퇴사 요청이 있으면 해지 불가.
       //   근로자가 먼저 낸 퇴사 요청을 관리자 해지가 덮어쓰지 못하게 한다.
@@ -854,14 +861,18 @@ export const callableRequestResignation = onCall(
       if (!CONFIRMED_STATUSES.includes(currentStatus)) {
         throw new HttpsError(
           "failed-precondition",
-          `확정된 지원서에만 퇴사 요청이 가능합니다. 현재 상태: ${currentStatus}`
+          "확정된 근무에만 퇴사 요청을 할 수 있어요. 목록을 새로 고쳐 주세요.",
+          {code: "APPLICATION_NOT_ACTIVE", status: currentStatus ?? null} // [12-06] 상태 이름은 문구 대신 details
         );
       }
       const currentResignStatus = (data.resignStatus as string | null) ?? null;
       if (currentResignStatus !== null && currentResignStatus !== "REJECTED") {
+        // [12-06] 승인된 퇴사와 진행 중 요청을 사유 코드로 나눈다(앱이 문구 비교로 '접수됨' 성공을 띄우던 것 정리).
+        const decided = currentResignStatus === "APPROVED" || currentResignStatus === "AUTO_APPROVED";
         throw new HttpsError(
           "failed-precondition",
-          `이미 진행 중인 퇴사 요청이 있습니다: ${currentResignStatus}`
+          decided ? "이미 퇴사가 승인됐어요." : "이미 진행 중인 퇴사 요청이 있습니다.",
+          {code: decided ? "RESIGN_ALREADY_DECIDED" : "RESIGN_ALREADY_REQUESTED", resignStatus: currentResignStatus}
         );
       }
       // [EXIT-MUTEX] 한 관계에 종료 절차는 하나만 살아 있을 수 있다.

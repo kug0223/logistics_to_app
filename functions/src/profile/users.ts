@@ -642,7 +642,9 @@ export const callableGetUserByPhone = onCall(
     console.warn(
       `[callableGetUserByPhone] 동일 번호 USER 복수 발견(${candidates.length}명): ${digits.slice(0, 3)}****`
     );
-    return {uid: null};
+    // [Q44 · 판정302 §3 · 12-05] 미가입과 구분되는 최소 사유만 — 후보 수·이름·uid 는 내보내지 않는다.
+    //   옛 앱은 reason 을 모르므로 기존처럼 '없음'으로 본다(호환).
+    return {uid: null, reason: "AMBIGUOUS"};
   }
 );
 

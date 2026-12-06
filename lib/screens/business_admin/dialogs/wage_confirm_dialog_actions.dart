@@ -80,25 +80,10 @@ extension _WageConfirmActions on _WageConfirmDialogState {
         workYear: TaxDeductionService.kstWorkYear(attendance.workDate), // [.60] 기기 시간대가 아니라 KST 연도
       );
     } else if (prevDays + 1 > 8) {
-      // 9일 이상: 4대보험 풀 공제 (소급 없음, 소득세 미포함 — 연말정산으로 처리)
-      // ✅ 의도된 netWage 직접 할당 (중간 단계):
-      //   baseWage는 applyDeduction()에 넘기기 위한 임시 모델이다.
-      //   applyDeduction(typeFourInsuranceFixed)가 4대보험 계산 후
-      //   netWage를 최종 덮어쓰므로 여기서의 netWage: wage.totalAmount는
-      //   의미있는 최종값이 아니라 이전 공제액을 0으로 리셋하는 중간값이다.
-      final baseWage = wage.copyWith(
-        taxDeductionType: InsuranceRateModel.typeNone,
-        employmentInsuranceDeduction: 0,
-        nationalPensionDeduction: 0,
-        healthInsuranceDeduction: 0,
-        ltcInsuranceDeduction: 0,
-        incomeTaxDeduction: 0,
-        retroactiveDeduction: 0,
-        netWage: wage.totalAmount,
-      );
-      return TaxDeductionService.applyDeduction(
-        base: baseWage,
-        taxDeductionType: InsuranceRateModel.typeFourInsuranceFixed,
+      // 9일 이상: 4대보험 + 일용근로소득세(서버 srvApplyDay9Plus 와 같은 식 · 공제 방식 표기는 daily_auto_8 유지).
+      //   [12-05] 이전 미리보기는 소득세를 빼고 four_insurance_fixed 로 계산해 서버 확정액과 갈렸다.
+      return TaxDeductionService.applyDay9Plus(
+        base: wage,
         workYear: TaxDeductionService.kstWorkYear(attendance.workDate), // [.60] 기기 시간대가 아니라 KST 연도
       );
     }
@@ -149,6 +134,10 @@ extension _WageConfirmActions on _WageConfirmDialogState {
                 ),
                 const SizedBox(height: 12),
                 ...affected.map((w) => _buildDay8WarningCard(ctx, w.name, w.retroactive, w.gross, w.net)),
+                Text(
+                  DeductionPolicy.day8ConfirmNote,
+                  style: ResponsiveHelper.smallStyle(ctx, color: AppColors.textSecondary),
+                ),
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -194,6 +183,10 @@ extension _WageConfirmActions on _WageConfirmDialogState {
   }
 
   Widget _buildDay8WarningCard(BuildContext ctx, String name, int retroactive, int gross, int net) {
+    // [12-05] 미리보기에도 하루 공제 상한을 적용한다(서버 deduction_carry 와 같은 식) — 넘는 금액은 다음 근무로.
+    final due = gross - net;
+    final cappedNet = DeductionPolicy.previewNetWithCap(gross: gross, totalDue: due);
+    final deferred = cappedNet - net;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(10),
@@ -209,7 +202,9 @@ extension _WageConfirmActions on _WageConfirmDialogState {
           const SizedBox(height: 6),
           _buildWarningInfoRow(ctx, '소급 공제', '- ${FormatHelper.formatWage(retroactive)}', AppColors.errorDark),
           _buildWarningInfoRow(ctx, '세전 급여', FormatHelper.formatWage(gross), AppColors.grey700),
-          _buildWarningInfoRow(ctx, '실수령액', FormatHelper.formatWage(net), AppColors.successDark),
+          if (deferred > 0)
+            _buildWarningInfoRow(ctx, '다음 근무로 넘김', FormatHelper.formatWage(deferred), AppColors.grey700),
+          _buildWarningInfoRow(ctx, '실수령액(예상)', FormatHelper.formatWage(cappedNet), AppColors.successDark),
         ],
       ),
     );
@@ -476,12 +471,14 @@ extension _WageConfirmActions on _WageConfirmDialogState {
             : ToastHelper.showWarning(TextLayout.keepWords('${user?.name ?? '근무자'} 급여 확정 완료 · 서버 확정 실수령액 ${FormatHelper.formatWage(diff.server)}'
                 '(미리보기 ${FormatHelper.formatWage(diff.preview)}와 다름 — 보험료율 등 설정 차이)'));
       }
-    } on FirebaseFunctionsException catch (e) {
-      debugPrint('❌ 개별 급여 확정 CF 오류 [${e.code}]: ${e.message}');
-      if (mounted) ToastHelper.showError('급여 확정 실패: ${e.message ?? e.code}');
     } catch (e) {
+      // [12-06] 서버 문구(영문 상태 이름 섞임)를 붙이지 않는다 · 이미 처리됨/결과 모름은 실패라 단정하지 않고 부모 목록을 새로 고친다.
       debugPrint('❌ 개별 급여 확정 실패: $e');
-      if (mounted) ToastHelper.showError('급여 확정에 실패했습니다');
+      if (wageActionMayHaveApplied(e)) {
+        _hasChanges = true;
+        widget.onConfirmed?.call();
+      }
+      if (mounted) ToastHelper.showError(TextLayout.keepWords(wageActionErrorMessage(e, action: '급여 확정')));
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
@@ -500,8 +497,10 @@ extension _WageConfirmActions on _WageConfirmDialogState {
       final user = widget.userMap[app.uid];
 
       // [임금H-1] 음수 additionalAmount/deductionAmount 차단 (CF에서도 재검증)
-      if (wage.additionalAmount < 0) throw Exception('추가수당은 0 이상이어야 합니다');
-      if (wage.deductionAmount < 0) throw Exception('추가공제는 0 이상이어야 합니다');
+      if (wage.additionalAmount < 0 || wage.deductionAmount < 0) {
+        ToastHelper.showError(wage.additionalAmount < 0 ? '추가수당은 0 이상이어야 합니다' : '추가공제는 0 이상이어야 합니다');
+        return; // finally 가 처리 중 표시를 푼다
+      }
 
       // CF 호출 — calculatedAt은 CF가 serverTimestamp로 강제 설정
       // Timestamp 필드(calculatedAt, confirmedAt)를 사전 제거:
@@ -585,9 +584,7 @@ extension _WageConfirmActions on _WageConfirmDialogState {
         return;
       }
       if (mounted) {
-        ToastHelper.showError(e is FirebaseFunctionsException
-            ? (e.message ?? '급여 수정에 실패했습니다')
-            : e.toString().replaceAll('Exception: ', ''));
+        ToastHelper.showError(TextLayout.keepWords(wageActionErrorMessage(e, action: '급여 수정')));
       }
     } finally {
       if (mounted) {
@@ -650,12 +647,13 @@ extension _WageConfirmActions on _WageConfirmDialogState {
       }
 
       if (showToast && mounted) ToastHelper.showSuccess('${user?.name ?? '근무자'} 급여 확정 취소');
-    } on FirebaseFunctionsException catch (e) {
-      debugPrint('❌ 급여 취소 CF 실패: ${e.code} ${e.message}');
-      if (mounted) ToastHelper.showError(e.message ?? '급여 취소에 실패했습니다');
     } catch (e) {
       debugPrint('❌ 급여 취소 실패: $e');
-      if (mounted) ToastHelper.showError('급여 취소에 실패했습니다');
+      if (wageActionMayHaveApplied(e)) {
+        _hasChanges = true;
+        widget.onConfirmed?.call();
+      }
+      if (mounted) ToastHelper.showError(TextLayout.keepWords(wageActionErrorMessage(e, action: '급여 취소')));
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
@@ -796,6 +794,8 @@ extension _WageConfirmActions on _WageConfirmDialogState {
     // 두 관리자가 동시에 같은 날짜를 마감할 때 totalWorkDays 이중 증가를 방지한다.
     // 이미 wageConfirmed/wageTransferred이면 skip하여 멱등성 보장.
     final processedApps = <ApplicationModel>[];
+    final skipReasons = <String, String>{};
+    Object? callError;
     try {
       final confirmed = await DialogHelper.showConfirm(
         context,
@@ -816,16 +816,16 @@ extension _WageConfirmActions on _WageConfirmDialogState {
         'businessId': widget.businessId,
         'attendanceIds': attendanceDocIds,
       });
-      successCount = (cfResult['processed'] as num?)?.toInt() ?? 0;
-      final skippedAttIds = ((cfResult['skipped'] as List?) ?? [])
-          .map((e) => e as String)
-          .toSet();
-      failCount = skippedAttIds.length;
+      // [12-06 감사8 F2] 이미 마감된 건(재시도)은 성공 · 건너뛴 건은 서버 사유를 그대로 보인다.
+      final outcome = WageBatchOutcome.fromResult(cfResult, attendanceDocIds);
+      skipReasons.addAll(outcome.skippedReasons);
+      successCount = outcome.doneIds.length;
+      failCount = outcome.skippedReasons.length;
       // totalWorkDays는 onAttendanceWageStatusChanged CF 트리거에서 서버 자동 처리
       for (final e in targetPairs) {
         final appId = e.key;
         final attId = e.value;
-        if (!skippedAttIds.contains(attId)) {
+        if (outcome.doneIds.contains(attId)) {
           final app = _calculatedWorkers.where((a) => a.id == appId).firstOrNull;
           if (app != null) processedApps.add(app);
         }
@@ -838,12 +838,22 @@ extension _WageConfirmActions on _WageConfirmDialogState {
       //   (TrustScore 는 onAttendanceWageStatusChanged 트리거가 그대로 처리)
     } catch (e) {
       debugPrint('❌ 마감 처리 실패: $e');
-      failCount = targetPairs.length - successCount;
+      callError = e;
     }
 
     if (!mounted) {
       // dispose 이후에도 _isProcessing 플래그 반드시 복원
       _isProcessing = false;
+      return;
+    }
+    // [12-06 감사8 F2] 호출 자체가 실패 — 결과 모름(시간 초과 등)이면 실제로 마감됐을 수 있다 → 부모 다시 읽기.
+    if (callError != null) {
+      if (wageActionMayHaveApplied(callError)) {
+        _hasChanges = true;
+        widget.onClose?.call();
+      }
+      setState(() => _isProcessing = false);
+      ToastHelper.showError(wageActionErrorMessage(callError, action: '급여 마감'));
       return;
     }
     if (successCount > 0) {
@@ -877,7 +887,8 @@ extension _WageConfirmActions on _WageConfirmDialogState {
           .where((e) => !processedIds.contains(e.key))
           .map((e) {
             final app = _calculatedWorkers.where((a) => a.id == e.key).firstOrNull;
-            return widget.userMap[app?.uid]?.name ?? e.key;
+            final name = widget.userMap[app?.uid]?.name ?? '근무자';
+            return '$name · ${wageBatchSkipReasonLabel(skipReasons[e.value] ?? 'error')}';
           })
           .toList();
       if (mounted) {
@@ -889,7 +900,7 @@ extension _WageConfirmActions on _WageConfirmDialogState {
           content: _buildFailureContent(
             failCount: failCount,
             failedNames: failedNames,
-            message: '해당 근무자를 개별 선택하여 다시 시도해주세요.',
+            message: '사유를 확인한 뒤 필요한 근무자만 다시 시도해 주세요.',
           ),
           actions: [_buildConfirmButton(context, '확인', AppColors.brand)],
         );
@@ -916,6 +927,9 @@ extension _WageConfirmActions on _WageConfirmDialogState {
     int successCount = 0;
     int failCount = 0;
     final List<String> committedAppIds = [];
+    final skipReasons = <String, String>{};
+    final attIdToAppId = <String, String>{};
+    Object? callError;
     try {
       final confirmed = await DialogHelper.showConfirm(
         context,
@@ -934,7 +948,6 @@ extension _WageConfirmActions on _WageConfirmDialogState {
       // businessId 교차검증·transferred 경합 방어는 CF Admin SDK에서 처리.
       // wageStatus: calculated 클라이언트 직접 write 차단 (firestore.rules 참고).
       // appId → attendanceId 매핑 (CF는 attendance 문서 ID를 입력으로 받음)
-      final attIdToAppId = <String, String>{};
       for (final appId in targetIds) {
         final attId = widget.attendanceMap[appId]?.id;
         if (attId != null) {
@@ -948,13 +961,13 @@ extension _WageConfirmActions on _WageConfirmDialogState {
           'businessId': widget.businessId,
           'attendanceIds': attIdToAppId.keys.toList(),
         });
-        successCount = (cfResult['processed'] as num?)?.toInt() ?? 0;
-        final skippedAttIds = ((cfResult['skipped'] as List?) ?? [])
-            .map((e) => e as String)
-            .toSet();
-        failCount += skippedAttIds.length;
+        // [12-06 감사8 F3] 이미 마감 취소된 건(재시도)은 성공 · 건너뛴 건은 서버 사유.
+        final outcome = WageBatchOutcome.fromResult(cfResult, attIdToAppId.keys.toList());
+        skipReasons.addAll(outcome.skippedReasons);
+        successCount = outcome.doneIds.length;
+        failCount += outcome.skippedReasons.length;
         for (final entry in attIdToAppId.entries) {
-          if (!skippedAttIds.contains(entry.key)) committedAppIds.add(entry.value);
+          if (outcome.doneIds.contains(entry.key)) committedAppIds.add(entry.value);
         }
         // totalWorkDays -1은 onAttendanceWageStatusChanged CF 트리거에서 서버 자동 처리
       }
@@ -966,11 +979,20 @@ extension _WageConfirmActions on _WageConfirmDialogState {
       //   (TrustScore 는 onAttendanceWageStatusChanged 트리거가 그대로 처리)
     } catch (e) {
       debugPrint('❌ 마감 취소 실패: $e');
-      failCount = targetIds.length - successCount;
+      callError = e;
     }
 
     if (!mounted) {
       _isProcessing = false;
+      return;
+    }
+    if (callError != null) {
+      if (wageActionMayHaveApplied(callError)) {
+        _hasChanges = true;
+        widget.onClose?.call();
+      }
+      setState(() => _isProcessing = false);
+      ToastHelper.showError(wageActionErrorMessage(callError, action: '마감 취소'));
       return;
     }
     if (successCount > 0) {
@@ -1002,7 +1024,10 @@ extension _WageConfirmActions on _WageConfirmDialogState {
     if (failCount == 0) {
       ToastHelper.showSuccess('$successCount명 마감 취소 완료');
     } else {
-      ToastHelper.showWarning('$successCount명 완료, $failCount명 실패');
+      final reasons = skipReasons.values.map(wageBatchSkipReasonLabel).toSet().join(' · ');
+      ToastHelper.showWarning(reasons.isEmpty
+          ? '$successCount명 완료, $failCount명 실패'
+          : '$successCount명 완료, $failCount명 제외 ($reasons)');
     }
   }
 

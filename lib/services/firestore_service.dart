@@ -6,7 +6,6 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuth; // [F317] 이름 조회 캐시 칸의 호출자
 import '../utils/format_helper.dart';
 import '../utils/perf_log.dart';
-import '../utils/request_relation_error.dart'; // [impl_42] SCR 보류 거절 판정
 import '../models/core/user_model.dart';
 import '../models/core/to_model.dart';
 import '../models/core/slot_model.dart';
@@ -35,6 +34,8 @@ import '../models/core/to_filter_state.dart';
 import '../models/core/renewal_proposal_model.dart';
 import '../utils/renewal_decision_state.dart';
 import '../utils/network_checker.dart';
+import 'firestore/reconfirm_result.dart';
+export 'firestore/reconfirm_result.dart' show ReconfirmResult, ReconfirmOutcome;
 import '../utils/notification_retention.dart';
 import '../models/core/legal_readiness.dart' show LegalReadinessSignal, LegalReadiness;
 import '../models/core/employment_contract_model.dart';
@@ -60,6 +61,7 @@ part 'firestore/id_card_firestore.dart';
 part 'firestore/worker_home_bundle_firestore.dart'; //
 part 'firestore/admin_home_bundle_firestore.dart'; //
 part 'firestore/contract_lifecycle_firestore.dart';
+part 'firestore/to_cascade_firestore.dart'; // [H-M7 · 12-05] 공고 cascade 상태 갱신(파일 크기 상한 · 같은 라이브러리)
 
 /// 배치 처리 결과
 /// failedIds로 부분 실패 시 재처리 대상 applicationId 특정 가능
@@ -1205,7 +1207,8 @@ class FirestoreService {
   }
 
   /// [F291-C03] 여러 업무를 한 번에 마감 — 반영된 id·못한 id 를 돌려준다. 반영이 있으면 cascade 를 **한 번** 다시 본다.
-  Future<({Set<String> applied, Set<String> failed})> closeWorkDetails({
+  /// [H-M7] postingSyncFailed = 업무는 반영됐지만 공고 상태 맞추기가 실패(화면이 알린다 · 예전엔 debugPrint 로만 삼킴).
+  Future<({Set<String> applied, Set<String> failed, bool postingSyncFailed})> closeWorkDetails({
     required String toId,
     required List<String> workDetailIds,
     required String adminUID,
@@ -1222,15 +1225,16 @@ class FirestoreService {
         closedBy: adminUID,
       ),
     );
+    var postingSyncFailed = false;
     if (r.applied.isNotEmpty && slotId != null) {
       await _syncSlotCascadeStatus(toId, slotId);
-      await _syncTOCascadeStatus(toId);
+      postingSyncFailed = !await _updateTOCascadeStatus(toId);
     }
-    return (applied: r.applied, failed: r.failed);
+    return (applied: r.applied, failed: r.failed, postingSyncFailed: postingSyncFailed);
   }
 
   /// [F291-C03] 여러 업무를 한 번에 재오픈 — 반영된 id·못한 id 를 돌려준다.
-  Future<({Set<String> applied, Set<String> failed})> reopenWorkDetails({
+  Future<({Set<String> applied, Set<String> failed, bool postingSyncFailed})> reopenWorkDetails({
     required String toId,
     required List<String> workDetailIds,
     required String adminUID,
@@ -1242,11 +1246,12 @@ class FirestoreService {
       workDetailIds: workDetailIds,
       updater: (d) => d.copyWith(clearClosedAt: true),
     );
+    var postingSyncFailed = false;
     if (r.applied.isNotEmpty && slotId != null) {
       await _syncSlotCascadeStatus(toId, slotId);
-      await _syncTOCascadeStatus(toId);
+      postingSyncFailed = !await _updateTOCascadeStatus(toId);
     }
-    return (applied: r.applied, failed: r.failed);
+    return (applied: r.applied, failed: r.failed, postingSyncFailed: postingSyncFailed);
   }
 
   /// [F291-C03] 여러 업무의 긴급모집을 한 번에 종료 — 반영된 id·못한 id 를 돌려준다.
@@ -1272,8 +1277,8 @@ class FirestoreService {
   //   없음            → cascade/시간만료 → cascade 재오픈 가능
   //
   // 호출 규칙:
-  //   workDetail 변경 → _syncSlotCascadeStatus → _syncTOCascadeStatus
-  //   slot 배치 변경  → _syncTOCascadeStatus 만
+  //   workDetail 변경 → _syncSlotCascadeStatus → _updateTOCascadeStatus
+  //   slot 배치 변경  → _updateTOCascadeStatus 만
   // ═══════════════════════════════════════════════════════════
 
   /// 슬롯의 cascade 상태를 workDetail 기반으로 평가
@@ -1329,64 +1334,6 @@ class FirestoreService {
       }
     } catch (e) {
       debugPrint('❌ [Slot] cascade 상태 동기화 실패: $e');
-    }
-  }
-
-  /// TO의 cascade 상태를 슬롯 기반으로 평가
-  ///
-  /// - 직접 마감된 TO(closedBy 있음)는 건드리지 않음
-  /// - 모든 슬롯 실질적으로 닫힘 → cascade 마감 (closedBy 없음)
-  /// - 열린 슬롯 있음 + TO가 cascade 마감 상태 → cascade 재오픈
-  Future<void> _syncTOCascadeStatus(String toId) async {
-    try {
-      final toRef = _firestore.collection('tos').doc(toId);
-      final toSnap = await toRef.get(const GetOptions(source: Source.server));
-      if (!toSnap.exists) return;
-      final toData = toSnap.data()!;
-
-      // 직접 마감된 TO — cascade 평가 대상 아님
-      if (toData['closedBy'] != null) return;
-
-      final slotsSnap = await _firestore
-          .collection('tos').doc(toId).collection('slots')
-          .get(const GetOptions(source: Source.server));
-      if (slotsSnap.docs.isEmpty) return;
-
-      // [R6 J27 D2] 오늘 = KST 근무일 키.
-      final today = Kst.today();
-
-      final allClosed = slotsSnap.docs.every((d) {
-        final data = d.data();
-        if (data['isManualClosed'] == true) return true;
-        final status = data['status'] as String? ?? '';
-        if (status == SlotStatus.closed || status == SlotStatus.full) return true;
-        final dateTs = data['date'] as Timestamp?;
-        if (dateTs != null) {
-          if (Kst.dayOf(dateTs.toDate()).isBefore(today)) return true;
-        }
-        return false;
-      });
-
-      final toStatus = toData['status'] as String? ?? '';
-
-      // 직접 쓰기 → callableUpdateTO CF 이전 (isSuperAdmin 전용 규칙 우회)
-      Future<Object?> cfUpdateTO(Map<String, dynamic> data) =>
-          ApiTransport.instance.callRaw(ApiFns.callableUpdateTO, data, timeout: const Duration(seconds: 15));
-      if (allClosed && toStatus != TOStatus.closed) {
-        await cfUpdateTO({
-          'toId': toId,
-          'updates': {'status': TOStatus.closed},
-        });
-        clearCache(toId: toId);
-      } else if (!allClosed && (toStatus == TOStatus.closed || toStatus == TOStatus.expired)) {
-        await cfUpdateTO({
-          'toId': toId,
-          'updates': {'status': TOStatus.active},
-        });
-        clearCache(toId: toId);
-      }
-    } catch (e) {
-      debugPrint('❌ [TO] cascade 상태 동기화 실패: $e');
     }
   }
 

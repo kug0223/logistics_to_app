@@ -17,7 +17,9 @@ import '../../providers/user_provider.dart';
 import '../../utils/beacon_helper.dart';
 import '../../utils/location_helper.dart';
 import '../../utils/toast_helper.dart';
+import '../../utils/network_checker.dart' show NetworkOfflineException;
 import '../../utils/dialog_helper.dart';
+import '../../widgets/dialogs/schedule_detail_dialog.dart';
 import '../../utils/responsive_helper.dart';
 import '../../theme/app_colors.dart';
 import '../../widgets/common/loading_widget.dart';
@@ -32,22 +34,25 @@ import '../../screens/contract/contract_sign_screen.dart';
 import '../../utils/text_layout.dart';
 import 'user_tab_scope.dart';
 import '../../time/time.dart';
+import '../../api/api_result.dart';
+import '../../widgets/common/api_error_view.dart' show ApiErrorCopy;
 
 part 'attendance_check_screen_actions.dart';
 part 'attendance_check_screen_view.dart';
 
 /// 출퇴근 체크 화면
 class AttendanceCheckScreen extends StatefulWidget {
-  /// [BUSINESS-ARCHIVE] 운영을 종료한 사업장의 장기 근무는 종료일부터 새로 출근하지
-  /// 않는다(서버 callableCheckIn 과 같은 판정 — 서버가 최종 권위다). 단기 근무는
-  /// 해당 없음. 이미 출근한 날의 퇴근은 이 판정을 거치지 않는다.
+  /// [BUSINESS-ARCHIVE] 운영을 종료한 사업장에서는 종료일부터 새로 출근하지 않는다(서버 callableCheckIn 과 같은 판정 —
+  /// 서버가 최종 권위다). [12-06] 서버 [ARCHIVE-FUTURE-WORK-FENCE] 와 맞춰 **단기 근무도** 막는다 — 장기는 오늘(KST),
+  /// 단기는 저장된 근무일(KST)을 종료일과 비교한다(예전: 장기만 막아 단기는 버튼·위치 확인 뒤 서버가 거절했다).
+  /// 이미 출근한 날의 퇴근은 이 판정을 거치지 않는다.
   @visibleForTesting
   static bool closedForNewCheckIn(
       BusinessModel business, ApplicationModel work, DateTime kstToday) {
-    if (!work.isLongTermApplication) return false;
     final closedAt = business.deactivatedAt;
     if (closedAt == null) return false;
-    return !kstToday.isBefore(FormatHelper.toKstDate(closedAt));
+    final day = work.isLongTermApplication ? kstToday : FormatHelper.toKstDate(work.workDate);
+    return !day.isBefore(FormatHelper.toKstDate(closedAt));
   }
 
   /// [SIM-CHECKIN-EARLY] 이 근무의 본인 출근을 서버가 **받기 시작하는 시각**.

@@ -13,6 +13,7 @@
 //   지원자 관리 화면이 둘(WorkApplicantsDialog / DayApplicantsDialog)이라
 //   여기 한 곳에 둔다. 같은 행동을 두 벌로 쓰면 한쪽 문구만 바뀐다.
 
+import '../../utils/server_reject_codes.dart' show adminActionErrorMessage;
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 
@@ -353,7 +354,7 @@ class AlternativeWorkOfferSheet {
       ToastHelper.showSuccess('$workerName님에게 업무 제안을 보냈습니다.');
       return true;
     } on FirebaseFunctionsException catch (e) {
-      ToastHelper.showError(e.message ?? '제안을 보내지 못했습니다.');
+      ToastHelper.showError(adminActionErrorMessage(e, fallback: '제안을 보내지 못했습니다.'));
       return false;
     } catch (_) {
       ToastHelper.showError('제안을 보내지 못했습니다.');

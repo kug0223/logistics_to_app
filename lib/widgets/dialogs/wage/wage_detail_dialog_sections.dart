@@ -106,7 +106,7 @@ extension _WageDetailSections on _WageDetailDialogState {
     final transferDate = widget.attendance.transferDate;
     final transferStr = _isTransferred
         ? (transferDate != null
-            ? '이체일 ${transferDate.month}.${transferDate.day}'
+            ? '이체일 ${Kst.format(transferDate, 'M.d')}'
             : '이체 완료')
         : null;
 
@@ -394,9 +394,11 @@ extension _WageDetailSections on _WageDetailDialogState {
                 .clamp(0, _wage.scheduledMinutes))
         : null;
 
+    // [12-05] 공제 줄·합계는 모델 canonical(deductionLines · totalCollectedDeduction) — 소급·이월·한도 넘김 포함.
+    final deductionLines = _wage.deductionLines;
     final hasDeductions = _wage.taxDeductionType != InsuranceRateModel.typeNone &&
-        _wage.totalInsuranceDeduction > 0;
-    final totalDeduction = _wage.totalInsuranceDeduction;
+        deductionLines.isNotEmpty;
+    final totalDeduction = _wage.totalCollectedDeduction;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -582,7 +584,7 @@ extension _WageDetailSections on _WageDetailDialogState {
                         ),
                       );
                       final amount = Text(
-                        '- ${FormatHelper.formatWage(totalDeduction)}',
+                        FormatHelper.formatDeduction(totalDeduction),
                         style: ResponsiveHelper.smallStyle(
                                 context, color: AppColors.errorDark)
                             .copyWith(fontWeight: FontWeight.w700),
@@ -625,36 +627,21 @@ extension _WageDetailSections on _WageDetailDialogState {
                 ),
                 // 공제 상세 항목 (펼침 시)
                 if (_isDeductionExpanded) ...[
-                  if (_wage.employmentInsuranceDeduction > 0) ...[
+                  for (final line in deductionLines) ...[
                     const Divider(height: 1, color: AppColors.grey100),
-                    _buildDeductionDetailItem(context, '고용보험',
-                        _wage.employmentInsuranceDeduction, Icons.work_outline),
+                    _buildDeductionDetailItem(
+                        context, line.label, line.amount, _deductionIcon(line.id)),
                   ],
-                  if (_wage.nationalPensionDeduction > 0) ...[
-                    const Divider(height: 1, color: AppColors.grey100),
-                    _buildDeductionDetailItem(context, '국민연금',
-                        _wage.nationalPensionDeduction, Icons.savings),
-                  ],
-                  if (_wage.healthInsuranceDeduction > 0) ...[
-                    const Divider(height: 1, color: AppColors.grey100),
-                    _buildDeductionDetailItem(context, '건강보험',
-                        _wage.healthInsuranceDeduction, Icons.favorite_border),
-                  ],
-                  if (_wage.ltcInsuranceDeduction > 0) ...[
-                    const Divider(height: 1, color: AppColors.grey100),
-                    _buildDeductionDetailItem(context, '장기요양보험',
-                        _wage.ltcInsuranceDeduction, Icons.elderly),
-                  ],
-                  if (_wage.incomeTaxDeduction > 0) ...[
-                    const Divider(height: 1, color: AppColors.grey100),
-                    _buildDeductionDetailItem(context, '소득세·지방세',
-                        _wage.incomeTaxDeduction, Icons.account_balance),
-                  ],
-                  if (_wage.retroactiveDeduction > 0) ...[
-                    const Divider(height: 1, color: AppColors.grey100),
-                    _buildDeductionDetailItem(context, '소급 공제 (1~7일분)',
-                        _wage.retroactiveDeduction, Icons.history_outlined),
-                  ],
+                  if (_wage.deductionNotice != null)
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(
+                          ResponsiveHelper.spacing(context, 14), 0,
+                          ResponsiveHelper.spacing(context, 14),
+                          ResponsiveHelper.spacing(context, 10)),
+                      child: Text(_wage.deductionNotice!,
+                          style: ResponsiveHelper.tinyStyle(context,
+                              color: AppColors.textSecondary)),
+                    ),
                 ],
               ],
 
@@ -711,6 +698,18 @@ extension _WageDetailSections on _WageDetailDialogState {
     );
   }
 
+  /// 공제 줄 아이콘 — 식별자 기준(이름 문자열 비교 금지).
+  static IconData _deductionIcon(WageDeductionId id) => switch (id) {
+        WageDeductionId.employment => Icons.work_outline,
+        WageDeductionId.pension => Icons.savings,
+        WageDeductionId.health => Icons.favorite_border,
+        WageDeductionId.ltc => Icons.elderly,
+        WageDeductionId.incomeTax => Icons.account_balance,
+        WageDeductionId.retroactive => Icons.history_outlined,
+        WageDeductionId.carriedIn => Icons.south_west,
+        WageDeductionId.deferred => Icons.north_east,
+      };
+
   /// 공제 상세 항목 행 (compact, 금액만 semantic red)
   Widget _buildDeductionDetailItem(
       BuildContext context, String label, int amount, IconData icon) {
@@ -727,7 +726,7 @@ extension _WageDetailSections on _WageDetailDialogState {
       ),
     ];
     final amountText = Text(
-      '- ${FormatHelper.formatWage(amount)}',
+      FormatHelper.formatDeduction(amount),
       style: ResponsiveHelper.tinyStyle(context, color: AppColors.errorDark)
           .copyWith(fontWeight: FontWeight.w600),
     );

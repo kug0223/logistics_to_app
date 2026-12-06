@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_functions/cloud_functions.dart' show FirebaseFunctionsException;
 import '../../../api/alfit_api.dart';
 import '../../../time/time.dart';
 import 'payroll_worker_detail_reads.dart';
@@ -28,7 +27,6 @@ import '../../../widgets/common/loading_widget.dart';
 import '../../../services/firestore_service.dart';
 import '../../../utils/person_label.dart';
 import '../../../utils/text_layout.dart';
-import '../../../utils/server_reject_codes.dart';
 
 class PayrollWorkerDetailScreen extends StatefulWidget {
   final String businessId;
@@ -722,12 +720,8 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
       // [판정294] 서버 거절 안내(예: '이체 가능한 출근기록이 없습니다 …', 계좌 확인 필요)를 그대로 쓴다 —
       //   예외 객체 문자열(개발 용어)을 붙이지 않는다.
       if (mounted) {
-        // 근태 금액 형식 오류(WAGE_VALUE_INVALID)는 다음 할 일(급여 정정)을 말한다.
-        final msg = wageValueInvalidMessageOf(e) ??
-            ((e is FirebaseFunctionsException && (e.message?.isNotEmpty ?? false))
-                ? e.message!
-                : '처리에 실패했습니다. 잠시 뒤 다시 시도해 주세요.');
-        ToastHelper.showError(msg);
+        // 근태 금액 형식 오류 · 결과 모름 · 서버 문구 거르기 = 중간정산 공용 안내([12-06 감사8 F4]).
+        ToastHelper.showError(interimProcessErrorMessage(e));
       }
       // 이체 성공 + 상태 업데이트 실패 시 화면 갱신 — 재시도 시 zombie PENDING 방지
       if (mounted) await _loadRecords();

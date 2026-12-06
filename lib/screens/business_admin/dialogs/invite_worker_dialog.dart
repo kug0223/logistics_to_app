@@ -1,3 +1,4 @@
+import '../../../utils/server_reject_codes.dart' show actionErrorMessage;
 import 'package:flutter/material.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:provider/provider.dart';
@@ -314,6 +315,9 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
       if (result == null) {
         _showNotFoundDialog();
       }
+    } on PhoneLookupAmbiguous {
+      // [Q44 · 판정302 §3 · 12-05] 같은 번호 여러 계정 = 미가입이 아니다(가입 안내로 보내지 않는다).
+      if (mounted) ToastHelper.showError(PhoneLookupAmbiguous.message);
     } catch (e) {
       if (mounted) ToastHelper.showError('검색 중 오류가 발생했습니다');
     } finally {
@@ -321,27 +325,22 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
     }
   }
 
+  // [Q08 · 판정302 §3 · 12-05] 예전 '문자 발송' 은 누르면 '준비 중' 토스트뿐이었다(SMS 인프라 없음).
+  //   지금 할 수 있는 일만 말한다 — 근로자가 가입한 뒤 같은 번호로 다시 검색.
   void _showNotFoundDialog() {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('앱 미가입자'),
+        title: const Text('가입된 계정을 찾지 못했어요'),
         content: const Text(
-          '해당 전화번호로 가입된 계정이 없습니다.\n가입 안내 문자를 발송할까요?',
+          '이 번호로 가입한 근로자가 없어요.\n'
+          '근로자가 알핏에 가입한 뒤 같은 번호로 다시 검색해 주세요.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('취소'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              // TODO: SMS 가입 링크 발송 (다날 SMS 인프라 연동 후 구현)
-              ToastHelper.showInfo('가입 안내 문자 발송 기능은 준비 중입니다');
-            },
-            child: const Text('문자 발송'),
+            child: const Text('확인'),
           ),
         ],
       ),
@@ -473,9 +472,7 @@ class _InviteWorkerDialogState extends State<InviteWorkerDialog> {
         return;
       }
       // 명확한 실패 — 서버가 쓰기 전에 거절했다.
-      ToastHelper.showError(e is FirebaseFunctionsException
-          ? (e.message ?? '초대 발송 중 오류가 발생했습니다')
-          : '초대 발송 중 오류가 발생했습니다');
+      ToastHelper.showError(actionErrorMessage(e, fallback: '초대 발송 중 오류가 발생했습니다'));
     } finally {
       if (mounted) setState(() => _sending = false);
     }

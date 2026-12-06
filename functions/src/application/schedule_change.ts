@@ -548,6 +548,8 @@ export const callableCreateScheduleChangeRequest = onCall(
             payload: {
             userId: applicantUid,
             type: "scheduleChangeRequest",
+            // [12-06 감사6 N-02] 받는 사람 = 근로자 — 앱이 관리자 전용 type 으로 접어도 '내 알림'으로 분류되게.
+            category: "personal",
             title: "스케줄 변경 요청",
             body: notifBody,
             data: {requestId: newRef.id, businessId, action: "scheduleChangeDetail"},

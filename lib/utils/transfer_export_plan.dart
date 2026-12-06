@@ -52,7 +52,24 @@ enum TransferBlockReason {
 
   /// 금액을 읽을 수 없다 (wageDetail 없음 / 음수).
   dataError,
+
+  /// [12-06 감사8 F1] 승인된 중간정산이 잡은 근무일 — 그 정산으로 지급한다(일반 이체 = 이중 지급).
+  ///   서버 callableMarkTransferredBatch 의 settlementLocked 와 같은 판정.
+  settlementLocked,
+
+  /// [12-06 감사8 F1] 확정 시점 계좌의 근거(계좌·통장사본 버전)가 기록되지 않은 스냅샷 — 서버 snapshotProvenanceUnknown.
+  snapshotProvenanceUnknown,
+
+  /// [12-06 감사8 F1] 확정 뒤 근로자가 계좌·통장사본을 바꿨다 — 스냅샷 계좌로 보내면 더는 쓰지 않는 계좌로 간다.
+  ///   서버 stalePaymentSnapshot 과 같은 판정(현재 버전 ≠ 확정 시점 버전).
+  staleSnapshot,
+
+  /// [12-06 감사8 F1] 근로자의 현재 계좌 버전을 읽지 못했다 — 낡았는지 모르므로 파일에 넣지 않는다(새로 고친 뒤 다시).
+  currentAccountUnknown,
 }
+
+/// [12-06 감사8 F1] 근로자의 **현재** 계좌·통장사본 버전(지급 준비 조회 결과).
+typedef CurrentAccountVersions = ({int account, int bankbook});
 
 /// 지급 대상 자체가 아닌 건 — 결근·무단결근 0원.
 /// 오류가 아니므로 "확인 필요"와 섞지 않는다.
@@ -142,6 +159,19 @@ class PayrollReadinessReason {
         _ => '급여계좌 확인 필요',
       };
 
+  /// [12-06 감사8 F6] 지급정보 갱신(callableRefreshWagePaymentSnapshot)이 건너뛴 사유 — 지급 준비 사유 말고도
+  ///   근태 상태·소속 사유가 섞여 온다. 예전에는 전부 [labelOf] 기본값('급여계좌 확인 필요')으로 접혀
+  ///   이미 이체한 건·중간정산 잠금 건에 계좌 확인을 시켰다.
+  static String refreshSkipLabelOf(String? code) => switch (code) {
+        'notFound' => '근태 기록 없음',
+        'otherBusiness' => '다른 사업장 근무',
+        'alreadyTransferred' => '이미 이체 완료',
+        'notConfirmed' => '마감 전 급여',
+        'settlementLocked' => '중간정산으로 지급하는 근무',
+        'unknownWorker' => '근로자 정보 확인 불가',
+        _ => labelOf(code),
+      };
+
   /// **근로자**가 할 일. 이 사유들의 행동 주체는 대부분 근로자다.
   static String workerActionOf(String? code) => switch (code) {
         missingBankAccount => '급여계좌를 등록해주세요.',
@@ -164,6 +194,10 @@ extension TransferBlockReasonLabel on TransferBlockReason {
         TransferBlockReason.legacyNoSnapshot => '이전 방식 급여 — 계좌 기록 없음',
         TransferBlockReason.zeroAmountUnexplained => '지급액 0원 — 확인 필요',
         TransferBlockReason.dataError => '급여 데이터 오류',
+        TransferBlockReason.settlementLocked => '중간정산으로 지급하는 근무',
+        TransferBlockReason.snapshotProvenanceUnknown => '확정 시점 계좌 근거 없음',
+        TransferBlockReason.staleSnapshot => '확정 뒤 계좌가 바뀜',
+        TransferBlockReason.currentAccountUnknown => '현재 계좌 확인 불가',
       };
 
   /// 운영자가 다음에 할 일.
@@ -177,6 +211,10 @@ extension TransferBlockReasonLabel on TransferBlockReason {
         TransferBlockReason.zeroAmountUnexplained =>
           '근태·급여 내역을 확인해주세요.',
         TransferBlockReason.dataError => '근태·급여 내역을 확인해주세요.',
+        TransferBlockReason.settlementLocked => '중간정산 카드에서 지급·완료 처리해주세요.',
+        TransferBlockReason.snapshotProvenanceUnknown => '지급정보 갱신을 실행한 뒤 다시 내보내주세요.',
+        TransferBlockReason.staleSnapshot => '지급정보 갱신으로 새 계좌를 반영한 뒤 다시 내보내주세요.',
+        TransferBlockReason.currentAccountUnknown => '화면을 새로 고친 뒤 다시 내보내주세요.',
       };
 }
 
@@ -332,10 +370,15 @@ class TransferRecordVerdict {
 ///
 /// [decrypt]는 계좌번호 복호화 함수. 테스트에서 주입할 수 있도록 분리했다 —
 /// `EncryptionHelper`는 `--dart-define` 키에 의존하므로 단위 테스트에서 쓸 수 없다.
+///
+/// [currentVersions] 를 주면(관리자 화면 · 지급 준비 조회 결과) 서버 이체와 같은 낡음 판정까지 한다.
+///   [checkCurrent] 가 true 인데 [currentVersions] 가 null 이면 '현재 계좌 확인 불가'로 막는다(모르는 것을 통과로 두지 않음).
 TransferRecordVerdict classifyRecord(
   AttendanceModel r,
-  String? Function(String) decrypt,
-) {
+  String? Function(String) decrypt, {
+  CurrentAccountVersions? currentVersions,
+  bool checkCurrent = false,
+}) {
   // 1. 지급 대상 자체가 아닌 건 — 서버 이체 CF와 같은 식.
   //    (callableMarkTransferredBatch: status NO_SHOW/absent && finalWage == 0)
   final status = r.status;
@@ -343,6 +386,13 @@ TransferRecordVerdict classifyRecord(
       status == AttendanceModel.statusAbsent;
   if (isNonWork && (r.finalWage ?? 0) == 0) {
     return const TransferRecordVerdict(notApplicable: true);
+  }
+
+  // 1-b. [12-06 감사8 F1] 승인된 중간정산이 잡은 근무일 — 서버도 일반 이체를 막는다(settlementLocked).
+  final lockedBy = r.activeInterimSettlementId;
+  if (lockedBy != null && lockedBy.isNotEmpty) {
+    return TransferRecordVerdict(
+        blocked: TransferBlockReason.settlementLocked, net: r.wageDetail?.effectiveNetWage ?? 0);
   }
 
   // 2. 금액 — 모르는 것과 0원을 구분한다.
@@ -383,6 +433,22 @@ TransferRecordVerdict classifyRecord(
         blocked: TransferBlockReason.noAccountSnapshot, net: net);
   }
 
+  // 3-b. [12-06 감사8 F1] 서버 srvWageSnapshotStaleReason 과 같은 순서 — 근거 없음 → 낡음.
+  final srcAcc = r.wageAccountSourceBankAccountVersion;
+  final srcBb = r.wageAccountSourceBankbookDocumentVersion;
+  if (srcAcc == null || srcBb == null) {
+    return TransferRecordVerdict(blocked: TransferBlockReason.snapshotProvenanceUnknown, net: net);
+  }
+  if (checkCurrent) {
+    final cur = currentVersions;
+    if (cur == null) {
+      return TransferRecordVerdict(blocked: TransferBlockReason.currentAccountUnknown, net: net);
+    }
+    if (cur.account != srcAcc || cur.bankbook != srcBb) {
+      return TransferRecordVerdict(blocked: TransferBlockReason.staleSnapshot, net: net);
+    }
+  }
+
   final plain = decrypt(encrypted);
   if (plain == null || plain.isEmpty) {
     return TransferRecordVerdict(blocked: TransferBlockReason.dataError, net: net);
@@ -410,6 +476,9 @@ TransferExportPlan buildTransferExportPlan({
   Map<String, String> personNos = const {},
   required String? Function(String) decrypt,
   required String Function(DateTime) formatDate,
+  /// [12-06 감사8 F1] uid → 현재 계좌 버전. null 이면 낡음 판정을 하지 않는다(근로자 본인 화면 등).
+  ///   주면 그 맵에 없는 근로자는 '현재 계좌 확인 불가'로 막는다.
+  Map<String, CurrentAccountVersions>? currentVersions,
 }) {
   String nameOf(String uid) {
     final n = names[uid];
@@ -429,7 +498,8 @@ TransferExportPlan buildTransferExportPlan({
   var naRecords = 0;
 
   for (final r in records) {
-    final v = classifyRecord(r, decrypt);
+    final v = classifyRecord(r, decrypt,
+        currentVersions: currentVersions?[r.userId], checkCurrent: currentVersions != null);
 
     if (v.notApplicable) {
       (naGroups[r.userId] ??= []).add(r);

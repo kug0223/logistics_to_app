@@ -299,7 +299,7 @@ class ConfirmCancelDialog extends StatelessWidget {
             iconColor: AppColors.errorDark, // [DU265] error
             bg: AppColors.errorBg,
             title: '근무 시작 5분 전부터 취소',
-            description: '노쇼 1회 기록\n→ 최근 90일 3회 이상이면 24시간 이용 제한\n이용 제한 중에는 이미 확정된 근무도 출근 체크를 할 수 없어요.',
+            description: '노쇼 1회 기록\n→ 최근 90일 3회 이상이면 24시간 이용 제한\n이용 제한 중에도 이미 확정된 근무의 출근·퇴근은 그대로 할 수 있어요.',
             isHighlighted: hasPenalty,
           ),
         ],

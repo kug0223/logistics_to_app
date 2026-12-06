@@ -1,8 +1,8 @@
+import '../../utils/server_reject_codes.dart' show actionErrorMessage, adminActionErrorMessage;
 import 'package:flutter/material.dart';
 import 'my_applications_reads.dart';
 import 'dart:async' show unawaited;
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -57,6 +57,8 @@ import '../../widgets/dialogs/confirmed_reassignment_sheet.dart';
 import '../../time/time.dart';
 import '../../presentation/presentation.dart';
 import '../../api/alfit_api.dart';
+import 'user_tab_scope.dart';
+import '../../utils/resign_auto_approval.dart';
 
 part 'my_applications_screen_cards.dart';
 part 'my_applications_screen_context.dart';
@@ -969,6 +971,11 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
       return const _StatusInfo(
           label: '노쇼', color: AppColors.errorDark, bgColor: AppColors.errorBg);
     }
+    if (att.isNoShowReview) {
+      // [P2-귀책] 사업주 원인 의심 · 확인 중 — 노쇼로 말하지 않는다(문구·색 = 근태 표).
+      final p = StatusPresentations.ofAttendance(AttendanceModel.statusNoShowReview);
+      return _StatusInfo(label: p.short, color: p.fg, bgColor: p.bg);
+    }
     if (att.isAbsent) {
       return const _StatusInfo(
           label: '결근',
@@ -996,6 +1003,11 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
     }
     if (att.isNoShow) {
       return KeepWordsText('${_dayFactPrefix(app, att)}노쇼 처리됐어요', style: AppTextStyles.roleBody(color: AppColors.errorDark));
+    }
+    if (att.isNoShowReview) {
+      // [P2-귀책] 출근 관문이 사업주 쪽 이유로 막혔을 수 있는 근무 — 벌점 없음 · 사업장 정리 대기.
+      return KeepWordsText('${_dayFactPrefix(app, att)}사업장이 출근 여부를 확인하고 있어요 · 노쇼로 처리되지 않았어요',
+          style: AppTextStyles.roleBody(color: AppColors.textSecondary));
     }
     if (att.isAbsent) {
       // [DU610b] 결근 결과 문장 = errorDark(판정139 :44 · 배지와 같은 짝) — 위 미출근 문장(_missedShiftText)은 warning 그대로.

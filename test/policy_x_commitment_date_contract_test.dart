@@ -362,11 +362,14 @@ void main() {
       // [server_297 · H3 같은 꼴] 겹침 조회를 같은 거래에서 끝까지 읽도록(페이지 반복) 본문이 길어져 창만 3000 → 4500.
       final collect = _after(
           fn, 'async function srvCollectSeatCommitOverlap(', 4500);
-      expect(collect.contains('other, fd, startDateMs'), isTrue,
+      // [12-06] 술어는 srvCommitmentConflictsWith(cand, other) 로 추출 — 엔진은 후보 문서(fd)를 그대로 넘긴다.
+      expect(collect.contains('srvCommitmentConflictsWith(fd, other)'), isTrue);
+      final pred = _after(fn, 'function srvCommitmentConflictsWith(', 2500);
+      expect(pred.contains('other, cand, startDateMs'), isTrue,
           reason: '후보의 추가근무·휴무도 판정에 들어가야 한다');
       // 후보 분류도 canonical 함수로 — 예전 `applicationType` 조건은 없다.
-      //   주석은 그 조건을 **설명**하므로 코드 줄만 본다.
-      expect(collect.contains('srvIsLongTermCommitment(fd)'), isTrue);
+      expect(pred.contains('srvIsLongTermCommitment(cand)'), isTrue);
+      expect(pred.split(RegExp(r'\r?\n')).where((l) => !l.trimLeft().startsWith('//')).join(' ').contains('applicationType'), isFalse);
       final code = collect
           .split('\n')
           .where((l) => !l.trimLeft().startsWith('//'))

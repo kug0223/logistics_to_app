@@ -149,7 +149,7 @@ class DeletionReauthController extends ChangeNotifier {
         _set(DeletionReauthPhase.checking);
         ticket = await _api.start();
       } on SignupApiException catch (e) {
-        _set(DeletionReauthPhase.failed, e.userMessage);
+        _set(DeletionReauthPhase.failed, deletionReauthMessageOf(e));
         return;
       } catch (_) {
         _set(DeletionReauthPhase.failed, SignupCopy.reasonMessage(null));
@@ -174,7 +174,7 @@ class DeletionReauthController extends ChangeNotifier {
             _clock().add(const Duration(minutes: 10));
         DeletionProofMemo.set(_proofKey, _provenUntil);
       } on SignupApiException catch (e) {
-        _set(DeletionReauthPhase.failed, e.userMessage);
+        _set(DeletionReauthPhase.failed, deletionReauthMessageOf(e));
         return;
       } catch (_) {
         _set(DeletionReauthPhase.failed, SignupCopy.reasonMessage(null));
@@ -456,5 +456,22 @@ class _DeletionReauthScreenState extends State<DeletionReauthScreen> {
         );
       },
     );
+  }
+}
+
+/// [12-06 감사7 F7-07] 탈퇴 본인확인 거절 문구 — 가입 문구표(SignupCopy)를 그대로 쓰면 '카카오로 다시 시작'·'다른 가입에
+///   쓰였어요'처럼 가입 흐름 말이 나온다. 탈퇴 맥락에 맞는 다음 할 일로 바꾸고, 나머지는 공용 문구 그대로.
+String deletionReauthMessageOf(SignupApiException e) {
+  switch (e.reason) {
+    case 'CERT_ATTEMPTS_EXCEEDED':
+      return '본인확인 시도 횟수를 넘었어요. 잠시 후 탈퇴를 처음부터 다시 진행해 주세요.';
+    case 'SESSION_INVALID':
+    case 'SESSION_EXPIRED':
+    case 'SESSION_RESPONSE_INVALID':
+      return '본인확인 시간이 지났어요. 탈퇴를 처음부터 다시 진행해 주세요.';
+    case 'IMP_UID_BOUND_ELSEWHERE':
+      return '이 본인확인 결과는 이미 사용됐어요. 본인확인을 다시 해 주세요.';
+    default:
+      return e.userMessage;
   }
 }

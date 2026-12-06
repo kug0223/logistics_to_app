@@ -380,7 +380,7 @@ void main() {
   // ════════════════════════════════════════════════════════════════
   group('§8·§34·§35 canonical membership writer 는 그대로다', () {
     final removeMember = _after(cf, 'callableRemoveMember = onCall', 2300);
-    final leave = _after(cf, 'callableLeaveAsSubAdmin = onCall', 1200);
+    final leave = _after(cf, 'callableLeaveAsSubAdmin = onCall', 2000);
 
     test('P2-09 §34 관리자 멤버 제거가 여전히 멤버십을 지운다', () {
       expect(removeMember.contains('tx.delete(memberRef)'), isTrue);

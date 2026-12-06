@@ -14,6 +14,8 @@ import '../api/alfit_api.dart';
 import '../screens/common/notification_screen.dart';
 import '../screens/contract/contract_sign_screen.dart';
 import '../screens/user/my_applications_screen.dart';
+import '../screens/user/interim_settlement_result_destination.dart';
+import '../screens/common/document_management_screen.dart';
 import '../screens/user/my_schedule_screen.dart';
 import '../screens/user/user_contracts_screen.dart';
 import '../screens/user/attendance_check_screen.dart';
@@ -584,6 +586,10 @@ class FCMService {
       debugPrint('⛔ 현재 사용자의 알림이 아니다 — 이동하지 않는다');
       return;
     }
+    // [12-06 감사6 N-06] 푸시를 누른 것 = 그 알림을 연 것 — 목적지가 어디든 공통 문에서 한 번 읽음 처리한다.
+    //   예전엔 공고 만료(toDetail) 한 분기만 처리해, 다른 화면으로 바로 간 알림은 알림함에 미읽음으로 남았다.
+    //   notificationId 가 없는 payload 는 아무것도 하지 않는다(추정 금지 · 아래 함수 주석).
+    _markNotificationReadFromPayload(data);
     // [CROSS-DOMAIN-R5.1A] 권한이 걸린 알림의 판정 기준은 언제나 type이다.
     //
     //   아래 switch는 screen을 먼저 본다. 인앱 dispatcher는 type을 먼저 본다.
@@ -724,6 +730,10 @@ class FCMService {
       case 'workReassignmentDeclined':
       case 'toInviteAccepted':
       case 'toInviteDeclined':
+      // [Q35 · 12-05] 확정 근무 변경 결과 — 같은 관리자 경로(실제 권한 판정은 위 dispatcher).
+      case 'confirmedReassignmentAccepted':
+      case 'confirmedReassignmentDeclined':
+      case 'confirmedReassignmentSuperseded':
         if (_currentUserIsAdmin) {
           // [POSTING-V2-03A.1] 이 알림의 대상은 공고가 아니라 **특정 지원자**다.
           //   Jobs root만 열면 어느 초대인지 알 수 없어 목록에서 찾아야 했다.
@@ -802,6 +812,7 @@ class FCMService {
       // ─── 스케줄 변경 ─────────────────────────────────────────────
       // scheduleChangeRequested: WORKFORCE-SUBADMIN-BIZCTX-01 회피 — NotificationScreen 경유
       // TODO(R3B): NotificationScreen canonicalization 후 ScheduleRequestManagementDialog 직접 연결
+      case 'scheduleChangeRequest': // [12-06 감사6 N-02] 관리자 생성 요청 → 근로자(서버 원문) — 알림 목록에서 내 요청으로
       case 'scheduleChangeRequested':
         if (_currentUserIsAdmin) {
           _navigateToNotificationScreen();
@@ -922,10 +933,24 @@ class FCMService {
           _navigateToNotificationScreen();
         }
         break;
-      case 'interimSettlement': // 근무자 수신 — 급여/일정 확인 화면으로
+      // [12-05 알림 전수] 서류 재등록 요청 · 서류 확인 결과 — payload 에 screen 이 없어 type 으로 온다.
+      //   예전엔 둘 다 default(알림 목록)였다 — 알림함 탭과 같은 내 서류 화면으로.
+      case 'documentReuploadRequested':
+      case 'documentReviewed':
         _pushFcmScreen(
-          destinationKey: 'my_schedule',
-          builder: (_) => const MyScheduleScreen(),
+          destinationKey: 'document_management',
+          builder: (_) => const DocumentManagementScreen(),
+        );
+        break;
+      case 'interimSettlementRejected': // 거절 payload 에는 screen 이 없다 — type 폴백으로 들어온다
+      case 'interimSettlement': // 근무자 수신 — [U2 · 12-05] 결과별 목적지(알림함 탭과 같은 판정)
+        final ctx = _navigatorKey?.currentContext;
+        if (ctx == null) break;
+        openInterimSettlementResult(
+          ctx,
+          type: rawType,
+          uid: _currentUserId,
+          push: (builder, key) async => _pushFcmScreen(destinationKey: key, builder: builder),
         );
         break;
       // ─── 공고 만료 임박 (관리자 전용, CF masterScheduler) ────
@@ -939,10 +964,7 @@ class FCMService {
               ? AdminTabSwitcher.instance.switchToJobsWithTarget(expiredToId)
               : AdminTabSwitcher.instance.switchToTab(AdminTabSwitcher.jobsTab);
           if (switched) {
-            // [POSTING-V2-03A.1] 알림함을 거치지 않는 경로라 읽음 처리가 빠진다.
-            //   같은 알림을 알림함에서 누르면 읽음이 되므로 entry point에 따라
-            //   read 상태가 갈린다. payload의 notificationId로 그 문서만 처리한다.
-            _markNotificationReadFromPayload(data);
+            // [POSTING-V2-03A.1] 읽음 처리는 공통 문(_navigateByPayload 첫머리)이 맡는다(12-06 감사6 N-06).
           } else {
             // Shell 미활성(disposed) edge case → 알림함 fallback.
             // 정상 cold-start에서는 AdminTabSwitcher가 initState 동기 등록 → true.

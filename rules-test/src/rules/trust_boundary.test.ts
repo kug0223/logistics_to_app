@@ -214,9 +214,12 @@ describe('TB-3 canonical leave/remove still valid', () => {
 // ═══════════════════════════════════════════════════════════════
 // TB-4 / TB-5  BLOCKER-2 — 확정 되돌리기 capability
 // ═══════════════════════════════════════════════════════════════
+// [APP-ROLLBACK-HISTORY] 마지막 항목의 by 는 null 또는 호출자 uid 만 허용된다(rules appRollbackHistoryAppendOnly).
+//   여러 호출자가 같은 헬퍼를 쓰므로 null 로 둔다 — 그래야 assertFails 시험들이 이력 모양이 아닌
+//   권한(capability·소속) 이유로만 막히는지 본다.
 const rollback = () => ({
   status: 'PENDING',
-  statusHistory: [{ status: 'PENDING', at: new Date(), by: 'x', action: 'CONFIRM_ROLLBACK' }],
+  statusHistory: [{ status: 'PENDING', at: new Date(), by: null, action: 'CONFIRM_ROLLBACK' }],
 });
 
 describe('TB-4 rollback capability denied without canManageWorkers', () => {
@@ -322,9 +325,10 @@ describe('TB-7 TO allowed with canManageTo', () => {
     );
   });
 
-  test('canManageTo SubAdmin: TO delete 허용', async () => {
+  // [INVITE-DELETE-GUARD] 공고 직접 삭제 금지 — callableDeleteTO(Admin SDK) 전용.
+  test('canManageTo SubAdmin: ❌ [INVITE-DELETE-GUARD] TO 직접 delete 차단 — CF 전용', async () => {
     const db = getAuth(env, SUB_TO);
-    await assertSucceeds(db.collection('tos').doc(TO).delete());
+    await assertFails(db.collection('tos').doc(TO).delete());
   });
 
   test('canManageTo SubAdmin: workDetails update 허용', async () => {
@@ -395,9 +399,10 @@ describe('TB-9 slot allowed with canManageTo', () => {
     );
   });
 
-  test('canManageTo SubAdmin: slot delete 허용', async () => {
+  // [INVITE-DELETE-GUARD] 슬롯 직접 삭제 금지 — callableDeleteSlots(Admin SDK) 전용.
+  test('canManageTo SubAdmin: ❌ [INVITE-DELETE-GUARD] slot 직접 delete 차단 — CF 전용', async () => {
     const db = getAuth(env, SUB_TO);
-    await assertSucceeds(
+    await assertFails(
       db.collection('tos').doc(TO).collection('slots').doc(SLOT).delete(),
     );
   });
@@ -452,12 +457,12 @@ describe('TB-10 BUSINESS_ADMIN unchanged', () => {
     await assertSucceeds(db.collection('tos').doc(TO).update({ totalRequired: 7 }));
   });
 
-  test('TO delete', async () => {
+  test('❌ [INVITE-DELETE-GUARD] TO 직접 delete 는 BUSINESS_ADMIN 도 차단 — CF 전용', async () => {
     const db = getAuth(env, ADMIN);
-    await assertSucceeds(db.collection('tos').doc(TO).delete());
+    await assertFails(db.collection('tos').doc(TO).delete());
   });
 
-  test('slot create/update/delete', async () => {
+  test('slot create/update', async () => {
     const db = getAuth(env, ADMIN);
     const slots = db.collection('tos').doc(TO).collection('slots');
     await assertSucceeds(slots.doc('tb-slot-admin').set({
@@ -465,7 +470,12 @@ describe('TB-10 BUSINESS_ADMIN unchanged', () => {
       confirmedCount: 0, pendingCount: 0, status: 'open',
     }));
     await assertSucceeds(slots.doc(SLOT).update({ startTime: '11:00' }));
-    await assertSucceeds(slots.doc(SLOT).delete());
+  });
+
+  test('❌ [INVITE-DELETE-GUARD] slot 직접 delete 는 BUSINESS_ADMIN 도 차단 — CF 전용', async () => {
+    const db = getAuth(env, ADMIN);
+    const slots = db.collection('tos').doc(TO).collection('slots');
+    await assertFails(slots.doc(SLOT).delete());
   });
 
   test('workDetails update', async () => {

@@ -316,6 +316,11 @@ class FormatHelper {
   /// - formatWage(1500000) → '1,500,000원'
   static String formatWage(int wage) => Money.won(wage);
 
+  /// [12-05] 공제 줄 금액 — 실수령에서 빠지면 '-1,000원', 돌려주면(음수) '+1,000원'.
+  ///   WageDetailModel.deductionLines 의 amount 부호 규칙과 짝이다(화면·명세서가 같은 표기).
+  static String formatDeduction(int amount) =>
+      amount >= 0 ? '-${Money.won(amount)}' : '+${Money.won(-amount)}';
+
   /// 금액을 천단위 콤마 형식으로 포맷팅 (단위 없이)
   ///
   /// 예시:

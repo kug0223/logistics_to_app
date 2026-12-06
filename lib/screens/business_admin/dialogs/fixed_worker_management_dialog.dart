@@ -573,15 +573,14 @@ class _FixedWorkerManagementDialogState extends State<FixedWorkerManagementDialo
         ToastHelper.showSuccess('요청을 승인했습니다');
         widget.onChanged();
         _loadFixedWorkers();
-      } else if (mounted) {
-        ToastHelper.showError('승인 처리에 실패했습니다');
       }
     } catch (e) {
       debugPrint('❌ 요청 승인 오류: $e');
-      // 요청-지원서 불일치 보류 안내
+      // 요청-지원서 불일치 보류 안내 · [12-06 감사2 F4] 그 밖은 공용 안내 + 상태가 바뀌었으면 다시 읽기
       final held = requestHeldMessageOf(e);
       if (mounted) {
-        held != null ? ToastHelper.showWarning(held) : ToastHelper.showError('승인 처리 중 오류가 발생했습니다');
+        held != null ? ToastHelper.showWarning(held) : ToastHelper.showError(requestActionErrorMessage(e, action: '요청 승인'));
+        if (requestActionNeedsReload(e)) _loadFixedWorkers();
       }
     } finally {
       if (mounted) setState(() => _isProcessing = false);
@@ -606,14 +605,13 @@ class _FixedWorkerManagementDialogState extends State<FixedWorkerManagementDialo
         ToastHelper.showSuccess('요청을 거절했습니다');
         widget.onChanged();
         _loadFixedWorkers();
-      } else if (mounted) {
-        ToastHelper.showError('거절 처리에 실패했습니다');
       }
     } catch (e) {
       debugPrint('❌ 요청 거절 오류: $e');
       final held = requestHeldMessageOf(e);
       if (mounted) {
-        held != null ? ToastHelper.showWarning(held) : ToastHelper.showError('거절 처리 중 오류가 발생했습니다');
+        held != null ? ToastHelper.showWarning(held) : ToastHelper.showError(requestActionErrorMessage(e, action: '요청 거절'));
+        if (requestActionNeedsReload(e)) _loadFixedWorkers();
       }
     } finally {
       if (mounted) setState(() => _isProcessing = false);
@@ -748,6 +746,9 @@ class _FixedWorkerManagementDialogState extends State<FixedWorkerManagementDialo
     }
     final expiring = _expiringWorkers;
     if (expiring.isEmpty) return;
+    // [12-06 감사2 C5] 제안은 서명이 끝난 근무자에게만(서명 대기도 결정 대상) — 서버가 거절할 사람은 빼고 몇 명 빠졌는지 말한다.
+    final excludedCount = expiring.length - (expiring..removeWhere((i) => renewalOfferBlockReason(i.application) != null)).length;
+    if (expiring.isEmpty) return ToastHelper.showWarning('지금 연장을 제안할 수 있는 근무자가 없어요 · 계약서 서명이 끝난 뒤 제안할 수 있어요');
 
     //   "동일 기간"이라고만 말하면 안 된다. 이미 만료된 근무자는 오늘부터
     //   시작하고 아직 만료 전인 근무자는 종료일 다음 날부터 시작한다.
@@ -762,6 +763,7 @@ class _FixedWorkerManagementDialogState extends State<FixedWorkerManagementDialo
       message: '${expiring.length}명의 계약을 기존 계약기간만큼 연장합니다.\n\n'
           '${lateCount > 0 ? '· 기간이 이미 종료된 $lateCount명은 오늘부터 시작합니다.\n'
               '· 나머지는 기존 종료일 다음 날부터 시작합니다.\n\n' : ''}'
+          '${excludedCount > 0 ? '· 계약서 서명 전 등 지금 제안할 수 없는 $excludedCount명은 제외합니다.\n\n' : ''}'
           '각 근무자에게 연장 알림이 발송됩니다.\n'
           '(계약서는 각 근무자 카드에서 개별 작성 가능)',
       confirmText: '일괄 연장',
@@ -902,6 +904,8 @@ class _FixedWorkerManagementDialogState extends State<FixedWorkerManagementDialo
             '계약 연장 권한이 없습니다.\n계약 관리 권한이 있는 관리자에게 요청해주세요.');
         return;
       }
+      // [12-06 감사2 C5] 서버가 거절할 제안(서명 대기·퇴사/해지 승인 등)은 보내지 않고 이유를 말한다.
+      if (renewalOfferBlockReason(app) case final blocked?) return ToastHelper.showWarning(blocked);
       // 기존 계약 기간과 동일한 개월수를 승계한다 — 기간 정책은 그대로다.
       //
       //   시작일만 달라진다. 만료 전이면 D+1(아직 미래)로 기존 흐름
@@ -1028,10 +1032,9 @@ class _FixedWorkerManagementDialogState extends State<FixedWorkerManagementDialo
       widget.onChanged();
     } catch (e) {
       debugPrint('❌ 연장 제안 실패: $e');
-      if (mounted) {
-        ToastHelper.showError(
-            e.toString().replaceFirst('Exception: ', ''));
-      }
+      if (!mounted) return; // [12-06 감사9 A9-07] 결과 모름 = 단정 0 + 다시 읽기
+      ToastHelper.showError(adminActionFailureMessage(e, fallback: '연장 제안을 보내지 못했어요'));
+      if (actionOutcomeUnknown(e)) _loadFixedWorkers();
     } finally {
       if (mounted) setLoading(false);
     }
@@ -1390,14 +1393,13 @@ class _FixedWorkerManagementDialogState extends State<FixedWorkerManagementDialo
         ToastHelper.showSuccess('해지 요청이 취소되었습니다');
         widget.onChanged();
         _loadFixedWorkers();
-      } else if (mounted) {
-        ToastHelper.showError('해지 요청 취소에 실패했습니다');
       }
     } catch (e) {
       debugPrint('❌ 해지 요청 취소 실패: $e');
       if (mounted) {
-        // 위와 같은 처리(취소 0).
-        ToastHelper.showError(contractScanTruncatedMessageOf(e) ?? '해지 요청 취소 중 오류가 발생했습니다');
+        // [12-06 감사2 F4] 서버 사유·결과 모름을 구분해 말하고, 상태가 바뀌었으면 목록을 다시 읽는다.
+        ToastHelper.showError(requestActionErrorMessage(e, action: '해지 요청 취소'));
+        if (requestActionNeedsReload(e)) _loadFixedWorkers();
       }
     }
   }

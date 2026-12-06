@@ -134,8 +134,12 @@ void main() {
         cfRaw, 'function srvEffectiveAttendanceRules(', '\n/**'));
 
     test('SNAP-1 확정이 snapshot 을 만든다', () {
-      expect(confirm.contains('srvBuildAttendancePolicySnapshot('), isTrue);
-      expect(confirm.contains('attendancePolicySnapshot'), isTrue);
+      // [M-3 · 12-05] 확정·승인 공통 함수가 snapshot 을 만든다.
+      expect(confirm.contains('srvCommitmentPolicySnapshotFields('), isTrue);
+      expect(_slice(cfRaw, 'function srvCommitmentPolicySnapshotFields(', '\n}\n')
+          .contains('srvBuildAttendancePolicySnapshot(bizData)'), isTrue);
+      expect(_slice(cfRaw, 'function srvCommitmentPolicySnapshotFields(', '\n}\n')
+          .contains('{attendancePolicySnapshot: snap}'), isTrue);
     });
 
     test('SNAP-2 7개 숫자를 그대로 복사한다', () {
@@ -168,7 +172,7 @@ void main() {
     });
 
     test('SNAP-4 재확정이 snapshot 을 덮지 않는다', () {
-      expect(confirm.contains('if (fd["attendancePolicySnapshot"] == null) {'),
+      expect(confirm.contains('srvCommitmentPolicySnapshotFields(fd, cfmBizSnap.data())') /* [M-3 · 12-05] 덮지 않음 = 공통 함수 */,
           isTrue, reason: '멱등 재호출이 약속을 바꾸면 안 된다');
     });
 
@@ -214,7 +218,7 @@ void main() {
       expect(destructure.contains('attendanceRules'), isFalse);
       expect(destructure.contains('policy'), isFalse);
       // 트랜잭션 안에서 읽은 사업장 문서를 쓴다 — 어느 시점인지 결정적이다.
-      expect(confirm.contains('srvBuildAttendancePolicySnapshot(cfmBizSnap.data())'),
+      expect(confirm.contains('srvCommitmentPolicySnapshotFields(fd, cfmBizSnap.data())') /* [M-3 · 12-05] */,
           isTrue);
     });
 

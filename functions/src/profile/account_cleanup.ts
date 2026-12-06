@@ -11,6 +11,7 @@ import {
   srvCountOrphanMoneyObligations,
   srvCountStaleOwnerBusinesses,
   srvCountWorkerUnpaidPayableWages,
+  srvCountPayableUnpaidWages,
 } from "./shared";
 
 // ─── callableDeleteAccountApplications ───────────────────────────────────────
@@ -601,19 +602,11 @@ export const callableGetWithdrawBlockers = onCall(
         // [PERF] 직렬 for-loop → Promise.all 병렬 쿼리 전환 (2 × B → 1 라운드)
         // [A-010 FIX] limit(100) → count() 집계 — 100건 초과 시 과소보고 방지
         //   count()는 문서를 읽지 않고 건수만 반환 → 비용 절약 + 정확도 개선
+        // [H-M1] count() 는 노쇼·결근 0원(이체 writer 가 notPayable 로 거절)까지 세서 preview 가 영구 차단됐다.
+        //   Final·근로자 판정과 같은 공통 술어(지급 대상만)로 센다.
         (async () => {
-          const allCounts = await Promise.all(
-            (["calculated", "confirmed"] as const).flatMap((ws) =>
-              moneyBatches.map((batch) =>
-                db.collection("attendance")
-                  .where("businessId", "in", batch)
-                  .where("wageStatus", "==", ws)
-                  .count()
-                  .get()
-              )
-            )
-          );
-          return allCounts.reduce((total, snap) => total + snap.data().count, 0);
+          const counts = await Promise.all(moneyBizIds.map((b) => srvCountPayableUnpaidWages("businessId", b)));
+          return counts.reduce((total, c) => total + c, 0);
         })(),
 
         // 2. 중간정산 승인 대기 — BLOCK

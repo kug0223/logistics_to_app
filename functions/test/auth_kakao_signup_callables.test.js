@@ -583,6 +583,32 @@ cell('AK-B5 블랙 로그인 → ACCOUNT_BLACKLISTED · 토큰 0', async () => {
   assert.strictEqual(GLOG.filter((g) => g[0] === 'createCustomToken').length, tokBefore);
 });
 
+// [P-제한A · 판정302 §2-1] 유한 제한은 로그인 허용(토큰 발급) · 기한 없는 제한만 ACCOUNT_RESTRICTED.
+cell('AK-RS1 유한 제한(auto·manual) 로그인 → 토큰 발급 · 제한 값 그대로', async () => {
+  for (const [sub, src] of [['9611', 'auto'], ['9612', 'manual']]) {
+    const a = await fullSignup(sub, 'USER', 'imp-rs1-' + sub, {unique_key: 'CI-RS-' + sub});
+    F.put('users/' + a.out.uid, Object.assign(F.get('users/' + a.out.uid),
+      {restrictedUntil: new F.Ts(NOW + DAY), restrictionSource: src}));
+    const tokBefore = GLOG.filter((g) => g[0] === 'createCustomToken').length;
+    const out = await svc.authKakao({data: {accessToken: kakaoUser(sub)}});
+    assert.ok(out && out.customToken, src + ' 토큰');
+    assert.strictEqual(GLOG.filter((g) => g[0] === 'createCustomToken').length, tokBefore + 1);
+    assert.strictEqual(F.get('users/' + a.out.uid).restrictedUntil.toMillis(), NOW + DAY, '제한 값 보존');
+  }
+});
+cell('AK-RS2 기한 없는 제한(KST 9999-01-01 · source=permanent) → ACCOUNT_RESTRICTED · 토큰 0', async () => {
+  const PERM = Date.UTC(9999, 0, 1) - 9 * 3600e3;
+  for (const [sub, until, src] of [['9613', PERM, null], ['9614', NOW + DAY, 'permanent']]) {
+    const a = await fullSignup(sub, 'USER', 'imp-rs2-' + sub, {unique_key: 'CI-RS-' + sub});
+    F.put('users/' + a.out.uid, Object.assign(F.get('users/' + a.out.uid),
+      {restrictedUntil: new F.Ts(until), restrictionSource: src}));
+    const tokBefore = GLOG.filter((g) => g[0] === 'createCustomToken').length;
+    const e = await rejects(svc.authKakao({data: {accessToken: kakaoUser(sub)}}), 'ACCOUNT_RESTRICTED');
+    assert.strictEqual(e.details.restrictedUntilMs, until);
+    assert.strictEqual(GLOG.filter((g) => g[0] === 'createCustomToken').length, tokBefore);
+  }
+});
+
 // ═══ AK-X 탈퇴 재확인·삭제 재개 ═══════════════════════════════════
 async function proveDeletion(uid, impUid, kgOver = {}) {
   const s = await svc.deletionReauthStart({auth: {uid}});

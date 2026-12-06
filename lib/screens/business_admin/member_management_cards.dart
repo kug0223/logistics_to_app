@@ -335,6 +335,9 @@ class _InviteDialogState extends State<_InviteDialog> {
       if (result == null) {
         ToastHelper.showError('해당 전화번호로 가입된 근무자를 찾을 수 없습니다');
       }
+    } on PhoneLookupAmbiguous {
+      // [Q44 · 12-05] 여러 계정 = 미가입이 아니다.
+      if (mounted) ToastHelper.showError(PhoneLookupAmbiguous.message);
     } catch (e) {
       if (mounted) ToastHelper.showError('검색 중 오류가 발생했습니다. 다시 시도해주세요.');
     } finally {

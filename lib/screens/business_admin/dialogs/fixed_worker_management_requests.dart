@@ -351,14 +351,13 @@ extension _FwRequests on _FixedWorkerManagementDialogState {
         ToastHelper.showSuccess('계약해지 요청이 전송되었습니다');
         widget.onChanged();
         _loadFixedWorkers();
-      } else if (mounted) {
-        ToastHelper.showError('계약해지 요청에 실패했습니다');
       }
     } catch (e) {
       debugPrint('❌ 계약해지 요청 실패: $e');
       if (mounted) {
-        // 연결 계약 확인 미완료(CONTRACT_SCAN_TRUNCATED · 요청 0)는 다시 시도하라고 말한다.
-        ToastHelper.showError(contractScanTruncatedMessageOf(e) ?? '계약해지 요청 중 오류가 발생했습니다');
+        // [12-06 감사2 F4] 연결 계약 확인 미완료 · 이미 요청됨 · 결과 모름을 구분해 말한다.
+        ToastHelper.showError(requestActionErrorMessage(e, action: '계약해지 요청'));
+        if (requestActionNeedsReload(e)) _loadFixedWorkers();
       }
     }
   }

@@ -247,7 +247,9 @@ void main() {
     test('A-132 S1=22:00~06:00, S2=21:00~22:00 → false (경계)', () => expect(ApplicationModel.hasTimeOverlap('22:00', '06:00', '21:00', '22:00'), false));
     test('A-133 S1=22:00~06:00, S2=21:30~22:30 → true', () => expect(ApplicationModel.hasTimeOverlap('22:00', '06:00', '21:30', '22:30'), true));
     test('A-134 완전 야간 반전: S1=06:00~22:00, S2=22:00~06:00 → false', () => expect(ApplicationModel.hasTimeOverlap('06:00', '22:00', '22:00', '06:00'), false));
-    test('A-135 완전 야간 반전 1분 겹침: S1=06:00~22:01, S2=22:00~06:00 → true', () => expect(ApplicationModel.hasTimeOverlap('06:00', '22:01', '22:00', '06:00'), true));
+    // [12-06] 앱 = 서버(_hasTimeOverlap) 같은 식(골든 time_overlap_golden). 서버의 '12시간 넘게 늦으면 전날로' 규칙 때문에
+    //   같은 날 1분 겹침을 겹침 아님으로 본다 — 서버 판정 개선 후보(Codex 묶음 · CORE_FLOW 보고서). 서버를 바꾸면 골든 재생성 후 true.
+    test('A-135 완전 야간 반전 1분 겹침: S1=06:00~22:01, S2=22:00~06:00 → 서버와 같은 답(false)', () => expect(ApplicationModel.hasTimeOverlap('06:00', '22:01', '22:00', '06:00'), false));
 
     // ── A-14. 분 단위 경계 정밀 ─────────────────────────────────────────────
     test('A-140 09:01~17:00 vs 09:00~09:01 → false (경계)', () => expect(ApplicationModel.hasTimeOverlap('09:01', '17:00', '09:00', '09:01'), false));
@@ -294,8 +296,9 @@ void main() {
     // ── A-18. 형식 파싱 ──────────────────────────────────────────────────────
     test('A-180 한자리 시 9:00~18:00 vs 09:00~18:00 → true', () => expect(ApplicationModel.hasTimeOverlap('9:00', '18:00', '09:00', '18:00'), true));
     test('A-181 한자리 분 09:5~18:00 — p.length>=2이므로 동작 09:05 → true', () => expect(ApplicationModel.hasTimeOverlap('9:5', '18:0', '9:0', '18:5'), true));
-    test('A-182 콜론 없는 비정상 형식: split(:) length=1 → toMin=0, 모두 0 → 24h 겹침 → true',
-        () => expect(ApplicationModel.hasTimeOverlap('0900', '1800', '0900', '1200'), true)); // 모두 0으로 파싱 → 24h overlap
+    // [12-06] 서버처럼 못 읽는 시각은 겹침 아님(예전: 0 으로 읽어 24시간 겹침 · 숫자 아닌 값은 예외)
+    test('A-182 콜론 없는 비정상 형식: 못 읽음 → false(서버와 같음)',
+        () => expect(ApplicationModel.hasTimeOverlap('0900', '1800', '0900', '1200'), false));
   });
 
   // ===========================================================================

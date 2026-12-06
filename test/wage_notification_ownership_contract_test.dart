@@ -237,8 +237,9 @@ void main() {
 
   group('CN3-7 — 인접 계약 불변', () {
     test('CN3-70 급여 truth 가 그대로다', () {
-      expect(_flat(confirmCf), contains('return { success: true, processed: successCount, skipped, correctionsOpened, };'));
-      expect(_flat(cancelCf), contains('return {success: true, processed: successCount, skipped};'));
+      // [12-06 감사8 F2·F3] 기존 필드는 그대로 · 멱등 성공·건별 사유만 덧붙였다.
+      expect(_flat(confirmCf), contains('return { success: true, processed: successCount, skipped, correctionsOpened, alreadyClosed, skippedReasons,'));
+      expect(_flat(cancelCf), contains('return {success: true, processed: successCount, skipped, alreadyReopened: ccAlreadyReopened, skippedReasons: ccSkippedReasons};'));
     });
 
     test('CN3-71 P3B/P3B.1 알림 소유가 유지된다', () {

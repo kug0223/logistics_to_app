@@ -13,6 +13,8 @@
 //   KG 는 '취소 / 실패 / 서버 확인 중 / 끝' 을 구분한다(impl_plan §4.3). 창이 닫혔다는 것만으로
 //   본인확인이 끝났다고 말하지 않는다 — 서버(verifyPassAuth)가 확인해야 끝이다.
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../models/core/legal_terms_model.dart';
@@ -277,9 +279,29 @@ class SignupFlowController extends ChangeNotifier {
         _verification = null;
         _message = e.userMessage;
         break;
+      case 'SESSION_STATE':
+        // [12-06 감사7 F7-06] 안내('화면을 새로 불러올게요')대로 서버 세션을 다시 읽어 단계를 맞춘다.
+        //   예전에는 문구만 띄우고 getSession 을 부르지 않아 같은 단계에서 같은 거절을 되풀이했다.
+        _message = e.userMessage;
+        unawaited(_resyncSession());
+        break;
       default:
         _message = e.userMessage;
     }
+  }
+
+  /// [12-06 감사7 F7-06] 서버 세션 상태로 화면 단계를 다시 맞춘다(SESSION_STATE 거절 뒤).
+  Future<void> _resyncSession() async {
+    try {
+      final next = await _api.getSession(_session);
+      _applySession(next);
+      _message = null;
+    } on SignupApiException catch (e) {
+      if (e.reason != 'SESSION_STATE') _applyError(e); // 같은 거절로 무한 재조회 0
+    } catch (_) { // err-ok: 세션 재조회는 보조 동작 — 실패해도 SESSION_STATE 안내 문구가 이미 화면에 있고 사용자가 다시 시도
+      // 연결 실패 — 안내 문구는 그대로 두고 사용자가 다시 시도한다.
+    }
+    notifyListeners();
   }
 
   // ── 1. 이용 목적 ─────────────────────────────────────────────

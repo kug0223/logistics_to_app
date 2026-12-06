@@ -163,7 +163,9 @@ class PostingQuotaStore {
   static List<String> _lastIds = const [];
 
   static Future<Object?> _callServer(List<String> businessIds) async {
-    return ApiTransport.instance.callRaw(ApiFns.callableGetPostingQuotaSummary, {'businessIds': businessIds},
+    // [12-06 속도] 명세상 묶음 대상 — 공통 창구가 데워진 읽기 묶음 인스턴스로 보낸다(공고 탭 첫 진입에서
+    //   이 함수만 따로 깨어나던 대기를 피한다). 구서버·묶음 일시 실패면 창구가 원래 개별 호출로.
+    return ApiTransport.instance.call(ApiFns.callableGetPostingQuotaSummary, {'businessIds': businessIds},
         timeout: const Duration(seconds: 15));
   }
 

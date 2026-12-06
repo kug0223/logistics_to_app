@@ -613,7 +613,7 @@ class UserModel {
       contactPhone: map['contactPhone'] as String?,
       // 신규 필드
       gender: map['gender'],
-      birthDate: _parseDateTime(map['birthDate']),
+      birthDate: birthCalendarDayOf(map['birthDate']),
       residentNumber: EncryptionHelper.decrypt(map['residentNumber']),
       address: map['address'],
       detailAddress: map['detailAddress'],
@@ -1022,6 +1022,18 @@ class UserModel {
     final old = map['subAdminOf'];
     if (old is String && old.isNotEmpty) return [old];
     return const [];
+  }
+
+  /// [12-06 감사5 D5-09] 생년월일 = 달력일(시각 아님). 서버 writer 는 UTC 자정(Date.UTC)으로 저장한다 —
+  ///   `Timestamp.toDate()`(기기 시간대)로 읽으면 UTC 보다 늦은 시간대 기기에서 하루 전 날이 되어
+  ///   주민/외국인등록번호 앞자리 대조·표시가 틀린다. UTC 자정이면 UTC 달력일, 아니면(옛 KST 자정 저장분) KST 달력일.
+  ///   결과는 그 달력일의 기기 자정 DateTime — .year/.month/.day 를 그대로 써도 된다.
+  static DateTime? birthCalendarDayOf(dynamic value) {
+    if (value is! Timestamp) return _parseDateTime(value);
+    final u = value.toDate().toUtc();
+    // clock-ok: 생년월일 달력일 판독(시각 계산 아님) — 옛 KST 자정 저장분을 같은 날로 읽는다
+    final d = (u.hour == 0 && u.minute == 0 && u.second == 0) ? u : u.add(const Duration(hours: 9));
+    return DateTime(d.year, d.month, d.day); // clock-ok: 생년월일 달력일(시각 아님) · .year/.month/.day 표시·대조용
   }
 
   /// 안전한 DateTime 파싱

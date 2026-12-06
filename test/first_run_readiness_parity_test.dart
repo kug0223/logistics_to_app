@@ -195,9 +195,11 @@ void main() {
     });
 
     test('CP7-03b 사업장 칸은 승인 진행 중이라고 말한다', () {
+      // [Q26 · 12-05] 승인·등록증이 끝나고 근태·급여 기준 확인만 남았으면 그 일을 말한다(같은 칸).
+      expect(home.contains("pendingHint: r.hasAnyBusiness && !r.businessReady"), isTrue);
       expect(
           home.contains(
-              "pendingHint: r.hasAnyBusiness && !r.businessReady ? '승인 진행 중' : null"),
+              "? (r.businessPolicyPending ? '근태·급여 기준 확인 필요' : '승인 진행 중')"),
           isTrue);
     });
 

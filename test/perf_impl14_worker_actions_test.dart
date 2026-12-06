@@ -297,7 +297,7 @@ void main() {
   group('F 퇴사 요청 다이얼로그', () {
     test('F1 요청·취소 성공 뒤 닫는다', () {
       final c = _code(_src('lib/widgets/dialogs/long_term_work_management_dialog.dart'));
-      expect(RegExp(r'widget\.onChanged\(\);\s*Navigator\.pop\(context\);').allMatches(c).length, 2);
+      expect(RegExp(r'widget\.onChanged\(\);\s*Navigator\.pop\(context\);').allMatches(c).length, 3); // [12-06 감사2 F4] + 퇴사 요청 취소 실패로 상태가 바뀐 경우도 낡은 창을 닫는다
     });
   });
 }

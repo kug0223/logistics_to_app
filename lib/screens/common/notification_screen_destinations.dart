@@ -498,7 +498,18 @@ extension _NotificationDestinations on _NotificationScreenState {
       );
 
       if (result) {
-        await MemberService().acceptInvitation(invitation);
+        // [12-06 감사9 A9-01] 결과 모름(시간 초과 등) = 서버가 수락했을 수 있다 — '오류'로 단정하지 않고 계정 정보를 다시 읽는다
+        //   (수락됐다면 관리자 모드가 열린다). 다시 누르면 서버가 '이미 멤버'로 알려 준다. 거절·오프라인은 아래 공통 처리.
+        try {
+          await MemberService().acceptInvitation(invitation);
+        } catch (e) {
+          if (!actionOutcomeUnknown(e)) rethrow;
+          if (navInvite2.canPop()) navInvite2.pop();
+          if (!context.mounted) return;
+          ToastHelper.showError('초대 수락 결과를 확인하지 못했어요 · 잠시 뒤 알림을 다시 눌러 상태를 확인해 주세요');
+          unawaited(context.read<UserProvider>().refreshUserData());
+          return;
+        }
         if (navInvite2.canPop()) navInvite2.pop();
         if (!context.mounted) return;
 
@@ -559,10 +570,7 @@ extension _NotificationDestinations on _NotificationScreenState {
       if (navInvite.canPop()) navInvite.pop();
       if (context.mounted) {
         // [D05] 만료·이미처리된 초대는 Exception 메시지를 그대로 표시 (acceptInvitation 참고)
-        final message = e is Exception
-            ? e.toString().replaceFirst('Exception: ', '')
-            : '초대 처리 중 오류가 발생했습니다';
-        ToastHelper.showError(message);
+        ToastHelper.showError(actionErrorMessage(e, fallback: '초대 처리 중 오류가 발생했습니다')); // [12-06] 공통 거르기
       }
     }
   }
@@ -779,7 +787,13 @@ extension _NotificationDestinations on _NotificationScreenState {
     var toId = data['toId']?.toString();
     var resolvedWdId = data['wdId']?.toString();
     var resolvedWorkDetailId = data['workDetailId']?.toString();
-    final applicationId = data['applicationId']?.toString();
+    // [Q35 · 12-05] 확정 근무 변경 '진행 못 함' 알림은 원래 지원서(sourceApplicationId)만 싣는다 — 같은 역추적에 쓴다.
+    // [12-06 감사6 N-07] 근무자 이용 제한 알림(reconfirmAdminWarning 재사용 · reason WORKER_SANCTIONED)은 확정 근무
+    //   여러 건을 applicationIds 로만 싣는다 — 예전엔 막다른 '알림 정보를 확인할 수 없습니다'. 첫 건으로 같은 역추적.
+    final sanctionedIds = data['applicationIds'];
+    final applicationId = (data['applicationId'] ?? data['sourceApplicationId'] ??
+            (sanctionedIds is List && sanctionedIds.isNotEmpty ? sanctionedIds.first : null))
+        ?.toString();
 
     // [CALLER1-PATCH] toId 또는 WD identity 미존재 시 레거시 호환 — applicationId로 역추적
     // State A: toId 없음 + WD 없음 → 전체 복원 시도

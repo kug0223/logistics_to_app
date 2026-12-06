@@ -14,7 +14,7 @@ import 'styled_dialog.dart';
 import '../common/app_empty_state.dart';
 import '../../utils/text_layout.dart';
 import '../../api/api_code.dart';
-import '../../utils/server_reject_codes.dart' show serverOutcomeUnknownCodes;
+import '../../utils/server_reject_codes.dart' show serverOutcomeUnknownCodes, serverRejectCodeOf, adminActionErrorMessage, requestActionErrorMessage, requestActionNeedsReload;
 import '../../time/time.dart';
 import '../../presentation/presentation.dart' show StatusPresentations;
 
@@ -87,6 +87,10 @@ class _LongTermWorkManagementDialogState
     final hasResignRequest = app.resignStatus != null;
     final isPending = app.resignStatus == AppStatus.pending;
     final isRejected = app.resignStatus == AppStatus.rejected;
+    // [12-06 같은 유형 점검] 서버(callableRequestResignation)와 같은 조건 — 승인된 퇴사(D-기간 동안 CONFIRMED 유지) ·
+    //   진행 중인 계약해지(EXIT-MUTEX)에는 퇴사 요청 버튼을 두지 않는다(예전: 버튼이 보이고 서버가 거절).
+    final resignDecided = app.resignStatus == AppStatus.approved || app.resignStatus == AppStatus.autoApproved;
+    final terminationOpen = app.terminationStatus == AppStatus.pending;
 
     // [DU271] 그림자 Card → 흰 면·radius 16·grey200 선(시안 카드)
     return Container(
@@ -193,6 +197,8 @@ class _LongTermWorkManagementDialogState
             if (isPending)
               // 퇴사 요청 대기 중 - 취소 버튼만
               _entryButton(Icons.cancel_outlined, '퇴사 요청 취소', () => _handleCancelResignRequest(app))
+            else if (resignDecided || terminationOpen)
+              const SizedBox.shrink()
             else if (isRejected)
               // 퇴사 거절됨 - 재요청 버튼
               _entryButton(Icons.refresh, '퇴사 재요청', () => _handleResignRequest(app))
@@ -232,7 +238,7 @@ class _LongTermWorkManagementDialogState
         textColor = rs.fg;
         icon = rs.icon!;
         statusText = rs.label;
-        final requestDate = DateFormat('M월 d일').format(app.resignRequestDate ?? AppClock.now());
+        final requestDate = Kst.format(app.resignRequestDate ?? AppClock.now(), 'M월 d일');
         // [D3-RETRO-EXCLUDE] 소급 요청은 자동 승인되지 않는다 — 일정은 서버와 같은 식(KST 날짜)으로 정한다.
         //   이전 식(경과 시간 floor)은 D+3 이 지나면 음수 일수를 보였다.
         final plan = ResignAutoApproval.of(
@@ -255,7 +261,7 @@ class _LongTermWorkManagementDialogState
         textColor = rs.fg;
         icon = rs.icon!;
         statusText = rs.label;
-        final resignDate = DateFormat('M월 d일').format(app.actualResignDate ?? AppClock.now());
+        final resignDate = Kst.format(app.actualResignDate ?? AppClock.now(), 'M월 d일');
         detailText = '$resignDate자로 퇴사 처리';
         break;
       default:
@@ -401,7 +407,12 @@ class _LongTermWorkManagementDialogState
       //   실패라고 말했고(3일 뒤 자동 승인), 재시도는 '이미 진행 중' 거절을 같은 오류로 보여 창이 그대로 남았다.
       if (!mounted) return;
       final msg = e.message ?? '';
-      if (e.code == ApiCode.failedPrecondition && msg.contains('이미 진행 중인 퇴사 요청')) {
+      final reason = serverRejectCodeOf(e);
+      if (reason == 'RESIGN_ALREADY_DECIDED') {
+        ToastHelper.showInfo('이미 퇴사가 승인됐어요.');
+        _reloadParentAndClose();
+      } else if (reason == 'RESIGN_ALREADY_REQUESTED' ||
+          (reason == null && e.code == ApiCode.failedPrecondition && msg.contains('이미 진행 중인 퇴사 요청'))) { // 옛 서버 호환
         // 이미 접수돼 있다(앞선 시도가 실제로 기록됐을 수 있다) — 실패가 아니라 현재 상태로 맞춘다.
         ToastHelper.showSuccess('이미 퇴사 요청이 접수돼 있어요.');
         _reloadParentAndClose();
@@ -411,7 +422,7 @@ class _LongTermWorkManagementDialogState
         _reloadParentAndClose();
       } else {
         // 서버의 거절 사유(해지 진행 중 · 탈퇴 중 · 제재 등)를 그대로 보인다.
-        ToastHelper.showError(msg.isNotEmpty ? msg : '퇴사 요청 중 오류가 발생했습니다.');
+        ToastHelper.showError(adminActionErrorMessage(e, fallback: '퇴사 요청 중 오류가 발생했습니다.'));
       }
     } catch (e) {
       if (mounted) ToastHelper.showError('퇴사 요청 중 오류가 발생했습니다.');
@@ -448,11 +459,14 @@ class _LongTermWorkManagementDialogState
         ToastHelper.showSuccess('퇴사 요청이 취소되었습니다.');
         widget.onChanged();
         Navigator.pop(context); // 위와 같다 — 낡은 목록을 남기지 않는다
-      } else {
-        ToastHelper.showError('취소 중 오류가 발생했습니다.');
       }
     } catch (e) {
-      if (mounted) ToastHelper.showError('취소 중 오류가 발생했습니다.');
+      // [12-06 감사2 F4] 이미 승인·처리된 요청 등 서버 사유와 결과 모름을 구분해 말한다. 상태가 바뀌었으면 낡은 창을 닫는다.
+      if (mounted) ToastHelper.showError(requestActionErrorMessage(e, action: '퇴사 요청 취소'));
+      if (mounted && requestActionNeedsReload(e)) {
+        widget.onChanged();
+        Navigator.pop(context);
+      }
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }

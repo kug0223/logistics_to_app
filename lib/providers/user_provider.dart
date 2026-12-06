@@ -9,6 +9,7 @@ import '../models/core/user_region.dart';
 import '../models/core/business_member_model.dart';
 import '../models/core/employment_contract_model.dart';
 import '../services/business_posting_readiness.dart';
+import '../api/api_transport.dart';
 import '../services/auth_service.dart';
 import '../services/auth/login_gate.dart';
 import '../services/member_service.dart';
@@ -991,6 +992,10 @@ class UserProvider with ChangeNotifier {
   void initialize() {
     // [판정281 C281-01] 이번 세션에서 시작한 탈퇴가 BEGIN 뒤 실패하면 삭제 파이프라인이 여기로 알린다.
     AuthService.deletionRecoveryHook = enterDeletionRecovery;
+    // [12-06 감사7 F7-05] 다른 기기에서 탈퇴를 시작한 계정 등 — 어떤 호출이든 서버가 탈퇴 진행 중으로 거절하면 재개 화면으로.
+    ApiTransport.onAccountDeletionInProgress = () {
+      if (!AuthService.deletionPipelineRunning) enterDeletionRecovery(DeletionRecoveryState.required);
+    };
     // 앱 재시작 시 Firebase Auth가 토큰을 복원하는 동안 isLoading=true 유지.
     // 이렇게 해야 AuthWrapper가 "isLoggedIn=false" 를 먼저 보여주는 flash를 방지할 수 있다.
     _isLoading = true;

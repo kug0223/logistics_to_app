@@ -66,7 +66,7 @@ class WageApi {
   Future<Map<String, dynamic>> getPayrollBankbookUrl([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableGetPayrollBankbookUrl, data, timeout: options.timeout);
 
-  /// `callableGetPayrollMonthLedgerCounts` · 읽기 · 30초 · 묶음 경유
+  /// `callableGetPayrollMonthLedgerCounts` · 읽기 · 60초 · 묶음 경유
   Future<Map<String, dynamic>> getPayrollMonthLedgerCounts([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableGetPayrollMonthLedgerCounts, data, timeout: options.timeout, viaBundle: options.viaBundle);
 

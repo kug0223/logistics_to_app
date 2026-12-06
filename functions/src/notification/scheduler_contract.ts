@@ -6,7 +6,7 @@ import {srvDeletionBarrierExistsInTx} from "../common/callable";
 import {srvContractLinkedAppIds} from "../common/contract";
 import {db} from "../common/firebase";
 import {srvPersistNotificationInTx, srvPersistNotificationWithId} from "../common/notify";
-import {CONFIRMED_STATUSES} from "../common/statuses";
+import {CONFIRMED_STATUSES, ENDED_APPLICATION_STATUSES} from "../common/statuses";
 import {srvKstDateKey, srvKstDateNum, kstDayKey, kstDayStartMs, kstWall} from "../common/kst";
 import {RENEWAL_PROPOSAL_PENDING, srvRenewalProposalEffectiveStatus} from "../contract/renewal";
 import {shortenedPreConsentExpiry, srvExitDecisionLogInTx} from "../contract/termination";
@@ -19,7 +19,6 @@ import {srvSchedulerEventNotificationId} from "./shared";
  *   · 계약 거래마다 계약·지원서를 다시 읽는다(fresh) — 그 사이 서명·재활성화되면 쓰기 0.
  *   · bounded 재개: 문서 id 순 커서(sweep_cursors/pendingContractInactive)로 한 번에 최대 300건 · 끝에 닿으면 처음부터.
  */
-const SRV_APP_CLEARLY_INACTIVE = ["CANCELED", "AUTO_CANCELED", "REJECTED"];
 async function processPendingContractInactiveSweep(now: Timestamp): Promise<{voided: number; held: number; scanned: number}> {
   void now;
   const curRef = db.collection("sweep_cursors").doc("pendingContractInactive");
@@ -42,7 +41,7 @@ async function processPendingContractInactiveSweep(now: Timestamp): Promise<{voi
         if (ids.length === 0) return "held";
         const apps = await tx.getAll(...ids.map((x) => db.collection("applications").doc(x)));
         if (apps.some((a) => !a.exists)) return "held";
-        if (!apps.every((a) => SRV_APP_CLEARLY_INACTIVE.includes((a.get("status") as string | undefined) ?? ""))) return "skip";
+        if (!apps.every((a) => ENDED_APPLICATION_STATUSES.includes((a.get("status") as string | undefined) ?? ""))) return "skip";
         tx.update(d.ref, {
           status: "voided", voidedBy: "system", voidReason: "APPLICATION_INACTIVE",
           contractVoidedAt: admin.firestore.FieldValue.serverTimestamp(),

@@ -37,6 +37,7 @@ import '../../api/alfit_api.dart';
 import '../../permissions/admin_permissions.dart';
 import '../../presentation/money_format.dart' show Money;
 import 'historical_contracts_screen.dart';
+import '../../utils/server_reject_codes.dart' show requestActionErrorMessage;
 
 /// [R7-P3-3 P33-D] 진입 판정의 네 결과. 거부의 **종류**를 잃지 않기 위해 있다.
 enum _EntryAccess {
@@ -91,6 +92,7 @@ class _AdminContractManagementScreenState
     ContractStatus.voided, // 4: 무효
   ];
   static const _tabLabels = ['전체', '미발송', '근무자 대기', '완료', '무효'];
+  static const _kWorkerPendingTab = 2; // [Q27] ContractStatus.pendingWorker
 
   late final TabController _tabCtrl;
 
@@ -564,8 +566,9 @@ class _AdminContractManagementScreenState
       final ok = await DialogHelper.showConfirm(
         context,
         title: '계약서 무효화',
-        message: '${c.snapshot.workerName}님의 계약서를 무효 처리하시겠습니까?\n'
-            '무효 처리 후에는 되돌릴 수 없습니다.',
+        // [12-06 감사2 C4] 서버는 무효화와 함께 이 계약서로 확정된 근무를 취소한다 — 그 결과를 먼저 말한다.
+        message: '${c.snapshot.workerName}님의 계약서를 무효 처리할까요?\n'
+            '이 계약서로 확정된 근무도 함께 취소되고, 되돌릴 수 없어요.',
         confirmText: '무효 처리',
         cancelText: '취소',
         confirmColor: AppColors.error,
@@ -581,7 +584,8 @@ class _AdminContractManagementScreenState
     } catch (e) {
       if (!mounted) return;
       // 단일 CF atomic 처리 — 부분 실패 분기 제거
-      ToastHelper.showError('무효 처리에 실패했습니다. 다시 시도해주세요.');
+      // [12-06 감사2 C4] 서버 사유·결과 모름 구분(목록은 아래에서 다시 읽는다).
+      ToastHelper.showError(requestActionErrorMessage(e, action: '무효 처리'));
       _invalidateAllCaches();
       _load(useCache: false);
     } finally {
@@ -911,7 +915,17 @@ class _AdminContractManagementScreenState
       return AppEmptyState(
         icon: isSearching ? Icons.search_off : Icons.check_circle_outline,
         title: isSearching ? '"$_searchQuery" 검색 결과 없음' : '미발송 계약서 없음',
-        subtitle: isSearching ? '다른 이름으로 검색해 보세요' : '확정된 모든 지원자에게 계약서가 발송되었습니다',
+        // [Q27 · 판정302 §3 · 12-05] 보낸 뒤의 일(근로자 서명)이 어디 있는지 말한다 — 홈에는 '미발송'만 있어
+        //   서명 대기 계약을 찾을 곳이 보이지 않았다. 기존 '근무자 대기' 탭으로 잇는다(추가 조회 0).
+        subtitle: isSearching
+            ? '다른 이름으로 검색해 보세요'
+            : '확정된 모든 지원자에게 계약서가 발송되었습니다\n근로자 서명 진행은 \'근무자 대기\'에서 확인해요',
+        action: isSearching
+            ? null
+            : TextButton(
+                onPressed: () => _tabCtrl.animateTo(_kWorkerPendingTab),
+                child: const Text('근무자 대기 보기'),
+              ),
       );
     }
     return AppEmptyState(

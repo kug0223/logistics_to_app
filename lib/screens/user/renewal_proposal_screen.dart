@@ -7,6 +7,7 @@
 //   좌석과 근무 일정이 효력일부터 살아난다. 거절은 해지도 퇴사도 아니다 —
 //   기존 계약은 원래 종료일까지 그대로다.
 
+import '../../utils/server_reject_codes.dart' show adminActionFailureMessage;
 import 'package:flutter/material.dart';
 
 import '../../models/core/renewal_proposal_model.dart';
@@ -128,7 +129,7 @@ class _RenewalProposalScreenState extends State<RenewalProposalScreen> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ToastHelper.showError(e.toString().replaceFirst('Exception: ', ''));
+      ToastHelper.showError(adminActionFailureMessage(e, fallback: '연장 제안을 수락하지 못했어요')); // [12-06 감사9 A9-07] 결과 모름 단정 0
       // 이미 처리됐거나 시작일이 지난 경우 — 현재 상태를 다시 읽는다.
       await _load();
     } finally {
@@ -163,7 +164,7 @@ class _RenewalProposalScreenState extends State<RenewalProposalScreen> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ToastHelper.showError(e.toString().replaceFirst('Exception: ', ''));
+      ToastHelper.showError(adminActionFailureMessage(e, fallback: '연장 제안을 거절하지 못했어요'));
       await _load();
     } finally {
       if (mounted) setState(() => _busy = false);

@@ -179,8 +179,11 @@ void main() {
     });
 
     test('03-b 내가 거절한 초대를 거절당한 것처럼 쓰지 않는다', () {
+      // [12-06 표시 E] 맥락 이름은 공통 표(StatusPresentations.workerApplicationContext) 한 곳 — 내 지원 · 공고 상세가 지난다.
       expect(code.contains("'초대를 거절했어요'"), isTrue);
-      expect(code.contains("label: '초대 거절'"), isTrue);
+      final table = _codeOf(_src('lib/presentation/status_tables.dart'));
+      expect(table.contains("if (app.invitedAt != null) return const _P('초대 거절', _T.neutral);"), isTrue);
+      expect(code.contains('StatusPresentations.ofWorkerApplication(app, _now())'), isTrue);
     });
 
     test('03-c 관리자 거절 문구는 그대로 남는다', () {

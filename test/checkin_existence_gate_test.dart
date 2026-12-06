@@ -169,11 +169,13 @@ void main() {
 
     test('AE-10 앱이 서버 문구를 그대로 보여준다', () {
       final svc = _code(_src('lib/services/firestore/attendance_firestore.dart'));
-      expect(svc.contains("throw Exception(e.message ?? '출근 처리 중 오류가 발생했습니다.')"),
-          isTrue, reason: '서버 문구를 버리면 상태별 안내가 사용자에게 닿지 않는다');
+      // [12-06 핀 갱신] 서비스는 원래 예외를 그대로 던지고(details.code 보존), 화면은 공통 분류로 서버 문장을 보인다
+      //   (ApiErrorCopy.toast — 입력·상태 거절이면 서버 문장 그대로 · 꼬리표·개발 문장만 걸러짐).
+      expect(svc.contains("throw Exception(e.message ?? '출근 처리 중 오류가 발생했습니다.')"), isFalse);
+      expect(svc.contains('rethrow; // [12-06] details.code 를 지키고'), isTrue,
+          reason: '서버 문구·사유 코드를 버리면 상태별 안내가 사용자에게 닿지 않는다');
       final screen = _code(_src('lib/screens/user/attendance_check_screen.dart'));
-      expect(screen.contains("e.toString().replaceAll('Exception: ', '')"),
-          isTrue);
+      expect(screen.contains("ApiErrorCopy.toast(ApiError.from(e), action: '출근')"), isTrue);
     });
 
     test('AE-11 모든 경로가 차단이다', () {

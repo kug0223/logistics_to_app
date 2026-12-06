@@ -186,7 +186,7 @@ void main() {
       final create = _src('lib/screens/business_admin/to_management/create_to_screen.dart');
       final cCatch = _slice(create, "debugPrint('❌ TO 생성 실패: \$e');", 2600);
       expect(cCatch, contains('postingInputRejectMessageOf(e) case final inputMsg?'));
-      expect(cCatch.indexOf('postingInputRejectMessageOf'), lessThan(cCatch.indexOf("ToastHelper.showError('공고 등록에 실패했습니다');")));
+      expect(cCatch.indexOf('postingInputRejectMessageOf'), lessThan(cCatch.indexOf("fallback: '공고 등록에 실패했습니다'"))); // [12-06 감사3] 공용 안내 fallback
       expect(create, contains('(w.requiredCount ?? 0) > kRequiredCountMax'));
       expect(create, contains('_selectedDates.length > kPostingDatesMaxPerRequest'));
       expect(create.contains('> 10000'), isFalse, reason: '서버가 거절하는 상한 제거');
@@ -230,17 +230,22 @@ void main() {
       final w = _src('lib/screens/business_admin/dialogs/wage_confirm_dialog.dart');
       final s = _slice(w, "debugPrint('❌ 급여 수정 실패: \$e');", 2200);
       expect(s, contains('wageUpdateRejectMessageOf(e) case final wageMsg?'));
-      expect(s.indexOf('wageUpdateRejectMessageOf'), lessThan(s.indexOf("(e.message ?? '급여 수정에 실패했습니다')")));
+      // [12-06 핀 갱신] 나머지는 공통 급여 실패 안내(wageActionErrorMessage) — 서버 문구 직접 표시 0.
+      expect(s.indexOf('wageUpdateRejectMessageOf'), lessThan(s.indexOf("wageActionErrorMessage(e, action: '급여 수정')")));
       final dash = _src('lib/screens/business_admin/payroll/payroll_payment_dashboard_screen.dart');
       final ap = _slice(dash, "ToastHelper.showSuccess('중간정산 승인 완료", 700);
       expect(ap, contains('ToastHelper.showError(interimProcessErrorMessage(e))'));
       expect(ap.contains(r"'처리에 실패했습니다\n$e'"), isFalse);
       final det = _src('lib/screens/business_admin/payroll/payroll_worker_detail_screen.dart');
-      expect(det, contains('final msg = wageValueInvalidMessageOf(e) ??'));
+      // [12-06 감사8 F4] 직접 정산도 중간정산 공용 안내(금액 형식 WAGE_VALUE_INVALID 를 먼저 보는 같은 함수 · 결과 모름 · 서버 문구 거르기).
+      expect(det, contains('ToastHelper.showError(interimProcessErrorMessage(e));'));
+      final svc = _src('lib/services/payroll_payment_service.dart');
+      final f = _slice(svc, 'String interimProcessErrorMessage(Object error) {', 1400);
+      expect(f.indexOf('wageValueInvalidMessageOf(error)'), lessThan(f.indexOf('serverOutcomeUnknownCodes.contains(error.code)')));
     });
     test('7 확정 — 겹침 확인 미완료(단건 3 · 일괄 1 · 검토 승인)', () {
       final day = _src('lib/screens/business_admin/dialogs/day_applicants_dialog.dart');
-      expect(day, contains("overlapCheckIncompleteMessageOf(e) ?? e.message ?? '확정 처리 중 오류가 발생했습니다'"));
+      expect(day, contains("overlapCheckIncompleteMessageOf(e) ?? adminActionErrorMessage(e, fallback: "));
       expect(day, contains('if (overlapCheckIncompleteMessageOf(e) != null) overlapIncompleteCount++;'));
       expect(day, contains("'\\n\${overlapIncompleteBatchNote(overlapIncompleteCount)}'"));
       final work = _src('lib/screens/business_admin/dialogs/work_applicants_dialog.dart');
@@ -251,16 +256,21 @@ void main() {
     test('8 지급정보 갱신 — permissionRevoked 줄', () {
       final dash = _src('lib/screens/business_admin/payroll/payroll_payment_dashboard_screen.dart');
       expect(_slice(dash, 'Future<void> _refreshSnapshots(List<AttendanceModel> recs) async {', 3200),
-          contains('refreshSkippedLines(res.skipped, PayrollReadinessReason.labelOf)'));
+          contains('refreshSkippedLines(res.skipped, PayrollReadinessReason.refreshSkipLabelOf)')); // [12-06 감사8 F6] 상태·소속 사유도 이름 · 나머지는 labelOf
     });
     test('9 계약해지 — CONTRACT_SCAN_TRUNCATED 는 false 로 뭉개지 않고 화면이 이유를 말한다', () {
       final fs = _src('lib/services/firestore_service.dart');
       for (final a in ["debugPrint('❌ requestTermination 실패: \$e');", "debugPrint('❌ cancelTerminationRequest 실패: \$e');"]) {
-        expect(_slice(fs, a, 400), contains('if (contractScanTruncatedMessageOf(e) != null) rethrow;'));
+        // [12-06 감사2 F4] 이제 모든 실패를 올린다(CONTRACT_SCAN_TRUNCATED 포함) — false 로 접는 줄 0.
+        final sl = _slice(fs, a, 400);
+        expect(sl, contains('rethrow;'));
+        expect(sl, isNot(contains('return false;')));
       }
+      // 화면은 공용 안내(requestActionErrorMessage = 연결 계약 확인 미완료 → 다시 시도 · 결과 모름 · 서버 문구)로 말한다.
       final fw = _src('lib/screens/business_admin/dialogs/fixed_worker_management_dialog.dart');
-      expect(fw, contains("contractScanTruncatedMessageOf(e) ?? '계약해지 요청 중 오류가 발생했습니다'"));
-      expect(fw, contains("contractScanTruncatedMessageOf(e) ?? '해지 요청 취소 중 오류가 발생했습니다'"));
+      expect(fw, contains("requestActionErrorMessage(e, action: '계약해지 요청')"));
+      expect(fw, contains("requestActionErrorMessage(e, action: '해지 요청 취소')"));
+      expect(_src('lib/utils/server_reject_codes.dart'), contains('final truncated = contractScanTruncatedMessageOf(error);'));
     });
     test('10 확정 취소 false — 성공 안내 0 · 서버 재조회 · 실패 안내', () {
       final day = _src('lib/screens/business_admin/dialogs/day_applicants_dialog.dart');

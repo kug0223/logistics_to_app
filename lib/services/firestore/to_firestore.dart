@@ -505,8 +505,11 @@ extension TOFirestore on FirestoreService {
           } else {
             // DateTime(y,m,d,h,min)은 기기 로컬 → UTC+9 이외 기기에서 epoch 오류
             // DateTime.utc(y,m,d, h-9, min)로 KST h:min → UTC 변환 (음수 시 Dart가 전일로 정규화)
+            // [12-06 감사3 #1] 기준일 = KST 달력일. 계약형 rangeStart 는 KST 자정 instant(UTC 로는 전날 15:00)라
+            //   .year/.month/.day 를 그대로 쓰면 하루 이른 날이 된다(미리보기·수정 화면은 Kst.dayOf 로 바르게 계산).
+            final baseDay = Kst.dayOf(baseDate);
             final candidate = DateTime.utc(
-              baseDate.year, baseDate.month, baseDate.day,
+              baseDay.year, baseDay.month, baseDay.day,
               hour - 9, minute,
             ).subtract(Duration(days: publishDaysBefore));
 
@@ -518,6 +521,11 @@ extension TOFirestore on FirestoreService {
           }
         }
       }
+
+      // [12-06 감사3 #2] 예약 시각이 이미 지났거나 시간 형식이 틀려 즉시 공개로 바뀌었으면 모드도 immediate 로 보낸다 —
+      //   scheduled + publishAt 없음은 서버가 항상 거절한다(계약형은 deferred 분기도 타지 않아 등록이 원인 안내 없이 실패했다).
+      //   단기(flex)는 날짜별 공개 시각을 모드로 계산하고 이미 deferred 로 처리하므로 건드리지 않는다.
+      if (type != TOType.flex && publishMode == 'scheduled' && publishAt == null) publishMode = 'immediate';
 
       // 미공개(draft) 처리
       final isDraft = publishMode == 'draft';
@@ -639,6 +647,16 @@ extension TOFirestore on FirestoreService {
             await AlfitApi.instance.posting.publishTO({'toId': toId});
             clearCache(toId: toId);
           } on FirebaseFunctionsException catch (e) {
+            // [12-06 감사3 #3] 공개가 **확정 거절**(한도·최저임금·준비 미완 등)이면 방금 만든 미공개 공고를 지운다 —
+            //   남기면 publishAt 없는 SCHEDULED 라 자동 공개도 안 되고, 목록 메뉴로 지울 수도 없다(삭제는 DRAFT 만).
+            //   결과를 모르는 실패(시간 초과 등)는 이미 공개됐을 수 있으니 지우지 않는다.
+            if (!serverOutcomeUnknownCodes.contains(e.code)) {
+              try {
+                await AlfitApi.instance.posting.deleteTO({'toId': toId});
+              } catch (rollbackError) {
+                debugPrint('❌ 공개 거절 뒤 공고 롤백 실패 (미공개로 남음): $rollbackError');
+              }
+            }
             if (e.code == ApiCode.resourceExhausted &&
                 (e.message ?? '').contains('MAX_ACTIVE_TO_LIMIT')) {
               final parts = (e.message ?? '').split(':');
@@ -840,6 +858,13 @@ extension TOFirestore on FirestoreService {
         final relMsg = (e as FirebaseFunctionsException).message;
         ToastHelper.showError(
             (relMsg?.isNotEmpty ?? false) ? relMsg! : '공고 삭제에 실패했습니다.');
+        return true;
+      }
+      // [12-06 감사3 #10] 결과 모름(시간 초과·연결 끊김) — 서버가 이미 지웠을 수 있다. 실패라고 단정하지 않고
+      //   true 를 돌려 목록을 서버 상태로 다시 읽게 한다.
+      if (e is FirebaseFunctionsException && serverOutcomeUnknownCodes.contains(e.code)) {
+        clearCache(toId: toId);
+        ToastHelper.showWarning('삭제 결과를 확인하지 못했어요 · 목록을 다시 불러올게요');
         return true;
       }
       // [POSTING-V2-01C.2] 서버가 쓴 안내를 그대로 전달한다.

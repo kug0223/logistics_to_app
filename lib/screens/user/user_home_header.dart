@@ -265,6 +265,12 @@ extension _UserHomeHeader on _UserHomeScreenState {
         //   `이번 주 일정` 섹션은 지웠다(같은 7칸 줄이 두 번 · 과거/전체는 하단 내 일정 탭).
         // ① 계정 이름 · 큰 머리 · KST 날짜
         _RhythmSlot(kind: _Rhythm.block, child: _buildGreeting(context, s, up)),
+        // [P-제한A · 판정302 §2-1] 유한 이용 제한 중 — 로그인은 되므로 KST 끝 시각 · 막히는 일 · 그대로 되는 일을 홈 한 곳에서.
+        //   제한이 없거나 끝났으면 높이 0(간격도 0). 판정 = RestrictionPolicy(로그인 관문과 같은 함수).
+        _RhythmSlot(
+            kind: _Rhythm.card,
+            child: RestrictionNoticeCard(
+                restrictedUntil: up.currentUser?.restrictedUntil, scale: s, horizontalPadding: _gutter(context))),
         // ② 독립 필수응답 — 약속보다 앞(Q2). 각자 표시 조건으로 스스로 숨는다.
         // [R7-P2-1 잔여] 자정을 넘긴 근무의 **퇴근**은 이미 시작된 일이다 — 응답하지 않으면
         //   `missed_checkout` 으로 자동 처리돼 임금이 다퉈진다. 오늘 약속이 함께 있으면 **둘 다** 보인다.

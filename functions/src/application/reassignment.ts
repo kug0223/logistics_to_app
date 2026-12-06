@@ -1,5 +1,6 @@
 // application/reassignment.ts — index.ts 에서 기계적으로 옮긴 파일(동작 변경 0 · 2026-12-03 A3-분리).
 import {HttpsError, type CallableRequest} from "firebase-functions/v2/https";
+import {ENDED_OR_EXPIRED_APPLICATION_STATUSES} from "../common/statuses";
 import * as admin from "firebase-admin";
 import {
   buildCompensationSnapshot,
@@ -869,7 +870,7 @@ export const callableProposeConfirmedReassignment = onCall(
       await db.collection("applications").doc(crTargetAppId).get();
     const crExisting = crTargetSelf.exists ? crTargetSelf :
       (crRelated.length > 0 ? crRelated[0] : null);
-    const CR_REUSABLE = ["REJECTED", "CANCELED", "AUTO_CANCELED", "EXPIRED"];
+    const CR_REUSABLE = ENDED_OR_EXPIRED_APPLICATION_STATUSES;
     if (crExisting && crExisting.exists) {
       const eStatus = (crExisting.data()?.status as string | undefined) ?? "";
       if (!CR_REUSABLE.includes(eStatus)) {

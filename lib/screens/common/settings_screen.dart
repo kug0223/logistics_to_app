@@ -22,6 +22,7 @@ import '../../providers/theme_provider.dart';
 import 'deletion_reauth_screen.dart';
 
 // Utils
+import '../../utils/withdraw_preview.dart' show withdrawBlockLabel, withdrawWarningLabel;
 import '../../utils/responsive_helper.dart';
 import '../../utils/text_layout.dart';
 import '../../utils/navigation_helper.dart';

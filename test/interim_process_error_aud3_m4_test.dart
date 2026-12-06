@@ -33,7 +33,8 @@ void main() {
     const changed = '중간정산 승인 후 급여 금액이 변경되었습니다. 현재 요청을 취소하고 다시 승인해 주세요.';
     expect(interimProcessErrorMessage(fx('failed-precondition', changed)), changed);
     expect(interimProcessErrorMessage(snap('somethingNew')), '급여 계좌 스냅샷 확인이 필요합니다: att_123 (somethingNew)');
-    expect(interimProcessErrorMessage(fx('internal', '내부 (stalePaymentSnapshot)')), '내부 (stalePaymentSnapshot)');
+    // [12-06 감사8 F4] internal·unavailable·deadline-exceeded = 결과 모름 — 서버 문구 대신 '다시 불러온 상태 확인'(실패 단정 0).
+    expect(interimProcessErrorMessage(fx('internal', '내부 (stalePaymentSnapshot)')), interimOutcomeUnknownMessage);
   });
 
   test('P8 [판정296] 새 서버 details.code 우선 — 문구와 달라도 구조화 code 로 고른다 · code 없으면 구서버 문구 fallback', () {
@@ -64,7 +65,9 @@ void main() {
   test('P4 모르는 실패 → 일반 문구(예외 문자열 0)', () {
     final m = interimProcessErrorMessage(Exception('[firebase_functions/unavailable] boom'));
     expect(m, '처리에 실패했습니다. 잠시 뒤 다시 시도해주세요.');
-    expect(interimProcessErrorMessage(fx('unavailable', '')), m);
+    // [12-06 감사8 F4] 시간 초과·연결 끊김은 결과 모름 — 호출부가 목록을 다시 읽고, 안내는 실패로 단정하지 않는다.
+    expect(interimProcessErrorMessage(fx('unavailable', '')), interimOutcomeUnknownMessage);
+    expect(interimOutcomeUnknownMessage.contains(RegExp(r'[A-Za-z]')), isFalse);
   });
 
   test('P5 안내 문구 — 개발 용어 0 · 화면 버튼 이름(승인 취소) · 금액 유지 사실', () {

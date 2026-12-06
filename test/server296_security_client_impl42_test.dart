@@ -95,7 +95,14 @@ void main() {
 
     test('R2 소스 — SCR 서비스가 보류 거절을 false 로 접지 않고 다시 던진다 · 화면 4곳 + PCR 2곳이 안내한다', () {
       final svc = readRepoSource('lib/services/firestore/attendance_firestore.dart');
-      expect('if (requestHeldMessageOf(e) != null) rethrow;'.allMatches(svc).length, 2);
+      // [12-06 감사2 F4] 보류만이 아니라 모든 실패를 올린다 — 승인·거절 두 서비스에 false 반환 0.
+      for (final head in ['Future<bool> approveScheduleChangeRequest(', 'Future<bool> rejectScheduleChangeRequest(']) {
+        final i = svc.indexOf(head);
+        expect(i >= 0, isTrue, reason: head);
+        final body = svc.substring(i, svc.indexOf('GlobalLoadingController.hide();', i));
+        expect(body.contains('rethrow;'), isTrue, reason: head);
+        expect(body.contains('return false;'), isFalse, reason: head);
+      }
       final srm = readRepoSource('lib/screens/business_admin/dialogs/schedule_request_management_dialog.dart');
       expect('ToastHelper.showWarning(held);'.allMatches(srm).length, 2);
       final fwm = readRepoSource('lib/screens/business_admin/dialogs/fixed_worker_management_dialog.dart');

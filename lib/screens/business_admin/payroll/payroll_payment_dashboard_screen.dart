@@ -15,6 +15,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../models/core/attendance_model.dart';
+import '../../../models/core/wage_detail_model.dart';
 import '../../../models/core/payment_change_request_model.dart';
 import '../../../models/core/interim_settlement_request_model.dart';
 import '../../../providers/user_provider.dart';
@@ -55,11 +56,26 @@ import 'package:cloud_functions/cloud_functions.dart';      // [PII-DOC-R1.6.1A]
 import '../../../utils/server_reject_codes.dart';
 import '../../../time/time.dart';
 import '../../../api/api_code.dart';
+import '../unclosed_action_queue_screen.dart';
+
 
 part 'payroll_payment_dashboard_detail.dart';
 part 'payroll_payment_dashboard_cards.dart';
 part 'payroll_payment_dashboard_actions.dart';
 part 'payroll_payment_dashboard_tabs.dart';
+
+/// [Q10 / A301-04 · 판정302 §3 · 12-05] 이체 목록이 빈 첫 사용자 — '급여 확정은 어디서?'의 답이 없었다.
+///   급여 확정 = 근무일 마감(홈 할 일 '마감 필요' 와 같은 화면 · 같은 canManageWage — 이 대시보드 진입 게이트와 같은 권한).
+///   빈 상태 두 곳(미이체 전체 · 날짜별)이 같은 문장 · 같은 버튼을 쓴다. 추가 조회 0.
+const String kPayrollEmptyConfirmHint = "아직 확정하지 않은 근무 급여는 '마감 필요'에서 확정해요";
+
+Widget payrollOpenUnclosedQueueAction(BuildContext context, {required VoidCallback onChanged}) => TextButton(
+      onPressed: () async {
+        final changed = await Navigator.push<bool>(context, UnclosedActionQueueScreen.route());
+        if (changed == true) onChanged();
+      },
+      child: const Text('마감 필요 보기'),
+    );
 
 /// [SIM-XFER-COUNT] 근로자 카드의 이체 완료 처리 뒤 화면이 말할 건수.
 ///

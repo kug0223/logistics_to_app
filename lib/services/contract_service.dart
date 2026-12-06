@@ -338,7 +338,7 @@ class ContractService {
     if (contract.status == ContractStatus.completed) {
       throw Exception('이미 완료된 계약서입니다');
     }
-    if (contract.employerSignatureUrl != null && contract.employerSignatureUrl!.isNotEmpty) {
+    if (contract.hasEmployerSignature) { // [12-06 감사2 P1] URL 이 비어도(단계 C) 서명 완료를 알아본다
       throw Exception('이미 사업주 서명이 완료된 계약서입니다');
     }
 

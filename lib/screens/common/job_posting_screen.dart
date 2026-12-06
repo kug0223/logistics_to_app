@@ -1,3 +1,4 @@
+import '../../utils/server_reject_codes.dart' show actionErrorMessage, adminActionErrorMessage;
 import 'dart:math' show max;
 import 'job_posting_reads.dart';
 import '../../services/to_lookup.dart'; // [bundle7] 공고 단건 — 권한 거절 / 일시 실패 구분
@@ -15,10 +16,12 @@ import '../../models/core/to_model.dart';
 import '../../models/core/work_detail_model.dart';
 import '../../models/core/business_work_type_model.dart';
 import '../../models/core/insurance_rate_model.dart';
+import '../../models/core/deduction_policy.dart';
 // TaxDeductionBadge 임포트 제거 — 업무카드에서 인라인 텍스트로 대체;
 
 // Services
 import '../../services/firestore_service.dart';
+import '../../services/auth/restriction_policy.dart';
 import '../../services/tax_identity_service.dart';
 import '../../services/work_type_guide_resolver.dart';
 
@@ -407,9 +410,10 @@ class _JobPostingScreenState extends State<JobPostingScreen> {
       final until = restrictionEndLabel(user.restrictedUntil!);
       newReason = until != null ? '$until까지 이용이 제한돼요' : '이용 제한(기한 없음) 상태예요';
       // [DU591b] 끝 시각 · 효과(이미 확정된 근무도 출근 체크 불가 = callableCheckIn 의 restrictedUntil 거절)를 지원 준비 화면 배너와 같은 문장으로(판정173 §3 J-c 채택 어휘).
+      // [P-제한A · 판정302 §2-1] 유한 제한 중 확정 근무 출근 허용(서버와 같은 문장 · RestrictionPolicy).
       newNotice = until != null
-          ? '$until까지 이용이 제한돼 지원할 수 없어요.\n이미 확정된 근무도 제한이 끝날 때까지 출근 체크를 할 수 없어요.'
-          : '이용 제한(기한 없음) 상태라 지원할 수 없어요.\n이미 확정된 근무도 해제 전까지 출근 체크를 할 수 없어요.';
+          ? '$until까지 이용이 제한돼 지원할 수 없어요.\n${RestrictionPolicy.stillAllowedLine}'
+          : '이용 제한(기한 없음) 상태라 지원할 수 없어요.\n${RestrictionPolicy.permanentLine}';
     } else if (!user.isForeign && !user.isPassVerified) {
       // [PII-DOC-R1.5.3] 내국인만 PASS 필수 — 서버(srvIsForeignIdentity)와
       //   meetsApplyPrerequisites가 쓰는 조건과 같다. 예전에는 국적 구분 없이
@@ -417,6 +421,9 @@ class _JobPostingScreenState extends State<JobPostingScreen> {
       newReason = '본인인증이 필요합니다';
     } else if (!user.hasIdDocument) {
       newReason = '신분증 등록이 필요합니다';
+    } else if (user.isNationalityUnconfirmed) {
+      // [W301-03 · 12-05] canonical 게이트·서버 NATIONALITY_UNCONFIRMED 와 같은 자리.
+      newReason = '신분증을 다시 등록해 주세요';
     } else if (_to?.jobType == TOType.flex && !user.isIdVerified) {
       newReason = '신분증 인증이 필요합니다';
     } else if (!user.hasBankAccount) {

@@ -100,7 +100,7 @@ void main() {
     });
 
     test('비근무 terminal 상태와 정산 개시 상태가 상수로 고정돼 있다', () {
-      expect(cf, contains('const ATTENDANCE_NON_WORK_STATUSES = ["absent", "NO_SHOW"]'));
+      expect(cf, contains('const ATTENDANCE_NON_WORK_STATUSES = ["absent", "NO_SHOW", "NO_SHOW_REVIEW"]'));
       expect(
         cf,
         contains('const WAGE_SETTLEMENT_STARTED_STATUSES = '

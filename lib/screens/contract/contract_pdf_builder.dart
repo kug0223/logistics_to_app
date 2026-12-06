@@ -9,6 +9,7 @@ import '../../models/core/employment_contract_model.dart';
 import '../../models/core/insurance_rate_model.dart';
 import '../../utils/attendance_policy_disclosure.dart';
 import '../../utils/pdf_font_cache.dart';
+import 'package:ALfit/time/kst.dart';
 
 /// PDF 빌드 — 쌍방 서명 완료 시 호출
 class ContractPdfBuilder {
@@ -401,7 +402,9 @@ class ContractPdfBuilder {
     );
   }
 
-  static pw.Widget _buildDateLine(DateTime date, pw.Font font) {
+  static pw.Widget _buildDateLine(DateTime instant, pw.Font font) {
+    // [12-06 감사2 C1] 계약일 = KST 달력일(기기 시간대 무관 · 해외·UTC 기기에서 하루 밀리지 않게).
+    final date = Kst.dayOf(instant);
     return pw.Center(
       child: pw.Text(
         '${date.year}년 ${date.month}월 ${date.day}일',

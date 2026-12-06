@@ -639,7 +639,10 @@ class WorkDetailManagementDialog {
         _closeDialog(); // [D296-UI-01] 창 자신만(카드 context 의 탭 Navigator 를 닫지 않는다)
         onLocalStatsChanged?.call();
         onComplete();
-        if (r.failed.isEmpty) {
+        if (r.failed.isEmpty && r.postingSyncFailed) {
+          // [H-M7] 업무는 닫혔는데 공고 상태 맞추기가 실패 — 성공으로 덮지 않는다(예전: 항상 실패 · 성공 토스트).
+          ToastHelper.showError('${works.length}개 업무는 마감됐지만 공고 상태를 바꾸지 못했어요. 새로고침 후 확인해 주세요');
+        } else if (r.failed.isEmpty) {
           ToastHelper.showSuccess('${works.length}개 업무가 마감되었습니다');
         } else if (r.applied.isEmpty) {
           ToastHelper.showError('업무 마감에 실패했습니다. 새로고침 후 다시 시도해주세요');
@@ -707,7 +710,10 @@ class WorkDetailManagementDialog {
         _closeDialog(); // [D296-UI-01] 창 자신만(카드 context 의 탭 Navigator 를 닫지 않는다)
         onLocalStatsChanged?.call();
         onComplete();
-        if (r.failed.isEmpty) {
+        if (r.failed.isEmpty && r.postingSyncFailed) {
+          // [H-M7] 업무는 열렸는데 공고가 마감 상태로 남음 — 근로자에게 안 보일 수 있다. 성공으로 덮지 않는다.
+          ToastHelper.showError('${works.length}개 업무는 재오픈됐지만 공고 상태를 바꾸지 못했어요. 새로고침 후 확인해 주세요');
+        } else if (r.failed.isEmpty) {
           ToastHelper.showSuccess('${works.length}개 업무가 재오픈되었습니다');
         } else if (r.applied.isEmpty) {
           ToastHelper.showError('업무 재오픈에 실패했습니다. 새로고침 후 다시 시도해주세요');

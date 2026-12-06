@@ -160,6 +160,21 @@ async function srvPersistNotification(
  * @param {Record<string, unknown>} payload 알림 문서 내용
  * @return {Promise<SrvNotificationPersistResult>} 생성 결과
  */
+/**
+ * [12-06 감사6 N-05] 알림 문서 공통 기본값 — 쓰는 쪽이 빠뜨려도 읽음·받는 사람 필드를 채운다.
+ * 앱의 '모두 읽음'은 `isRead == false` 질의로 찾는다 — 필드가 없는 문서(재확인 계열 3곳)는 걸리지 않아
+ * 영원히 미읽음으로 남았다. 쓰는 쪽이 준 값이 이긴다.
+ * @param {string} recipientUid 받는 사람
+ * @param {Record<string, unknown>} payload 알림 본문
+ * @return {Record<string, unknown>} 기본값을 채운 본문
+ */
+function srvNotificationWithDefaults(
+  recipientUid: string,
+  payload: Record<string, unknown>
+): Record<string, unknown> {
+  return {isRead: false, userId: recipientUid, ...payload};
+}
+
 async function srvPersistNotificationWithId(
   recipientUid: string,
   notificationId: string | null,
@@ -170,6 +185,7 @@ async function srvPersistNotificationWithId(
     // 수신자를 특정할 수 없으면 쓰지 않는다 — barrier 판정도 불가능하다.
     return {created: false, suppressed: true, notificationId: null};
   }
+  payload = srvNotificationWithDefaults(recipientUid, payload); // [12-06 감사6 N-05]
   const col = db.collection("users").doc(recipientUid)
     .collection("notifications");
   const ref = notificationId ? col.doc(notificationId) : col.doc();
@@ -268,6 +284,7 @@ function srvPersistNotificationInTx(
       notificationId.includes("/") || notificationId.includes("..")) {
     return false;
   }
+  payload = srvNotificationWithDefaults(recipientUid, payload); // [12-06 감사6 N-05]
   tx.set(
     db.collection("users").doc(recipientUid)
       .collection("notifications").doc(notificationId),
@@ -277,6 +294,7 @@ function srvPersistNotificationInTx(
 
 // 같은 도메인·다른 도메인의 분리 파일이 쓰는 선언(index.ts 재수출 대상 아님).
 export {
+  srvNotificationWithDefaults,
   _sendReviewRequestNotification,
   NOTIF_JOB_COL,
   srvNotificationJobDoc,

@@ -64,10 +64,15 @@ void main() {
         expect(v.message, '예전 가입 방식으로 만든 계정이라 이어서 진행할 수 없어요. 카카오로 새로 가입해 주세요.', reason: st);
       }
       // 아이디 로그인도 같은 문장으로 세션을 끊는다(복구 화면 라우팅 0).
+      //   [12-06 감사7 F7-02] signIn 도 LoginGate.fromMap 한 벌 — signsOut(옛 가입 미완료 포함)이면 세션 정리 → 같은 문장.
       final signIn = File('lib/services/auth_service.dart').readAsStringSync();
-      final pend = signIn.indexOf("if (status == 'registration_pending' || status == 'pending') {");
-      expect(pend, greaterThan(0));
-      expect(signIn.indexOf('await _auth.signOut();', pend), lessThan(signIn.indexOf('throw Exception(LoginGate.legacySignupClosedMessage);', pend)));
+      final i = signIn.indexOf('Future<UserModel?> signIn(');
+      final body = signIn.substring(i, signIn.indexOf('Future<UserModel?> signInWithCustomToken(', i));
+      final g = body.indexOf('final verdict = LoginGate.fromMap(data);');
+      expect(g, greaterThan(0));
+      final so = body.indexOf('if (verdict.signsOut) {', g);
+      expect(so, greaterThan(g));
+      expect(body.indexOf('await _auth.signOut();', so), lessThan(body.indexOf('throw Exception(verdict.message', so)));
       expect(File('lib/screens/auth/login_screen.dart').readAsStringSync().contains('RegistrationRecoveryScreen'), isFalse);
       final r = LoginGate.fromMap({'accountStatus': 'rejected', 'rejectionReason': 'X'}, now: now);
       expect(r.kind, LoginGateKind.rejected);
@@ -75,12 +80,25 @@ void main() {
       expect(LoginGate.fromMap({'accountStatus': 'rejected'}, now: now).message,
           '가입이 거절되었습니다.\n고객센터에 문의해주세요.');
     });
-    test('AKA-G3 기간 제한 — 아직이면 restrictionLoginMessage, 지났으면 통과 · Timestamp 아니면 제한 없음', () {
+    // [P-제한A · 판정302 §2-1 · 12-05] 유한 제한은 로그인 허용 — 기한 없는 제한만 막는다(옛 기대 = 유한도 restricted).
+    test('AKA-G3 이용 제한 — 유한(auto·manual)은 로그인 허용 · 기한 없는 제한만 restrictionLoginMessage · Timestamp 아니면 제한 없음', () {
       final until = DateTime(2026, 11, 26, 9);
-      final v = LoginGate.fromMap(
-          {'restrictedUntil': Timestamp.fromDate(until), 'restrictionSource': 'auto'}, now: now);
-      expect(v.kind, LoginGateKind.restricted);
-      expect(v.message, AuthService.restrictionLoginMessage(until, 'auto'));
+      for (final src in ['auto', 'manual', null]) {
+        final v = LoginGate.fromMap(
+            {'restrictedUntil': Timestamp.fromDate(until), 'restrictionSource': src}, now: now);
+        expect(v.kind, LoginGateKind.ok, reason: '유한 $src');
+        expect(v.signsOut, isFalse);
+      }
+      final perm = DateTime.utc(9998, 12, 31, 15);
+      final p = LoginGate.fromMap({'restrictedUntil': Timestamp.fromDate(perm)}, now: now);
+      expect(p.kind, LoginGateKind.restricted);
+      expect(p.signsOut, isTrue);
+      expect(p.message, AuthService.restrictionLoginMessage(perm, null));
+      final ps = LoginGate.fromMap(
+          {'restrictedUntil': Timestamp.fromDate(until), 'restrictionSource': 'permanent'}, now: now);
+      expect(ps.kind, LoginGateKind.restricted, reason: 'source=permanent');
+      expect(LoginGate.fromMap({'restrictedUntil': Timestamp.fromDate(perm.subtract(const Duration(milliseconds: 1)))},
+          now: now).allowed, isTrue, reason: '경계 직전은 유한');
       expect(LoginGate.fromMap({'restrictedUntil': Timestamp.fromDate(DateTime(2026, 11, 1))}, now: now).allowed,
           isTrue);
       expect(LoginGate.fromMap({'restrictedUntil': '2099-01-01'}, now: now).allowed, isTrue);
@@ -97,9 +115,12 @@ void main() {
       expect(LoginGate.fromUser(m, now: now).kind, LoginGateKind.blacklisted);
       expect(LoginGate.fromUser(_u(), now: now).allowed, isTrue);
     });
-    test('AKA-G6 signIn 본문은 그대로 — LoginGate 문구가 signIn 리터럴과 같다(소스 대조)', () {
+    // [12-06 감사7 F7-02] 옛 기대 = signIn 이 차단 문구를 리터럴로 들고 있었다(그 경로만 차단을 탈퇴 진행 중보다 먼저 봄).
+    //   지금은 signIn 이 LoginGate 자체를 쓴다 — 문구 한 벌의 의도는 더 강하게 유지(리터럴 사본 0).
+    test('AKA-G6 signIn 차단 문구 = LoginGate 한 벌(리터럴 사본 0)', () {
       final src = File('lib/services/auth_service.dart').readAsStringSync();
-      expect(src, contains(r"throw Exception('계정 이용 차단 상태라 해제 전까지 로그인할 수 없어요.\n사유: $reason\n고객센터에 문의해주세요.');"));
+      expect(src, isNot(contains(r"throw Exception('계정 이용 차단 상태라")));
+      expect(src, contains('final verdict = LoginGate.fromMap(data);'));
       final gate = File('lib/services/auth/login_gate.dart').readAsStringSync();
       expect(gate, contains(r"'계정 이용 차단 상태라 해제 전까지 로그인할 수 없어요.\n사유: $reason\n고객센터에 문의해주세요.'"));
     });

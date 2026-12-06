@@ -24,7 +24,13 @@ extension _NotificationTapHandling on _NotificationScreenState {
       final userProvider = context.read<UserProvider>();
       // SubAdmin은 role==USER이지만 관리자 알림을 수신하므로 관리자 분기로 처리한다.
       // isUser만 체크하면 SubAdmin이 isUser==true → 근무자 화면으로 잘못 이동한다.
-      final isUser = userProvider.isUser && !userProvider.isSubAdmin;
+      // [12-06 감사6 N-04] 역할이 아니라 알림 기준 — 다른 사업장에서 근로자로 받은 서브관리자 알림은 내 근무 쪽으로 연다.
+      final isUser = notificationOpensAsWorker(
+        isUser: userProvider.isUser,
+        isSubAdmin: userProvider.isSubAdmin,
+        managedBusinessIds: userProvider.currentUser?.subAdminBusinessIds ?? const [],
+        notification: notification,
+      );
 
       switch (notification.type) {
       // ═══════════════════════════════════════════════════════════
@@ -181,7 +187,9 @@ extension _NotificationTapHandling on _NotificationScreenState {
         break;
 
       // [R5-F.1] 서류 재등록 요청 — 근로자가 올리는 곳으로 간다.
+      // [12-05 알림 전수] 서류 확인 결과도 같은 곳(내 서류 상태 · 반려면 다시 등록).
       case NotificationType.documentReuploadRequested:
+      case NotificationType.documentReviewed:
         Navigator.push(
           context,
           MaterialPageRoute(
@@ -194,6 +202,10 @@ extension _NotificationTapHandling on _NotificationScreenState {
       //   초대 결과와 같은 도메인(canManageTo)·같은 목적지를 쓴다.
       case NotificationType.workReassignmentAccepted:
       case NotificationType.workReassignmentDeclined:
+      // [Q35 · 12-05] 확정 근무 변경 결과 — 같은 관리자 · 같은 권한 · 같은 지원자 목적지.
+      case NotificationType.confirmedReassignmentAccepted:
+      case NotificationType.confirmedReassignmentDeclined:
+      case NotificationType.confirmedReassignmentSuperseded:
         if (isUser) {
           ToastHelper.showWarning('현재 처리할 수 없는 알림입니다.');
         } else {
@@ -214,9 +226,11 @@ extension _NotificationTapHandling on _NotificationScreenState {
       // ═══════════════════════════════════════════════════════════
       // scheduleChangeRequested: 근로자→관리자 발송 — ADMIN_ONLY
       // USER 수신은 데이터 불일치. 개인 화면으로 이동 금지.
+      // [12-06 감사6 N-02] 관리자가 만든 요청(서버 type 'scheduleChangeRequest')은 근로자에게 간다 — 파서가 같은 값으로
+      //   접으므로 근로자 쪽은 막다른 토스트가 아니라 내 요청(요청 카드가 있는 곳)으로 연다.
       case NotificationType.scheduleChangeRequested:
         if (isUser) {
-          ToastHelper.showWarning('현재 처리할 수 없는 알림입니다.');
+          _showMyRequestsDialog(context, userProvider.currentUser?.uid);
         } else {
           // [PATCH-NOTIF-B1] IWS → ScheduleRequestManagementDialog(B)
           final schedBizId = notification.data?['businessId']?.toString();
@@ -300,6 +314,10 @@ extension _NotificationTapHandling on _NotificationScreenState {
         );
         break;
 
+      // [12-06 감사6 N-03] 연장 제안 수락·거절은 사업장 관리자(owner·adminIds)가 받는다 — 예전엔 근로자 '내 일정'으로 갔다.
+      //   만료 알림과 같은 목적지(고정 근로자 관리 · 해당 지원서 포커스)·같은 권한.
+      case NotificationType.renewalAccepted:
+      case NotificationType.renewalDeclined:
       case NotificationType.contractExpiringReminder:
         {
           // 관리자 전용 알림 — SubAdmin 권한 재검증 후 이동
@@ -348,14 +366,14 @@ extension _NotificationTapHandling on _NotificationScreenState {
         );
         break;
 
-      case NotificationType.renewalAccepted:
-      case NotificationType.renewalDeclined:
       // [WORKER-CONTRACT-EXPIRY-NOTICE] 계약 기간 정보 — 지금 상태를
       //   확인할 수 있는 곳으로 보낸다. 수락/거절 action 은 여기 없다.
       case NotificationType.workerContractExpiring:
       case NotificationType.workerContractEnded:
       case NotificationType.contractRenewed:
       case NotificationType.contractTerminating:
+      // [Q35 · 12-05] 확정 근무 변경 철회 — 기존 근무가 유지되므로 내 일정(서버 action='mySchedule').
+      case NotificationType.confirmedReassignmentCanceled:
         // CF screen='mySchedule' — 갱신/종료 후 남은 근무 일정 확인 (FCMService와 동일)
         Navigator.push(
           context,
@@ -731,20 +749,16 @@ extension _NotificationTapHandling on _NotificationScreenState {
         }
         break;
 
+      // [U2 · 판정302 §3 · 12-05] 중간정산 결과는 그 정산의 현재 상태가 보이는 곳으로 — 예전엔 셋 다
+      //   내 일정(정산 정보 없음)이었다. 목적지는 FCM 경로(openInterimSettlementResult)와 한 벌.
       case NotificationType.interimSettlementApproved:
       case NotificationType.interimSettlementRejected:
-        // 승인/거절 결과 — MyScheduleScreen에서 급여·일정 확인 (FCM routing과 통일)
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const MyScheduleScreen()),
-        );
-        break;
-
-      // 중간정산 완료 (관리자 직접 처리 경로) — 근로자에게 발송
       case NotificationType.interimSettlementCompleted:
-        Navigator.push(
+        await openInterimSettlementResult(
           context,
-          MaterialPageRoute(builder: (_) => const MyScheduleScreen()),
+          type: notification.type.name,
+          uid: userProvider.currentUser?.uid,
+          push: (builder, _) => Navigator.push(context, MaterialPageRoute(builder: builder)),
         );
         break;
 
@@ -844,6 +858,7 @@ extension _NotificationTapHandling on _NotificationScreenState {
         break;
 
       case NotificationType.systemNotice:
+      case NotificationType.signupAttemptExistingAccount: // 보안 안내 — 열 화면 없음 · 전문 표시
       case NotificationType.other:
         // 시스템 공지·기타: 열 화면이 없다. [.66] 예전에는 아무 반응이 없었고, 카드는 본문을 2줄로
         //   자르므로 긴 내용은 어디서도 끝까지 읽을 수 없었다 — 전문을 띄운다.

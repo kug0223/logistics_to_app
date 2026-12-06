@@ -4,12 +4,13 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import '../api/alfit_api.dart';
 import '../models/core/user_model.dart';
-import '../time/time.dart';
 import '../utils/format_helper.dart';
 import '../utils/toast_helper.dart';
 import 'fcm_service.dart';
 import 'firestore_service.dart';
 import 'auth/login_gate.dart';
+import '../utils/server_reject_codes.dart' show deletionBlockMessageOf;
+import 'auth/restriction_policy.dart';
 
 /// [R7-P4.4E.11C.0C §2·§15] 계정 삭제가 마지막 단계에서 멈춘 상태.
 ///
@@ -101,48 +102,22 @@ class AuthService {
         if (doc.exists) {
           final data = doc.data() as Map<String, dynamic>;
 
-          // 블랙리스트 체크
-          if (data['isBlacklisted'] == true) {
-            final reason = data['blacklistReason'] as String? ?? '이용 정책 위반';
+          // [12-06 감사7 F7-02] 판정은 카카오 로그인과 같은 한 벌(LoginGate.fromMap) — 탈퇴 진행 중(deleting)을
+          //   이용 차단·기한 없는 제한보다 **먼저** 본다(판정280 B280-02 · 서버 srvAccountStateVerdict 순서).
+          //   예전에는 이 경로만 차단부터 봐서 세션을 끊었다 → 차단된 계정은 탈퇴를 끝낼 길을 잃었다.
+          //   차단 문구('계정 이용 차단 … 해제 전까지' · 판정156 Q4)·옛 가입 미완료·거절·제한 문구는 LoginGate 가 같은 문장으로 낸다.
+          final verdict = LoginGate.fromMap(data);
+          if (verdict.signsOut) {
             await _auth.signOut();
-            // [DU582b · 판정156 Q4] '계정 이용 차단' · '해제 전까지'(해제 불가 뜻 0) — 사유 · 문의 줄은 그대로(F156 DISPUTE · F580-INQUIRY).
-            throw Exception('계정 이용 차단 상태라 해제 전까지 로그인할 수 없어요.\n사유: $reason\n고객센터에 문의해주세요.');
+            throw Exception(verdict.message ?? '로그인할 수 없는 계정 상태예요.');
           }
 
-          // 가입 승인 상태 체크
-          final status = data['accountStatus'] as String? ?? 'active';
-          if (status == 'registration_pending' || status == 'pending') {
-            // [L1 · 12-04] 옛 가입 미완료 — 이어서 진행할 길(옛 외국인 가입·복구 화면)은 서버에서 닫혀
-            //   (callableFinalizeForeignIdentity = LEGACY_SIGNUP_CLOSED · recordTermsConsent 의 pending→active 닫힘)
-            //   앱에서 지웠다. 세션을 끊고 안내만 한다(LoginGate.incompleteLegacy 와 같은 문장).
-            await _auth.signOut();
-            throw Exception(LoginGate.legacySignupClosedMessage);
+          // 4. 마지막 로그인 시간 업데이트(탈퇴 진행 중은 그대로 반환 → _loadUserData 가 삭제 재개로 보낸다)
+          if (verdict.allowed) {
+            await _firestore.collection('users').doc(result.user!.uid).update({
+              'lastLoginAt': FieldValue.serverTimestamp(),
+            });
           }
-          if (status == 'rejected') {
-            await _auth.signOut();
-            final reason = data['rejectionReason'] as String?;
-            final msg = reason != null
-                ? '가입이 거절되었습니다.\n사유: $reason'
-                : '가입이 거절되었습니다.\n고객센터에 문의해주세요.';
-            throw Exception(msg);
-          }
-
-          // 제재 기간 체크
-          final restrictedUntilTs = data['restrictedUntil'];
-          if (restrictedUntilTs is Timestamp) {
-            if (restrictedUntilTs.toDate().isAfter(AppClock.now())) {
-              await _auth.signOut();
-              throw Exception(restrictionLoginMessage(
-                restrictedUntilTs.toDate(),
-                data['restrictionSource'] as String?,
-              ));
-            }
-          }
-
-          // 4. 마지막 로그인 시간 업데이트
-          await _firestore.collection('users').doc(result.user!.uid).update({
-            'lastLoginAt': FieldValue.serverTimestamp(),
-          });
 
           return UserModel.fromMap(
             data,
@@ -382,7 +357,10 @@ class AuthService {
     } on FirebaseAuthException catch (e) {
       if (ApiError.from(e).isInvalid) return '비밀번호가 일치하지 않습니다';
       if (e.code == ApiCode.tooManyRequests) return '시도 횟수를 초과했습니다. 잠시 후 다시 시도해주세요';
-      return '계정 삭제에 실패했습니다 (${e.code})';
+      // [12-06 감사7 F7-10] 영문 오류 코드를 보이지 않는다(기록은 debugPrint).
+      debugPrint('❌ 계정 삭제 재인증 실패: ${e.code}');
+      if (e.code == ApiCode.networkRequestFailed) return '네트워크 연결을 확인해주세요.';
+      return '계정 삭제에 실패했습니다. 잠시 후 다시 시도해주세요';
     } catch (e) {
       debugPrint('❌ 계정 삭제 실패: $e');
       return '계정 삭제 중 오류가 발생했습니다';
@@ -416,10 +394,20 @@ class AuthService {
   ///   BEGIN 전 실패이고 서버도 삭제중이 아니면(none) 일반 화면 복귀를 그대로 둔다.
   Future<String?> _runDeletionPipeline() async {
     _deletionBegun = false;
-    final err = await _runDeletionPipelineSteps();
-    if (err != null) await syncDeletionGateAfterFailure(begun: _deletionBegun);
-    return err;
+    _deletionPipelineRunning = true;
+    try {
+      final err = await _runDeletionPipelineSteps();
+      if (err != null) await syncDeletionGateAfterFailure(begun: _deletionBegun);
+      return err;
+    } finally {
+      _deletionPipelineRunning = false;
+    }
   }
+
+  /// [12-06 감사7 F7-05] 이 기기에서 삭제 파이프라인이 도는 중 — 그동안 다른 호출이 '탈퇴 진행 중'으로 거절돼도
+  ///   화면을 재개 화면으로 바꾸지 않는다(파이프라인이 끝나며 성공=로그아웃 · 실패=복구 gate 를 스스로 맞춘다).
+  static bool _deletionPipelineRunning = false;
+  static bool get deletionPipelineRunning => _deletionPipelineRunning;
 
   /// [판정281 C281-01] 실패 뒤 복구 gate 판정 — BEGIN 이 됐으면 required, 아니면 서버에 묻는다(unknown 은 그대로 unknown).
   static Future<DeletionRecoveryState> deletionGateAfterFailure({
@@ -480,6 +468,8 @@ class AuthService {
         debugPrint('⚠️ 계정 삭제: BEGIN(PreData) 실패 [${e.code}] — 중단');
         // [판정280 B280-02] 카카오 계정의 본인확인 증명(10분)이 없거나 지났다 — 다시 본인확인하게 한다.
         if (isDeletionReauthRequired(e)) return kDeletionReauthExpiredMessage;
+        // [12-06 감사7 F7-04] 차단 사유(미지급 급여·서명 대기 계약·대표 사업장 등)는 서버 문장 그대로 — 사용자가 풀 일.
+        if (deletionBlockMessageOf(e) case final block?) return block;
         return '탈퇴 처리를 시작할 수 없습니다. 잠시 후 다시 시도해 주세요.';
       } catch (e) {
         debugPrint('⚠️ 계정 삭제: BEGIN(PreData) 실패 — 중단: $e');
@@ -547,7 +537,13 @@ class AuthService {
         //   완료됐을 가능성 → 로컬 세션 강제 정리 (permission-denied 루프 / 유효 JWT 방치 방지)
         // 'internal'·'failed-precondition': CF 의도적 실패 → Auth 미삭제이므로 세션 유지
         if (e.code != ApiCode.internal && e.code != ApiCode.failedPrecondition) {
-          await _auth.signOut().catchError((_) {});
+          // [12-06 감사7 F7-01] 결과 모름 — 무조건 signOut 하면 Auth 가 **안** 지워진 경우 삭제 재개 화면이
+          //   세션 없이 열려 재시도할 수 없다. Auth 계정이 실제로 사라졌는지 확인하고 갈린다:
+          //   사라짐 = 탈퇴 완료(세션 정리 · 성공) · 살아 있음/모름 = 세션 유지 → 복구 화면에서 다시 시도.
+          if (await _authAccountGone()) {
+            await _auth.signOut().catchError((_) {});
+            return null;
+          }
         }
         rethrow;
       }
@@ -572,6 +568,21 @@ class AuthService {
     } catch (e) {
       debugPrint('❌ 계정 삭제 실패: $e');
       return '계정 삭제 중 오류가 발생했습니다';
+    }
+  }
+
+  /// [12-06 감사7 F7-01] 이 기기 세션의 Auth 계정이 서버에서 지워졌는가 — reload 가 계정 없음·비활성으로 실패하면 true.
+  ///   세션이 이미 없으면 true. 네트워크 등으로 확인하지 못하면 false(세션을 지키고 복구 화면에서 다시 시도).
+  Future<bool> _authAccountGone() async {
+    final u = _auth.currentUser;
+    if (u == null) return true;
+    try {
+      await u.reload();
+      return false;
+    } on FirebaseAuthException catch (e) {
+      return e.code == ApiCode.userNotFound || e.code == ApiCode.userDisabled;
+    } catch (_) { // err-ok: 확인 못 함 = '지워졌다고 단정하지 않음'(세션 유지 → 탈퇴 재개 화면에서 다시 시도) · 오류를 숨기지 않고 상위가 원래 예외를 rethrow
+      return false;
     }
   }
 
@@ -650,8 +661,7 @@ class AuthService {
   ///   auto 이면 예전 노쇼 문구 그대로, 그 밖(legacy·unverified)은 사유를 단정하지 않는다.
   static String restrictionLoginMessage(DateTime restrictedDate, String? source) {
     // 9999년이면 사실상 영구 제한. [.58] 서버 경계(KST 9999-01-01)도 본다 — GMT 기기에서는 영구 값이 9998년이다.
-    final isPermanent = restrictedDate.year >= 9999 || source == 'permanent' ||
-        restrictedDate.millisecondsSinceEpoch >= DateTime.utc(9998, 12, 31, 15).millisecondsSinceEpoch;
+    final isPermanent = restrictedDate.year >= 9999 || RestrictionPolicy.isPermanent(restrictedDate, source);
     // [.58] 출처가 없으면(원장 이전 문서) 노쇼라고 단정하지 않는다 — 지원 거절 서버 문구 후보(APL)와 같은 원칙.
     final isNoShow = source == 'auto';
     if (isPermanent) {

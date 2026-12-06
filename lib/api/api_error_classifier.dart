@@ -6,7 +6,7 @@ import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import '../services/read_bundle_hub.dart' show ReadBundleSessionChanged;
 import '../utils/network_checker.dart' show NetworkOfflineException;
 import '../utils/server_reject_codes.dart'
-    show PostingInputInvalid, isUserFacingServerMessage, serverOutcomeUnknownCodes;
+    show PostingInputInvalid, serverOutcomeUnknownCodes, userFacingServerMessage;
 import 'api_result.dart';
 import 'api_transport.dart' show ApiUnexpectedShape;
 
@@ -82,7 +82,7 @@ ApiError apiErrorOf({
     kind: kind,
     code: code,
     reason: reason,
-    serverMessage: (!unknown && isUserFacingServerMessage(message)) ? message!.trim() : null,
+    serverMessage: unknown ? null : userFacingServerMessage(message), // [12-06] 앞 사유 코드 꼬리표는 떼고 본다
     outcomeUnknown: unknown,
     details: details,
     fn: fn,
@@ -140,7 +140,7 @@ ApiError classifyApiError(Object error, {String? fn}) {
     );
   }
   if (error is FirebaseException) {
-    // Firestore · Storage · Auth — 서버 문구는 영문 SDK 문장이라 보이지 않는다(isUserFacingServerMessage 가 거른다).
+    // Firestore · Storage · Auth — 서버 문구는 영문 SDK 문장이라 보이지 않는다(userFacingServerMessage 가 거른다).
     return apiErrorOf(code: error.code, message: error.message, fn: fn, cause: error);
   }
   if (_networkExceptionTypes.contains(error.runtimeType.toString())) {

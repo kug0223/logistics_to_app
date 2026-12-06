@@ -39,6 +39,7 @@ import '../../widgets/common/notification_badge.dart';
 import '../../widgets/common/app_empty_state.dart';
 import '../../widgets/common/loading_widget.dart';
 import '../common/notification_screen.dart';
+import '../../utils/server_reject_codes.dart' show adminActionErrorMessage, serverOutcomeUnknownCodes;
 
 /// 📋 내 사업장 관리 화면 (관리자 전용)
 class BusinessListScreen extends StatefulWidget {
@@ -355,7 +356,13 @@ class _BusinessListScreenState extends State<BusinessListScreen> {
       if (mounted) _showArchiveResult('정리 대상이 계속 바뀌고 있어요. 잠시 후 다시 시도해 주세요', error: true);
     } catch (e) {
       debugPrint('❌ 사업장 운영 종료 실패: $e');
-      if (mounted) _showArchiveResult('사업장 운영을 종료하지 못했어요', error: true);
+      // [12-06 감사4 #1] 결과 모름(시간 초과·연결 끊김) — 서버는 계속 처리해 이미 종료했을 수 있다. 실패라고 단정하지 않고 다시 읽는다.
+      if (mounted && e is FirebaseFunctionsException && serverOutcomeUnknownCodes.contains(e.code)) {
+        _showArchiveResult('운영 종료 결과를 확인하지 못했어요 · 목록을 다시 불러올게요', error: true);
+        _loadBusinesses(forceServer: true);
+      } else if (mounted) {
+        _showArchiveResult(adminActionErrorMessage(e, fallback: '사업장 운영을 종료하지 못했어요'), error: true);
+      }
     } finally {
       if (mounted) setState(() => _isDeleting = false);
     }

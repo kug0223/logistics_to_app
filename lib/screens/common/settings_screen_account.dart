@@ -202,54 +202,9 @@ extension _SettingsAccount on _SettingsScreenState {
             );
           }
 
-          String blockLabel(Map<String, dynamic> b) {
-            final n = (b['count'] as num?)?.toInt() ?? 0;
-            return switch (b['type'] as String? ?? '') {
-              'UNPAID_WAGES' => '미확정/미이체 급여 $n건',
-              'INTERIM_PENDING' => '중간정산 승인 대기 $n건',
-              // [R7-P4.4E.11C.0C.0a.6] 승인된 돈인데 끝낼 사람이 남지 않는 경우다.
-              //   "승인 대기"(INTERIM_PENDING)와 다른 사실이므로 문구를 섞지 않는다.
-              'INTERIM_SETTLEMENT_UNPROCESSED' =>
-                '승인된 중간정산 $n건 미이체 — 탈퇴 후 처리할 관리자가 없습니다',
-              'CONFIRMED_WORKERS' => '확정 근무자 $n명이 있는 진행 중 공고',
-              // [R7-P4.4E.11C.0C.0a.6.2] 출근은 했는데 급여 계산 전인 기록이다.
-              //   "미확정/미이체"(UNPAID_WAGES)는 정산이 이미 개시된 건이라
-              //   해야 할 일이 다르다 — 문구를 섞지 않는다.
-              'WORKED_WAGE_UNCALCULATED' =>
-                '급여 계산 전 완료 근무 $n건 — 계산·확정 후 탈퇴 가능',
-              // 근로자 본인 — 지급이 끝나기 전에 계정이 사라지면 그 돈은
-              //   되살릴 수 없다. 본인이 직접 해소할 수 없는 조건이므로
-              //   무엇을 해야 하는지 문구로 말한다.
-              'PENDING_WAGES' =>
-                '받지 못한 급여 $n건 — 관리자에게 이체 요청 후 탈퇴 가능',
-              'UNSIGNED_CONTRACT' => '미서명 계약서 $n건',
-              'SUBADMIN_MEMBERSHIP' => '서브관리자로 등록된 사업장 $n곳 — 탈퇴 전 해제 필요',
-              'ACTIVE_CONTRACTS' => '고정계약 근로자 $n명 — 탈퇴 전 계약 종료 필요',
-              // [R7-P4.4E.11C.1.2] 관리자가 남아 사업장은 살아남지만,
-              //   계약서 사업주란과 날인은 `ownerId` 를 따른다. 그 계정이
-              //   사라지면 그 사업장은 공고·지원·확정·계약을 더 이상
-              //   진행할 수 없다.
-              //   소유권 이전 기능이 제품에 없으므로 "대표자 변경" 같은
-              //   없는 행동을 요구하지 않는다(blockNavKey 도 null 이다).
-              'BUSINESS_OWNER_SUCCESSION_REQUIRED' =>
-                '대표자로 지정된 사업장 $n곳 — 탈퇴 후에도 활성으로 남아 '
-                    '모집이 불가능해집니다. 사업장 비활성화는 고객센터 문의 필요',
-              final t => t,
-            };
-          }
-
-          String warnLabel(Map<String, dynamic> w) {
-            final n = (w['count'] as num?)?.toInt() ?? 0;
-            return switch (w['type'] as String? ?? '') {
-              'PENDING_APPLICANTS' => '대기 중 지원자 $n명 — 탈퇴 시 자동 취소',
-              'ACTIVE_TOS' => '활성 공고 $n개 — 탈퇴 시 자동 마감',
-              'CONFIRMED_WORK' => '진행 중 장기 근무 $n건 — 탈퇴 전 관리자에게 퇴사 신청 권장',
-              // [서버296 P2 · impl_60] 미서명 계약은 이제 관문이 아니라 경고다 — 탈퇴하면 무효 처리되고 사업주에게 알린다.
-              //   (구서버는 같은 유형을 hardBlocks 로 보낸다 — blockLabel 쪽 문구 그대로.)
-              'UNSIGNED_CONTRACT' => '서명하지 않은 계약서 $n건 — 탈퇴하면 무효 처리되고 사업주에게 알려요',
-              final t => t,
-            };
-          }
+          // [12-06 감사7 F7-10·F7-11] 유형 → 문구는 공용 표 한 벌(withdraw_preview.dart · 근로자 안내와 같다).
+          String blockLabel(Map<String, dynamic> b) => withdrawBlockLabel(b);
+          String warnLabel(Map<String, dynamic> w) => withdrawWarningLabel(w);
 
           String? blockNavKey(Map<String, dynamic> b) =>
               switch (b['type'] as String? ?? '') {

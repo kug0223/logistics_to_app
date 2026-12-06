@@ -1,7 +1,7 @@
 // stats/review_reads.ts — index.ts 에서 기계적으로 옮긴 파일(동작 변경 0 · 2026-12-04 S2-분할 · stats/reviews.ts 에서 나눔).
 import {HttpsError} from "firebase-functions/v2/https";
 import * as admin from "firebase-admin";
-import {assertBizAdmin, isSuperAdmin, requireAuth, authorizeBusiness, checkBusiness, srvAssignedSubAdminBusinessIds, srvBizHasPerm} from "../common/guard";
+import {isSuperAdmin, requireAuth, authorizeBusiness, checkBusiness, srvAssignedSubAdminBusinessIds, srvBizHasPerm} from "../common/guard";
 import {onCall} from "../common/callable";
 import {serializeFirestoreData} from "../common/errors";
 import {db} from "../common/firebase";
@@ -335,7 +335,12 @@ export const callableGetMonthlyReviewsForUser = onCall(
       if (!businessId || typeof businessId !== "string" || businessId.trim().length === 0) {
         throw new HttpsError("invalid-argument", "슈퍼어드민이 아닌 경우 businessId가 필요합니다.");
       }
-      await assertBizAdmin(callerUid, businessId);
+      // [M-32 · 판정302 §3 · 12-05] 관계 + 목적 capability(SubAdmin 은 권한 플래그까지) — assertBizAdmin 은 멤버십만 봤다.
+      //   근무 이력(지원 검토·근무자 운영·계약) 화면과 같은 사람 다루는 권한 — 급여 전용은 집계만(소표본 억제).
+      await authorizeBusiness(callerUid, businessId, {
+        anyPerm: ["canManageTo", "canManageWorkers", "canManageContract"],
+        deniedMessage: "이 근무자의 평가를 볼 권한이 없습니다.",
+      });
     }
 
     const cap = Math.min(

@@ -343,7 +343,7 @@ cell('IX-G1 지원·초대 수락·재배치 수락 — 신분증 검사 뒤 NAT
     return SRC.slice(i, j);
   };
   for (const [name, anchor] of [
-    ['callableApplyToTO', '"본인인증 후 지원할 수 있습니다. 설정 > 본인인증에서 완료해주세요."'],
+    ['callableApplyToTO', '"본인인증 기록이 없는 계정이라 지원할 수 없습니다."'],
     ['callableAcceptTOInvitation', '"신분증 등록이 필요합니다."'],
     ['callableAcceptConfirmedReassignment', '"신분증 인증 후 수락할 수 있습니다."'],
   ]) {

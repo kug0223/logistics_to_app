@@ -28,6 +28,7 @@ import '../../widgets/common/loading_widget.dart';
 import '../../widgets/common/notification_badge.dart';
 import '../common/notification_screen.dart';
 import 'member_management_reads.dart';
+import '../../utils/server_reject_codes.dart' show requestActionErrorMessage;
 
 part 'member_management_cards.dart';
 
@@ -220,7 +221,11 @@ class _MemberManagementScreenState extends State<MemberManagementScreen> {
       // 바뀐 것은 그 사업장의 초대 목록뿐이다 — 그 사업장만 다시 읽는다.
       unawaited(_reloadSection(invitation.businessId));
     } catch (e) {
-      if (mounted) ToastHelper.showError('초대 취소에 실패했습니다');
+      // [12-06 감사4 #5] 상대가 이미 수락·거절했거나 결과를 모르면 사유를 말하고 그 사업장을 다시 읽는다(처리할 수 없는 카드를 남기지 않는다).
+      if (mounted) {
+        ToastHelper.showError(requestActionErrorMessage(e, action: '초대 취소'));
+        unawaited(_reloadSection(invitation.businessId));
+      }
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
@@ -308,7 +313,10 @@ class _MemberManagementScreenState extends State<MemberManagementScreen> {
       ToastHelper.showSuccess('권한이 업데이트되었습니다');
       _load();
     } catch (e) {
-      if (mounted) ToastHelper.showError('권한 업데이트에 실패했습니다');
+      if (mounted) {
+        ToastHelper.showError(requestActionErrorMessage(e, action: '권한 변경')); // [12-06 감사4 #5]
+        _load();
+      }
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
@@ -336,7 +344,11 @@ class _MemberManagementScreenState extends State<MemberManagementScreen> {
       ToastHelper.showSuccess('멤버가 제거되었습니다');
       _load();
     } catch (e) {
-      if (mounted) ToastHelper.showError('멤버 제거에 실패했습니다');
+      if (mounted) {
+        // [12-06 감사4 #5] 이미 스스로 탈퇴한 멤버(not-found) 등 — 사유를 말하고 다시 읽는다.
+        ToastHelper.showError(requestActionErrorMessage(e, action: '멤버 제거'));
+        _load();
+      }
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }

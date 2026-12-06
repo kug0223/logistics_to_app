@@ -1002,6 +1002,20 @@ class _AttendanceStatusDialogState extends State<AttendanceStatusDialog>
       };
     }
 
+    // [P2-귀책] 출근 확인 필요 — 처리 대상(상태 키 'pending' 그대로: 출근 입력·노쇼 지정 행동이 같은 길로 열린다) ·
+    //   문구·색은 근태 표(노쇼·미출근으로 단정하지 않는다).
+    if (attendance?.status == AttendanceModel.statusNoShowReview) {
+      final p = StatusPresentations.ofAttendance(AttendanceModel.statusNoShowReview);
+      return {
+        'status': 'pending',
+        'color': p.solid,
+        'icon': Icons.help_outline,
+        'text': p.label,
+        'timeText': null,
+        'isPast': false,
+      };
+    }
+
     // 퇴근 완료
     if (attendance?.checkOut != null) {
       final checkInDisplay = attendance!.checkIn != null

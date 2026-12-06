@@ -193,14 +193,15 @@ describe('RR-UPDATE: 수정', () => {
 
   // SEC-88: 탈퇴 익명화 — users 문서 삭제 전에 처리하므로 isUser() 통과
   // [R8-P3B.3A.1] [SEC-88] isDeletingAccount 교차검증 추가 — 탈퇴 처리 중인 계정만 익명화 가능.
-  test('RR-UPDATE-05 탈퇴 익명화: 본인이 workerName만 변경 허용 (SEC-88)', async () => {
+  // [AUD-8] 탈퇴 익명화 갈래(SEC-88 근로자명) 삭제 — isDeletingAccount 는 본인이 쓸 수 있어 근거가 못 된다. 서버(Admin SDK) 전용.
+  test('RR-UPDATE-05 ❌ [AUD-8] 탈퇴 익명화: 본인의 workerName 직접 변경 차단 — 서버 전용', async () => {
     await seedDoc(env, 'review_requests', 'rr-anonymize', { ...rrBase });
     await seedUser(env, IDS.user, {
       role: 'USER', username: 'user1', name: '유저1',
       email: 'user@test.com', isBlacklisted: false, isDeletingAccount: true,
     });
     const db = getAuth(env, IDS.user);
-    await assertSucceeds(
+    await assertFails(
       updateDoc(doc(db, 'review_requests', 'rr-anonymize'), {
         workerName: '탈퇴한 회원',
       }),

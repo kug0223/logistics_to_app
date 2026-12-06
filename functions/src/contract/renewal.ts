@@ -202,7 +202,7 @@ async function srvNotifyRenewalResponse(
           businessId: a.businessId,
           screen: "fixedWorker",
         },
-        category: "business",
+        category: "admin", // [12-06 감사6 N-03] 받는 사람 = 사업장 관리자(앱 분류 값은 personal·admin·system 뿐)
         isRead: false,
         createdAt: admin.firestore.Timestamp.now(),
       })

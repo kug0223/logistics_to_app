@@ -96,22 +96,14 @@ async function srvCountOrphanMoneyObligations(
     //   같다(businessId equality + wageStatus equality). 그래서 신규 인덱스가
     //   필요 없다 — attendance(businessId, wageStatus, workDate) 복합
     //   인덱스의 prefix 로 서빙된다.
-    const [approved, calculated, confirmed, pendingPast] = await Promise.all([
+    const [approved, unpaidWages, pendingPast] = await Promise.all([
       db.collection("interim_settlement_requests")
         .where("businessId", "==", biz.id)
         .where("status", "==", "APPROVED")
         .count()
         .get(),
-      db.collection("attendance")
-        .where("businessId", "==", biz.id)
-        .where("wageStatus", "==", "calculated")
-        .count()
-        .get(),
-      db.collection("attendance")
-        .where("businessId", "==", biz.id)
-        .where("wageStatus", "==", "confirmed")
-        .count()
-        .get(),
+      // [H-M1] count() 는 노쇼·결근 0원(이체 불가)까지 세서 탈퇴를 영구히 막았다 → 지급 대상만 센다(공통 술어).
+      srvCountPayableUnpaidWages("businessId", biz.id),
       // [§8 Option A] 같은 복합 인덱스(businessId, wageStatus, workDate)의
       //   equality+range 로 서빙된다 — 신규 인덱스가 없다. 과거/오늘 분만
       //   읽고 실근무 판정은 메모리에서 canonical helper 로 한다.
@@ -123,8 +115,6 @@ async function srvCountOrphanMoneyObligations(
         .select("status", "checkIn", "wageStatus"), 500, 10000),
     ]);
     const pendingTransfer = approved.data().count;
-    const unpaidWages =
-      calculated.data().count + confirmed.data().count;
     let workedUncalculated = pendingPast.truncated ? 1 : 0;
     for (const att of pendingPast.docs) {
       if (srvActualWorkReasonOf(att.data())) workedUncalculated++;
@@ -169,6 +159,38 @@ async function srvCountOrphanMoneyObligations(
 }
 
 /**
+ * [H-M1 · 판정302 §3 · 12-05] **지급 대상인** 미확정(calculated)·미이체(confirmed) 급여 건수 — 탈퇴 판정 공통 술어.
+ *
+ *   노쇼·결근 0원(srvIsNonPayableZero)은 이체 writer 가 notPayable 로 거절하므로 transferred 가 될 수 없다.
+ *   그 건을 '미지급'으로 세면 탈퇴가 영구히 막힌다(관리자 preview·Final 이 count() 로 셌다).
+ *   근로자·관리자 · preview·Final 이 이 함수 하나를 쓴다. 끝까지 읽고, 넘치면 1 이상(막음).
+ *   정상 근무 0원(출근 기록 있음)은 지급 대상으로 남는다 — 판정은 status 기준.
+ *
+ * @param {"userId" | "businessId"} field 범위 필드
+ * @param {string} id 그 값
+ * @return {Promise<number>} 지급 대상 미지급 건수
+ */
+async function srvCountPayableUnpaidWages(field: "userId" | "businessId", id: string): Promise<number> {
+  if (typeof id !== "string" || id.length === 0) return 0;
+  const pages = await Promise.all(
+    (["calculated", "confirmed"] as const).map((ws) => srvQueryAllDocs(
+      db.collection("attendance")
+        .where(field, "==", id)
+        .where("wageStatus", "==", ws)
+        .select("status", "finalWage"), 500, 10000)));
+  let n = pages.some((p) => p.truncated) ? 1 : 0;
+  for (const snap of pages) {
+    for (const d of snap.docs) {
+      if (srvIsNonPayableZero(
+        d.get("status") as string | undefined,
+        d.get("finalWage") as number | undefined)) continue;
+      n++;
+    }
+  }
+  return n;
+}
+
+/**
  * [R7-P4.4E.11C.0C.0a.6.2 §10~§15] 근로자 본인 탈퇴로 **지급 불가가
  * 되어 버릴** 확정 임금 건수.
  *
@@ -197,22 +219,15 @@ async function srvCountWorkerUnpaidPayableWages(uid: string): Promise<number> {
   if (typeof uid !== "string" || uid.length === 0) return 0;
   // [server_297 · H3 같은 꼴] 예전 limit(500) 한 페이지 뒤 메모리 필터(0원 노쇼 제외) — 앞 500건이 모두 제외 대상이면
   //   뒤의 미지급 급여가 있어도 0 → 탈퇴 통과(받을 돈 영구 이체 불가)가 가능했다. 끝까지 읽고, 넘치면 1 이상(막음).
-  const pages = await Promise.all(
-    (["calculated", "confirmed", "pending"] as const).map((ws) => srvQueryAllDocs(
-      db.collection("attendance")
-        .where("userId", "==", uid)
-        .where("wageStatus", "==", ws)
-        .select("status", "finalWage", "wageStatus", "checkIn", "workDate"), 500, 10000)));
-  const [calc, conf, pend] = pages;
-  let n = pages.some((p) => p.truncated) ? 1 : 0;
-  for (const snap of [calc, conf]) {
-    for (const d of snap.docs) {
-      if (srvIsNonPayableZero(
-        d.get("status") as string | undefined,
-        d.get("finalWage") as number | undefined)) continue;
-      n++;
-    }
-  }
+  // [H-M1] 지급 대상 미확정·미이체 = 관리자 판정과 같은 공통 함수.
+  const [payable, pend] = await Promise.all([
+    srvCountPayableUnpaidWages("userId", uid),
+    srvQueryAllDocs(db.collection("attendance")
+      .where("userId", "==", uid)
+      .where("wageStatus", "==", "pending")
+      .select("status", "wageStatus", "checkIn", "workDate"), 500, 10000),
+  ]);
+  let n = payable + (pend.truncated ? 1 : 0);
   // [BUSINESS-ARCHIVE] **일했지만 아직 계산 전**인 건도 센다. 이 건을 남기고 탈퇴하면
   //   관리자가 나중에 계산·확정할 때 계좌가 사라져 wageAccountReviewRequired 로 막히고
   //   되살릴 수 없다(위 설명과 같은 이유). 실근무 판정은 canonical helper,
@@ -305,6 +320,7 @@ async function srvCountStaleOwnerBusinesses(
 export {
   srvCountOrphanMoneyObligations,
   srvCountWorkerUnpaidPayableWages,
+  srvCountPayableUnpaidWages,
   SrvStaleOwnerBusinesses,
   srvCountStaleOwnerBusinesses,
 };

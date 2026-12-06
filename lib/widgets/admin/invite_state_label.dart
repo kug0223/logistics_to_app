@@ -68,3 +68,16 @@ import '../../presentation/presentation.dart' show StatusPresentations;
       return (app.status, AppColors.grey600);
   }
 }
+
+/// [#4 / Q29 · 판정302 §3 · 12-05] 보낸 초대 관리(공고 카드 ⋮) 행의 서류 한 줄 — 예전엔 이름·만료만 보였다.
+///   수락 서버 guard 는 서류 확인을 요구하는데(동의 → 관리자 확인 → 근로자 수락) 보낸 초대에서는 그 단계가 안 보였다.
+///   판정은 명단 배지·[InviteRosterRow] 의 hasReviewPurposeConsent 와 같은 [ApplicationModel.reviewPurposeConsentOf] — 새 조회 0.
+///   서버 JSON 행을 그대로 본다(모델 변환 실패로 줄이 사라지지 않게). INVITED 가 아니면 null.
+String? sentInviteDocumentLine(Map<String, dynamic> row) {
+  if (row['status'] != 'INVITED') return null;
+  final consent = ApplicationModel.reviewPurposeConsentOf(
+      row['documentAccessConsentGiven'] == true, row['documentAccessConsentVersion']?.toString());
+  return consent
+      ? '서류 열람 동의함 · 서류 확인이 끝나야 근로자가 수락할 수 있어요'
+      : '서류 열람 동의 전 · 근로자가 동의하면 서류를 확인할 수 있어요';
+}

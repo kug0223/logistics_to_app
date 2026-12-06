@@ -13,7 +13,7 @@ import {
 import {BIZ_DOC_REVIEW_COL, srvBizReviewId} from "../common/documents";
 import {serializeFirestoreData} from "../common/errors";
 import {db} from "../common/firebase";
-import {CONTRACT_SEAT_STATUSES} from "../common/statuses";
+import {CONTRACT_SEAT_STATUSES, ALL_APPLICATION_STATUSES, RESIGN_REQUEST_STATUSES} from "../common/statuses";
 
 // ─── 1. callableGetApplicationsByBiz ────────────────────────────────────────
 export const callableGetApplicationsByBiz = onCall(
@@ -55,9 +55,9 @@ async function srvHandleGetApplicationsByBiz(request: CallableRequest<any>) {
       throw new HttpsError("invalid-argument", "businessId가 필요합니다.");
     }
     // [APP-WHITELIST] status/type/resignStatus 허용 목록 — 임의 값 Firestore 쿼리 조작 차단
-    const VALID_APP_STATUSES = new Set(["PENDING", "CONTRACT_PENDING", "CONFIRMED", "REJECTED", "CANCELED", "AUTO_CANCELED", "INVITED", "EXPIRED"]); // [BUG-08 수정] 초대 상태 추가
+    const VALID_APP_STATUSES = new Set(ALL_APPLICATION_STATUSES); // [BUG-08 수정] 초대 상태 추가
     const VALID_APP_TYPES = new Set(["long_term", "short", "contract", "flex"]);
-    const VALID_RESIGN_STATUSES = new Set(["PENDING", "APPROVED", "REJECTED", "AUTO_APPROVED"]);
+    const VALID_RESIGN_STATUSES = new Set(RESIGN_REQUEST_STATUSES);
     if (status !== undefined && !VALID_APP_STATUSES.has(status)) {
       throw new HttpsError("invalid-argument", `허용되지 않는 status 값입니다: ${status}`);
     }

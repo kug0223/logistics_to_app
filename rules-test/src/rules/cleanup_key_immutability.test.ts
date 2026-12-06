@@ -331,10 +331,12 @@ describe('APP-KEY: applications.uid 불변', () => {
       doc(asSuper(), 'applications', 'ck-application'), { uid: OTHER }));
   });
 
-  test('APP-KEY-02 SUPER_ADMIN 의 non-key update 는 유지', async () => {
+  // [APP-TRANSITION-ISOLATED] 관리자·SUPER_ADMIN 직접 쓰기는 허용 3필드(isStarred · renewalDecision ·
+  //   terminationCompletionNotifiedAt) 또는 확정 되돌리기뿐 — adminMemo 는 목록 밖이라 허용 필드로 시험한다.
+  test('APP-KEY-02 SUPER_ADMIN 의 non-key update(허용 필드 isStarred)는 유지 [APP-TRANSITION-ISOLATED]', async () => {
     await assertSucceeds(updateDoc(
       doc(asSuper(), 'applications', 'ck-application'),
-      { adminMemo: '검토' }));
+      { isStarred: true }));
   });
 });
 

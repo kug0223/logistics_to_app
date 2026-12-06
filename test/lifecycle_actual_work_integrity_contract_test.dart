@@ -73,7 +73,7 @@ void main() {
       expect(cf, contains(
           'const WAGE_SETTLEMENT_STARTED_STATUSES = ["calculated", "confirmed", "transferred"];'));
       expect(cf, contains(
-          'const ATTENDANCE_NON_WORK_STATUSES = ["absent", "NO_SHOW"];'));
+          'const ATTENDANCE_NON_WORK_STATUSES = ["absent", "NO_SHOW", "NO_SHOW_REVIEW"];'));
     });
   });
 

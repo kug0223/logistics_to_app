@@ -228,7 +228,8 @@ void main() {
       expect(body.contains('ToastHelper'), isFalse, reason: '결과판은 안내를 띄우지 않는다(이중 토스트 0)');
       expect(body, contains('if (uid.isEmpty) return const ConfirmCancelResult.unknown();'));
       expect(RegExp(r'return ConfirmCancelResult\.fromError\(e\);').allMatches(body).length, 3);
-      expect(body, contains('return const ConfirmCancelResult.succeeded();'));
+      // [12-06 감사9 A9-02] 성공 결과에 서버 노쇼 판정을 싣는다(토스트 0 계약은 그대로).
+      expect(body, contains("return ConfirmCancelResult.succeeded(noShowApplied: cfData['shouldApplyNoShowPenalty'] as bool?);"));
     });
     test('1 관리자 화면 4곳 — 결과판만 쓰고 실패 안내는 결과의 사유', () {
       for (final p in _admin) {

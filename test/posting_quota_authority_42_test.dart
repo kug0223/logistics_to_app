@@ -175,7 +175,7 @@ void main() {
     test('PQ-5b 등록 화면: permission-denied 를 일반 실패와 나눈다', () {
       final create = _codeOf(_src(_createPath));
       final p = create.indexOf('e.code == ApiCode.permissionDenied');
-      final g = create.indexOf("ToastHelper.showError('공고 등록에 실패했습니다');",
+      final g = create.indexOf("fallback: '공고 등록에 실패했습니다'", // [12-06 감사3] 일반 실패도 공용 안내(fallback)
           create.indexOf('debugPrint(\'❌ TO 생성 실패: \$e\');'));
       expect(p, greaterThan(0));
       expect(p, lessThan(g), reason: '권한 분기가 일반 실패보다 먼저 판정된다');

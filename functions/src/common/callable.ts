@@ -173,9 +173,11 @@ function srvAssertNoRestrictionForNewCommitment(
   const ru = userData?.["restrictedUntil"];
   const untilMs = ru && typeof ru.toMillis === "function" ? ru.toMillis() as number : null;
   if (untilMs == null || untilMs <= Date.now()) return;
+  // [12-06 감사7 F7-09] restrictedUntil 은 노쇼 자동 제재만이 아니라 관리자 수동 제한(restrictionSource)도 쓴다 —
+  //   출처를 단정하지 않는 '이용 제한'으로 말한다.
   throw new HttpsError("failed-precondition", actor === "admin" ?
-    "노쇼 제재 중인 근로자에게는 새 근무를 확정할 수 없습니다. 제한이 끝난 뒤 다시 시도해 주세요." :
-    "노쇼 제재 기간에는 새 근무를 받을 수 없습니다. 제한이 끝난 뒤 다시 시도해 주세요.",
+    "이용 제한 중인 근로자에게는 새 근무를 확정할 수 없습니다. 제한이 끝난 뒤 다시 시도해 주세요." :
+    "이용 제한 기간에는 새 근무를 받을 수 없습니다. 제한이 끝난 뒤 다시 시도해 주세요.",
     {code: "WORKER_RESTRICTED", restrictedUntilMs: untilMs});
 }
 

@@ -1,3 +1,4 @@
+import '../../utils/server_reject_codes.dart' show actionErrorMessage;
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -7,7 +8,6 @@ import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
-import 'package:cloud_functions/cloud_functions.dart';
 
 import '../../models/core/contract_template_model.dart';
 import '../../models/core/to_model.dart';
@@ -558,10 +558,12 @@ class _ContractSignScreenState extends State<ContractSignScreen> {
       if (mounted) {
         // [ARCHIVE-CLOSED-TO-PREFLIGHT] 서버 거절(운영 종료 사업장의 계약 등)은 서버 문구를
         //   그대로 보인다. toString() 은 "[firebase_functions/failed-precondition] …" 접두어가 붙는다.
-        final msg = e is FirebaseFunctionsException
-            ? (e.message ?? '')
-            : e.toString().replaceFirst('Exception: ', '');
-        ToastHelper.showError(msg.isNotEmpty ? msg : '서명 저장에 실패했습니다');
+        // [12-06] 공통 거르기 — 계약 상태 이름('void')·영문 필드 문구는 기본 안내로.
+        //   결과 불명확(SignatureOutcomeUnknown)은 앱이 만든 확인 안내를 그대로 보인다(재시도 대신 목록 확인).
+        final msg = e is SignatureOutcomeUnknown
+            ? (e.message ?? '서명 저장 결과를 확인하지 못했습니다.')
+            : actionErrorMessage(e, fallback: '서명 저장에 실패했습니다 · 계약서 상태를 확인해 주세요');
+        ToastHelper.showError(msg);
       }
     } finally {
       if (mounted) setState(() => _isSigning = false);

@@ -45,7 +45,8 @@ abstract final class ApiErrorCopy {
 
   /// 토스트 한 줄(쓰기 실패 등) — [action] = 하려던 일('저장' · '확정').
   static String toast(ApiError e, {required String action}) => switch (e.kind) {
-        ApiErrorKind.denied => '$action 권한이 없어요',
+        // [12-06 Codex R4] 서버가 이유를 적어 거절하면(퇴직 후 · 휴무일 등 — 사용자용 한국어 문장만 통과) 그 안내를 쓴다.
+        ApiErrorKind.denied => e.serverMessage ?? '$action 권한이 없어요',
         ApiErrorKind.notFound => '대상을 찾을 수 없어 $action하지 못했어요 · 목록을 새로 고쳐 주세요',
         ApiErrorKind.transient when e.isOffline => '인터넷 연결을 확인해 주세요',
         _ when e.outcomeUnknown => '$action 결과를 확인하지 못했어요 · 목록에서 상태를 확인해 주세요',

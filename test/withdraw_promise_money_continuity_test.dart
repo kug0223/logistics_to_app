@@ -253,7 +253,7 @@ void main() {
       expect(_flat(reason), contains(
           'if (ATTENDANCE_NON_WORK_STATUSES.includes(st)) return null;'));
       expect(code, contains(
-          'const ATTENDANCE_NON_WORK_STATUSES = ["absent", "NO_SHOW"];'));
+          'const ATTENDANCE_NON_WORK_STATUSES = ["absent", "NO_SHOW", "NO_SHOW_REVIEW"];'));
       expect(_flat(reason), contains(r'if (attData["checkIn"] != null) return "CHECKED_IN";'));
     });
 
@@ -355,16 +355,22 @@ void main() {
     test('WPM-D-04 이미 보낸 돈은 blocker 가 아니다 (P4)', () {
       // [BUSINESS-ARCHIVE] "pending" 은 **일했지만 계산 전**(실근무 + 오늘까지)만 센다 —
       //   남기고 탈퇴하면 계좌가 사라져 지급할 수 없게 된다. 보낸 돈(transferred)은 여전히 아니다.
-      expect(_flat(workerWage), contains(
-          '(["calculated", "confirmed", "pending"] as const).map((ws) =>'));
+      // [M-1 · 12-05] calculated|confirmed = 지급 대상 공통 함수 · pending(실근무·오늘까지)은 여기서 따로.
+      final pay = _helper(raw, 'srvCountPayableUnpaidWages');
+      expect(_flat(workerWage), contains('srvCountPayableUnpaidWages("userId", uid)'));
+      expect(_flat(pay), contains('(["calculated", "confirmed"] as const).map((ws) =>'));
+      expect(_flat(workerWage), contains('.where("wageStatus", "==", "pending")'));
       expect(workerWage, isNot(contains('"transferred"')));
+      expect(pay, isNot(contains('"transferred"')));
       expect(workerWage, contains('if (srvActualWorkReasonOf(d.data())) n++;'));
     });
 
     test('WPM-D-05 보낼 돈이 0원인 건으로 막지 않는다 (P8)', () {
       // 노쇼·결근은 finalWage 0 으로 confirmed 가 된다. 해소할 방법이
       // 없는 blocker 를 만들지 않는다.
-      expect(_flat(workerWage), contains('if (srvIsNonPayableZero('));
+      // [M-1 · 12-05] 판정은 근로자·관리자 공통 함수 안에 있다.
+      expect(_flat(workerWage), contains('srvCountPayableUnpaidWages("userId", uid)'));
+      expect(_flat(_helper(raw, 'srvCountPayableUnpaidWages')), contains('if (srvIsNonPayableZero('));
       final nonPayable = _helper(raw, 'srvIsNonPayableZero');
       expect(_flat(nonPayable), contains(
           'return (status === "NO_SHOW" || status === "absent") && '
@@ -408,13 +414,14 @@ void main() {
     });
 
     test('WPM-PAR-03 클라이언트가 두 신규 code 를 설명한다', () {
-      final s = _src('lib/screens/common/settings_screen.dart');
+      // [12-06 감사7 F7-10·11] 문구표 = withdraw_preview 한 벌(경고 = withdrawWarningLabel · 차단 = withdrawBlockLabel).
+      final s = _src('lib/utils/withdraw_preview.dart');
       expect(s, contains("'WORKED_WAGE_UNCALCULATED' =>"));
       expect(s, contains('급여 계산 전 완료 근무 \$n건'));
       expect(s, contains("'PENDING_WAGES' =>"));
       expect(s, contains('받지 못한 급여 \$n건'));
       // 승격됐으므로 warning 라벨에는 더 이상 없다.
-      final warnSeg = _between(s, 'String warnLabel(', 'String? blockNavKey(');
+      final warnSeg = _between(s, 'String withdrawWarningLabel(', 'String withdrawBlockLabel(');
       expect(warnSeg, isNot(contains('PENDING_WAGES')));
       // 문구를 섞지 않는다 — 정산 개시 건과 계산 전 건은 할 일이 다르다.
       expect(s, contains("'UNPAID_WAGES' => '미확정/미이체 급여 \$n건'"));

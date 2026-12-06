@@ -23,6 +23,7 @@ import {
 import type {NsLedgerEntry, RestrictionParts} from "../common/noshow";
 import {kstYmdStartMs, srvKstDateNum, srvNoShowDayKey} from "../common/kst";
 import {KST_WEEKDAY_KO} from "../kst_core";
+import {ATTENDANCE_STATUS_NO_SHOW_REVIEW, srvLoadNoShowEmployerCause} from "./noshow_cause";
 import {requireAuth, requireSuperAdmin} from "../common/guard";
 
 // ── callableResetPenalty ──────────────────────────────────
@@ -387,7 +388,7 @@ export const callableReleaseManualRestriction = onCall(
 //   cancel·apply 소유 벌점은 어떤 경우에도 건드리지 않는다. 바뀔 것이 없으면 아무것도 쓰지 않는다(자기 재발화 정지).
 //   감사: 보관 문서(원본·사유·원인·세대·이력) = 원본 보존, 원장 엔트리·소유 = 판정 결과, attendance_reconcile_log = 결정 행위.
 const SRV_NS_EXEMPT_REASONS = ["LEAVE", "AFTER_RESIGN"];
-const SRV_NS_EXEMPTABLE_STATUSES = ["NO_SHOW", "absent", "scheduled"];
+const SRV_NS_EXEMPTABLE_STATUSES = ["NO_SHOW", "absent", "scheduled", "NO_SHOW_REVIEW"]; // [P2-귀책] 휴무가 된 날은 확인 필요도 보관
 const SRV_NS_WORKED_STATUSES = ["present", "late", "early_leave"];
 const SRV_NS_PAGE = 300;
 const SRV_NS_MAX_EVENT_AGE_MS = 24 * 60 * 60 * 1000;
@@ -464,6 +465,19 @@ async function srvReconcileLongTermNoShowDay(
   const ids = new Set<string>([detId, ...(opts.extraAttIds ?? []), ...attQ.docs.map((d) => d.id), ...exQ.docs.map((d) => d.id)]);
   const idList = [...ids].sort();
   const logRef = db.collection("attendance_reconcile_log").doc();
+  // [P2-귀책 · 판정302 §2-2] 지난 근무일을 새로 만들거나 복원할 때도 사업주 원인이면 NO_SHOW 대신 확인 필요.
+  //   판정 재료를 못 읽으면(UNKNOWN) 만들기·복원 단계에서 멈춘다(throw → 스캔 재시도·보류 목록).
+  //   읽기 비용: 그 날 근태가 이미 있으면(만들기·복원 불가) 읽지 않는다 — 거래 안에서 달라졌으면 UNKNOWN 으로 멈추고 재시도.
+  const dayCause = attQ.empty && (opts.extraAttIds ?? []).length === 0 ?
+    await srvLoadNoShowEmployerCause(applicationId, pre.data()!, "long_term", srvNsDayParts(dayKey).num) : "UNKNOWN" as const;
+  const reviewOf = (doc: FirebaseFirestore.DocumentData): FirebaseFirestore.DocumentData => {
+    if (dayCause === null) return doc;
+    if (dayCause === "UNKNOWN") throw new Error("NS_CAUSE_UNKNOWN");
+    const r: FirebaseFirestore.DocumentData = {...doc, status: ATTENDANCE_STATUS_NO_SHOW_REVIEW, noShowReviewCause: dayCause,
+      noShowReviewAt: admin.firestore.FieldValue.serverTimestamp()};
+    delete r["finalWage"]; delete r["wageStatus"]; delete r["autoNoShowAt"];
+    return r;
+  };
 
   await db.runTransaction(async (tx) => {
     const [appSnap, userSnap, ...rest] = await Promise.all([
@@ -523,20 +537,20 @@ async function srvReconcileLongTermNoShowDay(
         const doc: FirebaseFirestore.DocumentData = {...orig, status: "NO_SHOW", finalWage: 0, wageStatus: "confirmed",
           restoredFromExemptionAt: admin.firestore.FieldValue.serverTimestamp(), updatedAt: admin.firestore.FieldValue.serverTimestamp()};
         delete doc["noShowPenaltyHold"]; delete doc["noShowPenaltyTimestamp"];
-        created.set(id, doc);
+        created.set(id, reviewOf(doc));
         tx.update(db.collection("attendance_exemptions").doc(id), {restoredAt: admin.firestore.FieldValue.serverTimestamp(), restoreCause: opts.cause});
         actions.push(`RESTORE:${id}`);
       }
       if (created.size === 0 && exs.size === 0 && opts.allowCreate) {
         // 보관 기록도 근태도 없는 지난 근무일(미리 승인된 휴무가 지난 뒤 취소) — 스케줄러와 같은 모양으로 생성
-        created.set(detId, {
+        created.set(detId, reviewOf({
           applicationId, userId: uid, businessId: app["businessId"] ?? null, businessName: app["businessName"] ?? "",
           workDate: admin.firestore.Timestamp.fromMillis(day.startMs), yearMonth: `${dayKey.slice(0, 4)}-${dayKey.slice(4, 6)}`,
           workType: app["selectedWorkType"] ?? "", status: "NO_SHOW", finalWage: 0, wageStatus: "confirmed",
           isModified: false, modifyRequested: false, autoNoShowAt: admin.firestore.FieldValue.serverTimestamp(),
           createdByReconcile: opts.cause, createdAt: admin.firestore.FieldValue.serverTimestamp(),
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-        });
+        }));
         actions.push(`CREATE:${detId}`);
       }
     }

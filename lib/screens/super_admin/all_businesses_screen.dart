@@ -1,3 +1,4 @@
+import '../../utils/server_reject_codes.dart' show actionOutcomeUnknown, adminActionErrorMessage, adminActionFailureMessage;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -39,7 +40,9 @@ class _AllBusinessesScreenState extends State<AllBusinessesScreen>
   static final _api = AlfitApi.instance.business;
   static const _opts30 = ApiCallOptions(timeout: Duration(seconds: 30));
   static const _opts15 = ApiCallOptions(timeout: Duration(seconds: 15));
-  Future<Map<String, dynamic>> _manage(Map<String, dynamic> data) => _api.manageBusiness(data, _opts15);
+  // [12-06 감사10 A10-03] 서버 한도(60초)보다 먼저 포기하면 '실패'로 보이는데 서버는 계속 처리한다 — 앱 한도 = 서버 한도.
+  static const _opts60 = ApiCallOptions(timeout: Duration(seconds: 60));
+  Future<Map<String, dynamic>> _manage(Map<String, dynamic> data) => _api.manageBusiness(data, _opts60);
   // 사업자등록증 Signed URL — license/ 경로는 Storage rules allow get: if false
   //   → CachedNetworkImage 직접 로드 불가. CF가 1시간 Signed URL 발급.
 
@@ -196,15 +199,19 @@ class _AllBusinessesScreenState extends State<AllBusinessesScreen>
           ? '이미 비활성화된 사업장입니다'
           : '사업장을 비활성화했습니다. 공고·근무 정리는 서버에서 이어서 진행됩니다');
       await _loadAllBusinesses();
-    } on FirebaseFunctionsException catch (e) {
-      if (mounted) ToastHelper.showError('처리 실패: ${e.message}');
     } catch (e) {
-      // [SA-AUDIT.49] 응답을 못 받았어도 서버는 반영했을 수 있다 — 예외 원문 대신 확인을 권하고 목록을 다시 읽는다.
-      if (mounted) ToastHelper.showError('처리 결과를 확인하지 못했습니다. 목록에서 현재 상태를 확인해 주세요.');
-      if (mounted) unawaited(_loadAllBusinesses());
+      _showManageFailure(e);
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
+  }
+
+  /// [12-06 감사10 A10-03] 비활성·재활성·승인 실패 한 벌 — 결과 모름(시간 초과 포함)은 '실패'로 단정하지 않고 목록을 다시 읽는다.
+  ///   [SA-AUDIT.49] 응답을 못 받았어도 서버는 반영했을 수 있다. 승인 거절(등록증 없음·검토 뒤 변경)도 현재 값으로 다시 보게 다시 읽는다.
+  void _showManageFailure(Object e, {String fallback = '처리하지 못했어요 · 잠시 뒤 다시 시도해 주세요', bool reloadOnReject = false}) {
+    if (!mounted) return;
+    ToastHelper.showError(TextLayout.keepWords(adminActionFailureMessage(e, fallback: fallback)));
+    if (reloadOnReject || actionOutcomeUnknown(e)) unawaited(_loadAllBusinesses());
   }
 
   // [I9 · impl_16] 확인·선택 창(첫 await) **전에** 같은 화면의 같은 잠금 묶음을 잠근다 — 창이 뜨기 전 연타의
@@ -256,15 +263,9 @@ class _AllBusinessesScreenState extends State<AllBusinessesScreen>
       if (!mounted) return;
       ToastHelper.showSuccess(res['alreadyApproved'] == true ? '이미 승인된 사업장입니다' : '사업장이 승인되었습니다');
       await _loadAllBusinesses();
-    } on FirebaseFunctionsException catch (e) {
-      if (!mounted) return;
-      // 서버 문장(등록증 없음·검토 후 변경·운영 중지)을 그대로 보이고, 목록을 다시 읽어 현재 값으로 다시 검토하게 한다.
-      ToastHelper.showError(TextLayout.keepWords(e.message ?? '승인하지 못했습니다.'));
-      unawaited(_loadAllBusinesses());
     } catch (e) {
-      // [SA-AUDIT.49] 응답을 못 받았어도 서버는 반영했을 수 있다 — 예외 원문 대신 확인을 권하고 목록을 다시 읽는다.
-      if (mounted) ToastHelper.showError('처리 결과를 확인하지 못했습니다. 목록에서 현재 상태를 확인해 주세요.');
-      if (mounted) unawaited(_loadAllBusinesses());
+      // 서버 문장(등록증 없음·검토 후 변경·운영 중지)을 그대로 보이고, 목록을 다시 읽어 현재 값으로 다시 검토하게 한다.
+      _showManageFailure(e, fallback: '승인하지 못했습니다.', reloadOnReject: true);
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
@@ -294,14 +295,15 @@ class _AllBusinessesScreenState extends State<AllBusinessesScreen>
         'businessId': item.business.id,
       });
       if (!mounted) return;
-      ToastHelper.showSuccess(res['alreadyActive'] == true ? '이미 활성 상태인 사업장입니다' : '사업장이 재활성화되었습니다');
+      // [12-06 감사10 A10-04] 승인 전에 비활성된 사업장은 재활성 = 승인 대기로 복귀(서버) — 승인된 것처럼 말하지 않는다.
+      ToastHelper.showSuccess(res['alreadyActive'] == true
+          ? '이미 활성 상태인 사업장입니다'
+          : res['returnedToPending'] == true
+              ? '재활성화했습니다 · 승인 전에 비활성화된 사업장이라 승인 대기로 돌아갔습니다'
+              : '사업장이 재활성화되었습니다');
       await _loadAllBusinesses();
-    } on FirebaseFunctionsException catch (e) {
-      if (mounted) ToastHelper.showError('처리 실패: ${e.message}');
     } catch (e) {
-      // [SA-AUDIT.49] 응답을 못 받았어도 서버는 반영했을 수 있다 — 예외 원문 대신 확인을 권하고 목록을 다시 읽는다.
-      if (mounted) ToastHelper.showError('처리 결과를 확인하지 못했습니다. 목록에서 현재 상태를 확인해 주세요.');
-      if (mounted) unawaited(_loadAllBusinesses());
+      _showManageFailure(e);
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
@@ -686,7 +688,7 @@ class _AllBusinessesScreenState extends State<AllBusinessesScreen>
     } on FirebaseFunctionsException catch (e) {
       errorMsg = ApiError.from(e).isNotFound
           ? '사업자등록증이 등록되지 않은 사업장입니다'
-          : '이미지를 불러오는데 실패했습니다: ${e.message}';
+          : adminActionErrorMessage(e, fallback: '이미지를 불러오지 못했어요 · 잠시 뒤 다시 시도해 주세요'); // [12-06 감사10 A10-09]
     } catch (e) {
       errorMsg = '이미지를 불러오는데 실패했습니다';
     } finally {

@@ -201,8 +201,16 @@ class _NotificationCardState extends State<NotificationCard>
         return Icons.swap_horiz;
       case NotificationType.documentReuploadRequested:
         return Icons.upload_file;
+      case NotificationType.documentReviewed:
+        return Icons.fact_check_outlined;
+      case NotificationType.signupAttemptExistingAccount:
+        return Icons.security_outlined;
       case NotificationType.workReassignmentAccepted:  return Icons.how_to_reg;
       case NotificationType.workReassignmentDeclined:  return Icons.person_remove;
+      case NotificationType.confirmedReassignmentAccepted:   return Icons.how_to_reg;
+      case NotificationType.confirmedReassignmentDeclined:   return Icons.person_remove;
+      case NotificationType.confirmedReassignmentSuperseded: return Icons.person_remove;
+      case NotificationType.confirmedReassignmentCanceled:   return Icons.event_available;
       case NotificationType.reconfirmRequest:          return Icons.check_circle_outline;
       case NotificationType.reconfirmAdminWarning:
       case NotificationType.reconfirmDeclined:         return Icons.warning_amber;
@@ -236,6 +244,7 @@ class _NotificationCardState extends State<NotificationCard>
       case NotificationType.contractSigned:
       case NotificationType.toInviteAccepted:
       case NotificationType.workReassignmentAccepted:
+      case NotificationType.confirmedReassignmentAccepted:
       case NotificationType.renewalAccepted:
         return AppColors.success;
 
@@ -286,6 +295,9 @@ class _NotificationCardState extends State<NotificationCard>
       case NotificationType.toInviteDeclined:
       case NotificationType.toInviteCanceled:
       case NotificationType.workReassignmentDeclined:
+      case NotificationType.confirmedReassignmentDeclined:
+      case NotificationType.confirmedReassignmentSuperseded:
+      case NotificationType.confirmedReassignmentCanceled:
         return AppColors.grey500;
 
       // ── 액션·요청·변경·정보 → primary blue ────────────────────────────
@@ -305,6 +317,8 @@ class _NotificationCardState extends State<NotificationCard>
       // [R5-F.1] 같은 성격 — 근로자가 응답해야 끝난다.
       case NotificationType.confirmedReassignmentProposed:
       case NotificationType.documentReuploadRequested:
+      case NotificationType.documentReviewed:
+      case NotificationType.signupAttemptExistingAccount:
       case NotificationType.reconfirmRequest:
       case NotificationType.toMatch:  // [Phase 8.1C] 일자리 발견 — 긍정적 정보 알림 → primary blue
       case NotificationType.systemNotice:
@@ -333,6 +347,8 @@ class _NotificationCardState extends State<NotificationCard>
         return '제안 확인';
       case NotificationType.documentReuploadRequested:
         return '서류 등록';
+      case NotificationType.documentReviewed:
+        return '서류 보기';
       default:
         return '확인하기';
     }

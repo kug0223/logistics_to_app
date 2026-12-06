@@ -110,6 +110,8 @@ void main() {
   final preview = _fn(raw, 'callableGetWithdrawBlockers');
   final helper = _helper(raw, 'srvCountOrphanMoneyObligations');
   final assertFn = _helper(raw, 'srvAssertAccountDeletionAllowed');
+  // [M-1 · 12-05] 급여 술어 = 지급 대상 미지급 공통 함수(preview·Final·근로자 한 벌 · 0원 노쇼·결근 제외).
+  final pay = _helper(raw, 'srvCountPayableUnpaidWages');
   // [ARCHIVE-CASCADE-PAGINATION] 비활성화 본문은 srvRunBusinessArchiveCascade(+대기 마감 helper)로 옮겨졌다.
   final deact = _fn(raw, 'onBusinessDeactivated') +
       _helper(raw, 'srvRunBusinessArchiveCascade') +
@@ -119,14 +121,13 @@ void main() {
     test('WBP-INV-01 UNPAID_WAGES = wageStatus calculated|confirmed', () {
       // 이 두 상태만이다. transferred 는 끝난 돈이고 pending 은 아직
       // 정산이 개시되지 않은 상태다 — 둘 다 세지 않는다.
-      expect(_flat(preview), contains(
-          '(["calculated", "confirmed"] as const).flatMap((ws) =>'));
-      expect(_flat(preview), contains('.where("wageStatus", "==", ws)'));
+      expect(_flat(preview), contains('srvCountPayableUnpaidWages("businessId", b)'));
+      expect(_flat(pay), contains('(["calculated", "confirmed"] as const).map((ws) =>'));
+      expect(_flat(pay), contains('.where("wageStatus", "==", ws)'));
+      expect(pay, contains('srvIsNonPayableZero('));
       expect(preview, contains('hardBlocks.push({type: "UNPAID_WAGES"'));
-      final seg = _between(preview,
-          '(["calculated", "confirmed"] as const)', 'allCounts.reduce');
-      expect(seg, isNot(contains('transferred')));
-      expect(seg, isNot(contains('"pending"')));
+      expect(pay, isNot(contains('transferred')));
+      expect(pay, isNot(contains('"pending"')));
     });
 
     test('WBP-INV-02 INTERIM_PENDING = PENDING 만', () {
@@ -214,12 +215,12 @@ void main() {
     });
 
     test('WBP-GAP-03 preview 와 **같은 술어**를 센다', () {
-      expect(_flat(helper), contains('.where("wageStatus", "==", "calculated")'));
-      expect(_flat(helper), contains('.where("wageStatus", "==", "confirmed")'));
-      expect(_flat(helper), contains(
-          'const unpaidWages = calculated.data().count + confirmed.data().count;'));
+      // [M-1 · 12-05] preview 와 같은 공통 함수 — 술어가 갈라질 수 없다.
+      expect(_flat(helper), contains('srvCountPayableUnpaidWages("businessId", biz.id)'));
       // 끝난 돈은 세지 않는다 — 영구 해소 불가 blocker 방지.
       expect(helper, isNot(contains('"transferred"')));
+      expect(pay, isNot(contains('"transferred"')));
+      expect(pay, isNot(contains('"pending"')));
       // [R7-P4.4E.11C.0C.0a.6.2] `pending` 은 **별도 counter** 로 들어왔다.
       //   UNPAID_WAGES 집계에는 섞이지 않는다 — 할 일이 다르다.
       expect(_flat(helper), isNot(contains(
@@ -228,8 +229,10 @@ void main() {
     });
 
     test('WBP-GAP-04 사업장 scope 를 섞지 않는다', () {
-      // 정산 1 + 급여 2 + 미계산 1 = 4 개 쿼리 모두 biz.id equality 다.
-      expect(_count(helper, '.where("businessId", "==", biz.id)'), 4);
+      // 정산 1 + 미계산 1 = 직접 2 · 급여는 공통 함수에 biz.id 를 넘긴다(그 안은 field == id equality).
+      expect(_count(helper, '.where("businessId", "==", biz.id)'), 2);
+      expect(_flat(helper), contains('srvCountPayableUnpaidWages("businessId", biz.id)'));
+      expect(_flat(pay), contains('.where(field, "==", id)'));
       expect(helper, isNot(contains('array-contains-any')));
       expect(helper, isNot(contains('collectionGroup')));
     });
@@ -419,8 +422,10 @@ void main() {
     test('WBP-ERR-03 preview 도 오류를 0건으로 바꾸지 않는다', () {
       // 급여 집계 블록에 catch 가 없다.
       final seg = _between(preview,
-          '(["calculated", "confirmed"] as const)', 'allCounts.reduce');
+          'srvCountPayableUnpaidWages("businessId", b)', 'counts.reduce');
       expect(seg, isNot(contains('catch')));
+      expect(pay, isNot(contains('catch')));
+      expect(pay, isNot(contains('queryFailed')));
       // 그리고 클라이언트는 preview 실패 시 삭제 버튼을 비활성화한다.
       final settings = _src('lib/screens/common/settings_screen.dart');
       expect(_flat(settings), contains(
@@ -452,9 +457,9 @@ void main() {
     });
 
     test('WBP-SET-03 서버가 막는 code 는 클라이언트가 설명할 수 있다', () {
-      final s = _src('lib/screens/common/settings_screen.dart');
-      expect(s, contains("'UNPAID_WAGES' => '미확정/미이체 급여 \$n건'"));
-      expect(s, contains("'UNPAID_WAGES' => 'payroll_unpaid'"));
+      // [12-06 감사7 F7-10·11] 문구표 = withdraw_preview 한 벌 · 이동 경로(blockNavKey)는 설정 화면 그대로.
+      expect(_src('lib/utils/withdraw_preview.dart'), contains("'UNPAID_WAGES' => '미확정/미이체 급여 \$n건'"));
+      expect(_src('lib/screens/common/settings_screen.dart'), contains("'UNPAID_WAGES' => 'payroll_unpaid'"));
     });
   });
 }

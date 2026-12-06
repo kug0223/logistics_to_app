@@ -51,6 +51,7 @@ class _UserRootScreenState extends State<UserRootScreen> {
   @override
   void initState() {
     super.initState();
+    UserTabScope.registerRoot(switchToTab); // [U1 · 12-05] 셸 밖 화면의 탭 전환
     // [Phase 9D] cold-start pending payload 소비
     // role root가 실제 마운트된 후 1회 실행 — back stack이 올바르게 구성된 상태에서 navigate.
     PerfLog.mark('root.user.init');
@@ -64,6 +65,12 @@ class _UserRootScreenState extends State<UserRootScreen> {
         isActive: () => mounted && context.read<UserProvider>().currentUser?.uid == uid,
       ));
     });
+  }
+
+  @override
+  void dispose() {
+    UserTabScope.unregisterRoot(switchToTab);
+    super.dispose();
   }
 
   /// 홈에서 날짜 지정 후 일자리 탭으로 이동할 때 임시 보관하는 날짜.

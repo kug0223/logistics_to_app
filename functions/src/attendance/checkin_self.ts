@@ -567,7 +567,7 @@ const SRV_CONTRACT_GATE_MESSAGE: Record<string, string> = {
 type SrvContractConsent =
   {ok: true; reason: "CONTRACT_COMPLETED"; contractId: string; workerSignedAtMs: number | null} |
   {ok: false; reason: string; message: string};
-async function srvContractConsentState(
+export async function srvContractConsentState(
   reader: (q: admin.firestore.Query) => Promise<admin.firestore.QuerySnapshot>,
   applicationId: string, workerUid: string, businessId: string,
 ): Promise<SrvContractConsent> {
@@ -1089,8 +1089,13 @@ export const callableCheckOut = onCall(
         // [KST-FIX] workDateMs(KST 자정 UTC ms) + h:m ms = KST 계약 시각(UTC ms). 야간교대: end < start → +24h
         const [sh, sm] = effCheckoutStartTime.split(":").map(Number);
         const [eh, em] = effCheckoutEndTime.split(":").map(Number);
-        const cStartMs = workDateMs + (sh * 60 + sm) * 60000;
-        let cEndMs = workDateMs + (eh * 60 + em) * 60000;
+        // [12-06 같은 유형 점검] 근무일은 근태 문서(서버 기록)의 workDate — 앱이 보낸 workDateMs 를 믿지 않는다
+        //   (전날 값을 보내면 종료가 +하루로 잡혀 조퇴가 연장으로 계산될 수 있었다). 문서 값이 없을 때만 요청 값.
+        const attWd = data.workDate as admin.firestore.Timestamp | undefined;
+        const coDayMs = attWd && typeof attWd.toMillis === "function" ?
+          srvKstDayStartMs(attWd.toMillis()) : srvKstDayStartMs(workDateMs);
+        const cStartMs = coDayMs + (sh * 60 + sm) * 60000;
+        let cEndMs = coDayMs + (eh * 60 + em) * 60000;
         if (cEndMs < cStartMs) cEndMs += 24 * 60 * 60 * 1000;  // 야간교대 +1일
         const cEnd = new Date(cEndMs);
         // [HIGH-1-FIX] 서버 attendanceRules 사용 — 클라이언트 조작 차단

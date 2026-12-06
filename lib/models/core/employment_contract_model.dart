@@ -569,8 +569,9 @@ class EmploymentContractModel {
       pdfUrl: d['pdfUrl'],
       pdfStoragePath: d['pdfStoragePath'],
       pdfAvailable: d['pdfAvailable'] == true,
-      employerSignatureAvailable: d['employerSignatureAvailable'] == true,
-      workerSignatureAvailable: d['workerSignatureAvailable'] == true,
+      // [12-06 감사2 P1] 직접 읽기(getById)는 CF boolean 이 없다 — 저장 경로가 있으면 서명이 있다(서버 sigAvailable 과 같은 기준).
+      employerSignatureAvailable: d['employerSignatureAvailable'] == true || _nonEmptyStr(d['employerSignatureStoragePath']),
+      workerSignatureAvailable: d['workerSignatureAvailable'] == true || _nonEmptyStr(d['workerSignatureStoragePath']),
       snapshot: d['snapshot'] != null
           ? ContractSnapshot.fromMap(
               Map<String, dynamic>.from(d['snapshot'] as Map))
@@ -669,3 +670,6 @@ class EmploymentContractModel {
     );
   }
 }
+
+/// 비어 있지 않은 문자열인가(서명 저장 경로 판정용).
+bool _nonEmptyStr(Object? v) => v is String && v.trim().isNotEmpty;

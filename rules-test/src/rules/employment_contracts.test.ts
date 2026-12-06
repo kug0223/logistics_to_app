@@ -375,9 +375,25 @@ describe('EC-UPDATE: 완료·voided 상태 보호', () => {
     );
   });
 
-  test('EC-UPDATE-07 voided 계약서에서 voidFailedAppIds만 수정 허용', async () => {
+  // [판정297 §B-1] voided 계약의 실패 배열은 줄이기만 허용(재처리 결과 반영) — 기존 부분집합 · 길이 비증가 · 중복 0.
+  test('EC-UPDATE-07 ✅ [판정297 §B-1] voided 계약서의 voidFailedAppIds 줄이기 허용', async () => {
+    await seedDoc(env, 'employment_contracts', 'contract-voided-fail', {
+      ...baseContract,
+      status: 'voided',
+      voidFailedAppIds: ['app-fail-1', 'app-fail-2'],
+    });
     const db = getAuth(env, IDS.admin, { businessId: IDS.business });
     await assertSucceeds(
+      updateDoc(doc(db, 'employment_contracts', 'contract-voided-fail'), {
+        voidFailedAppIds: ['app-fail-1'],
+      }),
+    );
+  });
+
+  // [판정297 §B-1] 필드가 없는 voided 계약에 실패 배열을 처음 주입하는 것은 막는다(새 id 주입 0).
+  test('EC-UPDATE-07b ❌ [판정297 §B-1] voidFailedAppIds 없는 voided 계약서에 처음 주입 차단', async () => {
+    const db = getAuth(env, IDS.admin, { businessId: IDS.business });
+    await assertFails(
       updateDoc(doc(db, 'employment_contracts', 'contract-voided'), {
         voidFailedAppIds: ['app-fail-1'],
       }),

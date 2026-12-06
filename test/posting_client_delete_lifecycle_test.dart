@@ -433,7 +433,8 @@ void main() {
     test('ACTIVE: 종료 메뉴 조건 그대로', () {
       expect(menuBody.contains("label: '공고 종료',"), isTrue);
       expect(menuBody.contains("label: '일괄 종료',"), isTrue);
-      expect(_flat(menuBody).contains('if (!isClosed) [ AppMenuSheetItem( '
+      // [12-06 감사3 #5] 미공개(DRAFT)는 서버 종료 대상이 아니라 종료 메뉴를 감춘다.
+      expect(_flat(menuBody).contains('if (!isClosed && !isDraft) [ AppMenuSheetItem( '
           'icon: Icons.lock_outline, label: \'공고 종료\','), isTrue);
     });
 

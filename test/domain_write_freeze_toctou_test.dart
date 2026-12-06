@@ -237,8 +237,8 @@ void main() {
       expect(_at(confirm, 'confirmReviewGate'),
           lessThan(_at(confirm, 'runTransaction')));
       final fenceAt = _at(confirm, 'srvAssertAccountNotFrozenInTx(tx, applicantUid');
-      expect(fenceAt, lessThan(_at(confirm, 'evaluateContractCapability')));
-      expect(_at(confirm, 'evaluateContractCapability'),
+      expect(fenceAt, lessThan(_at(confirm, 'srvAssertCommitmentContractReadyInTx(' /* [M-3 · 12-05] 공통 관문 */)));
+      expect(_at(confirm, 'srvAssertCommitmentContractReadyInTx(' /* [M-3 · 12-05] 공통 관문 */),
           lessThan(_at(confirm, 'confirmation_locks')));
       expect(_at(confirm, 'confirmation_locks'),
           lessThan(_at(confirm, 'srvCollectSeatCommitOverlap')));

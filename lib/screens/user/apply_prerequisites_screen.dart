@@ -3,9 +3,9 @@ import 'package:provider/provider.dart';
 
 import '../../models/core/user_model.dart';
 import '../../providers/user_provider.dart';
+import '../../services/auth/restriction_policy.dart';
 import '../../services/tax_identity_service.dart';
 import '../../theme/app_colors.dart';
-import '../../utils/format_helper.dart';
 import '../../utils/navigation_helper.dart';
 import '../../utils/responsive_helper.dart';
 import '../../utils/text_layout.dart';
@@ -27,13 +27,16 @@ import '../common/document_management_screen.dart';
 class ApplyPrerequisitesScreen extends StatefulWidget {
   final bool isFlexType;
 
-  const ApplyPrerequisitesScreen({super.key, required this.isFlexType});
+  /// [12-06 감사5 D5-05] 호출자가 판정에 쓴 세무 상태 — 이 화면도 같은 값으로 판정한다(빼면 세무만 걸린 계정에 '지원하기'가 켜짐).
+  final TaxIdentityStatus? taxStatus;
 
-  static Future<bool> show(BuildContext context, {required bool isFlexType}) async {
+  const ApplyPrerequisitesScreen({super.key, required this.isFlexType, this.taxStatus});
+
+  static Future<bool> show(BuildContext context, {required bool isFlexType, TaxIdentityStatus? taxStatus}) async {
     final result = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => ApplyPrerequisitesScreen(isFlexType: isFlexType),
+        builder: (_) => ApplyPrerequisitesScreen(isFlexType: isFlexType, taxStatus: taxStatus),
       ),
     );
     return result == true;
@@ -45,6 +48,7 @@ class ApplyPrerequisitesScreen extends StatefulWidget {
 
 class _ApplyPrerequisitesScreenState extends State<ApplyPrerequisitesScreen> {
   bool _isLoading = false;
+  late TaxIdentityStatus? _taxStatus = widget.taxStatus;
 
   UserModel? get _user =>
       context.read<UserProvider>().currentUser;
@@ -76,13 +80,32 @@ class _ApplyPrerequisitesScreenState extends State<ApplyPrerequisitesScreen> {
     return until == null ? null : restrictionEndLabel(until);
   }
 
+  /// [W301-03 · 판정302 §3 · 12-05] 지원 버튼 = 공고 상세·초대 수락과 같은 canonical 판정(meetsApplyPrerequisites).
+  ///   예전엔 이 화면만 따로 셌다 — 본인인증(PASS) 기록이 없는 내국인 계정도 항목 카드가 모두 완료면 버튼이 켜졌고,
+  ///   서버가 거절했다. 카드에 없는 조건은 [_identityGap] 배너로 말한다.
   bool get _allPrerequisitesMet {
-    if (_isBlacklisted || _isRestricted) return false;
-    if (!_idCardReady) return false;
-    if (widget.isFlexType && !_idVerified) return false;
-    if (!_accountReady) return false;
-    if (!_bankbookReady) return false;
-    return true;
+    final u = _user;
+    return u != null && meetsApplyPrerequisites(u, isFlexType: widget.isFlexType, taxStatus: _taxStatus);
+  }
+
+  /// 항목 카드 밖의 지원 조건(서버 callableApplyToTO 순서) — 없으면 null.
+  ///   본인인증은 앱 안에서 다시 할 경로가 없다(가입 때만) — 없는 메뉴로 보내지 않는다.
+  String? get _identityGap {
+    final u = _user;
+    if (u == null) return null;
+    if (!u.isForeign && !u.isPassVerified) {
+      return '가입 때 본인인증 기록이 없는 계정이라 지원할 수 없어요.';
+    }
+    if (u.hasIdDocument && u.isNationalityUnconfirmed) {
+      return '신분증 분류가 아직 끝나지 않았어요. 신분증 또는 외국인등록증을 다시 등록해 주세요.';
+    }
+    // [12-06 감사5 D5-05] 세무 축(서버 callableApplyToTO 와 같은 조건 · 조회 실패는 막지 않음).
+    final tax = _taxStatus;
+    if (tax != null && !tax.loadFailed) {
+      if (tax.collectionEnabled && !tax.registered) return '세무정보 등록이 필요해요. 서류 관리에서 등록해 주세요.';
+      if (tax.blocksApply) return '세무정보가 지금 신분증과 맞지 않아요. 서류 관리에서 확인해 주세요.';
+    }
+    return null;
   }
 
   int get _totalItemCount => widget.isFlexType ? 4 : 3;
@@ -92,6 +115,11 @@ class _ApplyPrerequisitesScreenState extends State<ApplyPrerequisitesScreen> {
     setState(() => _isLoading = true);
     try {
       await context.read<UserProvider>().refreshCurrentUser();
+      // 서류 관리에서 세무정보를 등록했을 수 있다 — 받은 값이 있을 때만 다시 읽는다.
+      if (_taxStatus != null) {
+        final t = await TaxIdentityService.loadStatus();
+        if (mounted) _taxStatus = t;
+      }
     } catch (e) {
       if (mounted) ToastHelper.showError('새로고침에 실패했습니다. 다시 시도해주세요.');
     } finally {
@@ -130,10 +158,19 @@ class _ApplyPrerequisitesScreenState extends State<ApplyPrerequisitesScreen> {
                       icon: Icons.timer_off_outlined,
                       color: AppColors.warningDark, // [DU251]
                       background: AppColors.warningBg,
-                      // 이미 확정된 근무도 출근 체크가 막힌다(callableCheckIn 이 restrictedUntil 을 먼저 거절)는 효과를 이 배너(읽는 안내)에 둔다 — 끝 시각 = 같은 restrictedUntil 표기 · 공고 상세 비활성 버튼 글에는 넣지 않는다 · 근무 취소 같은 효과는 말하지 않는다.
+                      // [P-제한A · 판정302 §2-1] 유한 제한 중 확정 근무 출근은 허용(callableCheckIn RESTRICTION-EXISTING-SHIFT) —
+                      //   예전 문장('출근 체크를 할 수 없어요')은 서버와 달랐다. 기한 없는 제한만 출근도 거절(RESTRICTION-PERMANENT).
                       message: _restrictedUntilLabel != null
-                          ? '$_restrictedUntilLabel까지 이용이 제한돼 지원할 수 없어요.\n이미 확정된 근무도 제한이 끝날 때까지 출근 체크를 할 수 없어요.'
-                          : '이용 제한(기한 없음) 상태라 지원할 수 없어요.\n이미 확정된 근무도 해제 전까지 출근 체크를 할 수 없어요.',
+                          ? '$_restrictedUntilLabel까지 이용이 제한돼 지원할 수 없어요.\n${RestrictionPolicy.stillAllowedLine}'
+                          : '이용 제한(기한 없음) 상태라 지원할 수 없어요.\n${RestrictionPolicy.permanentLine}',
+                    ),
+                    SizedBox(height: ResponsiveHelper.spacing(context, 12)),
+                  ] else if (_identityGap != null) ...[
+                    _buildRestrictionBanner(
+                      icon: Icons.verified_user_outlined,
+                      color: AppColors.warningDark,
+                      background: AppColors.warningBg,
+                      message: _identityGap!,
                     ),
                     SizedBox(height: ResponsiveHelper.spacing(context, 12)),
                   ],
@@ -500,6 +537,8 @@ bool meetsApplyPrerequisites(UserModel user,
   if (!user.hasIdDocument) {
     return false;
   }
+  // [W301-03 · 12-05] 서버 NATIONALITY_UNCONFIRMED(신분증 검사 뒤)와 같은 자리 — 미분류를 지원 가능으로 보이지 않는다.
+  if (user.isNationalityUnconfirmed) return false;
   if (isFlexType && !user.isIdVerified) {
     return false;
   }
@@ -517,7 +556,4 @@ bool meetsApplyPrerequisites(UserModel user,
 /// [DU571] 이용 제한이 끝나는 시각 — 로그인 안내(AuthService.restrictionLoginMessage)와 같은 KST 날짜·시각 표기.
 ///   기한 없는 제한(서버 경계 KST 9999-01-01 00:00 이후 · all_users_screen 의 _isPermanentInstant 와 같은 경계)이면 null —
 ///   날짜로 말하지 않는다. 제한 판정(UserModel)은 그대로 절대 시각 비교다 — 이 함수는 표기만.
-String? restrictionEndLabel(DateTime until) =>
-    until.millisecondsSinceEpoch >= DateTime.utc(9998, 12, 31, 15).millisecondsSinceEpoch
-        ? null
-        : FormatHelper.formatKstDateTimeKorean(until);
+String? restrictionEndLabel(DateTime until) => RestrictionPolicy.endLabel(until);

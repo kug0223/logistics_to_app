@@ -565,7 +565,8 @@ void main() {
       final n = _after(cf, 'async function srvNotifyRenewalResponse(', 2200);
       expect(n, contains('renewalAccepted'));
       expect(n, contains('renewalDeclined'));
-      expect(n, contains('category: "business"'));
+      // [12-06 감사6 N-03] 앱이 아는 분류 값(personal·admin·system) — 'business' 는 앱이 null 로 읽어 '내 알림'에 섞였다.
+      expect(n, contains('category: "admin"'));
     });
 
     test('12-c 알림 실패가 제안·응답을 되돌리지 않는다', () {

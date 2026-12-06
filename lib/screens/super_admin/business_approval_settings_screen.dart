@@ -15,6 +15,7 @@ import '../../utils/loading_state_mixin.dart';
 import 'package:provider/provider.dart';
 import '../../widgets/common/loading_widget.dart';
 import '../../providers/user_provider.dart';
+import '../../utils/server_reject_codes.dart' show actionErrorMessage;
 
 /// 사업장 승인 정책 설정 화면 (슈퍼관리자 전용)
 /// settings/system.businessAutoApprove 값을 ON/OFF로 전환.
@@ -57,7 +58,7 @@ class _BusinessApprovalSettingsScreenState
     } catch (e) {
       if (mounted) {
         setState(() => _loadFailed = true);
-        ToastHelper.showError('설정을 불러오는데 실패했습니다: $e');
+        ToastHelper.showError(actionErrorMessage(e, fallback: '설정을 불러오지 못했어요 · 잠시 뒤 다시 시도해 주세요')); // [12-06 감사10 A10-07] 원문 0
       }
     } finally {
       if (mounted) setLoading(false);
@@ -72,7 +73,7 @@ class _BusinessApprovalSettingsScreenState
       if (!mounted) return;
       ToastHelper.showSuccess(_autoApprove ? '자동 승인으로 변경되었습니다' : '수동 승인으로 변경되었습니다');
     } catch (e) {
-      if (mounted) ToastHelper.showError('저장 실패: $e');
+      if (mounted) ToastHelper.showError(actionErrorMessage(e, fallback: '저장하지 못했어요 · 화면을 다시 열어 현재 설정을 확인해 주세요')); // [12-06 감사10 A10-07]
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }

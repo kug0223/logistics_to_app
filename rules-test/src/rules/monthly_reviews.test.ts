@@ -63,9 +63,10 @@ describe('MR-GET: 단건 읽기', () => {
     await assertSucceeds(getDoc(doc(db, 'monthly_reviews', MR)));
   });
 
-  test('MR-GET-02 수신자(targetUserId)는 자신에 대한 리뷰 읽기 허용', async () => {
+  // [AUD-7 HIGH-1] 근로자 본인의 ADMIN_TO_USER 평가 열람은 CF(callableGetReviewsForUser selfView) 경유 — 직접 get 은 필드를 거르지 못한다.
+  test('MR-GET-02 ❌ [AUD-7 HIGH-1] 수신자(targetUserId)도 ADMIN_TO_USER 리뷰 직접 get 차단 — CF 경유', async () => {
     const db = getAuth(env, IDS.user);
-    await assertSucceeds(getDoc(doc(db, 'monthly_reviews', MR)));
+    await assertFails(getDoc(doc(db, 'monthly_reviews', MR)));
   });
 
   test('MR-GET-03 소속 관리자는 사업장 리뷰 읽기 허용', async () => {
@@ -83,9 +84,17 @@ describe('MR-GET: 단건 읽기', () => {
     await assertSucceeds(getDoc(doc(db, 'monthly_reviews', MR)));
   });
 
-  test('MR-GET-06 isPublished=true 리뷰는 타 사업장 유저도 읽기 허용', async () => {
+  // [AUD-7 HIGH-1] 공개된 근로자 평가(ADMIN_TO_USER)가 id 만으로 아무 로그인 사용자에게 열리던 경로를 닫았다.
+  test('MR-GET-06 ❌ [AUD-7 HIGH-1] 공개(isPublished=true) ADMIN_TO_USER 리뷰도 타 사업장 유저 get 차단', async () => {
     const db = getAuth(env, IDS.user2);
-    await assertSucceeds(getDoc(doc(db, 'monthly_reviews', MR_PUBLIC)));
+    await assertFails(getDoc(doc(db, 'monthly_reviews', MR_PUBLIC)));
+  });
+
+  // [AUD-7 HIGH-1] 남는 공개 열람 = 익명 사업장 리뷰(USER_TO_BUSINESS · isPublished=true)뿐.
+  test('MR-GET-06b ✅ [AUD-7 HIGH-1] 공개된 USER_TO_BUSINESS 익명 리뷰는 관계없는 유저도 get 허용', async () => {
+    await seedDoc(env, 'monthly_reviews', 'mr-utb-pub', { ...userToBusinessBase, isPublished: true });
+    const db = getAuth(env, IDS.user2);
+    await assertSucceeds(getDoc(doc(db, 'monthly_reviews', 'mr-utb-pub')));
   });
 
   test('MR-GET-07 관계없는 유저는 isPublished=false 리뷰 읽기 차단', async () => {
@@ -362,7 +371,9 @@ describe('MR-UPDATE: 리뷰 수정', () => {
   });
 
   // SEC-92: 탈퇴 익명화 — users 문서 삭제 전 처리하므로 isUser() 통과
-  test('MR-UPDATE-06 대상자 본인이 targetUserName·comment 익명화 허용 (SEC-92 9-A)', async () => {
+  // [AUD-8] 탈퇴 익명화 갈래(SEC-92 9-A) 삭제 — users.isDeletingAccount 는 본인이 쓸 수 있는 값이라 근거가 못 된다.
+  //   탈퇴 익명화는 서버(Admin SDK) 전용.
+  test('MR-UPDATE-06 ❌ [AUD-8] 대상자 본인의 targetUserName·comment 익명화 직접 쓰기 차단 — 서버 전용', async () => {
     await seedDoc(env, 'monthly_reviews', 'mr-anon-target', {
       ...adminToUserBase,
       targetUserId: IDS.user,
@@ -378,7 +389,7 @@ describe('MR-UPDATE: 리뷰 수정', () => {
       isDeletingAccount: true,
     });
     const db = getAuth(env, IDS.user);
-    await assertSucceeds(
+    await assertFails(
       updateDoc(doc(db, 'monthly_reviews', 'mr-anon-target'), {
         targetUserName: '탈퇴한 회원',
         targetUserId: deleteField(),
@@ -402,7 +413,8 @@ describe('MR-UPDATE: 리뷰 수정', () => {
     );
   });
 
-  test('MR-UPDATE-08 작성자 본인이 reviewerName·reviewerId 익명화 허용 (SEC-92 9-B)', async () => {
+  // [AUD-8] 탈퇴 익명화 갈래(SEC-92 9-B) 삭제 — 서버(Admin SDK) 전용.
+  test('MR-UPDATE-08 ❌ [AUD-8] 작성자 본인의 reviewerName·reviewerId 익명화 직접 쓰기 차단 — 서버 전용', async () => {
     await seedDoc(env, 'monthly_reviews', 'mr-anon-reviewer', {
       ...adminToUserBase,
       reviewerId: IDS.admin,
@@ -416,7 +428,7 @@ describe('MR-UPDATE: 리뷰 수정', () => {
       isDeletingAccount: true,
     });
     const db = getAuth(env, IDS.admin, { businessId: IDS.business });
-    await assertSucceeds(
+    await assertFails(
       updateDoc(doc(db, 'monthly_reviews', 'mr-anon-reviewer'), {
         reviewerName: '탈퇴한 회원',
         reviewerId: '',

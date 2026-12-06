@@ -520,7 +520,8 @@ function srvAssertNoStaleOwnerBusiness(s: SrvStaleOwnerBusinesses): void {
       `[BUSINESS_OWNER_SUCCESSION_REQUIRED] 대표자로 지정된 사업장 ${s.count}곳이 ` +
       "탈퇴 후에도 활성 상태로 남습니다. 그 사업장은 공고 등록·지원·확정·계약을 " +
       "더 이상 진행할 수 없게 됩니다. 사업장 비활성화 처리가 필요하므로 " +
-      "고객센터로 문의해주세요."
+      "고객센터로 문의해주세요.",
+      {code: "BUSINESS_OWNER_SUCCESSION_REQUIRED"}, // [12-06 감사7 F7-04] 사유 코드 구조화(문구 접두어만 있던 것)
     );
   }
 }
@@ -565,7 +566,8 @@ async function srvAssertAccountDeletionAllowed(
   if (subAdminBizIds.length > 0) {
     throw new HttpsError(
       "failed-precondition",
-      `서브관리자로 등록된 사업장(${subAdminBizIds.length}곳)에서 직책 해제 후 탈퇴해주세요.`
+      `서브관리자로 등록된 사업장(${subAdminBizIds.length}곳)에서 직책 해제 후 탈퇴해주세요.`,
+        {code: "SUBADMIN_MEMBERSHIP"} // [12-06 감사7 F7-04]
     );
   }
 
@@ -593,7 +595,8 @@ async function srvAssertAccountDeletionAllowed(
         "failed-precondition",
         `[PENDING_WAGES] 아직 받지 못한 급여 ${unpaidPayable}건이 있습니다. ` +
         "지급이 완료된 뒤 탈퇴할 수 있습니다. " +
-        "관리자에게 급여 이체를 요청해주세요."
+        "관리자에게 급여 이체를 요청해주세요.",
+      {code: "PENDING_WAGES"}, // [12-06 감사7 F7-04] 사유 코드 구조화(문구 접두어만 있던 것)
       );
     }
   }
@@ -624,7 +627,8 @@ async function srvAssertAccountDeletionAllowed(
         "failed-precondition",
         "[INTERIM_SETTLEMENT_UNPROCESSED] 승인된 중간정산 " +
         `${money.orphanApproved}건이 아직 이체 처리되지 않았습니다. ` +
-        "이체를 완료하거나 승인을 취소한 뒤 탈퇴해주세요."
+        "이체를 완료하거나 승인을 취소한 뒤 탈퇴해주세요.",
+      {code: "INTERIM_SETTLEMENT_UNPROCESSED"}, // [12-06 감사7 F7-04] 사유 코드 구조화(문구 접두어만 있던 것)
       );
     }
     // [R7-P4.4E.11C.0C.0a.6.1 §2·§5A] `UNPAID_WAGES` 도 같은 성질이다.
@@ -643,7 +647,8 @@ async function srvAssertAccountDeletionAllowed(
         "failed-precondition",
         "[UNPAID_WAGES] 미확정·미이체 급여 " +
         `${money.orphanUnpaidWages}건이 남아 있습니다. ` +
-        "급여 확정과 이체를 완료한 뒤 탈퇴해주세요."
+        "급여 확정과 이체를 완료한 뒤 탈퇴해주세요.",
+      {code: "UNPAID_WAGES"}, // [12-06 감사7 F7-04] 사유 코드 구조화(문구 접두어만 있던 것)
       );
     }
     // [R7-P4.4E.11C.0C.0a.6.2 §6·§7] 출근은 했는데 아직 계산되지 않은 건.
@@ -653,7 +658,8 @@ async function srvAssertAccountDeletionAllowed(
         "failed-precondition",
         "[WORKED_WAGE_UNCALCULATED] 근무는 완료됐지만 급여가 계산되지 않은 " +
         `기록 ${money.orphanWorkedUncalculated}건이 남아 있습니다. ` +
-        "급여를 계산·확정한 뒤 탈퇴해주세요."
+        "급여를 계산·확정한 뒤 탈퇴해주세요.",
+      {code: "WORKED_WAGE_UNCALCULATED"}, // [12-06 감사7 F7-04] 사유 코드 구조화(문구 접두어만 있던 것)
       );
     }
 
@@ -670,7 +676,8 @@ async function srvAssertAccountDeletionAllowed(
         "failed-precondition",
         `[CONFIRMED_WORKERS] 확정된 근무 약속 ${promise.liveConfirmed}건이 ` +
         "남아 있습니다. 탈퇴하면 이 약속들이 취소됩니다 — " +
-        "먼저 정리한 뒤 탈퇴해주세요."
+        "먼저 정리한 뒤 탈퇴해주세요.",
+      {code: "CONFIRMED_WORKERS"}, // [12-06 감사7 F7-04] 사유 코드 구조화(문구 접두어만 있던 것)
       );
     }
     if (promise.pendingContracts > 0) {
@@ -678,7 +685,8 @@ async function srvAssertAccountDeletionAllowed(
         "failed-precondition",
         `[ACTIVE_CONTRACTS] 서명 대기 계약 ${promise.pendingContracts}건이 ` +
         "남아 있습니다. 탈퇴하면 이 계약들이 무효 처리됩니다 — " +
-        "먼저 정리한 뒤 탈퇴해주세요."
+        "먼저 정리한 뒤 탈퇴해주세요.",
+      {code: "ACTIVE_CONTRACTS"}, // [12-06 감사7 F7-04] 사유 코드 구조화(문구 접두어만 있던 것)
       );
     }
   }

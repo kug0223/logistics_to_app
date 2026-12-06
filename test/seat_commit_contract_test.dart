@@ -106,8 +106,11 @@ void main() {
     });
 
     test('01-e 시간 겹침 판정 규칙은 하나만 쓴다', () {
-      expect(helper.contains('_isConflictLongTerm'), isTrue);
-      expect(helper.contains('_isConflictShortTerm'), isTrue);
+      // [12-06 핀 갱신] 술어를 srvCommitmentConflictsWith 로 꺼내 초대 수락 사전검사도 같은 것을 쓴다.
+      expect(helper.contains('srvCommitmentConflictsWith(fd, other)'), isTrue);
+      final pred = _tsSliceOf(cf, 'function srvCommitmentConflictsWith(', 'async function srvCollectSeatCommitOverlap');
+      expect(pred.contains('_isConflictLongTerm'), isTrue);
+      expect(pred.contains('_isConflictShortTerm'), isTrue);
       // 자체 시간 비교를 새로 만들지 않았다
       expect(helper.contains('startTime <'), isFalse);
     });

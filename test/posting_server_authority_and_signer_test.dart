@@ -377,7 +377,8 @@ void main() {
         final s = _src(p);
         expect(s.contains('PostingNotReady.parse(e) case final notReady?'),
             isTrue, reason: p);
-        expect(s.contains('ToastHelper.showError(notReady.message)'), isTrue,
+        // [12-06 감사3 #7] 수정 화면은 「수정은 저장됐어요 · 공개는 못 했어요: …」로 감싼다 — 문장 원천은 그대로 notReady.message.
+        expect(s.contains('ToastHelper.showError(notReady.message)') || s.contains('ToastHelper.showError(saved(notReady.message))'), isTrue,
             reason: p);
       }
       // 예전 경로(서버 문장 직접 노출)가 남아 있지 않다.

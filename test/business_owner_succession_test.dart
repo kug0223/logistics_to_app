@@ -324,13 +324,15 @@ void main() {
       final n = RegExp('BUSINESS_OWNER_SUCCESSION_REQUIRED')
           .allMatches(code)
           .length;
-      expect(n, 2, reason: '서버 메시지 1 + preview push 1 — 그 이상이면 복제됐다');
+      // [12-06 감사7 F7-04] 탈퇴 차단 거절에 details.code 를 싣는다(문구 접두어만 있던 것의 구조화) — 새 enum 이 아니다.
+      expect(n, 3, reason: '서버 메시지 1 + details.code 1 + preview push 1 — 그 이상이면 복제됐다');
     });
   });
 
   group('OSB-UX 없는 행동을 요구하지 않는다', () {
     test('OSB-UX1 클라이언트가 blocker 를 사람 문장으로 보여준다', () {
-      final s = _src(_settings);
+      // [12-06 감사7 F7-10·11] 문구표 = withdraw_preview 한 벌(설정 화면이 그 표를 쓴다).
+      final s = _src('lib/utils/withdraw_preview.dart');
       expect(s.contains("'BUSINESS_OWNER_SUCCESSION_REQUIRED' =>"), isTrue);
     });
 

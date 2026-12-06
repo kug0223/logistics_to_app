@@ -9,7 +9,6 @@ import {
   type WdSelection as WdpSelection,
 } from "../wage_day_projection";
 import {
-  assertBizAdmin,
   srvAssertWageAuthority,
   requireAuth,
   authorizeBusiness,
@@ -407,7 +406,11 @@ export const callableAdminHasAttendanceRecord = onCall(
     if (!applicationId || !businessId) {
       throw new HttpsError("invalid-argument", "applicationId와 businessId가 필요합니다.");
     }
-    await assertBizAdmin(callerUid, businessId);
+    // [M-32 · 판정302 §3 · 12-05] 관계 + 목적 capability(SubAdmin 은 권한 플래그까지) — assertBizAdmin 은 멤버십만 봤다.
+    await authorizeBusiness(callerUid, businessId, {
+      anyPerm: ["canManageWorkers", "canManageWage"],
+      deniedMessage: "해당 근태 정보를 조회할 권한이 없습니다.",
+    });
     const snap = await db
       .collection("attendance")
       .where("applicationId", "==", applicationId)
@@ -441,7 +444,11 @@ export const callableGetAttendanceForClosing = onCall(
     if (applicationIds.length > 500) {
       throw new HttpsError("invalid-argument", "applicationIds는 최대 500개입니다.");
     }
-    await assertBizAdmin(callerUid, businessId);
+    // [M-32 · 판정302 §3 · 12-05] 관계 + 목적 capability(SubAdmin 은 권한 플래그까지) — assertBizAdmin 은 멤버십만 봤다.
+    await authorizeBusiness(callerUid, businessId, {
+      anyPerm: ["canManageWorkers", "canManageWage"],
+      deniedMessage: "해당 근태 정보를 조회할 권한이 없습니다.",
+    });
 
     // [P0-C] 날짜 파라미터 optional — null이면 전체 기간 반환
     const monthStart = monthStartMs != null ? Timestamp.fromMillis(monthStartMs) : null;

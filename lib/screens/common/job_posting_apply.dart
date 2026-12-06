@@ -523,6 +523,15 @@ extension _JobPostingApply on _JobPostingScreenState {
                           ),
                         ],
                       ),
+                      if (DeductionPolicy.workerGuide(work.taxDeductionType) case final guide?) ...[
+                        SizedBox(height: ResponsiveHelper.spacing(context, 4)),
+                        Text(
+                          TextLayout.keepWords(guide),
+                          semanticsLabel: guide,
+                          style: ResponsiveHelper.smallStyle(context)
+                              .copyWith(color: AppColors.textSecondary),
+                        ),
+                      ],
                     ],
 
                     SizedBox(height: ResponsiveHelper.spacing(context, 16)),
@@ -686,7 +695,7 @@ extension _JobPostingApply on _JobPostingScreenState {
     if (!mounted) return;
     if (!meetsApplyPrerequisites(user,
         isFlexType: _to!.isFlexType, taxStatus: applyTax)) {
-      final ok = await ApplyPrerequisitesScreen.show(context, isFlexType: _to!.isFlexType);
+      final ok = await ApplyPrerequisitesScreen.show(context, isFlexType: _to!.isFlexType, taxStatus: applyTax);
       if (!ok || !mounted) return;
     }
 

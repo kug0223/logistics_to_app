@@ -9,7 +9,7 @@ import {
   srvResolveMatchingReadiness,
   srvWithLegacyIdCardObject,
 } from "./shared";
-import {srvApplySeatCommitOverlap, srvCollectSeatCommitOverlap} from "../common/application";
+import {srvApplySeatCommitOverlap, srvCollectSeatCommitOverlap, srvIsLongTermApplication} from "../common/application";
 import {
   ARCHIVE_FENCE_MESSAGE,
   srvBizClosedForNewCommitment,
@@ -22,8 +22,13 @@ import {
 import {BIZ_DOC_REVIEW_COL, srvBizReviewId} from "../common/documents";
 import {serializeFirestoreData} from "../common/errors";
 import {db} from "../common/firebase";
+import {
+  srvAssertCommitmentContractReadyInTx,
+  srvAssertCommitmentSeatOpen,
+  srvCommitmentPolicySnapshotFields,
+} from "./commitment_gates";
 import {NOTIF_JOB_COL, srvNotificationJobDoc} from "../common/notify";
-import {CONFIRMED_STATUSES} from "../common/statuses";
+import {CONFIRMED_STATUSES, CONFIRMABLE_APPLICATION_STATUSES, CONFIRM_FINALIZE_PENDING_FIELD, REJECTABLE_APPLICATION_STATUSES} from "../common/statuses";
 import {getWorkDetailCount, srvResolveAppWdId} from "../common/to_counters";
 import {authorizeBusiness, requireAuth} from "../common/guard";
 import {kstDayStartMs, kstWall} from "../common/kst";
@@ -299,7 +304,7 @@ export const callableApproveApplicationForReview = onCall(
       }
 
       // PENDING 선결조건
-      if (freshStatus !== "PENDING") {
+      if (!CONFIRMABLE_APPLICATION_STATUSES.includes(freshStatus ?? "")) { // [12-06] 확정과 같은 허용 목록
         throw new HttpsError(
           "failed-precondition",
           `PENDING 상태의 지원서만 승인할 수 있습니다. 현재 상태: ${freshStatus ?? "UNKNOWN"}`,
@@ -308,6 +313,9 @@ export const callableApproveApplicationForReview = onCall(
       // [MW-52] 승인(→ 계약 대기)부터 좌석이 잡힌다 — 근무일 연도 기준으로 다시 본다(이미 CONTRACT_PENDING 재호출은 위에서 돌아갔다).
       //   [SERVER-MERGE-1] DEV .75 APPROVE(ca3e2bae) 호출 자리.
       await srvAssertAppPromiseMinWageInTx52(tx, freshData, "APPROVE");
+      // [H-M3 · 판정302 §3] 승인도 좌석을 잡는 새 약속이다 — 확정과 같은 공통 관문(계약 준비 · 이 지원서의 급여 기준 확인).
+      //   빠져 있으면 계약을 만들 수 없는 약속이 생겨 근로자가 출근하지 못한다. 위 멱등(CONTRACT_PENDING) 재호출은 이 관문 앞에서 돌아갔다.
+      await srvAssertCommitmentContractReadyInTx(tx, targetBusinessId, approveBizFresh.data(), freshData, "승인");
 
       // R1.3: [GATE-IN-TX] 밖에서 본 문턱을 이 트랜잭션 안에서 다시 본다 — 근거도 여기서 본 문서로 남긴다.
       if (approveApplicantUid) {
@@ -349,6 +357,9 @@ export const callableApproveApplicationForReview = onCall(
       }
 
       // ── PHASE 2: 검증 ──
+
+      // [H-M3] 만료 공고(수동 마감 제외) · 마감 슬롯 승인 불가 — 확정과 같은 공통 관문.
+      srvAssertCommitmentSeatOpen(approveToFresh, approveSlotFresh, "승인");
 
       // V4: [CAPACITY-GUARD] 정원 서버 검증 — callableConfirmApplication V4 exact semantics
       // wdId canonical guard: slot.workDetailCounts.{wdId}.confirmedCount vs workDetail.requiredCount
@@ -405,6 +416,10 @@ export const callableApproveApplicationForReview = onCall(
       // W1: Application → CONTRACT_PENDING
       tx.update(appRef, {
         status: "CONTRACT_PENDING",
+        // [F1] 승인은 확정 batch2 미완료 표지의 주인이 아니다 — 지난 확정 실패의 표지를 이어받지 않는다.
+        [CONFIRM_FINALIZE_PENDING_FIELD]: admin.firestore.FieldValue.delete(),
+        // [H-M3] 약속 시점 근태·급여 기준 고정 — 확정과 같은 공통 함수(이미 있으면 덮지 않음).
+        ...srvCommitmentPolicySnapshotFields(freshData, approveBizFresh.data()),
         ...(approveReviewProvenance ?? {}), // [APPROVE-REVIEW-GATE] 어떤 서류 근거로 승인됐는지
       });
 
@@ -486,6 +501,11 @@ export const callableExpireApplications = onCall(
     let count = 0;
     let total = 0;
     for (const doc of snapshot.docs) {
+      // [W-P3 · 판정302 §3 · 12-05] 장기 지원서는 workDate = 기간 시작일이다.
+      //   시작일이 지났다는 이유로 대기 지원을 지우면 근로자가 '내 지원'만 열어도
+      //   진행 중인 장기 공고 지원이 사라진다. 장기 대기의 만료 주인은
+      //   스케줄러(srvCancelPendingForExpiredTypes · 업무 마감/공고 마감)다.
+      if (srvIsLongTermApplication(doc.data())) continue;
       batch.update(doc.ref, {
         status: "AUTO_CANCELED",
         canceledAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -569,6 +589,12 @@ export const callableRejectApplication = onCall(
     if (prevStatus === "REJECTED") {
       return {success: true, alreadyRejected: true};
     }
+    // [12-06] 허용 목록 — 금지 목록이면 INVITED·EXPIRED 가 거절로 넘어가 대기 카운터가 남는다.
+    if (!REJECTABLE_APPLICATION_STATUSES.includes(prevStatus)) {
+      throw new HttpsError("failed-precondition",
+        prevStatus === "INVITED" ? "초대는 거절이 아니라 초대 취소로 정리해 주세요." : "대기 중인 지원서만 거절할 수 있습니다.",
+        {code: "APPLICATION_NOT_REJECTABLE", status: prevStatus});
+    }
 
     const toId = appData.toId as string | undefined;
     const slotId = appData.slotId as string | undefined;
@@ -587,6 +613,10 @@ export const callableRejectApplication = onCall(
         throw new HttpsError("failed-precondition", "확정된 지원서는 거절할 수 없습니다. 취소 처리를 이용해주세요.");
       }
       if (freshStatus === "REJECTED") return; // 이미 처리됨 — 멱등
+      if (!REJECTABLE_APPLICATION_STATUSES.includes(freshStatus)) { // [12-06] 사전 읽기 뒤 바뀐 경우도 허용 목록
+        throw new HttpsError("failed-precondition", "대기 중인 지원서만 거절할 수 있습니다.",
+          {code: "APPLICATION_NOT_REJECTABLE", status: freshStatus});
+      }
 
       // [Phase 8.1E.2D] new-schema slot check — tx.get() BEFORE any writes
       if (freshStatus === "PENDING" && slotId && toId) {

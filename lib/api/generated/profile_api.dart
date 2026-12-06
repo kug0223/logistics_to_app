@@ -30,7 +30,7 @@ class ProfileApi {
   Future<Map<String, dynamic>> createIdCardAccessRequest([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableCreateIdCardAccessRequest, data, timeout: options.timeout);
 
-  /// `callableDeleteAccountApplications` · 쓰기 · 30초
+  /// `callableDeleteAccountApplications` · 쓰기 · 120초
   Future<Map<String, dynamic>> deleteAccountApplications([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableDeleteAccountApplications, data, timeout: options.timeout);
 
@@ -85,7 +85,7 @@ class ProfileApi {
   /// `callableGetUsersBatch` 미리 받기 항목(AlfitApi.readBundle.prefetch).
   ReadBundleItem getUsersBatchItem([Map<String, dynamic> data = const {}]) => ReadBundleItem(ApiFns.callableGetUsersBatch.name, data);
 
-  /// `callableGetWithdrawBlockers` · 읽기 · 25초
+  /// `callableGetWithdrawBlockers` · 읽기 · 120초
   Future<Map<String, dynamic>> getWithdrawBlockers([Map<String, dynamic>? data, ApiCallOptions options = const ApiCallOptions()]) =>
       _t.call(ApiFns.callableGetWithdrawBlockers, data, timeout: options.timeout);
 

@@ -1,6 +1,5 @@
 ﻿import 'package:flutter/material.dart';
 import '../../../theme/app_colors.dart';
-import 'package:intl/intl.dart';
 import '../../../models/core/application_model.dart';
 import '../../../services/firestore_service.dart';
 import '../../../utils/toast_helper.dart';
@@ -8,6 +7,7 @@ import '../../../utils/responsive_helper.dart';
 import '../../../utils/dialog_helper.dart';
 import '../../../utils/loading_state_mixin.dart';
 import '../../../utils/resign_auto_approval.dart';
+import '../../../utils/server_reject_codes.dart' show requestActionErrorMessage, requestActionNeedsReload;
 import '../../../widgets/common/loading_button.dart';
 import '../../../widgets/common/loading_widget.dart';
 import '../../../widgets/dialogs/styled_dialog.dart';
@@ -331,7 +331,7 @@ class _ResignRequestManagementDialogState
                       ),
                       SizedBox(width: ResponsiveHelper.spacing(context, 8)),  // ⭐ 변경
                       Text(
-                        '퇴사 희망일: ${app.resignRequestDate != null ? DateFormat('yyyy년 M월 d일').format(app.resignRequestDate!) : '날짜 미지정'}',
+                        '퇴사 희망일: ${app.resignRequestDate != null ? Kst.format(app.resignRequestDate!, 'yyyy년 M월 d일') : '날짜 미지정'}',
                         style: ResponsiveHelper.bodyStyle(  // ⭐ 변경
                           context,
                           color: AppColors.warning,
@@ -349,7 +349,7 @@ class _ResignRequestManagementDialogState
                       ),
                       SizedBox(width: ResponsiveHelper.spacing(context, 8)),  // ⭐ 변경
                       Text(
-                        '요청일: ${app.resignRequestedAt != null ? DateFormat('M월 d일 HH:mm').format(app.resignRequestedAt!) : '-'}',
+                        '요청일: ${app.resignRequestedAt != null ? Kst.format(app.resignRequestedAt!, 'M월 d일 HH:mm') : '-'}',
                         style: ResponsiveHelper.smallStyle(  // ⭐ 변경
                           context,
                           color: AppColors.warning,
@@ -447,7 +447,7 @@ class _ResignRequestManagementDialogState
       title: '퇴사 승인',
       message:
           '${item.userName}님의 퇴사를 승인하시겠습니까?\n\n'
-          '퇴사일: ${item.application.resignRequestDate != null ? DateFormat('yyyy년 M월 d일').format(item.application.resignRequestDate!) : '미지정'}\n\n'
+          '퇴사일: ${item.application.resignRequestDate != null ? Kst.format(item.application.resignRequestDate!, 'yyyy년 M월 d일') : '미지정'}\n\n'
           '승인 후에는 취소할 수 없습니다.',
       confirmText: '승인',
       // [DU309] 취소할 수 없는 퇴사 확정: 책임 실행의 errorDark.
@@ -465,13 +465,13 @@ class _ResignRequestManagementDialogState
         ToastHelper.showSuccess('퇴사가 승인되었습니다.');
         widget.onChanged();
         await _loadResignRequests();
-      } else if (mounted) {
-        ToastHelper.showError('승인 처리 중 오류가 발생했습니다.');
       }
     } catch (e) {
       debugPrint('❌ 퇴사 승인 실패: $e');
       if (mounted) {
-        ToastHelper.showError('승인 처리 중 오류가 발생했습니다.');
+        // [12-06 감사2 F4] 이미 처리됨·자동 승인됨·결과 모름은 목록을 다시 읽어 보여 준다.
+        ToastHelper.showError(requestActionErrorMessage(e, action: '퇴사 승인'));
+        if (requestActionNeedsReload(e)) await _loadResignRequests();
       }
     }
   }
@@ -511,13 +511,12 @@ class _ResignRequestManagementDialogState
         ToastHelper.showSuccess('퇴사 요청이 거절되었습니다.');
         widget.onChanged();
         await _loadResignRequests();
-      } else if (mounted) {
-        ToastHelper.showError('거절 처리 중 오류가 발생했습니다.');
       }
     } catch (e) {
       debugPrint('❌ 퇴사 거절 실패: $e');
       if (mounted) {
-        ToastHelper.showError('거절 처리 중 오류가 발생했습니다.');
+        ToastHelper.showError(requestActionErrorMessage(e, action: '퇴사 거절'));
+        if (requestActionNeedsReload(e)) await _loadResignRequests();
       }
     }
   }

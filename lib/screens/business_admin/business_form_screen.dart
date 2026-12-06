@@ -1188,7 +1188,9 @@ class _BusinessFormScreenState extends State<BusinessFormScreen> {
           ToastHelper.showError(
               const _SaveFailure(_SaveFailureKind.finalizeIncomplete).message);
         } else {
-          ToastHelper.showSuccess('사업장 등록 완료\n운영팀 검토 후 서비스가 활성화됩니다');
+          // [A301-05 · 판정302 §3 · 12-05] 승인은 서버 생성 트리거가 정한다(자동 승인 설정이면 곧바로 승인 ·
+          //   아니면 운영 검토). 이 시점엔 결과를 모르므로 '운영팀 검토'로 단정하지 않고 현재 상태를 볼 곳을 말한다.
+          ToastHelper.showSuccess('사업장 등록 완료\n승인 상태는 홈 화면에서 확인할 수 있어요');
         }
       }
 

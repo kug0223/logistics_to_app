@@ -583,36 +583,9 @@ class PayslipPdfBuilder {
       ],
     ));
 
-    if (wd.nationalPensionDeduction > 0) {
-      rows.add(_payRow('국민연금', _fmtWon(wd.nationalPensionDeduction),
-          '근로자 부담분', ts,
-          isDeduction: true, fontSize: 9.0));
-    }
-    if (wd.healthInsuranceDeduction > 0) {
-      rows.add(_payRow('건강보험', _fmtWon(wd.healthInsuranceDeduction),
-          '근로자 부담분', ts,
-          isDeduction: true, fontSize: 9.0));
-    }
-    if (wd.ltcInsuranceDeduction > 0) {
-      rows.add(_payRow('장기요양보험', _fmtWon(wd.ltcInsuranceDeduction),
-          '건강보험료 기준', ts,
-          isDeduction: true, fontSize: 9.0));
-    }
-    if (wd.employmentInsuranceDeduction > 0) {
-      rows.add(_payRow('고용보험', _fmtWon(wd.employmentInsuranceDeduction),
-          '근로자 부담분', ts,
-          isDeduction: true, fontSize: 9.0));
-    }
-    if (wd.incomeTaxDeduction > 0) {
-      final taxLabel = wd.taxDeductionType == InsuranceRateModel.typeFreelancer33
-          ? '사업소득세 3.3%'
-          : '근로소득세·지방소득세';
-      rows.add(_payRow(taxLabel, _fmtWon(wd.incomeTaxDeduction), '', ts,
-          isDeduction: true, fontSize: 9.0));
-    }
-    if (wd.retroactiveDeduction > 0) {
-      rows.add(_payRow('8일 소급 공제', _fmtWon(wd.retroactiveDeduction),
-          '1~7일분 합산 공제', ts,
+    // [12-05] 공제 줄은 모델 canonical(WageDetailModel.deductionLines) — 소급·이월·한도 넘김 포함.
+    for (final line in wd.deductionLines) {
+      rows.add(_payRow(line.label, _fmtWon(line.amount), line.note, ts,
           isDeduction: true, fontSize: 9.0));
     }
 
@@ -621,7 +594,7 @@ class PayslipPdfBuilder {
       decoration: pw.BoxDecoration(color: PdfColor.fromHex('#F5F5F5')),
       children: [
         _cell('공제 합계', ts, bold: true, fontSize: 9.0),
-        _cell(_fmtWon(wd.totalInsuranceDeduction), ts,
+        _cell(_fmtWon(wd.totalCollectedDeduction), ts,
             bold: true, align: pw.Alignment.centerRight, fontSize: 9.0),
         _cell('', ts, fontSize: 9.0),
       ],
@@ -644,6 +617,10 @@ class PayslipPdfBuilder {
           },
           children: rows,
         ),
+        if (wd.deductionNotice != null) ...[
+          pw.SizedBox(height: 4),
+          pw.Text(wd.deductionNotice!, style: ts(8.0, color: grey)),
+        ],
       ],
     );
   }
@@ -907,9 +884,8 @@ class PayslipPdfBuilder {
 
   static pw.Widget _aggHeader(
     AggregatedPayslipData d, Function ts, PdfColor primary, PdfColor grey) {
-    final payDate = d.paymentDate != null
-        ? FormatHelper.formatDateDot(d.paymentDate!)
-        : '${d.year}.${d.month.toString().padLeft(2, '0')}';
+    // [12-06 감사8 F7] 실제 이체일이 없으면 지급일 행을 숨긴다(달 이름을 지급일처럼 찍지 않는다).
+    final payDate = d.paymentDate != null ? FormatHelper.formatDateDot(d.paymentDate!) : null;
 
     return pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
       pw.Row(
@@ -920,7 +896,7 @@ class PayslipPdfBuilder {
               : '월간 임금명세서',
               style: ts(18.0, bold: true, color: primary)),
           pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
-            pw.Text('지급일: $payDate', style: ts(8.0, color: grey)),
+            if (payDate != null) pw.Text('지급일: $payDate', style: ts(8.0, color: grey)),
             pw.Text(
                 '기간: ${FormatHelper.formatDateDot(d.periodStart)} ~ ${FormatHelper.formatDateDot(d.periodEnd)}',
                 style: ts(8.0, color: grey)),
@@ -1058,29 +1034,9 @@ class PayslipPdfBuilder {
       ],
     ));
 
-    if (d.totalNationalPension > 0) {
-      rows.add(_payRow('국민연금', _fmtWon(d.totalNationalPension), '근로자 부담분', ts, isDeduction: true));
-    }
-    if (d.totalHealthInsurance > 0) {
-      rows.add(_payRow('건강보험', _fmtWon(d.totalHealthInsurance), '근로자 부담분', ts, isDeduction: true));
-    }
-    if (d.totalLtcInsurance > 0) {
-      rows.add(_payRow('장기요양보험', _fmtWon(d.totalLtcInsurance), '', ts, isDeduction: true));
-    }
-    if (d.totalEmploymentInsurance > 0) {
-      rows.add(_payRow('고용보험', _fmtWon(d.totalEmploymentInsurance), '근로자 부담분', ts, isDeduction: true));
-    }
-    if (d.totalIncomeTax > 0) {
-      // taxDeductionTypeLabel 직접 비교 (contains 대신 정확한 라벨 사용)
-      final incomeTaxLabel = d.taxDeductionTypeLabel == '3.3% 원천징수'
-          ? '사업소득세 3.3%'
-          : d.taxDeductionTypeLabel.isNotEmpty && d.taxDeductionTypeLabel != '세금 없음'
-              ? d.taxDeductionTypeLabel
-              : '근로소득세·지방소득세';
-      rows.add(_payRow(incomeTaxLabel, _fmtWon(d.totalIncomeTax), '', ts, isDeduction: true));
-    }
-    if (d.totalRetroactiveDeduction > 0) {
-      rows.add(_payRow('8일 소급 공제', _fmtWon(d.totalRetroactiveDeduction), '1~7일분 합산', ts, isDeduction: true));
+    // [12-05] 기간 합계 공제 줄도 모델 canonical(WageDetailModel.sumDeductionLines).
+    for (final line in d.deductionLines) {
+      rows.add(_payRow(line.label, _fmtWon(line.amount), line.note, ts, isDeduction: true));
     }
     rows.add(pw.TableRow(
       decoration: pw.BoxDecoration(color: PdfColor.fromHex('#F5F5F5')),

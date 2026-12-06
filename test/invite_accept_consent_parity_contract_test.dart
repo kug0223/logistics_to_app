@@ -284,7 +284,8 @@ void main() {
       expect(myApps.contains('isFlexType: isFlex, taxStatus: acceptTax)'), true);
       expect(myApps.contains("ToastHelper.showWarning('근무 확정을 위해 서류 등록이 필요합니다.');"),
           true);
-      expect(myApps.contains('await ApplyPrerequisitesScreen.show(context, isFlexType: isFlex);'),
+      // [12-06] 등록 화면에도 같은 세무 축을 넘긴다(게이트와 화면이 같은 조건을 본다).
+      expect(myApps.contains('await ApplyPrerequisitesScreen.show(context, isFlexType: isFlex, taxStatus: acceptTax);'),
           true);
     });
 

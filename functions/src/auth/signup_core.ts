@@ -10,7 +10,10 @@
  *   deleted_accounts · 옛 pending 은 이 모듈의 어떤 판정에도 들어오지 않는다.
  */
 import * as crypto from "crypto";
-import {kstYmdParts} from "../kst_core";
+import {kstYmdParts, kstYmdToMs} from "../kst_core";
+
+/** 서버 SRV_PERMANENT_RESTRICTION_MS(common/noshow.ts)와 같은 경계 — KST 9999-01-01 00:00. */
+const PERMANENT_RESTRICTION_MS = kstYmdToMs(9999, 1, 1);
 
 // ── 역할·상수 ───────────────────────────────────────────────────────────
 export const SIGNUP_ROLES = ["USER", "BUSINESS_ADMIN"] as const;
@@ -384,7 +387,7 @@ export type AccountVerdict =
   | {kind: "DELETION_RECOVERY"}
   | {kind: "BLOCKED_BLACKLIST"; reason: string}
   | {kind: "REJECTED"}
-  | {kind: "RESTRICTED"; untilMs: number; source: string | null}
+  | {kind: "RESTRICTED"; untilMs: number; source: string | null; permanent: boolean}
   | {kind: "INCOMPLETE_LEGACY"; status: string};
 
 /**
@@ -410,7 +413,9 @@ export function accountStateVerdict(
   const until = toMs(u["restrictedUntil"]);
   if (until !== null && until > nowMs) {
     const src = u["restrictionSource"];
-    return {kind: "RESTRICTED", untilMs: until, source: typeof src === "string" ? src : null};
+    // [P-제한A · 판정302 §2-1] permanent = 기한 없는 제한(로그인 거절 유지). 유한 제한은 호출자가 로그인 허용한다.
+    return {kind: "RESTRICTED", untilMs: until, source: typeof src === "string" ? src : null,
+      permanent: src === "permanent" || until >= PERMANENT_RESTRICTION_MS};
   }
   return {kind: "OK"};
 }

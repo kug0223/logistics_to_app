@@ -197,8 +197,8 @@ void main() {
     test('03-d code별 error table을 만들지 않았다 (§5)', () {
       final body = _flat(_codeOf(
           _bodyOf(_src(_dialogsPath), 'String _cfErrorMessage(')));
-      expect(body.contains('error is FirebaseFunctionsException'), true);
-      expect(body.contains('return fallback;'), true);
+      // [12-06 감사3 #6] 서버 문장 전달은 공용 adminActionErrorMessage(보여도 되는 문장만 · 결과 모름은 fallback) + 한도 안내.
+      expect(body.contains('postingLimitMessageOf(error) ?? adminActionErrorMessage(error, fallback: fallback)'), true);
       for (final code in [
         "'permission-denied'",
         "'already-exists'",
@@ -216,10 +216,9 @@ void main() {
           _bodyOf(_src(_dialogsPath), 'String _cfErrorMessage(')));
       final cardMapper = _flat(_codeOf(
           _bodyOf(_src(_cardPath), 'String _cfErrorMessage(')));
-      expect(dialogMapper.contains('final msg = error.message; '
-          'if (msg != null && msg.isNotEmpty) return msg;'), true);
-      expect(cardMapper.contains('final msg = error.message; '
-          'if (msg != null && msg.isNotEmpty) return msg;'), true);
+      const rule = 'postingLimitMessageOf(error) ?? adminActionErrorMessage(error, fallback: fallback)'; // [12-06 감사3 #6]
+      expect(dialogMapper.contains(rule), true);
+      expect(cardMapper.contains(rule), true);
     });
 
     test('03-f 공통 mapper를 새로 추출하지 않았다 (§6)', () {
@@ -406,6 +405,38 @@ void main() {
           true);
       expect(code.contains("_cfErrorMessage(e, fallback: '날짜 재오픈에 실패했습니다')"),
           true);
+    });
+  });
+
+  // [H-M7 · 판정302 §3 C05 · 12-05] 업무 마감·재오픈 뒤 공고 상태 맞추기(_updateTOCascadeStatus) 두 호출도
+  //   revision 을 싣는다 — 03E.1 수리에서 빠져 100% invalid-argument · debugPrint 로 삼켜 화면엔 성공 토스트였다.
+  group('CLOSEREOPEN-07 업무 cascade 공고 동기화도 revision 을 싣고 실패를 화면까지 올린다', () {
+    late String body;
+    setUpAll(() {
+      // 함수 본문은 1,500줄 상한으로 같은 라이브러리의 part 파일로 옮겼다(동작 변경 0) · 호출부는 서비스 본문.
+      final code = _codeOf(_src('lib/services/firestore/to_cascade_firestore.dart'));
+      final i = code.indexOf('Future<bool> _updateTOCascadeStatus(String toId) async {');
+      expect(i, greaterThan(0), reason: '결과를 돌려주는 bool 함수');
+      body = code.substring(i, code.indexOf('\n  }\n', i));
+    });
+    test('두 요청 모두 같은 서버 스냅샷의 editRevision', () {
+      expect(body.contains("final rev = (toData['editRevision'] as num?)?.toInt() ?? 0;"), isTrue);
+      expect(RegExp(r"'expectedEditRevision': rev,").allMatches(body).length, 2);
+    });
+    test('게시 만료(EXPIRED)는 업무 재오픈으로 되살리지 않는다', () {
+      expect(body.contains('toStatus == TOStatus.expired'), isFalse);
+    });
+    test('실패 = false · 서비스 결과에 실려 화면이 알린다', () {
+      expect(body.contains('return false;'), isTrue);
+      final svc = _codeOf(_src(_svcPath));
+      expect('postingSyncFailed = !await _updateTOCascadeStatus(toId);'.allMatches(svc).length, 2);
+      final dlg = _codeOf(_src('lib/screens/business_admin/dialogs/work_detail_management_dialog.dart'));
+      expect('if (r.failed.isEmpty && r.postingSyncFailed)'.allMatches(dlg).length, 2,
+          reason: '마감·재오픈 모두 성공 토스트로 덮지 않는다');
+    });
+    test('서버: 단독 ACTIVE 요청은 서버 판정(자동 재개)으로', () {
+      final fns = _codeOf(readServerSource());
+      expect(fns.contains('return await srvServerEvaluatedAutoReopen(toRef, callerUid);'), isTrue);
     });
   });
 }

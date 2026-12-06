@@ -294,14 +294,18 @@ void main() {
   group('gate — 새 약속의 기준이 확인된 것인가', () {
     test('GATE-7 확정이 지원서 기준으로 판정한다', () {
       final confirm = _code(_callable(cfRaw, 'callableConfirmApplication'));
+      // [M-3 · 12-05] 확정·승인 두 입구가 같은 관문(commitment_gates)을 쓴다 — 판정식은 그 본문에 있다.
       expect(
-          confirm.contains('srvApplicationPolicyOwnership(fd, cfmBizSnap.data())'),
+          confirm.contains('srvAssertCommitmentContractReadyInTx(tx, businessId, cfmBizSnap.data(), fd, "확정")'),
+          isTrue);
+      final gate = _code(_slice(cfRaw,
+          'function srvAssertCommitmentContractReadyInTx(', '\n}\n'));
+      expect(gate.contains('srvApplicationPolicyOwnership(appData, bizData)'),
           isTrue);
       // 사업장 현재 기준만 보던 `.4` 판정은 더 쓰지 않는다.
       expect(confirm.contains('srvAssertAttendancePolicyConfirmed('), isFalse,
           reason: '사업장 현재 기준이 확인됐다는 사실은 이 약속의 확인이 아니다');
-      expect(confirm.contains('APPLICATION_POLICY_NOT_ACKNOWLEDGED') ||
-          confirm.contains('cfmPolicyReason'), isTrue);
+      expect(gate.contains('srvAssertAttendancePolicyConfirmed('), isFalse);
     });
 
     test('GATE-8 초대 수락도 지원서 기준으로 판정한다', () {

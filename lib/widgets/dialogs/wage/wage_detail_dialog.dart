@@ -14,6 +14,7 @@ import '../../../utils/dialog_helper.dart';
 import '../../../utils/format_helper.dart';
 import '../../../utils/text_layout.dart';
 import '../../../utils/wage_calculation_lines.dart';
+import '../../../time/time.dart';
 import '../../../utils/wage_calculator.dart';
 import '../../../theme/app_colors.dart';
 import '../styled_dialog.dart';

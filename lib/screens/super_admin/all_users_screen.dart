@@ -3,12 +3,12 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
-import 'package:cloud_functions/cloud_functions.dart' show FirebaseFunctionsException;
 import 'all_users_reads.dart';
 import '../../api/alfit_api.dart';
 import '../../permissions/admin_permissions.dart';
 import '../../time/time.dart';
 import '../../models/core/user_model.dart';
+import '../../services/auth/restriction_policy.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/responsive_helper.dart';
@@ -24,7 +24,7 @@ import '../../widgets/dialogs/styled_dialog.dart';
 import '../../utils/action_guard.dart';
 import '../../utils/keep_content_refresh.dart';
 import '../../widgets/common/keep_content_body.dart';
-import '../../utils/server_reject_codes.dart' show serverOutcomeUnknownCodes;
+import '../../utils/server_reject_codes.dart' show actionErrorMessage, adminActionFailureMessage;
 
 /// 모든 사용자 조회·관리 화면 (최고관리자 전용)
 class AllUsersScreen extends StatefulWidget {
@@ -113,7 +113,8 @@ class _AllUsersScreenState extends State<AllUsersScreen>
       // [R7-P3-2 P32-X1] 조회 실패를 **대상 없음**으로 말하지 않는다.
       //   토스트는 사라지고 화면에는 `해당하는 사용자가 없습니다` 만 남았다 —
       //   문의 대상이 정말 없는 것과 못 읽은 것은 다른 사실이다.
-      ToastHelper.showError('사용자 목록 불러오기 실패: $e');
+      // [12-06 감사10 A10-06] 예외 원문('[firebase_functions/…]')을 보이지 않는다.
+      ToastHelper.showError(actionErrorMessage(e, fallback: '사용자 목록을 불러오지 못했어요 · 잠시 뒤 다시 시도해 주세요'));
       setState(() => _loadError = e);
       setLoading(false);
       finishContentLoad(t.gen, shown: false);
@@ -145,18 +146,11 @@ class _AllUsersScreenState extends State<AllUsersScreen>
   static const int _serverListCap = 500;
 
   /// [SA-AUDIT.49] 실패 안내 — 서버가 준 문장을 쓰고, 모르는 실패는 결과를 확인하라고 말한다.
-  String _failureText(Object e) {
-    // [.58] 시간 초과·연결 끊김·내부 오류는 서버가 이미 반영했을 수도 있다 — '처리하지 못했습니다' 라고 단정하지 않는다.
-    if (e is FirebaseFunctionsException &&
-        // [R6 J16] 표준 결과 모름 집합(serverOutcomeUnknownCodes · aborted 포함) — 화면별 집합 0
-        serverOutcomeUnknownCodes.contains(e.code)) {
-      return '처리 결과를 확인하지 못했어요. 목록에서 현재 상태를 확인해 주세요.';
-    }
-    if (e is FirebaseFunctionsException && (e.message?.isNotEmpty ?? false)) {
-      return '처리하지 못했어요: ${e.message}';
-    }
-    return '처리 결과를 확인하지 못했어요. 목록에서 현재 상태를 확인해 주세요.';
-  }
+  //   [.58] 시간 초과·연결 끊김·내부 오류는 서버가 이미 반영했을 수도 있다 — '처리하지 못했습니다' 라고 단정하지 않는다.
+  //   [12-06 감사10 A10-06] 공용 판정 한 벌(adminActionFailureMessage) — 예전엔 서버 문구를 거르지 않고 붙였다('처리하지 못했어요: …').
+  //   호출부는 실패 뒤 늘 목록을 다시 읽는다.
+  String _failureText(Object e) =>
+      adminActionFailureMessage(e, fallback: '처리하지 못했어요 · 목록을 다시 불러왔으니 상태를 확인해 주세요');
 
   /// [R7-P3-3 P33-X1] 쓰기 직전 **대상을 다시 말한다**.
   ///
@@ -192,7 +186,7 @@ class _AllUsersScreenState extends State<AllUsersScreen>
         context,
         title: '계정 이용 차단 해제',
         message: TextLayout.keepWords('${_targetLine(user)}\n\n이 계정의 이용 차단을 해제할까요?\n'
-            '${stillRestricted ? '이용 제한(${_untilText(left)})은 이 버튼으로 풀리지 않아 해제 뒤에도 로그인·지원이 제한돼요.' : '해제하면 다시 로그인할 수 있어요.'}'),
+            '${!stillRestricted ? '해제하면 다시 로그인할 수 있어요.' : RestrictionPolicy.isPermanent(left) ? '이용 제한(${_untilText(left)})은 이 버튼으로 풀리지 않아 해제 뒤에도 로그인·지원이 제한돼요.' : '이용 제한(${_untilText(left)})은 이 버튼으로 풀리지 않아요. 해제 뒤 로그인은 되지만 제한이 끝날 때까지 새 지원·근무 약속은 막혀요.'}'),
         confirmText: '해제',
       );
       if (!confirmed || !mounted) return;
@@ -220,7 +214,9 @@ class _AllUsersScreenState extends State<AllUsersScreen>
         confirmLabel: '차단',
         confirmColor: AppColors.error,
         // [DU581 · 판정156 Q4] 효과 · 기한 · 남는 확정 근무를 실행 전에 말한다(callableBlacklistUser = 표시 · 토큰 회수뿐 · 지원 취소 0 · PP-SA-BLACKLIST).
-        detail: '차단하면 해제 전까지 로그인·지원이 막혀요. 이미 확정된 근무는 자동으로 취소되지 않아요.',
+        // [12-06 감사10 A10-02] 서버(판정296 P1·B)는 대기 지원·받은 초대를 종료하고 확정 근무 사업장에 확인 알림을 보낸다 — 실행 전에 말한다.
+        detail: '차단하면 해제 전까지 로그인·지원이 막혀요. 대기 중인 지원과 받은 초대는 종료되고, 해제해도 되살아나지 않아요. '
+            '이미 확정된 근무는 취소되지 않고 해당 사업장에 확인 알림이 가요.',
         // [SA-AUDIT.49] 사유는 당사자의 로그인·지원 거절 안내에 그대로 보인다(LOCAL 확인).
         visibilityNote: '입력한 사유는 로그인·지원이 막힐 때 이 사용자에게 그대로 보여요. 신고자 정보 같은 내부 메모는 적지 마세요.',
       );
@@ -228,9 +224,15 @@ class _AllUsersScreenState extends State<AllUsersScreen>
       setState(() => _isProcessing = true);
 
       try {
-        await AlfitApi.instance.business.blacklistUser({'targetUid': user.uid, 'blacklistReason': reason});
+        final res = await AlfitApi.instance.business.blacklistUser({'targetUid': user.uid, 'blacklistReason': reason});
         if (!mounted) return;
-        ToastHelper.showSuccess('계정 이용을 차단했어요');
+        // [12-06 감사10 A10-02] 관계 정리 결과(sanctionCleanup)를 읽는다 — 일부 실패를 '완료'로 말하지 않는다.
+        final outcome = blacklistOutcomeMessage(res['sanctionCleanup']);
+        if (outcome.partial) {
+          ToastHelper.showWarning(outcome.message);
+        } else {
+          ToastHelper.showSuccess(outcome.message);
+        }
         await _loadAllUsers();
       } catch (e) {
         // [SA-AUDIT.49] 예외 원문을 그대로 보이지 않는다. 응답을 못 받았어도 서버는 반영했을 수 있으니
@@ -294,13 +296,22 @@ class _AllUsersScreenState extends State<AllUsersScreen>
       if (base != null && base.isAfter(AppClock.now())) _baseText(r!),
       if (user.isBlacklisted) '계정 이용 차단',
     ];
-    return (lines..addAll(_remainLines(remain))).join('\n');
+    // [12-06 감사10 A10-01] 남는 제한이 로그인까지 막는가 = 차단 또는 기한 없는 제한뿐(유한 제한은 로그인 허용).
+    final loginBlocked = user.isBlacklisted ||
+        (base != null && RestrictionPolicy.blocksLogin(base, r!.baseSource));
+    return (lines..addAll(_remainLines(remain, loginBlocked: loginBlocked))).join('\n');
   }
 
   /// [.58] '남는 것' 과 결론 한 줄 — 해제 행동마다 같은 모양으로 말한다.
-  List<String> _remainLines(List<String> remain) => [
+  ///   [12-06 감사10 A10-01] 결론은 정책(RestrictionPolicy)대로 — 차단·기한 없는 제한이 남으면 로그인도 막히고,
+  ///   유한 제한만 남으면 로그인은 되고 새 근무 약속만 막힌다(예전엔 남는 게 있으면 늘 '로그인·지원 제한').
+  List<String> _remainLines(List<String> remain, {required bool loginBlocked}) => [
         for (final x in remain) '남는 것: $x — 이 버튼으로는 풀리지 않아요',
-        remain.isNotEmpty ? '해제 뒤에도 로그인·지원이 제한돼요.' : '해제 뒤 바로 로그인·지원할 수 있어요.',
+        remain.isEmpty
+            ? '해제 뒤 바로 로그인·지원할 수 있어요.'
+            : loginBlocked
+                ? '해제 뒤에도 로그인·지원이 제한돼요.'
+                : '해제 뒤 로그인은 되지만, 제한이 끝날 때까지 ${RestrictionPolicy.blockedLine}',
       ];
 
   /// [.58] 수동·영구 제한 해제(callableReleaseManualRestriction, A 묶음 00001-yex)의 효과.
@@ -312,7 +323,7 @@ class _AllUsersScreenState extends State<AllUsersScreen>
       ..._remainLines([
         if (auto != null && auto.isAfter(AppClock.now())) '노쇼 자동 제한(${_untilText(auto)})',
         if (user.isBlacklisted) '계정 이용 차단',
-      ]),
+      ], loginBlocked: user.isBlacklisted), // 노쇼 자동 제한은 늘 유한
       '사유는 감사 기록에만 남고 이 사용자에게는 보이지 않아요.',
     ].join('\n');
   }
@@ -569,6 +580,14 @@ class _AllUsersScreenState extends State<AllUsersScreen>
         ),
       );
     }
+    // [12-06 감사10 A10-05] 서버는 가입 최신순 500명까지만 준다 — 잘린 목록에서 못 찾은 것을 '없다'고 단정하지 않는다.
+    if (_users.length >= _serverListCap) {
+      return AppEmptyState(
+        icon: Icons.people_outline,
+        title: '최근 ${_users.length}명 안에서는 찾지 못했어요',
+        subtitle: '이보다 먼저 가입한 사용자는 이 목록에 없어요.',
+      );
+    }
     return const AppEmptyState(
       icon: Icons.people_outline,
       title: '해당하는 사용자가 없어요',
@@ -769,8 +788,7 @@ class _Restriction {
 
 /// [.58] 영구 제한 경계 — 서버(SRV_PERMANENT_RESTRICTION_MS)와 같은 절대 시각 KST 9999-01-01 00:00.
 ///   `year >= 9999` 는 기기 시간대가 GMT 면(QA 기기) 영구 값이 9998년이라 놓친다.
-bool _isPermanentInstant(DateTime t) =>
-    t.millisecondsSinceEpoch >= DateTime.utc(9998, 12, 31, 15).millisecondsSinceEpoch;
+bool _isPermanentInstant(DateTime t) => RestrictionPolicy.isPermanent(t); // [12-06 감사10 A10-01] 경계는 한 곳
 
 /// [.57] callable 응답의 {_seconds, _nanoseconds} 맵을 Timestamp 로 되살린다(안쪽 맵까지).
 Object? _reviveTimestamps(Object? v) {
@@ -1401,3 +1419,19 @@ bool _blacklistable(UserModel u) => switch (u.role) {
       UserRole.SUPER_ADMIN => false,
       _ => true,
     };
+
+/// [12-06 감사10 A10-02] 계정 이용 차단 결과 한 줄 — 서버 관계 정리(sanctionCleanup: terminated·failed·notifiedBusinesses)를 그대로 말한다.
+///   일부 실패면 partial(경고) — 실패 건은 서버가 sanction_cleanup_failures 에 남긴다.
+({String message, bool partial}) blacklistOutcomeMessage(Object? cleanup) {
+  final c = cleanup is Map ? cleanup : const {};
+  int n(String k) => (c[k] as num?)?.toInt() ?? 0;
+  final parts = <String>[
+    if (n('terminated') > 0) '대기 지원·초대 ${n('terminated')}건 종료',
+    if (n('notifiedBusinesses') > 0) '확정 근무 사업장 ${n('notifiedBusinesses')}곳에 알림',
+  ];
+  final head = parts.isEmpty ? '계정 이용을 차단했어요' : '계정 이용을 차단했어요 · ${parts.join(' · ')}';
+  if (n('failed') > 0) {
+    return (message: '$head · 정리하지 못한 항목 ${n('failed')}건이 있어요(기록됨)', partial: true);
+  }
+  return (message: head, partial: false);
+}

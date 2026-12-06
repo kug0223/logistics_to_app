@@ -127,55 +127,27 @@ extension IdCardFirestore on FirestoreService {
   /// [F-10-3 FIX CF-MIGRATED] callableRespondIdCardAccessRequest CF 이전
   ///   · expiresAt = DateTime.now() 클라이언트 위조 가능 → 서버 타임스탬프 기반으로 교체
   ///   · 타인 데이터 직접 쓰기 / 법적 타임스탬프 → Trust Boundary 위반 해소
+  ///   [12-06 감사9 A9-04] true = 이번에 승인됨 · false = **이미 처리된 요청**(서버 alreadyHandled).
+  ///   실패는 접지 않고 올린다 — 예전엔 시간 초과·거절·이미 처리가 모두 false('승인 실패')로 접혀,
+  ///   서버가 승인했는데도 실패로 보였고 목록도 다시 읽지 않았다. 호출 화면은 requestActionErrorMessage 로 받는다.
   Future<bool> approveIdCardAccessRequest(String requestId) async {
-    try {
-      debugPrint('✅ [approveIdCardAccessRequest] 승인: $requestId');
-
-      final result = await AlfitApi.instance.profile.respondIdCardAccessRequest({
-        'requestId': requestId,
-        'action': 'approve',
-      }, const ApiCallOptions(timeout: Duration(seconds: 15)));
-
-      final success = result['success'] as bool? ?? false;
-      final alreadyHandled = result['alreadyHandled'] as bool? ?? false;
-
-      if (alreadyHandled) {
-        debugPrint('⚠️ [approveIdCardAccessRequest] 이미 처리된 요청이거나 찾을 수 없습니다');
-        return false;
-      }
-      debugPrint('✅ [approveIdCardAccessRequest] 승인 완료');
-      return success;
-    } catch (e) {
-      debugPrint('❌ [approveIdCardAccessRequest] 실패: $e');
-      return false;
-    }
+    final result = await AlfitApi.instance.profile.respondIdCardAccessRequest({
+      'requestId': requestId,
+      'action': 'approve',
+    }, const ApiCallOptions(timeout: Duration(seconds: 15)));
+    return result['alreadyHandled'] != true;
   }
 
   /// 신분증 열람 요청 거절
   /// [F-10-3 FIX CF-MIGRATED] callableRespondIdCardAccessRequest CF 이전
+  ///   [12-06 감사9 A9-04] 승인과 같은 계약 — true = 이번에 거절됨 · false = 이미 처리된 요청 · 실패는 올린다.
   Future<bool> rejectIdCardAccessRequest(String requestId, {String? reason}) async {
-    try {
-      debugPrint('❌ [rejectIdCardAccessRequest] 거절: $requestId');
-
-      final result = await AlfitApi.instance.profile.respondIdCardAccessRequest({
-        'requestId': requestId,
-        'action': 'reject',
-        if (reason != null) 'rejectionReason': reason,
-      }, const ApiCallOptions(timeout: Duration(seconds: 15)));
-
-      final success = result['success'] as bool? ?? false;
-      final alreadyHandled = result['alreadyHandled'] as bool? ?? false;
-
-      if (alreadyHandled) {
-        debugPrint('⚠️ [rejectIdCardAccessRequest] 이미 처리된 요청이거나 찾을 수 없습니다');
-        return false;
-      }
-      debugPrint('✅ [rejectIdCardAccessRequest] 거절 완료');
-      return success;
-    } catch (e) {
-      debugPrint('❌ [rejectIdCardAccessRequest] 실패: $e');
-      return false;
-    }
+    final result = await AlfitApi.instance.profile.respondIdCardAccessRequest({
+      'requestId': requestId,
+      'action': 'reject',
+      if (reason != null) 'rejectionReason': reason,
+    }, const ApiCallOptions(timeout: Duration(seconds: 15)));
+    return result['alreadyHandled'] != true;
   }
 
 

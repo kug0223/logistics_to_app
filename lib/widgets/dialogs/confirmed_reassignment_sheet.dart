@@ -29,7 +29,8 @@ import '../../utils/text_layout.dart';
 import 'apply/document_access_consent.dart';
 
 /// 근로자 결정 결과.
-enum ReassignmentDecision { kept, changed, dismissed }
+/// [12-06 감사2 F5] unknown = 결과 모름 — 받는 화면이 성공 안내 없이 목록을 다시 읽는다.
+enum ReassignmentDecision { kept, changed, dismissed, unknown }
 
 class ConfirmedReassignmentSheet {
   const ConfirmedReassignmentSheet._();
@@ -301,9 +302,11 @@ class _DecisionSheetState extends State<_DecisionSheet> {
           if (!context.mounted) return;
           Navigator.pop(
               context,
-              ok
-                  ? ReassignmentDecision.kept
-                  : ReassignmentDecision.dismissed);
+              ok == null
+                  ? ReassignmentDecision.unknown
+                  : ok
+                      ? ReassignmentDecision.kept
+                      : ReassignmentDecision.dismissed);
         },
         child: const Text('기존 조건 유지'),
       );
@@ -355,6 +358,8 @@ class _DecisionSheetState extends State<_DecisionSheet> {
         });
       case ReassignAcceptResult.failed:
         Navigator.pop(context, ReassignmentDecision.dismissed);
+      case ReassignAcceptResult.unknown:
+        Navigator.pop(context, ReassignmentDecision.unknown);
     }
   }
 

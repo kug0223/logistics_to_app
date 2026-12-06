@@ -181,19 +181,23 @@ void main() {
       expect(InsuranceRateService.getRates(2026).healthInsuranceRate, equals(3.595));
     });
 
-    test('SCENARIO-TAX-16 getRates(2025) → 2026 폴백 (B04: 미등록 연도는 최근 연도 반환)', () {
+    // [12-05 급여·세금 전수] B04 '다른 연도로 폴백' 설계 폐기 — 그 연도 고시값만 쓰고, 없으면 예외(서버도 같은 판정).
+    test('SCENARIO-TAX-16 getRates(2025) → 2025 고시값(연금 4.5)', () {
       final rates = InsuranceRateService.getRates(2025);
-      expect(rates.nationalPensionRate, equals(4.75)); // 2026년 요율
+      expect(rates.nationalPensionRate, equals(4.5));
     });
 
-    test('SCENARIO-TAX-17 getRates(2027) → 2026 폴백 (미래 연도도 폴백)', () {
+    test('SCENARIO-TAX-17 getRates(2027) → 2027 고시값(연금 5.0 · 장기요양 13.90)', () {
       final rates = InsuranceRateService.getRates(2027);
+      expect(rates.nationalPensionRate, equals(5.0));
       expect(rates.healthInsuranceRate, equals(3.595));
+      expect(rates.ltcInsuranceRate, equals(13.90));
     });
 
-    test('SCENARIO-TAX-18 getRates(1990) → 2026 폴백 (먼 과거 연도)', () {
-      final rates = InsuranceRateService.getRates(1990);
-      expect(rates.employmentInsuranceRate, equals(0.9));
+    test('SCENARIO-TAX-18 getRates(1990) → 폴백 없이 예외(미등록 연도)', () {
+      expect(() => InsuranceRateService.getRates(1990),
+          throwsA(isA<InsuranceRatesUnavailableException>()));
+      expect(InsuranceRateService.ratesOrNull(1990), isNull);
     });
   });
 

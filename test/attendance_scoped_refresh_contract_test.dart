@@ -64,9 +64,9 @@ void main() {
       expect(scoped.contains('_contractStatusMap ='), false);
     });
 
-    test('AS-12 여덟 곳이 부분 갱신을 쓴다', () {
-      // 정의 1 + 호출 8
-      expect('_refreshAttendanceOnly()'.allMatches(code).length, 9);
+    test('AS-12 아홉 곳이 부분 갱신을 쓴다', () {
+      // 정의 1 + 호출 9 ([12-06 감사8 F3] 마감 취소 결과 모름 → 근태 다시 읽기 1 추가)
+      expect('_refreshAttendanceOnly()'.allMatches(code).length, 10);
     });
   });
 

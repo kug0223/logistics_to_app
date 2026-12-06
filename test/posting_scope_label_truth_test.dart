@@ -184,7 +184,8 @@ void main() {
       // 그 경로의 guard는 SUPER_ADMIN을 막지 않는다
       expect(
           notif.contains(
-              'final isUser = userProvider.isUser && !userProvider.isSubAdmin;'),
+              // [12-06 감사6 N-04] 알림 기준 판정 — isUser 가 false(SUPER_ADMIN)면 관리 쪽 그대로.
+              'final isUser = notificationOpensAsWorker('),
           true);
       // [R6 J22] 역할 판정 PermissionFacts.roleOf — 슈퍼관리자는 allowed.
       expect(

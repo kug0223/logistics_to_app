@@ -77,6 +77,23 @@ class UserTabScope extends InheritedWidget {
     required super.child,
   });
 
+  /// [U1 · 판정302 §3 · 12-05] 셸 밖(앱 최상위 Navigator · 알림 등)으로 열린 화면도 탭을 바꿀 수 있게
+  ///   UserRootScreen 이 살아 있는 동안 자기 [switchToTab] 을 여기 등록한다.
+  static void Function(int index)? _rootSwitch;
+
+  /// UserRootScreen.initState 에서 등록.
+  static void registerRoot(void Function(int index) fn) => _rootSwitch = fn;
+
+  /// UserRootScreen.dispose 에서 해제(다른 root 가 이미 등록했으면 건드리지 않는다).
+  static void unregisterRoot(void Function(int index) fn) {
+    if (_rootSwitch == fn) _rootSwitch = null;
+  }
+
+  /// 이 context 에서 쓸 탭 전환 — 셸 안이면 가장 가까운 범위, 셸 밖이면 등록된 root. 둘 다 없으면 null.
+  static void Function(int index)? switcherFor(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<UserTabScope>()?.switchToTab ??
+      _rootSwitch;
+
   /// 가장 가까운 UserTabScope를 찾는다. 없으면 null 반환.
   static UserTabScope? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<UserTabScope>();

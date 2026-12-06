@@ -374,6 +374,30 @@ test('EXT-02 ManageBusiness — 운영 중지 사업장 승인 BUSINESS_DEACTIVA
     expected: {licenseUrl: null, businessNumber: '999', name: 'C'}}, 'sa1'), 'REVIEW_STALE', 'EXT-02c');
 });
 
+// [12-06 감사10 A10-04] 비활성 반복 = 새 사건 아님 · 재활성은 승인된 적 있는 사업장만 승인으로(승인 전 비활성 → 대기로 복귀).
+test('EXT-05 ManageBusiness — 비활성 반복 alreadyDeactivated(시각·처리자 보존) · 대기 중 비활성 → 재활성은 승인 우회 0', async () => {
+  const at = new Ts(NOW - 3 * DAY);
+  F.put('businesses/bd1', {name: 'D', isApproved: false, deactivatedAt: at, deactivatedBy: 'first'});
+  const again = await call(X.callableManageBusiness, {action: 'deactivate', businessId: 'bd1'}, 'sa1');
+  assert.deepStrictEqual(again, {success: true, alreadyDeactivated: true});
+  assert.strictEqual(F.get('businesses/bd1').deactivatedBy, 'first', 'EXT-05a 처리자 보존');
+  // 승인 대기(approvedAt 없음) → 비활성 → 재활성 = 대기로 복귀(등록증 확인 없는 승인 0)
+  F.put('businesses/bd2', {name: 'E', isApproved: false});
+  await call(X.callableManageBusiness, {action: 'deactivate', businessId: 'bd2'}, 'sa1');
+  assert.strictEqual(F.get('businesses/bd2').isApproved, false);
+  const back = await call(X.callableManageBusiness, {action: 'reactivate', businessId: 'bd2'}, 'sa1');
+  assert.deepStrictEqual(back, {success: true, returnedToPending: true});
+  assert.strictEqual(F.get('businesses/bd2').isApproved, false, 'EXT-05b 승인 우회 0');
+  assert.strictEqual(F.get('businesses/bd2').deactivatedAt, undefined);
+  // 승인된 사업장 → 비활성 → 재활성 = 승인 복귀
+  F.put('businesses/bd3', {name: 'F', isApproved: true, approvedAt: at, approvedBy: 'sa0'});
+  await call(X.callableManageBusiness, {action: 'deactivate', businessId: 'bd3'}, 'sa1');
+  assert.strictEqual(F.get('businesses/bd3').isApproved, false);
+  const re = await call(X.callableManageBusiness, {action: 'reactivate', businessId: 'bd3'}, 'sa1');
+  assert.deepStrictEqual(re, {success: true});
+  assert.strictEqual(F.get('businesses/bd3').isApproved, true, 'EXT-05c 승인 복귀');
+});
+
 test('EXT-03 createNotification 관계 증명 — 다른 사람 지원서를 가리키면 APPLICATION_MISMATCH · 맞으면 서버가 본문 구성', async () => {
   F.put('applications/n1', {uid: 'wr', businessId: 'bn', status: 'CONFIRMED', selectedWorkType: '홀', workDate: new Ts(RealDate.UTC(2026, 10, 26, 15))});
   const base = {type: 'applicationConfirmed', callerUid: 'adm', businessId: 'bn', rawBody: 'x', callerIsAdmin: true,

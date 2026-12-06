@@ -1,5 +1,6 @@
 // contract/contract_files.ts — index.ts 에서 기계적으로 옮긴 파일(동작 변경 0 · 2026-12-04 S2-분할 · contract/contracts.ts 에서 나눔).
 import {HttpsError, type CallableRequest} from "firebase-functions/v2/https";
+import {RESIGN_REQUEST_STATUSES} from "../common/statuses";
 import {Timestamp} from "firebase-admin/firestore";
 import * as admin from "firebase-admin";
 import {requireAuth, requireSuperAdmin, authorizeBusiness} from "../common/guard";
@@ -592,7 +593,7 @@ async function srvHandleGetContractsByBiz(request: CallableRequest<any>) {
   }
   // [CONTRACT-WHITELIST] status/terminationStatus 허용 목록 — 임의 값 Firestore 쿼리 조작 차단
   const VALID_CONTRACT_STATUSES_SET = new Set(["pending_employer", "pending_worker", "active", "completed", "voided", "expired"]);
-  const VALID_TERMINATION_STATUSES = new Set(["PENDING", "APPROVED", "REJECTED", "AUTO_APPROVED"]);
+  const VALID_TERMINATION_STATUSES = new Set(RESIGN_REQUEST_STATUSES);
   if (status !== undefined && !VALID_CONTRACT_STATUSES_SET.has(status)) {
     throw new HttpsError("invalid-argument", `허용되지 않는 status 값입니다: ${status}`);
   }

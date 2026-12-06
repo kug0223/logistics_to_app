@@ -820,6 +820,33 @@ function _isConflictLongTerm(
   return workDays.includes(srvKstWeekdayKo(aTs.toDate()));
 }
 
+/**
+ * [12-06 같은 유형 점검] 후보 약속(cand · 지원서 문서)이 이미 선 약속(other)과 겹치는가 — 좌석 확정 엔진과 **같은 술어**.
+ *   KST 달력일 · 장기는 승인된 휴무·추가근무·퇴사일까지 반영(srvLongTermConflictDay). 초대 수락 사전검사처럼
+ *   거래 밖에서 미리 거르는 곳도 이 함수를 쓴다(사본 금지 — 사본이 휴무·퇴사일을 몰라 정상 수락을 막았다).
+ */
+function srvCommitmentConflictsWith(
+  cand: FirebaseFirestore.DocumentData, other: FirebaseFirestore.DocumentData,
+): boolean {
+  const startTime = (cand.startTime as string | undefined) ?? "";
+  const endTime = (cand.endTime as string | undefined) ?? "";
+  if (!startTime || !endTime) return false;
+  // [R7-APPLICATION-LIFECYCLE.1C.1A] 후보 분류도 같은 함수로 본다 —
+  //   예전 조건(옛 유형 필드 이름으로 "longTerm" 비교)은 Firestore 필드가
+  //   `type` 이라 실제 문서에서 맞지 않았고 `workDays` 폴백에만 의존했다.
+  const isLongTerm = srvIsLongTermCommitment(cand);
+  const workDateMs = (cand.workDate as FirebaseFirestore.Timestamp | undefined)?.toMillis?.();
+  const startDateMs =
+    (cand.desiredStartDate as FirebaseFirestore.Timestamp | undefined)?.toMillis?.() ?? workDateMs;
+  const workEndDateMs = (cand.workEndDate as FirebaseFirestore.Timestamp | undefined)?.toMillis?.();
+  const workDays = (cand.workDays as string[] | undefined) ?? [];
+  if (isLongTerm && startDateMs !== undefined) {
+    return _isConflictLongTerm(other, cand, startDateMs, workEndDateMs ?? -1, workDays, startTime, endTime);
+  }
+  if (workDateMs !== undefined) return _isConflictShortTerm(other, workDateMs, startTime, endTime);
+  return false;
+}
+
 // ═══════════════════════════════════════════════════════════
 // 🪑 CANONICAL SEAT COMMIT — 겹침 계약
 // ═══════════════════════════════════════════════════════════
@@ -986,30 +1013,8 @@ async function srvCollectSeatCommitOverlap(
 
   if (!startTime || !endTime) return empty;
 
-  // [R7-APPLICATION-LIFECYCLE.1C.1A] 후보 분류도 같은 함수로 본다 —
-  //   예전 조건 `fd.applicationType === "longTerm"` 은 Firestore 필드가
-  //   `type` 이라 실제 문서에서 맞지 않았고 `workDays` 폴백에만 의존했다.
-  const isLongTerm = srvIsLongTermCommitment(fd);
-  const workDateMs =
-    (fd.workDate as FirebaseFirestore.Timestamp | undefined)?.toMillis();
-  const startDateMs =
-    (fd.desiredStartDate as FirebaseFirestore.Timestamp | undefined)?.toMillis() ??
-    workDateMs;
-  const workEndDateMs =
-    (fd.workEndDate as FirebaseFirestore.Timestamp | undefined)?.toMillis();
-  const workDays = (fd.workDays as string[] | undefined) ?? [];
-
-  const conflictsWith = (other: FirebaseFirestore.DocumentData): boolean => {
-    if (isLongTerm && startDateMs !== undefined) {
-      return _isConflictLongTerm(
-        other, fd, startDateMs, workEndDateMs ?? -1, workDays,
-        startTime, endTime);
-    }
-    if (workDateMs !== undefined) {
-      return _isConflictShortTerm(other, workDateMs, startTime, endTime);
-    }
-    return false;
-  };
+  const conflictsWith = (other: FirebaseFirestore.DocumentData): boolean =>
+    srvCommitmentConflictsWith(fd, other);
 
   // V1. 겹치는 약속이 있으면 자리를 만들지 않는다.
   for (const existing of committedSnap.docs) {
@@ -1398,6 +1403,7 @@ export {
   srvIsLongTermApplication,
   _hasTimeOverlap,
   _isConflictShortTerm,
+  srvCommitmentConflictsWith,
   srvPersonRef,
   srvCollectSeatCommitOverlap,
   srvApplySeatCommitOverlap,

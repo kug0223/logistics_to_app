@@ -19,7 +19,9 @@ import 'package:firebase_core_platform_interface/firebase_core_platform_interfac
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:ALfit/api/api_result.dart';
 import 'package:ALfit/services/firestore_service.dart';
+import 'package:ALfit/widgets/common/api_error_view.dart' show ApiErrorCopy;
 import 'support/server_source.dart';
 
 class _FakeApp extends Fake
@@ -73,11 +75,13 @@ void main() {
         final args = (const StandardMessageCodec().decodeMessage(data) as List)
             .first as Map;
         asked.add('${args['functionName']}');
-        // pigeon 오류 응답: [code, message, details]
+        // pigeon 오류 응답: [code, message, details] — [12-06] 실제 기기 모양으로. 플러그인은 details.code 를 예외 코드,
+        //   details.additionalData 를 예외 details 로 쓴다(cloud_functions_platform_interface exception.dart).
+        //   예전 대역은 사유 코드를 details.code 에 넣어 예외 코드가 'CONTRACT_…' 로 바뀌었다.
         return const StandardMessageCodec().encodeMessage(<Object?>[
           'failed-precondition',
           e.value,
-          {'code': e.key},
+          {'code': 'failed-precondition', 'message': e.value, 'additionalData': {'code': e.key}},
         ]);
       });
       addTearDown(() => TestDefaultBinaryMessengerBinding
@@ -103,8 +107,8 @@ void main() {
       expect(asked, ['callableCheckIn']);
       expect(attendanceId, isNull, reason: '거절을 출근 성공으로 오인하지 않는다');
       expect(thrown, isNotNull);
-      // 출근 화면 _checkIn 의 catch 와 같은 변환(구·신 앱 동일 코드)
-      final shown = thrown.toString().replaceAll('Exception: ', '');
+      // 출근 화면 _checkIn 의 catch 와 같은 변환 — [12-06] 서비스는 예외를 감싸지 않고 넘기고 화면이 공통 분류로 안내한다
+      final shown = ApiErrorCopy.toast(ApiError.from(thrown!), action: '출근');
       expect(shown, e.value);
       expect(shown.contains('CONTRACT_'), isFalse, reason: '내부 코드를 사용자에게 보이지 않는다');
     });

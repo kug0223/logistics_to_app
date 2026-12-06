@@ -1,0 +1,3 @@
+test/actual_work_boundary_contract_test.dart :: R5.3E.1 — 경계의 정의는 한 곳에 비근무 terminal 상태와 정산 개시 상태가 상수로 고정돼 있다
+test/lifecycle_actual_work_integrity_contract_test.dart :: INV-1 — 경계의 정의는 하나다 (§5) 03 정산 개시 어휘가 그대로다
+test/presentation/status_presentation_test.dart :: [A7] P1 상태 값 전수 P1b 근태 status* 전부 · 급여 wage* 전부(모델 원문 상수)

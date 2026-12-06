@@ -56,7 +56,14 @@ class BusinessPostingReadiness {
     this.workTypesUnknown = false,
     this.hasEmployerSeal = false,
     this.employerSealUnknown = false,
+    this.attendancePolicyConfirmed = true,
   });
+
+  /// [#1 / Q26 · 판정302 §3 · 12-05] 근태·급여 기준이 **확인된** 사업장인가(`BusinessModel.isAttendancePolicyConfirmed`
+  ///   = 서버 `srvAttendancePolicyBlock` 과 같은 식 · 사업장 문서 값이라 추가 조회 0).
+  ///   서버 공고 gate 는 이것을 요구하는데 Home '사업장' 칸은 승인·등록증만 셌다 → 다 끝난 것처럼 보이고 공고 제출에서 막혔다.
+  ///   기본값 true 는 시험 fixture 호환용이다 — 운영 생성자 두 곳(fetch · fromBundleFacts)은 언제나 실제 값을 넘긴다(시험 고정).
+  final bool attendancePolicyConfirmed;
 
   /// canonical OR owner legacy
   bool get hasLicense => hasCanonicalLicense || hasOwnerLegacyLicense;
@@ -225,6 +232,7 @@ class BusinessPostingReadiness {
       workTypesUnknown: workTypesUnknown,
       hasEmployerSeal: hasEmployerSeal,
       employerSealUnknown: employerSealUnknown,
+      attendancePolicyConfirmed: biz.isAttendancePolicyConfirmed,
     );
   }
 
@@ -274,6 +282,7 @@ class BusinessPostingReadiness {
       workTypesUnknown: workTypesUnknown,
       hasEmployerSeal: seal == true,
       employerSealUnknown: seal is! bool,
+      attendancePolicyConfirmed: biz.isAttendancePolicyConfirmed,
     );
   }
 
@@ -391,7 +400,12 @@ class FirstPostingReadiness {
     required this.sealReady,
     this.workTypesUnknown = false,
     this.sealUnknown = false,
+    this.businessPolicyPending = false,
   });
+
+  /// [Q26 · 12-05] 승인·등록증은 끝났는데 근태·급여 기준 확인만 남은 사업장이 있다(그래서 [businessReady] 가 false).
+  ///   Home 이 이 칸을 '승인 진행 중' 이라고 말하지 않게 한다 — 실제로 할 일은 사업장 설정의 기준 확인이다.
+  final bool businessPolicyPending;
 
   static const int totalTasks = 4;
 
@@ -560,7 +574,11 @@ class FirstPostingReadinessResolver {
       readiness: FirstPostingReadiness(
         hasAnyBusiness: businesses.isNotEmpty,
         // 사업장 task 는 승인 + 등록증까지만 — 업무는 다음 task 가 맡는다.
-        businessReady:
+        // [Q26 · 12-05] + 근태·급여 기준 확인(서버 공고 gate 와 같은 축 · posting_readiness_reason 이 이미 이 칸을 owner 로 둔다).
+        businessReady: readinessMap.values
+            .any((r) => r.isApproved && r.hasLicense && r.attendancePolicyConfirmed),
+        businessPolicyPending: !readinessMap.values
+                .any((r) => r.isApproved && r.hasLicense && r.attendancePolicyConfirmed) &&
             readinessMap.values.any((r) => r.isApproved && r.hasLicense),
         // [POSTING-V2-02C.1] 업무 task 는 business identity 를 유지한다.
         workTypesReady: BusinessPostingReadiness.hasReadyBusiness(readinessMap),

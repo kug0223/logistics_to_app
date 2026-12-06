@@ -39,12 +39,15 @@ final _lockFlag = RegExp(r'^_(?:is(?!(?:Dirty|Changed|Edited|Expanded|Selected)$
 String _stripComments(String s) => s.replaceAll(RegExp(r'//[^\n]*'), '');
 
 /// 파일 하나의 위반 `path:name` 목록.
-List<String> lateLocks(String path, String rawSrc) {
+///   [librarySrc] = 같은 라이브러리(본 파일 + `part` 파일 전부) 원문 — 바깥 잠금(`…Tap` → ActionGuard.runVoid)이
+///   본 파일에 있고 본문만 part 로 옮겨진 경우를 같은 라이브러리로 본다([12-06] 파일 크기 분할 오탐).
+List<String> lateLocks(String path, String rawSrc, {String? librarySrc}) {
   final src = _stripComments(rawSrc);
+  final lib = librarySrc == null ? src : _stripComments(librarySrc);
   final wrapped = <String>{
-    for (final m in RegExp(r'ActionGuard\.run(?:Void)?\s*(?:<[^>]*>)?\s*\(').allMatches(src))
+    for (final m in RegExp(r'ActionGuard\.run(?:Void)?\s*(?:<[^>]*>)?\s*\(').allMatches(lib))
       ...RegExp(r'\(\)\s*(?:async\s*)?(?:=>|\{\s*(?:return\s+|await\s+)?)\s*(_\w+)\(')
-          .allMatches(src.substring(m.end, (m.end + 400).clamp(0, src.length)))
+          .allMatches(lib.substring(m.end, (m.end + 400).clamp(0, lib.length)))
           .take(1)
           .map((x) => x.group(1)!),
   };
@@ -100,10 +103,22 @@ List<String> lateLocks(String path, String rawSrc) {
 void main() {
   test('LL-1 lib 전수 — 확인·선택 창(첫 await) 뒤에야 잠그는 행동이 새로 생기지 않았다', () {
     final found = <String>[];
-    for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
-      if (!f.path.endsWith('.dart')) continue;
-      final p = f.path.replaceAll('\\', '/');
-      found.addAll(lateLocks(p, f.readAsStringSync()));
+    final files = <String, String>{
+      for (final f in Directory('lib').listSync(recursive: true).whereType<File>())
+        if (f.path.endsWith('.dart')) f.path.replaceAll('\\', '/'): f.readAsStringSync(),
+    };
+    // 라이브러리 = 본 파일 + `part of '본.dart'` 파일들.
+    String libraryOf(String p) {
+      final m = RegExp(r"^part of '([^']+)';", multiLine: true).firstMatch(files[p]!);
+      if (m == null) return p;
+      return Uri.parse(p).resolve(m.group(1)!).toString();
+    }
+    final libSrc = <String, StringBuffer>{};
+    for (final p in files.keys) {
+      (libSrc[libraryOf(p)] ??= StringBuffer()).writeln(files[p]);
+    }
+    for (final e in files.entries) {
+      found.addAll(lateLocks(e.key, e.value, librarySrc: libSrc[libraryOf(e.key)].toString()));
     }
     final unexpected = found.where((k) => !_handedOff.contains(k) && !_falsePositive.contains(k)).toList()..sort();
     expect(unexpected, isEmpty,

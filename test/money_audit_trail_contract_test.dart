@@ -200,9 +200,12 @@ void main() {
 
     test('H·I 거절·미전이는 사건을 만들지 않는다', () {
       final f = _fn(code, 'export const callableCancelFinalConfirmation');
-      // 상태가 아니면 return null — update 에도 audit 에도 닿지 않는다.
-      final guard = f.indexOf(
-          'if (data.wageStatus === "transferred" || data.wageStatus !== "confirmed") return null;');
+      // 상태가 아니면 사유를 돌려주고 끝 — update 에도 audit 에도 닿지 않는다.
+      //   [12-06 감사8 F3] return null → 사유 코드. 이체 완료 거절과 마지막 거절(확정 아님)이 사건보다 앞.
+      final transferred = f.indexOf('if (data.wageStatus === "transferred") return "transferred" as const;');
+      expect(transferred, greaterThan(-1));
+      expect(transferred, lessThan(f.indexOf('eventType: "WAGE_REOPENED"')));
+      final guard = f.indexOf('if (data.wageStatus !== "confirmed") return "notConfirmed" as const;');
       final audit = f.indexOf('eventType: "WAGE_REOPENED"');
       expect(guard, greaterThan(-1));
       expect(guard, lessThan(audit));

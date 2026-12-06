@@ -378,22 +378,23 @@ describe('TO-UPDATE: 지원자 카운터 수정', () => {
 // ─── TO-DELETE: 공고 삭제 ─────────────────────────────────────────────
 
 describe('TO-DELETE: 공고 삭제', () => {
-  test('TO-DELETE-01 관리자는 소속 사업장 공고를 삭제할 수 있다', async () => {
+  // [INVITE-DELETE-GUARD] 공고 직접 삭제는 역할 무관 금지 — 공식 삭제는 callableDeleteTO(soft delete · 관계 검사).
+  test('TO-DELETE-01 ❌ [INVITE-DELETE-GUARD] 소속 관리자도 공고 직접 삭제 차단 — CF 전용', async () => {
     await seedDoc(env, 'tos', 'to-del-admin', baseTO);
     const db = getAuth(env, IDS.admin, { businessId: IDS.business });
-    await assertSucceeds(deleteDoc(doc(db, 'tos', 'to-del-admin')));
+    await assertFails(deleteDoc(doc(db, 'tos', 'to-del-admin')));
   });
 
-  test('TO-DELETE-02 서브어드민도 공고를 삭제할 수 있다', async () => {
+  test('TO-DELETE-02 ❌ [INVITE-DELETE-GUARD] 서브어드민도 공고 직접 삭제 차단 — CF 전용', async () => {
     await seedDoc(env, 'tos', 'to-del-sub', baseTO);
     const db = getAuth(env, IDS.subAdmin, { subAdminOf: IDS.business });
-    await assertSucceeds(deleteDoc(doc(db, 'tos', 'to-del-sub')));
+    await assertFails(deleteDoc(doc(db, 'tos', 'to-del-sub')));
   });
 
-  test('TO-DELETE-03 슈퍼어드민은 모든 공고를 삭제할 수 있다', async () => {
+  test('TO-DELETE-03 ❌ [INVITE-DELETE-GUARD] 슈퍼어드민도 공고 직접 삭제 차단 — CF 전용', async () => {
     await seedDoc(env, 'tos', 'to-del-super', { ...baseTO, businessId: IDS.business2 });
     const db = getAuth(env, IDS.superAdmin, { role: 'SUPER_ADMIN' });
-    await assertSucceeds(deleteDoc(doc(db, 'tos', 'to-del-super')));
+    await assertFails(deleteDoc(doc(db, 'tos', 'to-del-super')));
   });
 
   test('TO-DELETE-04 일반유저는 공고를 삭제할 수 없다', async () => {

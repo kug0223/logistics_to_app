@@ -198,9 +198,11 @@ class CalendarHelper {
   /// 그런데 NO_SHOW는 이력 보존을 위해 application.status를 CONFIRMED로
   /// 그대로 두므로(index.ts: "status 변경 금지 — NO_SHOW 이력 보존"),
   /// 지원서만 보는 집계는 그 날을 계속 "벌 예정"으로 센다.
+  /// [P2-귀책] 출근 확인 필요(사업주 원인 의심)도 정리 전까지 예상 수입에 넣지 않는다 — 일한 기록이 없다.
   static bool isNonEarning(AttendanceModel att) =>
       att.status == AttendanceModel.statusNoShow ||
-      att.status == AttendanceModel.statusAbsent;
+      att.status == AttendanceModel.statusAbsent ||
+      att.status == AttendanceModel.statusNoShowReview;
 
   /// 실제로 일했는데 금액이 아직 확정되지 않은 근무인가 — "정산 중".
   ///

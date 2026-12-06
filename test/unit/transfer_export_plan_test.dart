@@ -60,6 +60,9 @@ AttendanceModel att({
     wageAccountSnapshotAt:
         noSnapshotAt ? null : (snapshotAt ?? DateTime(2026, 9, 2)),
     wageAccountSnapshotVersion: snapshotVersion,
+    // [12-06 감사8 F1] 서버 확정(wage_finalize)이 스냅샷과 함께 쓰는 근거 버전.
+    wageAccountSourceBankAccountVersion: 1,
+    wageAccountSourceBankbookDocumentVersion: 1,
     wageAccountReviewRequired: reviewRequired,
   );
 }
@@ -206,6 +209,9 @@ void main() {
         createdAt: DateTime(2026, 9, 1),
         wageStatus: 'confirmed',
         wageAccountSnapshotVersion: 1,
+        // [12-06 감사8 F1] 서버 확정(wage_finalize)이 스냅샷과 함께 쓰는 근거 버전.
+        wageAccountSourceBankAccountVersion: 1,
+        wageAccountSourceBankbookDocumentVersion: 1,
       );
       final p = planOf([r]);
 

@@ -314,7 +314,9 @@ void main() {
       // 전체 컬렉션 스캔이나 whereIn 혼합이 없다.
       expect(helper, isNot(contains('array-contains-any')));
       // [R7-P4.4E.11C.0C.0a.6.2] 정산 1 + 급여 2 + 미계산 1 = 4.
-      expect(_count(helper, '.where("businessId"'), 4);
+      // [M-1 · 12-05] 급여 2 는 지급 대상만 세는 공통 함수(사업장 한정)로 옮겼다 → 직접 where 2 + 공통 함수 1.
+      expect(_count(helper, '.where("businessId"'), 2);
+      expect(_flat(helper), contains('srvCountPayableUnpaidWages("businessId", biz.id)'));
     });
   });
 
@@ -354,7 +356,9 @@ void main() {
     });
 
     test('ISC-UI-02 blocker 가 사용자에게 설명된다', () {
-      final s = _src('lib/screens/common/settings_screen.dart');
+      // [12-06 감사7 F7-10·11] 차단 문구표는 withdraw_preview 한 벌(설정 화면이 그 표를 쓴다).
+      final s = _src('lib/utils/withdraw_preview.dart');
+      expect(_src('lib/screens/common/settings_screen_account.dart'), contains('withdrawBlockLabel(b)'));
       expect(s, contains("'INTERIM_SETTLEMENT_UNPROCESSED' =>"));
       expect(s, contains('승인된 중간정산 \$n건 미이체'));
       // "승인 대기"(INTERIM_PENDING)와 문구를 섞지 않는다.

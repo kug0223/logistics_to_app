@@ -1,4 +1,3 @@
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import '../../../theme/app_colors.dart';
 import 'package:provider/provider.dart';
@@ -12,6 +11,7 @@ import '../../../utils/responsive_helper.dart';  // ⭐ 추가
 import '../../../models/ui/admin_to_list_ui_models.dart';
 import '../../../utils/dialog_helper.dart';
 import '../../../widgets/dialogs/styled_dialog.dart';
+import '../../../utils/server_reject_codes.dart' show postingLimitMessageOf, adminActionErrorMessage;
 
 /// TO 관련 다이얼로그 모음
 class TOListDialogs {
@@ -104,7 +104,7 @@ class TOListDialogs {
         content: StyledDialogInfoCard.warning(
           '신규 지원을 받지 않습니다.\n'
           '기존 지원자는 그대로 유지되며, 확정된 근무 일정은 변경되지 않습니다.\n\n'
-          '재오픈으로 언제든 다시 활성화할 수 있습니다.',
+          '나중에 다시 열 수 있어요(진행 중 공고 한도 안에서).',
         ),
         actions: [
           StyledDialogButton.cancel(
@@ -244,11 +244,9 @@ class TOListDialogs {
   /// readiness·stale revision을 구분하는 것은 이미 서버가 하고 있고,
   /// 그 구분을 여기서 다시 뭉개는 것이 03E가 찾은 문제였다.
   String _cfErrorMessage(Object error, {required String fallback}) {
-    if (error is FirebaseFunctionsException) {
-      final msg = error.message;
-      if (msg != null && msg.isNotEmpty) return msg;
-    }
-    return fallback;
+    // [12-06 감사3 #5·#6] 한도 거절은 원문(MAX_ACTIVE_TO_LIMIT:N) 대신 안내 · 상태 이름·영문이 섞인 문구는 거르고
+    //   보여도 되는 서버 문장만 그대로 쓴다(결과 모름은 fallback). 판정은 서버가 한 그대로다.
+    return postingLimitMessageOf(error) ?? adminActionErrorMessage(error, fallback: fallback);
   }
 
   // ========================================

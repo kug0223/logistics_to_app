@@ -1,0 +1,3317 @@
+{
+ "_about": "[12-05] 공제 계산 골든 — 서버(functions/src/wage/wage_calculate.ts)와 앱(lib/services/tax_deduction_service.dart)이 같은 값을 내는지 양쪽 시험이 이 파일을 읽는다. 다시 만들기: node scripts/gen_wage_deduction_golden.js",
+ "cases": [
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "none",
+   "gross": 0,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 0
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "freelancer_3_3",
+   "gross": 0,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 0
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "daily_worker",
+   "gross": 0,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 0
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 0,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 0
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "four_insurance_fixed",
+   "gross": 0,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 0
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 0,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 0
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 0,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 0
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 0,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 59529,
+    "netWage": -59529
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 0,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 110553,
+    "netWage": -110553
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "none",
+   "gross": 41280,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 41280
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "freelancer_3_3",
+   "gross": 41280,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 1362,
+    "retroactiveDeduction": 0,
+    "netWage": 39918
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "daily_worker",
+   "gross": 41280,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 372,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 40908
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 41280,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 372,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 40908
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "four_insurance_fixed",
+   "gross": 41280,
+   "expected": {
+    "nationalPensionDeduction": 1858,
+    "healthInsuranceDeduction": 1463,
+    "ltcInsuranceDeduction": 189,
+    "employmentInsuranceDeduction": 372,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 37398
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 41280,
+   "expected": {
+    "nationalPensionDeduction": 1858,
+    "healthInsuranceDeduction": 1463,
+    "ltcInsuranceDeduction": 189,
+    "employmentInsuranceDeduction": 372,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 37398
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 41280,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 1858,
+    "healthInsuranceDeduction": 1463,
+    "ltcInsuranceDeduction": 189,
+    "employmentInsuranceDeduction": 372,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 37398
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 41280,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 1858,
+    "healthInsuranceDeduction": 1463,
+    "ltcInsuranceDeduction": 189,
+    "employmentInsuranceDeduction": 372,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 59529,
+    "netWage": -22131
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 41280,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 1858,
+    "healthInsuranceDeduction": 1463,
+    "ltcInsuranceDeduction": 189,
+    "employmentInsuranceDeduction": 372,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 110553,
+    "netWage": -73155
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "none",
+   "gross": 100000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 100000
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "freelancer_3_3",
+   "gross": 100000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 3300,
+    "retroactiveDeduction": 0,
+    "netWage": 96700
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "daily_worker",
+   "gross": 100000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 900,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 99100
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 100000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 900,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 99100
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "four_insurance_fixed",
+   "gross": 100000,
+   "expected": {
+    "nationalPensionDeduction": 4500,
+    "healthInsuranceDeduction": 3545,
+    "ltcInsuranceDeduction": 459,
+    "employmentInsuranceDeduction": 900,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 90596
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 100000,
+   "expected": {
+    "nationalPensionDeduction": 4500,
+    "healthInsuranceDeduction": 3545,
+    "ltcInsuranceDeduction": 459,
+    "employmentInsuranceDeduction": 900,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 90596
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 100000,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 4500,
+    "healthInsuranceDeduction": 3545,
+    "ltcInsuranceDeduction": 459,
+    "employmentInsuranceDeduction": 900,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 90596
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 100000,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 4500,
+    "healthInsuranceDeduction": 3545,
+    "ltcInsuranceDeduction": 459,
+    "employmentInsuranceDeduction": 900,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 59529,
+    "netWage": 31067
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 100000,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 4500,
+    "healthInsuranceDeduction": 3545,
+    "ltcInsuranceDeduction": 459,
+    "employmentInsuranceDeduction": 900,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 110553,
+    "netWage": -19957
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "none",
+   "gross": 150000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 150000
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "freelancer_3_3",
+   "gross": 150000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 4950,
+    "retroactiveDeduction": 0,
+    "netWage": 145050
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "daily_worker",
+   "gross": 150000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 148650
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 150000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 148650
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "four_insurance_fixed",
+   "gross": 150000,
+   "expected": {
+    "nationalPensionDeduction": 6750,
+    "healthInsuranceDeduction": 5318,
+    "ltcInsuranceDeduction": 689,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 135893
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 150000,
+   "expected": {
+    "nationalPensionDeduction": 6750,
+    "healthInsuranceDeduction": 5318,
+    "ltcInsuranceDeduction": 689,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 135893
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 150000,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 6750,
+    "healthInsuranceDeduction": 5318,
+    "ltcInsuranceDeduction": 689,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 135893
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 150000,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 6750,
+    "healthInsuranceDeduction": 5318,
+    "ltcInsuranceDeduction": 689,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 59529,
+    "netWage": 76364
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 150000,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 6750,
+    "healthInsuranceDeduction": 5318,
+    "ltcInsuranceDeduction": 689,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 110553,
+    "netWage": 25340
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "none",
+   "gross": 150001,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 150001
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "freelancer_3_3",
+   "gross": 150001,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 4950,
+    "retroactiveDeduction": 0,
+    "netWage": 145051
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "daily_worker",
+   "gross": 150001,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 148651
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 150001,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 148651
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "four_insurance_fixed",
+   "gross": 150001,
+   "expected": {
+    "nationalPensionDeduction": 6750,
+    "healthInsuranceDeduction": 5318,
+    "ltcInsuranceDeduction": 689,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 135894
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 150001,
+   "expected": {
+    "nationalPensionDeduction": 6750,
+    "healthInsuranceDeduction": 5318,
+    "ltcInsuranceDeduction": 689,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 135894
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 150001,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 6750,
+    "healthInsuranceDeduction": 5318,
+    "ltcInsuranceDeduction": 689,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 135894
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 150001,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 6750,
+    "healthInsuranceDeduction": 5318,
+    "ltcInsuranceDeduction": 689,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 59529,
+    "netWage": 76365
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 150001,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 6750,
+    "healthInsuranceDeduction": 5318,
+    "ltcInsuranceDeduction": 689,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 110553,
+    "netWage": 25341
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "none",
+   "gross": 187654,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 187654
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "freelancer_3_3",
+   "gross": 187654,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 6193,
+    "retroactiveDeduction": 0,
+    "netWage": 181461
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "daily_worker",
+   "gross": 187654,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 1689,
+    "incomeTaxDeduction": 1119,
+    "retroactiveDeduction": 0,
+    "netWage": 184846
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 187654,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 1689,
+    "incomeTaxDeduction": 1119,
+    "retroactiveDeduction": 0,
+    "netWage": 184846
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "four_insurance_fixed",
+   "gross": 187654,
+   "expected": {
+    "nationalPensionDeduction": 8444,
+    "healthInsuranceDeduction": 6652,
+    "ltcInsuranceDeduction": 861,
+    "employmentInsuranceDeduction": 1689,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 170008
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 187654,
+   "expected": {
+    "nationalPensionDeduction": 8444,
+    "healthInsuranceDeduction": 6652,
+    "ltcInsuranceDeduction": 861,
+    "employmentInsuranceDeduction": 1689,
+    "incomeTaxDeduction": 1119,
+    "retroactiveDeduction": 0,
+    "netWage": 168889
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 187654,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 8444,
+    "healthInsuranceDeduction": 6652,
+    "ltcInsuranceDeduction": 861,
+    "employmentInsuranceDeduction": 1689,
+    "incomeTaxDeduction": 1119,
+    "retroactiveDeduction": 0,
+    "netWage": 168889
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 187654,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 8444,
+    "healthInsuranceDeduction": 6652,
+    "ltcInsuranceDeduction": 861,
+    "employmentInsuranceDeduction": 1689,
+    "incomeTaxDeduction": 1119,
+    "retroactiveDeduction": 59529,
+    "netWage": 109360
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 187654,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 8444,
+    "healthInsuranceDeduction": 6652,
+    "ltcInsuranceDeduction": 861,
+    "employmentInsuranceDeduction": 1689,
+    "incomeTaxDeduction": 1119,
+    "retroactiveDeduction": 110553,
+    "netWage": 58336
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "none",
+   "gross": 250000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 250000
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "freelancer_3_3",
+   "gross": 250000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 8250,
+    "retroactiveDeduction": 0,
+    "netWage": 241750
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "daily_worker",
+   "gross": 250000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 2250,
+    "incomeTaxDeduction": 2970,
+    "retroactiveDeduction": 0,
+    "netWage": 244780
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 250000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 2250,
+    "incomeTaxDeduction": 2970,
+    "retroactiveDeduction": 0,
+    "netWage": 244780
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "four_insurance_fixed",
+   "gross": 250000,
+   "expected": {
+    "nationalPensionDeduction": 11250,
+    "healthInsuranceDeduction": 8863,
+    "ltcInsuranceDeduction": 1148,
+    "employmentInsuranceDeduction": 2250,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 226489
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 250000,
+   "expected": {
+    "nationalPensionDeduction": 11250,
+    "healthInsuranceDeduction": 8863,
+    "ltcInsuranceDeduction": 1148,
+    "employmentInsuranceDeduction": 2250,
+    "incomeTaxDeduction": 2970,
+    "retroactiveDeduction": 0,
+    "netWage": 223519
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 250000,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 11250,
+    "healthInsuranceDeduction": 8863,
+    "ltcInsuranceDeduction": 1148,
+    "employmentInsuranceDeduction": 2250,
+    "incomeTaxDeduction": 2970,
+    "retroactiveDeduction": 0,
+    "netWage": 223519
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 250000,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 11250,
+    "healthInsuranceDeduction": 8863,
+    "ltcInsuranceDeduction": 1148,
+    "employmentInsuranceDeduction": 2250,
+    "incomeTaxDeduction": 2970,
+    "retroactiveDeduction": 59529,
+    "netWage": 163990
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 250000,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 11250,
+    "healthInsuranceDeduction": 8863,
+    "ltcInsuranceDeduction": 1148,
+    "employmentInsuranceDeduction": 2250,
+    "incomeTaxDeduction": 2970,
+    "retroactiveDeduction": 110553,
+    "netWage": 112966
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "none",
+   "gross": 1234567,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 1234567
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "freelancer_3_3",
+   "gross": 1234567,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 40741,
+    "retroactiveDeduction": 0,
+    "netWage": 1193826
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "daily_worker",
+   "gross": 1234567,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 11111,
+    "incomeTaxDeduction": 32211,
+    "retroactiveDeduction": 0,
+    "netWage": 1191245
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 1234567,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 11111,
+    "incomeTaxDeduction": 32211,
+    "retroactiveDeduction": 0,
+    "netWage": 1191245
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2025,
+   "type": "four_insurance_fixed",
+   "gross": 1234567,
+   "expected": {
+    "nationalPensionDeduction": 55556,
+    "healthInsuranceDeduction": 43765,
+    "ltcInsuranceDeduction": 5668,
+    "employmentInsuranceDeduction": 11111,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 1118467
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 1234567,
+   "expected": {
+    "nationalPensionDeduction": 55556,
+    "healthInsuranceDeduction": 43765,
+    "ltcInsuranceDeduction": 5668,
+    "employmentInsuranceDeduction": 11111,
+    "incomeTaxDeduction": 32211,
+    "retroactiveDeduction": 0,
+    "netWage": 1086256
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 1234567,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 55556,
+    "healthInsuranceDeduction": 43765,
+    "ltcInsuranceDeduction": 5668,
+    "employmentInsuranceDeduction": 11111,
+    "incomeTaxDeduction": 32211,
+    "retroactiveDeduction": 0,
+    "netWage": 1086256
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 1234567,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 55556,
+    "healthInsuranceDeduction": 43765,
+    "ltcInsuranceDeduction": 5668,
+    "employmentInsuranceDeduction": 11111,
+    "incomeTaxDeduction": 32211,
+    "retroactiveDeduction": 59529,
+    "netWage": 1026727
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2025,
+   "type": "daily_auto_8",
+   "gross": 1234567,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 55556,
+    "healthInsuranceDeduction": 43765,
+    "ltcInsuranceDeduction": 5668,
+    "employmentInsuranceDeduction": 11111,
+    "incomeTaxDeduction": 32211,
+    "retroactiveDeduction": 110553,
+    "netWage": 975703
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "none",
+   "gross": 0,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 0
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "freelancer_3_3",
+   "gross": 0,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 0
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "daily_worker",
+   "gross": 0,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 0
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 0,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 0
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "four_insurance_fixed",
+   "gross": 0,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 0
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 0,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 0
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 0,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 0
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 0,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 61722,
+    "netWage": -61722
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 0,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 114626,
+    "netWage": -114626
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "none",
+   "gross": 41280,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 41280
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "freelancer_3_3",
+   "gross": 41280,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 1362,
+    "retroactiveDeduction": 0,
+    "netWage": 39918
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "daily_worker",
+   "gross": 41280,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 372,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 40908
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 41280,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 372,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 40908
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "four_insurance_fixed",
+   "gross": 41280,
+   "expected": {
+    "nationalPensionDeduction": 1961,
+    "healthInsuranceDeduction": 1484,
+    "ltcInsuranceDeduction": 195,
+    "employmentInsuranceDeduction": 372,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 37268
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 41280,
+   "expected": {
+    "nationalPensionDeduction": 1961,
+    "healthInsuranceDeduction": 1484,
+    "ltcInsuranceDeduction": 195,
+    "employmentInsuranceDeduction": 372,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 37268
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 41280,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 1961,
+    "healthInsuranceDeduction": 1484,
+    "ltcInsuranceDeduction": 195,
+    "employmentInsuranceDeduction": 372,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 37268
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 41280,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 1961,
+    "healthInsuranceDeduction": 1484,
+    "ltcInsuranceDeduction": 195,
+    "employmentInsuranceDeduction": 372,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 61722,
+    "netWage": -24454
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 41280,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 1961,
+    "healthInsuranceDeduction": 1484,
+    "ltcInsuranceDeduction": 195,
+    "employmentInsuranceDeduction": 372,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 114626,
+    "netWage": -77358
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "none",
+   "gross": 100000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 100000
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "freelancer_3_3",
+   "gross": 100000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 3300,
+    "retroactiveDeduction": 0,
+    "netWage": 96700
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "daily_worker",
+   "gross": 100000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 900,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 99100
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 100000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 900,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 99100
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "four_insurance_fixed",
+   "gross": 100000,
+   "expected": {
+    "nationalPensionDeduction": 4750,
+    "healthInsuranceDeduction": 3595,
+    "ltcInsuranceDeduction": 472,
+    "employmentInsuranceDeduction": 900,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 90283
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 100000,
+   "expected": {
+    "nationalPensionDeduction": 4750,
+    "healthInsuranceDeduction": 3595,
+    "ltcInsuranceDeduction": 472,
+    "employmentInsuranceDeduction": 900,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 90283
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 100000,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 4750,
+    "healthInsuranceDeduction": 3595,
+    "ltcInsuranceDeduction": 472,
+    "employmentInsuranceDeduction": 900,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 90283
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 100000,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 4750,
+    "healthInsuranceDeduction": 3595,
+    "ltcInsuranceDeduction": 472,
+    "employmentInsuranceDeduction": 900,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 61722,
+    "netWage": 28561
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 100000,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 4750,
+    "healthInsuranceDeduction": 3595,
+    "ltcInsuranceDeduction": 472,
+    "employmentInsuranceDeduction": 900,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 114626,
+    "netWage": -24343
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "none",
+   "gross": 150000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 150000
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "freelancer_3_3",
+   "gross": 150000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 4950,
+    "retroactiveDeduction": 0,
+    "netWage": 145050
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "daily_worker",
+   "gross": 150000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 148650
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 150000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 148650
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "four_insurance_fixed",
+   "gross": 150000,
+   "expected": {
+    "nationalPensionDeduction": 7125,
+    "healthInsuranceDeduction": 5393,
+    "ltcInsuranceDeduction": 709,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 135423
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 150000,
+   "expected": {
+    "nationalPensionDeduction": 7125,
+    "healthInsuranceDeduction": 5393,
+    "ltcInsuranceDeduction": 709,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 135423
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 150000,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 7125,
+    "healthInsuranceDeduction": 5393,
+    "ltcInsuranceDeduction": 709,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 135423
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 150000,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 7125,
+    "healthInsuranceDeduction": 5393,
+    "ltcInsuranceDeduction": 709,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 61722,
+    "netWage": 73701
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 150000,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 7125,
+    "healthInsuranceDeduction": 5393,
+    "ltcInsuranceDeduction": 709,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 114626,
+    "netWage": 20797
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "none",
+   "gross": 150001,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 150001
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "freelancer_3_3",
+   "gross": 150001,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 4950,
+    "retroactiveDeduction": 0,
+    "netWage": 145051
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "daily_worker",
+   "gross": 150001,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 148651
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 150001,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 148651
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "four_insurance_fixed",
+   "gross": 150001,
+   "expected": {
+    "nationalPensionDeduction": 7125,
+    "healthInsuranceDeduction": 5393,
+    "ltcInsuranceDeduction": 709,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 135424
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 150001,
+   "expected": {
+    "nationalPensionDeduction": 7125,
+    "healthInsuranceDeduction": 5393,
+    "ltcInsuranceDeduction": 709,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 135424
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 150001,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 7125,
+    "healthInsuranceDeduction": 5393,
+    "ltcInsuranceDeduction": 709,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 135424
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 150001,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 7125,
+    "healthInsuranceDeduction": 5393,
+    "ltcInsuranceDeduction": 709,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 61722,
+    "netWage": 73702
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 150001,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 7125,
+    "healthInsuranceDeduction": 5393,
+    "ltcInsuranceDeduction": 709,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 114626,
+    "netWage": 20798
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "none",
+   "gross": 187654,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 187654
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "freelancer_3_3",
+   "gross": 187654,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 6193,
+    "retroactiveDeduction": 0,
+    "netWage": 181461
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "daily_worker",
+   "gross": 187654,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 1689,
+    "incomeTaxDeduction": 1119,
+    "retroactiveDeduction": 0,
+    "netWage": 184846
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 187654,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 1689,
+    "incomeTaxDeduction": 1119,
+    "retroactiveDeduction": 0,
+    "netWage": 184846
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "four_insurance_fixed",
+   "gross": 187654,
+   "expected": {
+    "nationalPensionDeduction": 8914,
+    "healthInsuranceDeduction": 6746,
+    "ltcInsuranceDeduction": 886,
+    "employmentInsuranceDeduction": 1689,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 169419
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 187654,
+   "expected": {
+    "nationalPensionDeduction": 8914,
+    "healthInsuranceDeduction": 6746,
+    "ltcInsuranceDeduction": 886,
+    "employmentInsuranceDeduction": 1689,
+    "incomeTaxDeduction": 1119,
+    "retroactiveDeduction": 0,
+    "netWage": 168300
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 187654,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 8914,
+    "healthInsuranceDeduction": 6746,
+    "ltcInsuranceDeduction": 886,
+    "employmentInsuranceDeduction": 1689,
+    "incomeTaxDeduction": 1119,
+    "retroactiveDeduction": 0,
+    "netWage": 168300
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 187654,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 8914,
+    "healthInsuranceDeduction": 6746,
+    "ltcInsuranceDeduction": 886,
+    "employmentInsuranceDeduction": 1689,
+    "incomeTaxDeduction": 1119,
+    "retroactiveDeduction": 61722,
+    "netWage": 106578
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 187654,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 8914,
+    "healthInsuranceDeduction": 6746,
+    "ltcInsuranceDeduction": 886,
+    "employmentInsuranceDeduction": 1689,
+    "incomeTaxDeduction": 1119,
+    "retroactiveDeduction": 114626,
+    "netWage": 53674
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "none",
+   "gross": 250000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 250000
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "freelancer_3_3",
+   "gross": 250000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 8250,
+    "retroactiveDeduction": 0,
+    "netWage": 241750
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "daily_worker",
+   "gross": 250000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 2250,
+    "incomeTaxDeduction": 2970,
+    "retroactiveDeduction": 0,
+    "netWage": 244780
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 250000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 2250,
+    "incomeTaxDeduction": 2970,
+    "retroactiveDeduction": 0,
+    "netWage": 244780
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "four_insurance_fixed",
+   "gross": 250000,
+   "expected": {
+    "nationalPensionDeduction": 11875,
+    "healthInsuranceDeduction": 8988,
+    "ltcInsuranceDeduction": 1181,
+    "employmentInsuranceDeduction": 2250,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 225706
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 250000,
+   "expected": {
+    "nationalPensionDeduction": 11875,
+    "healthInsuranceDeduction": 8988,
+    "ltcInsuranceDeduction": 1181,
+    "employmentInsuranceDeduction": 2250,
+    "incomeTaxDeduction": 2970,
+    "retroactiveDeduction": 0,
+    "netWage": 222736
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 250000,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 11875,
+    "healthInsuranceDeduction": 8988,
+    "ltcInsuranceDeduction": 1181,
+    "employmentInsuranceDeduction": 2250,
+    "incomeTaxDeduction": 2970,
+    "retroactiveDeduction": 0,
+    "netWage": 222736
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 250000,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 11875,
+    "healthInsuranceDeduction": 8988,
+    "ltcInsuranceDeduction": 1181,
+    "employmentInsuranceDeduction": 2250,
+    "incomeTaxDeduction": 2970,
+    "retroactiveDeduction": 61722,
+    "netWage": 161014
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 250000,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 11875,
+    "healthInsuranceDeduction": 8988,
+    "ltcInsuranceDeduction": 1181,
+    "employmentInsuranceDeduction": 2250,
+    "incomeTaxDeduction": 2970,
+    "retroactiveDeduction": 114626,
+    "netWage": 108110
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "none",
+   "gross": 1234567,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 1234567
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "freelancer_3_3",
+   "gross": 1234567,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 40741,
+    "retroactiveDeduction": 0,
+    "netWage": 1193826
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "daily_worker",
+   "gross": 1234567,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 11111,
+    "incomeTaxDeduction": 32211,
+    "retroactiveDeduction": 0,
+    "netWage": 1191245
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 1234567,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 11111,
+    "incomeTaxDeduction": 32211,
+    "retroactiveDeduction": 0,
+    "netWage": 1191245
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2026,
+   "type": "four_insurance_fixed",
+   "gross": 1234567,
+   "expected": {
+    "nationalPensionDeduction": 58642,
+    "healthInsuranceDeduction": 44383,
+    "ltcInsuranceDeduction": 5832,
+    "employmentInsuranceDeduction": 11111,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 1114599
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 1234567,
+   "expected": {
+    "nationalPensionDeduction": 58642,
+    "healthInsuranceDeduction": 44383,
+    "ltcInsuranceDeduction": 5832,
+    "employmentInsuranceDeduction": 11111,
+    "incomeTaxDeduction": 32211,
+    "retroactiveDeduction": 0,
+    "netWage": 1082388
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 1234567,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 58642,
+    "healthInsuranceDeduction": 44383,
+    "ltcInsuranceDeduction": 5832,
+    "employmentInsuranceDeduction": 11111,
+    "incomeTaxDeduction": 32211,
+    "retroactiveDeduction": 0,
+    "netWage": 1082388
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 1234567,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 58642,
+    "healthInsuranceDeduction": 44383,
+    "ltcInsuranceDeduction": 5832,
+    "employmentInsuranceDeduction": 11111,
+    "incomeTaxDeduction": 32211,
+    "retroactiveDeduction": 61722,
+    "netWage": 1020666
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2026,
+   "type": "daily_auto_8",
+   "gross": 1234567,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 58642,
+    "healthInsuranceDeduction": 44383,
+    "ltcInsuranceDeduction": 5832,
+    "employmentInsuranceDeduction": 11111,
+    "incomeTaxDeduction": 32211,
+    "retroactiveDeduction": 114626,
+    "netWage": 967762
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "none",
+   "gross": 0,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 0
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "freelancer_3_3",
+   "gross": 0,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 0
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "daily_worker",
+   "gross": 0,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 0
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 0,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 0
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "four_insurance_fixed",
+   "gross": 0,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 0
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 0,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 0
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 0,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 0
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 0,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 63663,
+    "netWage": -63663
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 0,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 118231,
+    "netWage": -118231
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "none",
+   "gross": 41280,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 41280
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "freelancer_3_3",
+   "gross": 41280,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 1362,
+    "retroactiveDeduction": 0,
+    "netWage": 39918
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "daily_worker",
+   "gross": 41280,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 372,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 40908
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 41280,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 372,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 40908
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "four_insurance_fixed",
+   "gross": 41280,
+   "expected": {
+    "nationalPensionDeduction": 2064,
+    "healthInsuranceDeduction": 1484,
+    "ltcInsuranceDeduction": 206,
+    "employmentInsuranceDeduction": 372,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 37154
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 41280,
+   "expected": {
+    "nationalPensionDeduction": 2064,
+    "healthInsuranceDeduction": 1484,
+    "ltcInsuranceDeduction": 206,
+    "employmentInsuranceDeduction": 372,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 37154
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 41280,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 2064,
+    "healthInsuranceDeduction": 1484,
+    "ltcInsuranceDeduction": 206,
+    "employmentInsuranceDeduction": 372,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 37154
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 41280,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 2064,
+    "healthInsuranceDeduction": 1484,
+    "ltcInsuranceDeduction": 206,
+    "employmentInsuranceDeduction": 372,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 63663,
+    "netWage": -26509
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 41280,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 2064,
+    "healthInsuranceDeduction": 1484,
+    "ltcInsuranceDeduction": 206,
+    "employmentInsuranceDeduction": 372,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 118231,
+    "netWage": -81077
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "none",
+   "gross": 100000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 100000
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "freelancer_3_3",
+   "gross": 100000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 3300,
+    "retroactiveDeduction": 0,
+    "netWage": 96700
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "daily_worker",
+   "gross": 100000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 900,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 99100
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 100000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 900,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 99100
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "four_insurance_fixed",
+   "gross": 100000,
+   "expected": {
+    "nationalPensionDeduction": 5000,
+    "healthInsuranceDeduction": 3595,
+    "ltcInsuranceDeduction": 500,
+    "employmentInsuranceDeduction": 900,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 90005
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 100000,
+   "expected": {
+    "nationalPensionDeduction": 5000,
+    "healthInsuranceDeduction": 3595,
+    "ltcInsuranceDeduction": 500,
+    "employmentInsuranceDeduction": 900,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 90005
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 100000,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 5000,
+    "healthInsuranceDeduction": 3595,
+    "ltcInsuranceDeduction": 500,
+    "employmentInsuranceDeduction": 900,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 90005
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 100000,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 5000,
+    "healthInsuranceDeduction": 3595,
+    "ltcInsuranceDeduction": 500,
+    "employmentInsuranceDeduction": 900,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 63663,
+    "netWage": 26342
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 100000,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 5000,
+    "healthInsuranceDeduction": 3595,
+    "ltcInsuranceDeduction": 500,
+    "employmentInsuranceDeduction": 900,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 118231,
+    "netWage": -28226
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "none",
+   "gross": 150000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 150000
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "freelancer_3_3",
+   "gross": 150000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 4950,
+    "retroactiveDeduction": 0,
+    "netWage": 145050
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "daily_worker",
+   "gross": 150000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 148650
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 150000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 148650
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "four_insurance_fixed",
+   "gross": 150000,
+   "expected": {
+    "nationalPensionDeduction": 7500,
+    "healthInsuranceDeduction": 5393,
+    "ltcInsuranceDeduction": 750,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 135007
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 150000,
+   "expected": {
+    "nationalPensionDeduction": 7500,
+    "healthInsuranceDeduction": 5393,
+    "ltcInsuranceDeduction": 750,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 135007
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 150000,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 7500,
+    "healthInsuranceDeduction": 5393,
+    "ltcInsuranceDeduction": 750,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 135007
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 150000,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 7500,
+    "healthInsuranceDeduction": 5393,
+    "ltcInsuranceDeduction": 750,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 63663,
+    "netWage": 71344
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 150000,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 7500,
+    "healthInsuranceDeduction": 5393,
+    "ltcInsuranceDeduction": 750,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 118231,
+    "netWage": 16776
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "none",
+   "gross": 150001,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 150001
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "freelancer_3_3",
+   "gross": 150001,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 4950,
+    "retroactiveDeduction": 0,
+    "netWage": 145051
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "daily_worker",
+   "gross": 150001,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 148651
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 150001,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 148651
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "four_insurance_fixed",
+   "gross": 150001,
+   "expected": {
+    "nationalPensionDeduction": 7500,
+    "healthInsuranceDeduction": 5393,
+    "ltcInsuranceDeduction": 750,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 135008
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 150001,
+   "expected": {
+    "nationalPensionDeduction": 7500,
+    "healthInsuranceDeduction": 5393,
+    "ltcInsuranceDeduction": 750,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 135008
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 150001,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 7500,
+    "healthInsuranceDeduction": 5393,
+    "ltcInsuranceDeduction": 750,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 135008
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 150001,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 7500,
+    "healthInsuranceDeduction": 5393,
+    "ltcInsuranceDeduction": 750,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 63663,
+    "netWage": 71345
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 150001,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 7500,
+    "healthInsuranceDeduction": 5393,
+    "ltcInsuranceDeduction": 750,
+    "employmentInsuranceDeduction": 1350,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 118231,
+    "netWage": 16777
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "none",
+   "gross": 187654,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 187654
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "freelancer_3_3",
+   "gross": 187654,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 6193,
+    "retroactiveDeduction": 0,
+    "netWage": 181461
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "daily_worker",
+   "gross": 187654,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 1689,
+    "incomeTaxDeduction": 1119,
+    "retroactiveDeduction": 0,
+    "netWage": 184846
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 187654,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 1689,
+    "incomeTaxDeduction": 1119,
+    "retroactiveDeduction": 0,
+    "netWage": 184846
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "four_insurance_fixed",
+   "gross": 187654,
+   "expected": {
+    "nationalPensionDeduction": 9383,
+    "healthInsuranceDeduction": 6746,
+    "ltcInsuranceDeduction": 938,
+    "employmentInsuranceDeduction": 1689,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 168898
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 187654,
+   "expected": {
+    "nationalPensionDeduction": 9383,
+    "healthInsuranceDeduction": 6746,
+    "ltcInsuranceDeduction": 938,
+    "employmentInsuranceDeduction": 1689,
+    "incomeTaxDeduction": 1119,
+    "retroactiveDeduction": 0,
+    "netWage": 167779
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 187654,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 9383,
+    "healthInsuranceDeduction": 6746,
+    "ltcInsuranceDeduction": 938,
+    "employmentInsuranceDeduction": 1689,
+    "incomeTaxDeduction": 1119,
+    "retroactiveDeduction": 0,
+    "netWage": 167779
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 187654,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 9383,
+    "healthInsuranceDeduction": 6746,
+    "ltcInsuranceDeduction": 938,
+    "employmentInsuranceDeduction": 1689,
+    "incomeTaxDeduction": 1119,
+    "retroactiveDeduction": 63663,
+    "netWage": 104116
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 187654,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 9383,
+    "healthInsuranceDeduction": 6746,
+    "ltcInsuranceDeduction": 938,
+    "employmentInsuranceDeduction": 1689,
+    "incomeTaxDeduction": 1119,
+    "retroactiveDeduction": 118231,
+    "netWage": 49548
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "none",
+   "gross": 250000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 250000
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "freelancer_3_3",
+   "gross": 250000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 8250,
+    "retroactiveDeduction": 0,
+    "netWage": 241750
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "daily_worker",
+   "gross": 250000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 2250,
+    "incomeTaxDeduction": 2970,
+    "retroactiveDeduction": 0,
+    "netWage": 244780
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 250000,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 2250,
+    "incomeTaxDeduction": 2970,
+    "retroactiveDeduction": 0,
+    "netWage": 244780
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "four_insurance_fixed",
+   "gross": 250000,
+   "expected": {
+    "nationalPensionDeduction": 12500,
+    "healthInsuranceDeduction": 8988,
+    "ltcInsuranceDeduction": 1249,
+    "employmentInsuranceDeduction": 2250,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 225013
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 250000,
+   "expected": {
+    "nationalPensionDeduction": 12500,
+    "healthInsuranceDeduction": 8988,
+    "ltcInsuranceDeduction": 1249,
+    "employmentInsuranceDeduction": 2250,
+    "incomeTaxDeduction": 2970,
+    "retroactiveDeduction": 0,
+    "netWage": 222043
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 250000,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 12500,
+    "healthInsuranceDeduction": 8988,
+    "ltcInsuranceDeduction": 1249,
+    "employmentInsuranceDeduction": 2250,
+    "incomeTaxDeduction": 2970,
+    "retroactiveDeduction": 0,
+    "netWage": 222043
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 250000,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 12500,
+    "healthInsuranceDeduction": 8988,
+    "ltcInsuranceDeduction": 1249,
+    "employmentInsuranceDeduction": 2250,
+    "incomeTaxDeduction": 2970,
+    "retroactiveDeduction": 63663,
+    "netWage": 158380
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 250000,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 12500,
+    "healthInsuranceDeduction": 8988,
+    "ltcInsuranceDeduction": 1249,
+    "employmentInsuranceDeduction": 2250,
+    "incomeTaxDeduction": 2970,
+    "retroactiveDeduction": 118231,
+    "netWage": 103812
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "none",
+   "gross": 1234567,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 1234567
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "freelancer_3_3",
+   "gross": 1234567,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 0,
+    "incomeTaxDeduction": 40741,
+    "retroactiveDeduction": 0,
+    "netWage": 1193826
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "daily_worker",
+   "gross": 1234567,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 11111,
+    "incomeTaxDeduction": 32211,
+    "retroactiveDeduction": 0,
+    "netWage": 1191245
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 1234567,
+   "expected": {
+    "nationalPensionDeduction": 0,
+    "healthInsuranceDeduction": 0,
+    "ltcInsuranceDeduction": 0,
+    "employmentInsuranceDeduction": 11111,
+    "incomeTaxDeduction": 32211,
+    "retroactiveDeduction": 0,
+    "netWage": 1191245
+   }
+  },
+  {
+   "kind": "apply",
+   "year": 2027,
+   "type": "four_insurance_fixed",
+   "gross": 1234567,
+   "expected": {
+    "nationalPensionDeduction": 61728,
+    "healthInsuranceDeduction": 44383,
+    "ltcInsuranceDeduction": 6169,
+    "employmentInsuranceDeduction": 11111,
+    "incomeTaxDeduction": 0,
+    "retroactiveDeduction": 0,
+    "netWage": 1111176
+   }
+  },
+  {
+   "kind": "day9plus",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 1234567,
+   "expected": {
+    "nationalPensionDeduction": 61728,
+    "healthInsuranceDeduction": 44383,
+    "ltcInsuranceDeduction": 6169,
+    "employmentInsuranceDeduction": 11111,
+    "incomeTaxDeduction": 32211,
+    "retroactiveDeduction": 0,
+    "netWage": 1078965
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 1234567,
+   "prevGross": 0,
+   "expected": {
+    "nationalPensionDeduction": 61728,
+    "healthInsuranceDeduction": 44383,
+    "ltcInsuranceDeduction": 6169,
+    "employmentInsuranceDeduction": 11111,
+    "incomeTaxDeduction": 32211,
+    "retroactiveDeduction": 0,
+    "netWage": 1078965
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 1234567,
+   "prevGross": 700000,
+   "expected": {
+    "nationalPensionDeduction": 61728,
+    "healthInsuranceDeduction": 44383,
+    "ltcInsuranceDeduction": 6169,
+    "employmentInsuranceDeduction": 11111,
+    "incomeTaxDeduction": 32211,
+    "retroactiveDeduction": 63663,
+    "netWage": 1015302
+   }
+  },
+  {
+   "kind": "day8retro",
+   "year": 2027,
+   "type": "daily_auto_8",
+   "gross": 1234567,
+   "prevGross": 1300000,
+   "expected": {
+    "nationalPensionDeduction": 61728,
+    "healthInsuranceDeduction": 44383,
+    "ltcInsuranceDeduction": 6169,
+    "employmentInsuranceDeduction": 11111,
+    "incomeTaxDeduction": 32211,
+    "retroactiveDeduction": 118231,
+    "netWage": 960734
+   }
+  }
+ ]
+}

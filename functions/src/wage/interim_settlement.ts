@@ -8,6 +8,13 @@ import {db} from "../common/firebase";
 import {NOTIF_JOB_COL, srvNotificationJobDoc} from "../common/notify";
 import {srvIsNonPayableZero} from "../common/payroll";
 import {srvWageAccountBlockReason, srvWageSnapshotStaleReason} from "./shared";
+import {kstWall} from "../common/kst";
+
+/** [12-06 감사2] 알림 기간 글자 — KST 달력일(서버 시간대 UTC 로 그리면 KST 자정 근무일이 하루 앞당겨진다). */
+function srvKstMd(t: admin.firestore.Timestamp | Date): string {
+  const w = kstWall(t instanceof Date ? t.getTime() : t.toMillis());
+  return `${w.month}/${w.day}`;
+}
 
 /**
  * [판정296 §2-4 M2/A1] 중간정산·직접정산 합산용 근태 금액 — finalWage(없으면 0) · wageDetail.netWage(없으면 finalWage).
@@ -153,6 +160,9 @@ export const callableRequestInterimSettlement = onCall(
     );
     // [BUG-01] 클라이언트 제공 requestedAmount/netAmount 무시 — 서버 측에서 finalWage/netWage 합산
     const invalidIds: string[] = [];
+    const lockedIds: string[] = [];
+    let wdMin: admin.firestore.Timestamp | null = null;
+    let wdMax: admin.firestore.Timestamp | null = null;
     let serverRequestedAmount = 0;
     let serverNetAmount = 0;
     for (const snap of attSnaps) {
@@ -160,7 +170,15 @@ export const callableRequestInterimSettlement = onCall(
       const ad = snap.data()!;
       if (ad.userId !== callerUid || ad.businessId !== d.businessId || ad.wageStatus !== "confirmed") {
         invalidIds.push(snap.id);
+      } else if (ad.activeInterimSettlementId) {
+        // [12-06 감사2] 이미 승인된 다른 중간정산이 잡고 있는 근무일 — 요청 단계에서 거절(예전: 요청은 받고 승인에서야 막힘).
+        lockedIds.push(snap.id);
       } else {
+        const wd = ad.workDate as admin.firestore.Timestamp | undefined;
+        if (wd && typeof wd.toMillis === "function") {
+          if (!wdMin || wd.toMillis() < wdMin.toMillis()) wdMin = wd;
+          if (!wdMax || wd.toMillis() > wdMax.toMillis()) wdMax = wd;
+        }
         // netWage는 wageDetail 하위 필드 — 최상위 ad.netWage는 항상 undefined이므로
         // wageDetail.netWage를 참조해야 실수령액(세후)이 정확히 집계된다.
         // [판정296 §2-4 M2/A1] 저장값이 숫자가 아니면(옛 문자열 등) 이어 붙이지도 0 으로 삼키지도 않고 명시 거절한다.
@@ -171,6 +189,9 @@ export const callableRequestInterimSettlement = onCall(
     }
     if (invalidIds.length > 0)
       throw new HttpsError("invalid-argument", `유효하지 않은 출근기록: ${invalidIds.join(", ")}`);
+    if (lockedIds.length > 0)
+      throw new HttpsError("failed-precondition", "이미 중간정산이 진행 중인 근무일이 있어요. 목록을 새로고침해 주세요.",
+        {code: "INTERIM_ALREADY_LOCKED", attendanceIds: lockedIds});
     if (serverRequestedAmount <= 0)
       throw new HttpsError("failed-precondition", "확정된 임금이 없어 중간정산 요청이 불가합니다.");
 
@@ -196,10 +217,20 @@ export const callableRequestInterimSettlement = onCall(
     } catch (e) {
       console.warn("[callableRequestInterimSettlement] 서브어드민 조회 실패 (무시):", e);
     }
-    const pStart = new Date(d.periodStart);
-    const pEnd   = new Date(d.periodEnd);
-    const periodText =
-      `${pStart.getMonth() + 1}/${pStart.getDate()}~${pEnd.getMonth() + 1}/${pEnd.getDate()}`;
+    // [12-06 감사2] 기간 = 서버가 검증한 근태의 근무일 최소~최대(근무일 없으면 클라이언트 값) · 이름 = 서버 문서에서.
+    const clientStart = new Date(d.periodStart);
+    const clientEnd   = new Date(d.periodEnd);
+    const pStartTs = wdMin ?? (isNaN(clientStart.getTime()) ? now : admin.firestore.Timestamp.fromDate(clientStart));
+    const pEndTs   = wdMax ?? (isNaN(clientEnd.getTime()) ? pStartTs : admin.firestore.Timestamp.fromDate(clientEnd));
+    const periodText = `${srvKstMd(pStartTs)}~${srvKstMd(pEndTs)}`;
+    let workerName = typeof appData.applicantName === "string" ? appData.applicantName.trim() : "";
+    if (!workerName) {
+      const uSnap = await db.collection("users").doc(callerUid).get().catch(() => null);
+      const un = uSnap?.data()?.name;
+      workerName = typeof un === "string" && un.trim() ? un.trim() : "근무자";
+    }
+    const bn = bizData?.name ?? appData.businessName;
+    const businessName = typeof bn === "string" ? bn : "";
     await db.runTransaction(async (tx) => {
       const dupQuery = db.collection("interim_settlement_requests")
         .where("workerId", "==", callerUid)
@@ -212,11 +243,11 @@ export const callableRequestInterimSettlement = onCall(
       tx.set(docRef, {
         applicationId: d.applicationId,
         businessId: d.businessId,
-        businessName: d.businessName ?? "",
+        businessName,
         workerId: callerUid,
-        workerName: d.workerName ?? "",
-        periodStart: admin.firestore.Timestamp.fromDate(new Date(d.periodStart)),
-        periodEnd: admin.firestore.Timestamp.fromDate(new Date(d.periodEnd)),
+        workerName,
+        periodStart: pStartTs,
+        periodEnd: pEndTs,
         attendanceIds: reqIds,
         requestedAmount: Math.round(serverRequestedAmount),
         netAmount: Math.round(serverNetAmount),
@@ -236,7 +267,7 @@ export const callableRequestInterimSettlement = onCall(
             userId: adminUid,
             type: "interimSettlementRequested",
             title: "중간정산 요청",
-            body: `[${d.businessName}] ${d.workerName} 님이 ${periodText} ${reqIds.length}건 중간정산을 요청했습니다.`,
+            body: `[${businessName}] ${workerName} 님이 ${periodText} ${reqIds.length}건 중간정산을 요청했습니다.`,
             data: {
               businessId: d.businessId,
               settlementRequestId: docRef.id,
@@ -359,10 +390,8 @@ export const callableApproveInterimSettlement = onCall(
       //   이제 승인 성공 = 승인 + 알림 작업 커밋. 알림 문서는 작업 worker 가 결정적 id 로 1개 만든다.
       //   금액은 이 거래가 확정한 값(freshNet)이다 — 예전 알림은 승인 전 요청 금액(rd.netAmount)을 실었다.
       if (workerId) {
-        const pStart = (rd.periodStart as admin.firestore.Timestamp).toDate();
-        const pEnd   = (rd.periodEnd   as admin.firestore.Timestamp).toDate();
         const periodText =
-          `${pStart.getMonth() + 1}/${pStart.getDate()}~${pEnd.getMonth() + 1}/${pEnd.getDate()}`;
+          `${srvKstMd(rd.periodStart as admin.firestore.Timestamp)}~${srvKstMd(rd.periodEnd as admin.firestore.Timestamp)}`;
         const transferText =
           `${transferDate.getMonth() + 1}/${transferDate.getDate()}`;
         const approveJobRef = db.collection(NOTIF_JOB_COL).doc();
@@ -525,10 +554,8 @@ export const callableProcessInterimSettlement = onCall(
       });
       // [L56 r4] 근무자 '중간정산 완료' 알림을 이체 처리와 같은 거래의 작업으로(예전: 커밋 뒤 .catch 로 삼킴).
       if (workerId) {
-        const piStart = (rd.periodStart as admin.firestore.Timestamp).toDate();
-        const piEnd   = (rd.periodEnd   as admin.firestore.Timestamp).toDate();
         const piPeriodText =
-          `${piStart.getMonth() + 1}/${piStart.getDate()}~${piEnd.getMonth() + 1}/${piEnd.getDate()}`;
+          `${srvKstMd(rd.periodStart as admin.firestore.Timestamp)}~${srvKstMd(rd.periodEnd as admin.firestore.Timestamp)}`;
         const piJobRef = db.collection(NOTIF_JOB_COL).doc();
         tx.create(piJobRef, srvNotificationJobDoc("direct", {
           sourceKind: "wageTransferred",
@@ -613,7 +640,22 @@ export const callableRejectInterimSettlement = onCall(
         sourceId: requestId,
         recipientUid: workerId,
         notificationId: `interimSettlementRejected_${requestId}_${isrJobRef.id}`,
+        // [12-06 감사6 N-01] 예전 payload 는 title·body·userId·data 가 없어 푸시가 나가지 않고(fcm: title 없으면 0건)
+        //   알림함 카드도 비었다 — 승인·완료 알림과 같은 모양으로 채운다(옛 최상위 필드는 그대로 둔다).
         payload: {
+          userId: workerId,
+          title: "중간정산 반려됨",
+          body: `[${(reqPreData.businessName as string | undefined) || "사업장"}] ` +
+            ((reqPreData.periodStart && reqPreData.periodEnd) ?
+              `${srvKstMd(reqPreData.periodStart as admin.firestore.Timestamp)}~` +
+              `${srvKstMd(reqPreData.periodEnd as admin.firestore.Timestamp)} ` : "") +
+            "중간정산 요청이 반려되었습니다." +
+            (rejectReason && rejectReason.trim() ? ` 사유: ${rejectReason.trim()}` : ""),
+          data: {
+            businessId,
+            settlementRequestId: requestId,
+            screen: "interimSettlement",
+          },
           type: "interimSettlementRejected",
           businessId,
           businessName: reqPreData.businessName ?? null,

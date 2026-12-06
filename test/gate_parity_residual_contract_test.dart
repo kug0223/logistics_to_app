@@ -126,7 +126,7 @@ void main() {
     });
 
     test('09 F2·F3 — 내국인 PASS 요구는 세 곳 모두 유지', () {
-      expect(apply, contains('본인인증 후 지원할 수 있습니다'));
+      expect(apply, contains('본인인증 기록이 없는 계정이라 지원할 수 없습니다')); // [W301-03 · 12-05] 없는 '설정 > 본인인증' 경로 안내 제거
       expect(blockReason, contains('본인인증이 필요합니다'));
       expect(gate, contains('isPassVerified'));
     });

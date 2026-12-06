@@ -97,6 +97,13 @@ export const callableUpdateTO = onCall(
       }
       return await srvServerEvaluatedAutoClose(toRef);
     }
+    // [H-M7 · 판정302 §3 C05] 업무 재오픈 뒤 '자동 마감된 공고를 다시 열어 달라'({status: ACTIVE} 단독)도 서버가 판정한다.
+    //   예전에는 이 요청이 일반 편집 경로를 타서 closedReason·closedAt 이 남은 ACTIVE 가 생겼고,
+    //   그보다 앞서 앱이 expectedEditRevision 을 빼먹어 100% 거부되고 있었다(화면엔 성공 토스트).
+    //   수동 재오픈({isManualClosed:false, status:ACTIVE})과 편집 화면 재개(여러 키)는 이 분기에 오지 않는다.
+    if (updates["status"] === "ACTIVE" && Object.keys(updates).length === 1) {
+      return await srvServerEvaluatedAutoReopen(toRef, callerUid);
+    }
 
     // 위험 필드 차단 — 클라이언트 전달값 무시
     const BLOCKED_FIELDS = [
@@ -902,6 +909,66 @@ async function srvServerEvaluatedAutoClose(
     }
   }
   return {success: true, closed: result.closed, reason: result.reason};
+}
+
+/**
+ * [H-M7 · C05] 자동 마감(ALL_SLOTS_EXPIRED · 사람 마감 아님) 공고에 열린 슬롯이 다시 생겼으면 ACTIVE 로 되돌린다.
+ *
+ *   srvServerEvaluatedAutoClose 의 짝 · 스케줄러(syncTOStatusFromSlots)의 '열린 슬롯 있으면 ACTIVE' 와 같은 판정.
+ *   사람이 닫은 공고(closedBy · isManualClosed)는 수동 재오픈(callableUpdateTO isManualClosed:false) 몫이라 건드리지 않는다.
+ *   게시 만료(EXPIRED)·미공개(DRAFT/SCHEDULED)도 되돌리지 않는다 — 게시 기간 정책을 업무 재오픈으로 우회하지 않는다.
+ *   운영 종료 사업장 · 활성 공고 한도는 수동 재개와 같은 관문. 마감 흔적(closedAt·closedReason)은 지운다(ACTIVE+사유 모순 0).
+ *   revision 은 자동 마감과 같게 비교·증가하지 않는다(사람 편집이 아닌 상태 동기화).
+ *
+ * @param {FirebaseFirestore.DocumentReference} toRef 공고
+ * @param {string} callerUid 호출자
+ * @return {Promise<{success: boolean, reopened: boolean, reason: string}>} 결과
+ */
+async function srvServerEvaluatedAutoReopen(
+  toRef: FirebaseFirestore.DocumentReference,
+  callerUid: string,
+): Promise<{success: boolean; reopened: boolean; reason: string}> {
+  const result = await db.runTransaction(async (tx) => {
+    const toSnap = await tx.get(toRef);
+    if (!toSnap.exists) return {reopened: false, reason: "NOT_FOUND", groupId: undefined as string | undefined};
+    const d = toSnap.data()!;
+    const groupId = d["groupId"] as string | undefined;
+    if (d["status"] !== "CLOSED") return {reopened: false, reason: "NOT_AUTO_CLOSED", groupId};
+    if (d["closedBy"] != null || d["isManualClosed"] === true) return {reopened: false, reason: "MANUAL", groupId};
+    const reason = d["closedReason"] as string | undefined;
+    if (reason != null && reason !== "ALL_SLOTS_EXPIRED") return {reopened: false, reason: "NOT_AUTO_CLOSED", groupId};
+    const slots = await tx.get(toRef.collection("slots"));
+    const hasActive = slots.docs.some((sd) => {
+      const x = sd.data();
+      return x["isManualClosed"] !== true && (x["status"] === "open" || x["status"] === "full");
+    });
+    if (!hasActive) return {reopened: false, reason: "NO_OPEN_SLOT", groupId};
+    const bizId = d["businessId"] as string;
+    await srvAssertBizOpenInTx(tx, bizId, ARCHIVE_REOPEN_MESSAGE);
+    await authorizeBusinessInTx(tx, callerUid, bizId, {perm: "canManageTo"});
+    const nowMs = Date.now();
+    const {scopeKey, activePostingCapacity} = await resolvePostingCapacityContextTx(tx, bizId);
+    const count = await getEffectiveActivePostingCountTx(tx, scopeKey, nowMs);
+    if (count >= activePostingCapacity) {
+      throw new HttpsError("resource-exhausted", `MAX_ACTIVE_TO_LIMIT:${activePostingCapacity}`);
+    }
+    const now = admin.firestore.Timestamp.now();
+    tx.update(toRef, {
+      status: "ACTIVE",
+      statusUpdatedAt: now,
+      closedAt: admin.firestore.FieldValue.delete(),
+      closedReason: admin.firestore.FieldValue.delete(),
+    });
+    return {reopened: true, reason: "SLOT_REOPENED", groupId};
+  });
+  if (result.reopened && result.groupId) {
+    try {
+      await syncGroupMasterStatus(db, result.groupId);
+    } catch (e) {
+      console.error(`[autoReopen] 그룹 상태 동기화 실패 ${result.groupId}:`, e);
+    }
+  }
+  return {success: true, reopened: result.reopened, reason: result.reason};
 }
 
 // ─── 11. callableDeleteTO ─────────────────────────────────────────────────────

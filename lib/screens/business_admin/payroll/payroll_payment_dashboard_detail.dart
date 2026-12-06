@@ -126,6 +126,12 @@ class _WorkerPayDetailScreenState extends State<_WorkerPayDetailScreen> {
     } catch (e) {
       if (!mounted) return;
       debugPrint('❌ 이체 완료 취소 실패: $e');
+      // [12-06 감사8 F5] 시간 초과·연결 끊김 = 이미 취소됐을 수 있다 — '실패'로 단정하지 않고 창을 닫아 목록을 다시 읽게 한다.
+      if (wageActionMayHaveApplied(e)) {
+        ToastHelper.showWarning(wageActionErrorMessage(e, action: '이체 완료 취소'));
+        Navigator.pop(context, true);
+        return;
+      }
       ToastHelper.showError(adminActionErrorMessage(e, fallback: transferCancelFailedMessage)); // [impl_59] 예외 문자열 0
     } finally {
       if (mounted) setState(() => _isCancelling = false);
@@ -152,16 +158,12 @@ class _WorkerPayDetailScreenState extends State<_WorkerPayDetailScreen> {
   }
 
   Widget _buildDeductionSection(BuildContext context, List<AttendanceModel> records) {
-    // 전체 records의 공제 합산
-    final nationalPension = records.fold(0, (a, r) => a + (r.wageDetail?.nationalPensionDeduction ?? 0));
-    final healthInsurance = records.fold(0, (a, r) => a + (r.wageDetail?.healthInsuranceDeduction ?? 0));
-    final ltcInsurance    = records.fold(0, (a, r) => a + (r.wageDetail?.ltcInsuranceDeduction ?? 0));
-    final employment      = records.fold(0, (a, r) => a + (r.wageDetail?.employmentInsuranceDeduction ?? 0));
-    final incomeTax       = records.fold(0, (a, r) => a + (r.wageDetail?.incomeTaxDeduction ?? 0));
-    final retroactive     = records.fold(0, (a, r) => a + (r.wageDetail?.retroactiveDeduction ?? 0));
-    final manualDeduction = records.fold(0, (a, r) => a + (r.wageDetail?.deductionAmount ?? 0));
-    final totalDeduction  = nationalPension + healthInsurance + ltcInsurance +
-                            employment + incomeTax + retroactive + manualDeduction;
+    // [12-05] 공제 줄·합계는 모델 canonical(WageDetailModel.sumDeductionLines · sumCollectedDeduction).
+    //   추가공제(안전화·식비 등)는 세전에서 이미 빠진 금액이라 보험·세금 줄과 따로 보인다.
+    final wages = records.map((r) => r.wageDetail).whereType<WageDetailModel>().toList();
+    final lines = WageDetailModel.sumDeductionLines(wages);
+    final manualDeduction = wages.fold(0, (a, w) => a + w.deductionAmount);
+    final totalDeduction  = WageDetailModel.sumCollectedDeduction(wages) + manualDeduction;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -181,12 +183,12 @@ class _WorkerPayDetailScreenState extends State<_WorkerPayDetailScreen> {
                   children: [
                     const TextSpan(text: '공제  '),
                     TextSpan(
-                      text: totalDeduction > 0
+                      text: totalDeduction != 0
                           ? FormatHelper.formatWage(totalDeduction)
                           : '없음',
                       style: TextStyle(
-                        color: totalDeduction > 0 ? AppColors.grey800 : AppColors.grey400,
-                        fontWeight: totalDeduction > 0 ? FontWeight.w700 : FontWeight.normal,
+                        color: totalDeduction != 0 ? AppColors.grey800 : AppColors.grey400,
+                        fontWeight: totalDeduction != 0 ? FontWeight.w700 : FontWeight.normal,
                       ),
                     ),
                   ],
@@ -210,12 +212,7 @@ class _WorkerPayDetailScreenState extends State<_WorkerPayDetailScreen> {
                   style: ResponsiveHelper.tinyStyle(context, color: AppColors.grey400)),
             )
           else ...[
-            _deductRow(context, '국민연금', nationalPension),
-            _deductRow(context, '건강보험', healthInsurance),
-            _deductRow(context, '장기요양', ltcInsurance),
-            _deductRow(context, '고용보험', employment),
-            _deductRow(context, '소득세',   incomeTax),
-            if (retroactive > 0) _deductRow(context, '소급공제', retroactive),
+            for (final line in lines) _deductRow(context, line.label, line.amount),
             if (manualDeduction > 0) _deductRow(context, '추가공제', manualDeduction),
           ],
         ],
@@ -228,12 +225,13 @@ class _WorkerPayDetailScreenState extends State<_WorkerPayDetailScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 3, left: 18),
       child: Row(children: [
-        SizedBox(
-          width: 60,
+        // 긴 줄 이름(소급·이월)도 잘리지 않게 — 고정 폭 대신 Flexible
+        Flexible(
           child: Text(label,
               style: ResponsiveHelper.tinyStyle(context, color: AppColors.grey500)),
         ),
-        Text('- ${FormatHelper.formatWage(amount)}',
+        const SizedBox(width: 8),
+        Text(FormatHelper.formatDeduction(amount),
             style: ResponsiveHelper.tinyStyle(context,
                 color: AppColors.error, fontWeight: FontWeight.w500)),
       ]),

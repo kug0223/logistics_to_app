@@ -23,8 +23,7 @@ extension ContractLifecycleFirestore on FirestoreService {
       debugPrint('❌ requestTermination 실패: $e');
       // 연결 계약을 끝까지 확인하지 못한 거절(CONTRACT_SCAN_TRUNCATED · 처리 0)은 false 로 뭉개지 않고 올린다 —
       //   화면이 이유('다시 시도')를 말한다. 그 밖의 실패는 예전처럼 false.
-      if (contractScanTruncatedMessageOf(e) != null) rethrow;
-      return false;
+      rethrow; // [12-06 감사2 F4] false 로 접지 않는다 — 화면이 서버 사유·결과 모름을 구분해 말한다(requestActionErrorMessage).
     } finally {
       GlobalLoadingController.hide();
     }
@@ -40,8 +39,7 @@ extension ContractLifecycleFirestore on FirestoreService {
     } catch (e) {
       debugPrint('❌ cancelTerminationRequest 실패: $e');
       // 위 requestTermination 과 같은 처리.
-      if (contractScanTruncatedMessageOf(e) != null) rethrow;
-      return false;
+      rethrow; // [12-06 감사2 F4] false 로 접지 않는다 — 화면이 서버 사유·결과 모름을 구분해 말한다(requestActionErrorMessage).
     } finally {
       GlobalLoadingController.hide();
     }
@@ -57,7 +55,7 @@ extension ContractLifecycleFirestore on FirestoreService {
       return true;
     } catch (e) {
       debugPrint('❌ approveTermination 실패: $e');
-      return false;
+      rethrow; // [12-06 감사2 F4] false 로 접지 않는다 — 화면이 서버 사유·결과 모름을 구분해 말한다(requestActionErrorMessage).
     } finally {
       GlobalLoadingController.hide();
     }
@@ -79,8 +77,7 @@ extension ContractLifecycleFirestore on FirestoreService {
     } catch (e) {
       debugPrint('❌ rejectTermination 실패: $e');
       // [impl_63] 연결 계약을 끝까지 읽지 못한 거절(처리 0)은 일반 실패로 접지 않는다 — 호출자가 '다시 시도' 로 안내한다.
-      if (serverRejectCodeOf(e) == ServerRejectCode.contractScanTruncated) rethrow;
-      return false;
+      rethrow; // [12-06 감사2 F4] false 로 접지 않는다 — 화면이 서버 사유·결과 모름을 구분해 말한다(requestActionErrorMessage).
     } finally {
       GlobalLoadingController.hide();
     }
@@ -119,7 +116,7 @@ extension ContractLifecycleFirestore on FirestoreService {
       return true;
     } catch (e) {
       debugPrint('❌ cancelResignRequest 실패: $e');
-      return false;
+      rethrow; // [12-06 감사2 F4] false 로 접지 않는다 — 화면이 서버 사유·결과 모름을 구분해 말한다(requestActionErrorMessage).
     } finally {
       GlobalLoadingController.hide();
     }
@@ -137,7 +134,7 @@ extension ContractLifecycleFirestore on FirestoreService {
       return true;
     } catch (e) {
       debugPrint('❌ approveResignation 실패: $e');
-      return false;
+      rethrow; // [12-06 감사2 F4] false 로 접지 않는다 — 화면이 서버 사유·결과 모름을 구분해 말한다(requestActionErrorMessage).
     } finally {
       GlobalLoadingController.hide();
     }
@@ -159,7 +156,7 @@ extension ContractLifecycleFirestore on FirestoreService {
       return true;
     } catch (e) {
       debugPrint('❌ rejectResignation 실패: $e');
-      return false;
+      rethrow; // [12-06 감사2 F4] false 로 접지 않는다 — 화면이 서버 사유·결과 모름을 구분해 말한다(requestActionErrorMessage).
     } finally {
       GlobalLoadingController.hide();
     }

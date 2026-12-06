@@ -279,11 +279,11 @@ describe('BIZ-UPDATE: 사업장 수정', () => {
     );
   });
 
-  // [SEC-95] 단독 관리자 탈퇴 시 deactivatedAt 설정 허용
-  // adminIds.size() <= 1이고 deactivatedAt 필드만 변경하는 경우만 허용
-  test('BIZ-UPDATE-07 ✅ 단독 관리자가 deactivatedAt 필드만 설정 허용 (SEC-95)', async () => {
+  // [ARCHIVE-RULES-COMPAT] 옛 SEC-95 단독 관리자 deactivatedAt 예외는 제거됐다 —
+  //   종료 표식은 서버(callableArchiveOwnBusiness / callableManageBusiness) 전용.
+  test('BIZ-UPDATE-07 ❌ [ARCHIVE-RULES-COMPAT] 단독 관리자도 deactivatedAt 직접 설정 차단 — CF 전용', async () => {
     const db = getAuth(env, IDS.admin, { businessId: 'biz-sole' });
-    await assertSucceeds(
+    await assertFails(
       updateDoc(doc(db, 'businesses', 'biz-sole'), {
         deactivatedAt: '2024-01-15T18:00:00Z',
       }),
@@ -383,10 +383,11 @@ describe('BIZ-UPDATE: 사업장 수정', () => {
 // ─── BIZ-DELETE ──────────────────────────────────────────────────────
 
 describe('BIZ-DELETE: 사업장 삭제', () => {
-  test('BIZ-DELETE-01 소속 관리자는 사업장 삭제 허용', async () => {
+  // [BUSINESS-ARCHIVE] 사업장 직접 삭제 금지(소유자·SUPER_ADMIN 포함) — 종료는 callableArchiveOwnBusiness.
+  test('BIZ-DELETE-01 ❌ [BUSINESS-ARCHIVE] 소유 관리자도 사업장 직접 삭제 차단 — 서버 보관 경로 전용', async () => {
     await seedDoc(env, 'businesses', 'biz-del', { ownerId: IDS.admin, adminIds: [IDS.admin], name: '삭제용' });
     const db = getAuth(env, IDS.admin, { businessId: IDS.business });
-    await assertSucceeds(deleteDoc(doc(db, 'businesses', 'biz-del')));
+    await assertFails(deleteDoc(doc(db, 'businesses', 'biz-del')));
   });
 
   test('BIZ-DELETE-02 일반유저는 사업장 삭제 차단', async () => {

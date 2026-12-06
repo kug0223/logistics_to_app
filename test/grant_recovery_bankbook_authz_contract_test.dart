@@ -273,8 +273,8 @@ void main() {
   group('겹침 guard는 그대로다', () {
     test('수락 트랜잭션의 KST 달력일 비교가 유지된다', () {
       // [R4-T2] 같은 KST 달력일 비교 = KST 장치 kstDayNum(YYYYMMDD 정수) 대조(옛 +9h 연·월·일 셋 비교와 같은 판정).
-      expect(accept.contains('const txDayNum = kstDayNum(txWorkDateMs);'), true);
-      expect(accept.contains('if (kstDayNum(cWorkDateTs) !== txDayNum) continue;'), true);
+      // [12-06] 같은 날 판정은 좌석 확정 엔진과 같은 술어로 옮겼다(KST 날짜 + 장기 요일·휴무·추가근무까지 같은 답).
+      expect(accept.contains('if (!srvCommitmentConflictsWith(freshData, doc.data())) continue;'), true);
       expect(accept.contains('이미 확정된 근무가 있어 수락할 수 없습니다'), true);
     });
 

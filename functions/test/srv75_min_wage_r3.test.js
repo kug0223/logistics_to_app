@@ -735,7 +735,6 @@ function runTs(src, names, inject) {
 let P = null;
 let RS = null; // 지원 제한 문구 조각(P1)
 let DG = null; // 지원 트랜잭션 삭제 공고 재확인 조각(P2)
-let PC = null; // 급여 확정 설정 해석 조각
 let P_ERR = null;
 try {
   P = runTs([...P_VALS.map((n) => pTop(n, 'val')), ...P_FNS.map((n) => pTop(n, 'fn'))].join('\n\n'),
@@ -754,10 +753,6 @@ try {
     '// [POSTING-RACE-46] 공고 삭제와 같은 문서로 직렬화한다.',
     '// TOCTOU 방지: 트랜잭션 내 최종 마감·정원 재검증', 'DG') +
     '\n  return "PASS";\n}', ['__delGuard'], {HttpsError});
-  PC = runTs('function __payrollCfg(cfgSnap: any) {\n' + sliceOnce(bodyOf('callableCalculateAndConfirmWage'),
-    'const cfg = cfgSnap.data() ?? {};',
-    'const fsRates: Record<number, Partial<SrvInsuranceRates>> = {};', 'PC') +
-    '\n  return fsMinWages;\n}', ['__payrollCfg'], {});
 } catch (e) {
   P_ERR = e;
 }
@@ -807,7 +802,8 @@ async function txGuard(app, kind = 'INVITE_ACCEPT', cfgDoc) {
 }
 const app27 = (o) => over({workDate: at(kstMs(2027, 3, 2)), wage: 10500, wageType: 'hourly',
   selectedWorkType: '피킹', startTime: '09:00', endTime: '18:00'}, o);
-const payMin = (year, cfg) => P.srvGetMinimumWage(year, PC.__payrollCfg({data: () => cfg}));
+// [12-05 급여·세금 전수 · 대표 "연도가 달라지면 그 해 기준"] 급여 확정도 공유 선택(srvMinWageFromCfg52)을 쓴다 — 다른 해 대체 0.
+const payMin = (year, cfg) => P.srvGetMinimumWage(year, cfg ?? {});
 const restrict = (ud) => sync(() => { const r = RS.__restrict(ud); assert.strictEqual(r, null); });
 function delTx(doc) {
   const reads = [];
@@ -865,12 +861,11 @@ function sameExceptTo(before, label) {
 
 (async () => {
   console.log('\n[P] 원문 조각 하네스');
-  await cell('P-0', '순수 선언 11 · 제한·삭제·급여설정 조각 3 을 원문에서 정확히 1번씩 잘라 실행 준비 · 표 값', () => {
+  await cell('P-0', '순수 선언 11 · 제한·삭제 조각 2 를 원문에서 정확히 1번씩 잘라 실행 준비 · 표 값', () => {
     assert.strictEqual(P_ERR, null, '조각 하네스 실패: ' + (P_ERR && (P_ERR.stack || P_ERR.message)));
     for (const n of P_FNS) assert.strictEqual(typeof P[n], 'function', n);
     assert.strictEqual(typeof RS.__restrict, 'function');
     assert.strictEqual(typeof DG.__delGuard, 'function');
-    assert.strictEqual(typeof PC.__payrollCfg, 'function');
     assert.deepStrictEqual(P.SRV_MINIMUM_WAGE_BY_YEAR, {2020: 8590, 2021: 8720, 2022: 9160, 2023: 9620,
       2024: 9860, 2025: 10030, 2026: 10320, 2027: 10700});
   });
@@ -1163,35 +1158,33 @@ function sameExceptTo(before, label) {
     obs('MW-X12', '판정 불가와 미달이 같은 code — 앱은 서버 문구만 표시(분기 0)');
   });
 
-  console.log('\n[G] 급여 확정 경로 — 표만 공유 · 옛 선택식 유지(srvGetMinimumWage + 원문 설정 해석 조각)');
+  console.log('\n[G] 급여 확정 경로 — 공유 선택식(srvMinWageFromCfg52) · 그 해 기준만 · 없으면 거절(12-05 엄격화)');
   await cell('MW-G01', '급여 확정 · 설정 없음 · 2026 → 10,320', () => {
     assert.strictEqual(payMin(2026, undefined), 10320);
   });
-  await cell('MW-G02', '급여 확정 · 설정 없음 · 2027 → 10,700(표 공유 효과 · 옛 판 10,320)', () => {
+  await cell('MW-G02', '급여 확정 · 설정 없음 · 2027 → 10,700', () => {
     assert.strictEqual(payMin(2027, {}), 10700);
   });
-  await cell('MW-G03', '급여 확정 · 내장 없는 해(2028 · 2030) → 최근 내장 10,700 대체(옛 판 10,320) — 공유 로더는 같은 해에 거절', async () => {
-    assert.strictEqual(payMin(2028, {}), 10700);
-    assert.strictEqual(payMin(2030, {}), 10700);
+  await cell('MW-G03', '급여 확정 · 내장 없는 해(2028 · 2030) → 다른 해로 대체하지 않고 MIN_WAGE_UNAVAILABLE(ABSENT) — 공유 로더와 같은 판정', async () => {
+    isUnavailable(sync(() => payMin(2028, {})), 2028, 'ABSENT');
+    isUnavailable(sync(() => payMin(2030, {})), 2030, 'ABSENT');
     isUnavailable((await load(2028)).err, 2028, 'ABSENT');
   });
-  await cell('MW-G04', '급여 확정 · 표 밖 과거 해(2019) → 최근 내장 10,700', () => {
-    assert.strictEqual(payMin(2019, {}), 10700);
+  await cell('MW-G04', '급여 확정 · 표 밖 과거 해(2019) → ABSENT 거절', () => {
+    isUnavailable(sync(() => payMin(2019, {})), 2019, 'ABSENT');
   });
-  await cell('MW-G05', '급여 확정 · 문서 2027 = 10,500 → 10,500 그대로(공유 선택은 10,700 하한) — 같은 정책 아님', () => {
-    assert.strictEqual(payMin(2027, mw({'2027': 10500})), 10500);
+  await cell('MW-G05', '급여 확정 · 문서 2027 = 10,500 → 내장 10,700 하한(공유 선택과 같다)', () => {
+    assert.strictEqual(payMin(2027, mw({'2027': 10500})), 10700);
     assert.deepStrictEqual(pick(2027, mw({'2027': 10500})), {wage: 10700, source: 'BUILTIN_FLOOR'});
   });
-  await cell('MW-G06', '급여 확정 · 문서 "10800"(문자열) → 무시하고 내장 10,700(공유 선택은 CORRUPT)', () => {
-    assert.strictEqual(payMin(2027, mw({'2027': '10800'})), 10700);
-    assert.deepStrictEqual(pick(2027, mw({'2027': '10800'})), {wage: null, reason: 'CORRUPT'});
+  await cell('MW-G06', '급여 확정 · 문서 "10800"(문자열) → CORRUPT 거절(공유 선택과 같다)', () => {
+    isUnavailable(sync(() => payMin(2027, mw({'2027': '10800'}))), 2027, 'CORRUPT');
   });
-  await cell('MW-G07', '급여 확정 · 문서 0 → 0(급여 확정의 기준>0 판정 생략 조건으로 감) · 공유 선택은 CORRUPT', () => {
-    assert.strictEqual(payMin(2027, mw({'2027': 0})), 0);
-    assert.deepStrictEqual(pick(2027, mw({'2027': 0})), {wage: null, reason: 'CORRUPT'});
+  await cell('MW-G07', '급여 확정 · 문서 0 → CORRUPT 거절(기준 0 으로 최저임금 판정을 건너뛰지 않는다)', () => {
+    isUnavailable(sync(() => payMin(2027, mw({'2027': 0}))), 2027, 'CORRUPT');
   });
-  await cell('MW-G08', '급여 확정 · 키 "2027x" → parseInt 로 2027 문서값 11,000(공유 선택은 정확 키만 → 10,700)', () => {
-    assert.strictEqual(payMin(2027, mw({'2027x': 11000})), 11000);
+  await cell('MW-G08', '급여 확정 · 키 "2027x" → 정확 키만 — 내장 10,700', () => {
+    assert.strictEqual(payMin(2027, mw({'2027x': 11000})), 10700);
     assert.deepStrictEqual(pick(2027, mw({'2027x': 11000})), {wage: 10700, source: 'BUILTIN'});
   });
 
@@ -1314,13 +1307,14 @@ function sameExceptTo(before, label) {
       assert.strictEqual(bodyOf(n).slice(0, 200).split('maxInstances').length - 1, 1, n);
     }
   });
-  await cell('MW-S05', '급여 확정은 옛 선택식(srvGetMinimumWage) 유지 · 공유 선택 helper 미사용', () => {
+  await cell('MW-S05', '급여 확정은 srvGetMinimumWage(그 해 설정) → 공유 선택 srvMinWageFromCfg52 · 없으면 MIN_WAGE_UNAVAILABLE', () => {
     const w = bodyOf('callableCalculateAndConfirmWage');
-    assert.strictEqual(SRC.split('srvGetMinimumWage(workYear2, fsMinWages)').length - 1, 1);
-    assert.ok(w.includes('srvGetMinimumWage(workYear2, fsMinWages)'));
+    assert.strictEqual(SRC.split('srvGetMinimumWage(workYear2, cfg)').length - 1, 1);
+    assert.ok(w.includes('srvGetMinimumWage(workYear2, cfg)'));
     assert.strictEqual(SRC.split('function srvGetMinimumWage(').length - 1, 1);
-    assert.ok(!w.includes('srvMinWageFromCfg52('));
-    assert.ok(!w.includes('srvLoadMinimumWage('));
+    const g = SRC;
+    assert.ok(g.includes('srvMinWageFromCfg52(year, cfg)'));
+    assert.ok(g.includes('throw srvMinWageUnavailableError52(year, r.reason)'));
   });
   await cell('MW-S06', '날짜 라벨은 위반 항목 date 에만(선언 1 + 사용 1)', () => {
     assert.strictEqual(SRC.split('srvKstDateKey52(').length - 1, 2);
@@ -1335,7 +1329,7 @@ function sameExceptTo(before, label) {
 
   await cell('MW-S08', '[S] 급여 확정 writer 저장 필드 대응 — 기준(minimumWage2) → srvWageCalculate → wageDetail.appliedMinimumWage · appliedSupplementWage(일급 = max(통상, 기준))', () => {
     const w = bodyOf('callableCalculateAndConfirmWage');
-    assert.ok(w.includes('const minimumWage2 = srvGetMinimumWage(workYear2, fsMinWages);'));
+    assert.ok(w.includes('const minimumWage2 = srvGetMinimumWage(workYear2, cfg);'));
     assert.ok(w.includes('minimumWage: minimumWage2,'), '계산 입력이 기준을 받지 않는다');
     assert.ok(w.includes('appliedMinimumWage: wageResult2.appliedMinimumWage,'), '저장 필드 대응이 없다');
     const calc = sliceOnce(SRC, 'function srvWageCalculate(p: {', 'function srvApplyEmpIncomeTax(', 'CALC');

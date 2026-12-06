@@ -4,20 +4,18 @@ import {Timestamp} from "firebase-admin/firestore";
 import * as admin from "firebase-admin";
 import {contractPeriodEndMs, CONTRACT_PERIOD_RULE_VERSION} from "../contract_period";
 import {
-  srvApplicationPolicyOwnership,
   srvAssertAppPromiseMinWageInTx52,
-  srvBuildAttendancePolicySnapshot,
   srvBuildMatchingProvenance,
   srvProbeLegacyIdCardObject,
   srvResolveMatchingReadiness,
   srvWithLegacyIdCardObject,
-  txReadinessReader,
 } from "./shared";
 import {srvApplySeatCommitOverlap, srvCollectSeatCommitOverlap} from "../common/application";
 import {
-  evaluateContractCapability,
-  postingNotReadyMessage,
-} from "../common/business";
+  srvAssertCommitmentContractReadyInTx,
+  srvAssertCommitmentSeatOpen,
+  srvCommitmentPolicySnapshotFields,
+} from "./commitment_gates";
 import {
   onCall,
   srvAssertAccountNotFrozenInTx,
@@ -25,6 +23,7 @@ import {
 } from "../common/callable";
 import {BIZ_DOC_REVIEW_COL, srvBizReviewId} from "../common/documents";
 import {db} from "../common/firebase";
+import {CONFIRMABLE_APPLICATION_STATUSES, CONFIRM_FINALIZE_PENDING_FIELD} from "../common/statuses";
 import {NOTIF_JOB_COL, srvNotificationJobDoc} from "../common/notify";
 import {srvKstDayStartMs} from "../common/kst";
 import {getWorkDetailCount} from "../common/to_counters";
@@ -186,13 +185,25 @@ export const callableConfirmApplication = onCall(
         return;
       }
       if (status === "CONTRACT_PENDING") {
-        // [6.1A] batch2 실패 후 재호출 — 트랜잭션(W1~W4)은 이미 커밋됨, batch2 재시도 경로
-        isContractPendingRetry = true;
+        // [6.1A] batch2 실패 후 재호출 — 트랜잭션(W1~W4)은 이미 커밋됨, batch2 재시도 경로.
+        // [12-06] 단, 이 함수의 확정이 batch2 를 아직 못 끝낸 경우(표지 있음)만. 표지가 없으면 이미 끝난 확정이거나
+        //   다른 경로(승인·초대 수락·재배치)의 계약 대기 — 다시 쓰지 않고 멱등 성공(예전: batch2 재실행 · 실패 시 PENDING 으로 되돌림).
+        if (fd[CONFIRM_FINALIZE_PENDING_FIELD] === true) {
+          isContractPendingRetry = true;
+        } else {
+          alreadyConfirmed = true;
+        }
         return; // 트랜잭션 쓰기 없이 종료
       }
       if (status === "CANCELED") throw new HttpsError("failed-precondition", "취소된 지원서는 확정할 수 없습니다.");
       if (status === "AUTO_CANCELED") throw new HttpsError("failed-precondition", "자동 취소된 지원서는 확정할 수 없습니다.");
       if (status === "REJECTED") throw new HttpsError("failed-precondition", "거절된 지원서는 확정할 수 없습니다.");
+      // [12-06] 허용 목록 — 초대(INVITED)는 근로자 수락으로만 · 만료(EXPIRED) 등은 확정하지 않는다(승인 검토와 같은 목록).
+      if (!CONFIRMABLE_APPLICATION_STATUSES.includes(status)) {
+        throw new HttpsError("failed-precondition",
+          status === "INVITED" ? "초대는 근로자가 수락해야 확정됩니다." : "대기 중인 지원서만 확정할 수 있습니다.",
+          {code: "APPLICATION_NOT_CONFIRMABLE", status});
+      }
       // [MW-52] 확정은 새 약속이다 — 지원 때 통과했어도 근무일 연도 기준으로 다시 본다(이미 CONFIRMED·CONTRACT_PENDING 재호출은 위에서 돌아갔다).
       //   [SERVER-MERGE-1] DEV .75 CONFIRM(aea2677f) 호출 자리.
       await srvAssertAppPromiseMinWageInTx52(tx, fd, "CONFIRM");
@@ -230,17 +241,8 @@ export const callableConfirmApplication = onCall(
       //   readiness 상실로 기존 약속을 취소하거나 풀지 않는다.
       const cfmBizRef = db.collection("businesses").doc(businessId);
       const cfmBizSnap = await tx.get(cfmBizRef);
-      const cfmBlocked = await evaluateContractCapability(
-        businessId, cfmBizSnap.data(), txReadinessReader(tx)
-      );
-      if (cfmBlocked) {
-        throw new HttpsError(
-          "failed-precondition",
-          "POSTING_NOT_READY:" + cfmBlocked +
-            " 사업장 계약 준비가 완료되지 않아 확정할 수 없습니다.",
-          {reason: cfmBlocked}
-        );
-      }
+      // [H-M3] 계약 준비 + 급여 기준 확인 — 승인 입구와 같은 공통 관문(commitment_gates.ts).
+      await srvAssertCommitmentContractReadyInTx(tx, businessId, cfmBizSnap.data(), fd, "확정");
 
       // [R7-PAYROLL-POLICY.4] 확정 = 약속이다. 그 약속의 **급여 계산 기준**이
       //   사업장이 확인하지 않은 값이면 약속을 만들지 않는다.
@@ -259,16 +261,7 @@ export const callableConfirmApplication = onCall(
       //   미확인 기준으로 지원이 들어왔고 그 뒤 사업장이 다른 기준을
       //   확인했다면, 그 확인은 이 약속의 확인이 아니다.
       //   지원서를 덮지도, 다른 기준의 확인을 빌려 쓰지도 않는다.
-      const cfmPolicyReason =
-        srvApplicationPolicyOwnership(fd, cfmBizSnap.data());
-      if (cfmPolicyReason) {
-        throw new HttpsError(
-          "failed-precondition",
-          "POSTING_NOT_READY:" + cfmPolicyReason + " " +
-            postingNotReadyMessage(cfmPolicyReason),
-          {reason: cfmPolicyReason}
-        );
-      }
+      //   (판정 = srvAssertCommitmentContractReadyInTx 안의 srvApplicationPolicyOwnership · 위에서 함께 본다)
 
       // R2. 직렬화 lock 문서 읽기 (같은 uid에 대한 동시 확정 트랜잭션 serialization)
       //     이 문서를 트랜잭션 읽기 집합에 포함하면 동일 uid 두 트랜잭션이 contention 발생
@@ -312,27 +305,13 @@ export const callableConfirmApplication = onCall(
       // - isManualClosed=true: 허용 (4I 설계 — 수동마감 후에도 기존 PENDING 관리 가능)
       // - TIME_EXPIRED(근무 시점 지남) / POSTING_EXPIRED(게시 만료): 차단
       // - FULL TO: 아래 CAPACITY-GUARD에서 별도 차단
-      if (toFresh?.exists) {
-        const toDataStatus = toFresh!.data()!.status as string | undefined;
-        const toIsManualClosed = toFresh!.data()!.isManualClosed === true;
-        if (
-          (toDataStatus === "CLOSED" || toDataStatus === "EXPIRED") &&
-          !toIsManualClosed
-        ) {
-          throw new HttpsError(
-            "failed-precondition",
-            "만료된 공고에는 확정할 수 없습니다."
-          );
-        }
-      }
+      // [SLOT-001] 마감된 슬롯 확정 불가도 같은 공통 관문에서 본다(승인 입구와 한 벌).
+      srvAssertCommitmentSeatOpen(toFresh, slotFresh, "확정");
 
       // V4. [CAPACITY-GUARD] 정원 서버 검증
       if (toIdFresh && selectedWorkType) {
         if (slotIdFresh && slotFresh?.exists) {
           // [SLOT-001] 마감된 슬롯에는 확정 불가
-          if (slotFresh.data()?.status === "closed") {
-            throw new HttpsError("failed-precondition", "마감된 슬롯에는 확정할 수 없습니다.");
-          }
           const rawWDs = (slotFresh.data()!.workDetails as Record<string, unknown>[] | undefined) ?? [];
           for (const wd of srvCapacityTargetWds(fd, rawWDs, selectedWorkType, true)) {
             if (wd.workType === selectedWorkType) {
@@ -415,17 +394,12 @@ export const callableConfirmApplication = onCall(
         status: "CONTRACT_PENDING",
         confirmedAt: admin.firestore.FieldValue.serverTimestamp(),
         confirmedBy: callerUid,
-      };
-      if (fd["attendancePolicySnapshot"] == null) {
-        const policySnap =
-          srvBuildAttendancePolicySnapshot(cfmBizSnap.data());
-        if (policySnap != null) {
-          cfmPolicyUpdate["attendancePolicySnapshot"] = policySnap;
-        }
+        [CONFIRM_FINALIZE_PENDING_FIELD]: true, // [12-06] batch2 가 지운다 — 남아 있으면 재호출이 batch2 를 마저 한다
         // 규칙이 없는 사업장은 snapshot 을 만들지 않는다 — 없는 것을
         //   기본값으로 채워 "사업장이 정한 기준"처럼 보이게 하지 않는다
-        //   (ERROR/ABSENT ≠ DEFAULT). 그 근무는 legacy fallback 으로 돈다.
-      }
+        //   (ERROR/ABSENT ≠ DEFAULT). 그 근무는 legacy fallback 으로 돈다. [H-M3] 승인과 같은 공통 함수.
+        ...srvCommitmentPolicySnapshotFields(fd, cfmBizSnap.data()),
+      };
       tx.update(appRef, cfmPolicyUpdate);
 
       // 응답용 자동취소 정보 수집 (클라이언트 FCM 알림 발송에 사용)
@@ -539,6 +513,7 @@ export const callableConfirmApplication = onCall(
               status: "PENDING",
               confirmedAt: admin.firestore.FieldValue.delete(),
               confirmedBy: admin.firestore.FieldValue.delete(),
+              [CONFIRM_FINALIZE_PENDING_FIELD]: admin.firestore.FieldValue.delete(), // [F1] 되돌린 뒤 표지 남기지 않음
             });
             if (selectedWorkType) {
               const rb4SlotUpdate: Record<string, unknown> = {
@@ -607,6 +582,7 @@ export const callableConfirmApplication = onCall(
     const batchUpdate: Record<string, unknown> = {
       statusHistory: admin.firestore.FieldValue.arrayUnion(historyEntry),
       ...(confirmReviewProvenance ?? {}),
+      [CONFIRM_FINALIZE_PENDING_FIELD]: admin.firestore.FieldValue.delete(), // [12-06] 두 번째 쓰기 완료
     };
     if (message) batchUpdate.confirmMessage = message;
     if (computedWorkEndDate) batchUpdate.workEndDate = computedWorkEndDate;
@@ -667,7 +643,9 @@ export const callableConfirmApplication = onCall(
         await db.runTransaction(async (rbTx) => {
           // ── Phase 1: 모든 reads (writes 전 완료 필수) ──
           const freshA = await rbTx.get(appRef);
-          if (!freshA.exists || freshA.data()!.status !== "CONTRACT_PENDING") {
+          // [12-06] 표지 없는 계약 대기(이미 끝난 확정 · 다른 경로)는 되돌리지 않는다.
+          if (!freshA.exists || freshA.data()!.status !== "CONTRACT_PENDING" ||
+              freshA.data()![CONFIRM_FINALIZE_PENDING_FIELD] !== true) {
             // 이미 다른 경로로 복구됨 — idempotent skip
             console.warn(
               `[confirmApplication] rbTx skip: A.status=${freshA.data()?.status ?? "missing"}, 이미 복구됨`,
@@ -690,6 +668,7 @@ export const callableConfirmApplication = onCall(
             status: "PENDING",
             confirmedAt: admin.firestore.FieldValue.delete(),
             confirmedBy: admin.firestore.FieldValue.delete(),
+            [CONFIRM_FINALIZE_PENDING_FIELD]: admin.firestore.FieldValue.delete(), // [F1] 되돌린 뒤 표지 남기지 않음
           });
 
           // W2. 카운터 전체 복원 — W3에서 변경된 모든 counter 역방향 복원

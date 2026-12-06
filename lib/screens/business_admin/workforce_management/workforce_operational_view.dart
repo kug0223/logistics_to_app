@@ -696,6 +696,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
               case _SummaryFilter.checkedIn:
                 return w.attStatus == _AttStatus.present ||
                     w.attStatus == _AttStatus.late ||
+                    w.attStatus == _AttStatus.missedCheckout ||
                     w.attStatus == _AttStatus.checkedOut;
               case _SummaryFilter.notCheckedIn:
                 // 출근 전/예정 근로자 (오늘 미경과·미래 날짜)는 미출근 필터 제외
@@ -704,7 +705,8 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
                   return false;
                 }
                 return w.attStatus == _AttStatus.notCheckedIn ||
-                    w.attStatus == _AttStatus.absent;
+                    w.attStatus == _AttStatus.absent ||
+                    w.attStatus == _AttStatus.review;
               case _SummaryFilter.noShow:
                 return w.attStatus == _AttStatus.noShow;
               case _SummaryFilter.all:

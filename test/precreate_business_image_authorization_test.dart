@@ -56,10 +56,15 @@ String _dartMember(String src, String declaration) {
 
 void main() {
   group('[R7-P4.4E.1A] 기존 사업장 — 계약 무변경', () {
-    test('PRECREATE-01 기존 사업장 업로드는 여전히 assertBizAdmin 을 통과해야 한다', () {
+    // [M-32 · 12-05] 공용 판정기가 assertBizAdmin(멤버십만) → authorizeBusiness(관계 + 목적 capability)로 바뀌었다.
+    //   사업자등록증 = 소유자·공동관리자 · 일반 사진 = canManageTo(rules workTypes 와 같음).
+    test('PRECREATE-01 기존 사업장 업로드는 공용 판정기(authorizeBusiness)를 통과해야 한다', () {
       final body = _exportBody(_cf(), 'callableUploadBusinessImage');
-      expect(body.contains('await assertBizAdmin(callerUid, businessId);'), isTrue,
-          reason: '83개 호출처가 공유하는 검증기다 — 이 경로에서 빼면 안 된다');
+      expect(body.contains('await authorizeBusiness(callerUid, businessId, fileType === "businessLicense" ?'), isTrue,
+          reason: '사업장 관계·존재·SubAdmin 권한을 공용 판정기가 본다 — 이 경로에서 빼면 안 된다');
+      expect(body.contains('ownerOrAdminOnly: true'), isTrue);
+      expect(body.contains('perm: "canManageTo"'), isTrue);
+      expect(body.contains('assertBizAdmin('), isFalse, reason: '멤버십만 보는 옛 검증기로 되돌아가지 않는다');
     });
 
     test('PRECREATE-02 타 사업장 접근은 소속 검증에서 막힌다', () {

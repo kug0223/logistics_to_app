@@ -498,6 +498,15 @@ abstract final class _WorkDetailPaySections {
                           style: ResponsiveHelper.captionStyle(context)
                               .copyWith(color: AppColors.grey500),
                         ),
+                        // [12-05] 선택한 방식의 상세 규칙(첫 달·하루 상한·이월) — 문구는 DeductionPolicy 한 곳
+                        if (isSelected && DeductionPolicy.employerGuide(type) != null) ...[
+                          SizedBox(height: ResponsiveHelper.spacing(context, 4)),
+                          Text(
+                            DeductionPolicy.employerGuide(type)!,
+                            style: ResponsiveHelper.captionStyle(context)
+                                .copyWith(color: AppColors.textSecondary),
+                          ),
+                        ],
                       ],
                     ),
                   ),

@@ -115,9 +115,9 @@ describe('UDEL-DEL: user 문서 삭제', () => {
 // ─── UDEL-NEW: user 문서 재생성 ─────────────────────────────────────────
 
 describe('UDEL-NEW: user 문서 생성', () => {
-  test('UDEL-NEW-01 tombstone 없는 신규 가입은 그대로 된다', async () => {
+  test('UDEL-NEW-01 ❌ [KAKAO-CF-ONLY · rules users create=false] tombstone 없는 신규 uid 도 클라이언트 생성 차단 — CF 전용', async () => {
     const db = getAuth(env, 'uid-udel-fresh');
-    await assertSucceeds(setDoc(
+    await assertFails(setDoc(
       doc(db, 'users', 'uid-udel-fresh'),
       newUserDoc('udelfresh', 'active')));
   });

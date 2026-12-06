@@ -660,7 +660,8 @@ extension ApplicationFirestore on FirestoreService {
       //   이미 기록됐을 수 있는데 클라이언트는 알 길이 없다.
       //   그걸 "지원 실패"라고 말하면 사실이 아닌 말을 하는 것이다.
       debugPrint('❌ 지원 CF 오류: ${e.code} / ${e.message}');
-      final msg = e.message ?? '지원 중 오류가 발생했습니다.';
+      // [12-06] 서버 문구는 공통 거르기를 거친다 — 앞 사유 코드 꼬리표(NATIONALITY_UNCONFIRMED …)는 떼고, 개발 문장((wdId=…))은 보이지 않는다.
+      final msg = userFacingServerMessage(e.message) ?? '지원하지 못했어요 · 공고 상태와 지원 조건을 확인해 주세요';
       if (serverOutcomeUnknownCodes.contains(e.code)) {
         return ApplyResult.unknown(
             '지원 결과를 확인하지 못했어요.', code: e.code);
@@ -670,7 +671,7 @@ extension ApplicationFirestore on FirestoreService {
       }
       // [.55] 새 약관 미동의로 거절 — 서버 메시지 앞의 내부 코드를 보이지 않고, 홈 약관 카드가
       //   서버 판정을 다시 읽게 한다(홈을 연 채 시행 시각이 지나 카드가 숨어 있던 경우).
-      if (msg.startsWith('LEGAL_RECONSENT_REQUIRED')) {
+      if ((e.message ?? '').startsWith('LEGAL_RECONSENT_REQUIRED')) {
         LegalReadinessSignal.bump();
         return ApplyResult.failed('변경된 약관에 동의한 뒤 지원할 수 있어요. 홈의 약관 안내에서 확인해 주세요.',
             code: 'LEGAL_RECONSENT_REQUIRED');

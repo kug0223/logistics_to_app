@@ -7,6 +7,7 @@ import '../services/read_bundle_hub.dart';
 import '../services/session_epoch.dart';
 import '../utils/perf_log.dart';
 import 'api_fn.dart';
+import 'api_reason.dart';
 import 'api_result.dart';
 
 // ═══════════════════════════════════════════════════════════
@@ -87,7 +88,26 @@ class ApiTransport {
 
   /// 서버 호출 예외가 나오는 한 곳. 예외 길([call])을 위해 원래 예외를 그대로(같은 stack) 올린다 —
   ///   결과 길([result])은 바깥의 [ApiResult.guard] 가 이 예외를 분류표([ApiError.from])로 바꾼다(분류는 그 한 곳).
-  Future<Object?> _invokeGuarded(String fn, Object? data, Duration timeout) => _invoke(fn, data, timeout);
+  Future<Object?> _invokeGuarded(String fn, Object? data, Duration timeout) async {
+    try {
+      return await _invoke(fn, data, timeout);
+    } on FirebaseFunctionsException catch (e) {
+      // [12-06 감사7 F7-05] 탈퇴 진행 중 계정 = 서버 공통 진입 판정이 모든 비허용 호출을 거절한다.
+      //   화면마다 '실패'로 보이지 않게 한 곳에서 삭제 재개 화면으로 보낸다(예외는 그대로 올린다).
+      if (isAccountDeletionInProgress(e)) onAccountDeletionInProgress?.call();
+      rethrow;
+    }
+  }
+
+  /// [12-06 감사7 F7-05] 탈퇴 진행 중 거절을 받았을 때 부르는 훅 — UserProvider.initialize 가 설치한다(api → providers 의존 0).
+  static void Function()? onAccountDeletionInProgress;
+
+  /// 서버 details.reason 이 탈퇴 진행 중인가.
+  static bool isAccountDeletionInProgress(Object e) {
+    if (e is! FirebaseFunctionsException) return false;
+    final d = e.details;
+    return d is Map && d['reason'] == ApiReason.accountDeletionInProgress;
+  }
 
   /// 단일 직접 호출 — 응답 data 그대로(Map · null · 그 밖). 명세가 없는 호출은 여기로 오지 않는다.
   Future<Object?> callRaw(ApiFn f, Object? data, {Duration? timeout}) async {

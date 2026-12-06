@@ -3,6 +3,7 @@
 // 근로자가 급여 확정된 출근기록 중 일부를 선택해 중간정산을 요청하는 화면.
 // 서버사이드 검증: callableRequestInterimSettlement CF (ownership, duplicate 방어).
 
+import '../../utils/server_reject_codes.dart' show actionErrorMessage, serverRejectCodeOf, ServerRejectCode;
 import 'dart:async';
 import 'interim_settlement_reads.dart';
 
@@ -119,7 +120,9 @@ class _InterimSettlementRequestScreenState
       final all = results
           .expand((list) => list)
           .where((a) =>
-              a.businessId == businessId && a.isWageConfirmed)
+              a.businessId == businessId && a.isWageConfirmed &&
+              // [12-06 감사2 F2] 승인된 다른 중간정산이 잡고 있는 근무일은 다시 고를 수 없다(서버도 거절).
+              a.activeInterimSettlementId == null)
           .toList()
         ..sort((a, b) => b.workDate.compareTo(a.workDate));
 
@@ -195,8 +198,12 @@ class _InterimSettlementRequestScreenState
       Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
-        final msg = e.toString().replaceFirst('Exception: ', '');
-        ToastHelper.showError(msg.isNotEmpty ? msg : '중간정산 요청에 실패했습니다');
+        ToastHelper.showError(actionErrorMessage(e, fallback: '중간정산 요청에 실패했습니다 · 근무 기록 상태를 확인해 주세요'));
+        // [12-06 감사2 F2] 다른 정산이 이미 잡은 근무일 — 목록을 다시 읽어 고를 수 없는 날을 뺀다.
+        if (serverRejectCodeOf(e) == ServerRejectCode.interimAlreadyLocked) {
+          setState(_selectedIds.clear);
+          unawaited(_loadConfirmedAttendances());
+        }
       }
     } finally {
       if (mounted) setState(() => _isSubmitting = false);

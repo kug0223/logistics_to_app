@@ -16,6 +16,7 @@
 //   MCW-5  퇴근 가드는 null 을 "아직 퇴근 안 함"으로 본다 (!= null)
 //   MCW-6  생성 트리거는 생성 시점 스냅샷이 아니라 현재 문서를 보고 status 를 고친다
 //          (늦은·중복 전달이 missed_checkout·early_leave·급여 진행 상태를 되돌리지 않는다)
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -130,7 +131,15 @@ void main() {
   });
 
   test('MCW-8 미퇴근 조회의 복합 색인이 저장소 정의에 있다(checkOut ASC · createdAt ASC)', () {
-    final idx = readRepoSource('firestore.indexes.json');
-    expect(RegExp(r'"collectionGroup": "attendance",\s*"queryScope": "COLLECTION",\s*"fields": \[\s*\{ "fieldPath": "checkOut", "order": "ASCENDING" \},\s*\{ "fieldPath": "createdAt", "order": "ASCENDING" \}').hasMatch(idx), isTrue);
+    // [12-06] 글자 서식(한 줄/여러 줄)이 아니라 색인 정의 자체를 본다 — 배포 도구가 파일을 다시 써도 흔들리지 않게.
+    final idx = jsonDecode(readRepoSource('firestore.indexes.json')) as Map<String, dynamic>;
+    final found = (idx['indexes'] as List).cast<Map<String, dynamic>>().any((i) {
+      if (i['collectionGroup'] != 'attendance' || i['queryScope'] != 'COLLECTION') return false;
+      final f = (i['fields'] as List).cast<Map<String, dynamic>>();
+      return f.length == 2 &&
+          f[0]['fieldPath'] == 'checkOut' && f[0]['order'] == 'ASCENDING' &&
+          f[1]['fieldPath'] == 'createdAt' && f[1]['order'] == 'ASCENDING';
+    });
+    expect(found, isTrue);
   });
 }

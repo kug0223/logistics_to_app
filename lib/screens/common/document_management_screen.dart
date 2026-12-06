@@ -34,6 +34,8 @@ import '../../widgets/app_select_field.dart';
 import '../../widgets/common/id_document_kind_sheet.dart';
 import 'foreign_id_document_screen.dart';
 import '../../utils/encryption_helper.dart';
+import '../../utils/server_reject_codes.dart' show documentActionErrorMessage, documentSubmitNotAcceptedMessage, serverOutcomeUnknownCodes;
+import '../../utils/bank_edit_change.dart';
 
 part 'document_management_screen_sections.dart';
 part 'document_management_screen_dialogs.dart';
@@ -97,6 +99,19 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
     super.initState();
     _loadUserDocuments();
     _loadTaxIdentity();
+    _refreshOnEntry();
+  }
+
+  /// [12-06 감사5 D5-04] 관리자 검토(반려·재등록 요구)는 서버가 users 문서를 바꾸는데 앱은 users 를 구독하지 않는다 —
+  ///   알림으로 들어오든 메뉴로 들어오든 이 화면은 들어올 때 한 번 서버 값을 다시 읽는다(캐시만 보면 '제출 완료'로 남음).
+  Future<void> _refreshOnEntry() async {
+    try {
+      await context.read<UserProvider>().refreshCurrentUser();
+    } catch (_) {
+      return; // 실패하면 캐시 표시 유지
+    }
+    if (!mounted || _isLoading) return;
+    _loadUserDocuments();
   }
 
   /// 세무정보 상태 조회. 실패해도 화면 전체를 막지 않는다.
@@ -1005,7 +1020,7 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
       //      판정이 아니다 — 서버가 이 근거로 문서 상태를 정한다.
       _stage('등록하고 있어요');
       newIdCardPath = storagePath; // CF 호출 전 Storage orphan 추적
-      await ApiTransport.instance.callRaw(ApiFns.callableMarkIdCardVerified, {
+      final markResult = await ApiTransport.instance.callRaw(ApiFns.callableMarkIdCardVerified, {
         'storagePath': storagePath,
         'selfCheck': picked.selfCheck,
         'attemptSeq': attemptSeq,
@@ -1024,9 +1039,19 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
       await userProvider.refreshCurrentUser();
       if (!mounted) return;
 
+      // [12-06 감사5 D5-01] 서버가 받지 않은 제출(늦은 제출·분류 변경 등)은 성공이 아니다 — 사진은 서버가 이미 치웠다.
+      final notAccepted = documentSubmitNotAcceptedMessage(markResult);
+      if (notAccepted != null) {
+        ToastHelper.showWarning(notAccepted);
+        return;
+      }
       ToastHelper.showSuccess('신분증이 등록되었습니다');
       _hasChanges = true;
     } catch (e) {
+      // [12-06 감사5 D5-02] 결과 모름이면 서버가 실제로 등록했을 수 있다 — 사용자 정보를 다시 읽는다.
+      if (e is FirebaseFunctionsException && serverOutcomeUnknownCodes.contains(e.code)) {
+        try { await userProvider.refreshCurrentUser(); } catch (_) {}
+      }
       // [M-19] CF 실패 시 업로드된 신분증 파일 Storage orphan 방지.
       //   [DOC-LATE-DELETE.7] 서버에 정리를 맡긴다 — 응답만 늦고 실제로는 등록된 경우(현재 사진)면
       //   서버가 지우지 않는다. 등록 처리가 아직 진행 중이면 정리가 먼저 그 경로를 막는다.
@@ -1046,7 +1071,7 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
             (e.details as Map)['code'] == ApiReason.idCardEmpty;
         ToastHelper.showError(emptyFile
             ? '신분증 사진 파일이 비어 있어요. 다시 찍거나 골라 주세요.'
-            : '신분증 등록에 실패했습니다');
+            : documentActionErrorMessage(e, action: '신분증 등록'));
       }
     } finally {
       if (mounted) setState(() { _isLoading = false; _loadingMessage = null; });
@@ -1057,14 +1082,16 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
   /// [BATCH-1B Policy 5] callableUpdateBankAccount CF 경유 — 계좌 변경 시 bankVerificationStatus 자동 초기화
   /// 기존 updateUserDocument() 직접 쓰기(plain text accountNumber)에서 CF 경유로 전환
   /// [V3 FOREIGN HOLDER] accountHolder: 외국인이면 사용자가 입력한 예금주명, 내국인이면 null (CF가 name으로 자동)
-  Future<void> _saveBankInfo({String? accountHolder}) async {
+  /// [12-06 감사5 D5-10] 저장 결과를 돌려준다 — 호출자가 실패 시 입력값을 되돌린다(예외는 여기서 처리).
+  Future<bool> _saveBankInfo({String? accountHolder}) async {
     if (_selectedBank == null || _accountNumberController.text.trim().isEmpty) {
       ToastHelper.showWarning('은행과 계좌번호를 입력해주세요');
-      return;
+      return false;
     }
 
     final userProvider = context.read<UserProvider>();
-    if (userProvider.currentUser == null) return;
+    if (userProvider.currentUser == null) return false;
+    final hadBankbook = userProvider.currentUser!.hasBankbookDocument;
 
     setState(() => _isLoading = true);
 
@@ -1085,10 +1112,12 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
       await ApiTransport.instance.callRaw(ApiFns.callableUpdateBankAccount, payload, timeout: const Duration(seconds: 60));
 
       await userProvider.refreshCurrentUser();
-      if (!mounted) return;
+      if (!mounted) return true;
 
-      ToastHelper.showSuccess('급여정보가 저장되었습니다');
+      // [12-06 감사5 D5-03] 계좌가 바뀌면 서버가 통장사본을 지운다 — 다시 올려야 지원 준비가 끝난다.
+      ToastHelper.showSuccess(hadBankbook ? '계좌를 바꿨어요 · 새 계좌의 통장사본을 다시 올려 주세요' : '급여정보가 저장되었습니다');
       _hasChanges = true;
+      return true;
     } catch (e, stack) {
       // Crashlytics에 non-fatal 기록 — 릴리스 빌드에서도 Firebase Console에서 확인 가능
       final code = e is FirebaseFunctionsException ? e.code : null;
@@ -1097,52 +1126,19 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
         reason: 'callableUpdateBankAccount 실패 (code=$code)',
         fatal: false,
       );
-      if (mounted) {
-        // FirebaseFunctionsException의 code로 원인별 안내 분기
-        final msg = switch (code) {
-          ApiCode.unauthenticated => '인증에 실패했습니다. 앱을 재시작 후 다시 시도해 주세요.',
-          ApiCode.permissionDenied => '권한이 없습니다. 지원자 계정으로 로그인 후 이용해 주세요.',
-          ApiCode.failedPrecondition => '계정 정보가 완전하지 않습니다. 이름을 먼저 등록해 주세요.',
-          _ => '급여정보 저장에 실패했습니다',
-        };
-        ToastHelper.showError(msg);
+      // [12-06 감사5 D5-02] 결과 모름이면 서버가 계좌를 바꿨을 수 있다(통장사본도 지워졌을 수 있음) — 다시 읽는다.
+      final unknown = e is FirebaseFunctionsException && serverOutcomeUnknownCodes.contains(e.code);
+      if (unknown) {
+        try { await userProvider.refreshCurrentUser(); } catch (_) {}
       }
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  /// 신분증 삭제
-  Future<void> _deleteIdCard() async {
-    if (_isLoading) return;
-    final confirmed = await DialogHelper.showDangerConfirm(
-      context,
-      title: '신분증 삭제',
-      message: '삭제하면 다시 등록해야 합니다.\n등록된 신분증을 삭제하시겠습니까?',
-      confirmText: '삭제',
-    );
-
-    if (!confirmed || !mounted) return;
-
-    final userProvider = context.read<UserProvider>();
-    final user = userProvider.currentUser;
-
-    if (user == null) return;
-
-    setState(() => _isLoading = true);
-
-    try {
-      // [HIGH-01] CF callableDeleteIdCard — Firestore 먼저 업데이트 + Storage best-effort 삭제 CF 내부 처리
-      await ApiTransport.instance.callRaw(ApiFns.callableDeleteIdCard, {}, timeout: const Duration(seconds: 60));
-
-      await userProvider.refreshCurrentUser();
-      if (!mounted) return;
-
-      ToastHelper.showSuccess('신분증이 삭제되었습니다');
-      _hasChanges = true;
-    } catch (e) {
-      debugPrint('❌ 신분증 삭제 실패: $e');
-      if (mounted) ToastHelper.showError('신분증 삭제에 실패했습니다');
+      if (mounted) {
+        // failed-precondition 은 국적 미확정·이름 없음 두 사유 — 서버 문구(꼬리표 제거)를 그대로 보인다.
+        ToastHelper.showError(code == ApiCode.unauthenticated
+            ? '인증에 실패했습니다. 앱을 재시작 후 다시 시도해 주세요.'
+            : documentActionErrorMessage(e, action: '급여정보 저장'));
+      }
+      // 결과 모름이면 호출자가 다시 읽은 서버 값으로 맞춘다(false → 현재 사용자 값으로 되돌림).
+      return false;
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

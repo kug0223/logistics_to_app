@@ -1,6 +1,7 @@
 import 'package:cloud_functions/cloud_functions.dart';
 
 import '../api/api_code.dart';
+import '../api/api_reason.dart' show ApiReason;
 import 'network_checker.dart'; // [impl_59] 오프라인 예외 안내
 
 /// [impl_58 · server_296–298] 관리자 화면이 받는 서버 거절 코드 → 짧은 안내.
@@ -47,6 +48,12 @@ class ServerRejectCode {
   /// [N5R · 판정303r E1] callablePublishTO — 공개 이력이 있는 장기 공고의 보존 게시 만료가 지나 다시 공개하지 않음(쓰기 0).
   ///   예약 공개 스케줄러도 같은 값을 `tos.publishBlockedReason` 에 남긴다.
   static const String postingPeriodEnded = 'POSTING_PERIOD_ENDED';
+
+  /// [12-06] callableCalculateAndConfirmWage — 이미 확정(처리)된 급여(대기 아님). 응답을 못 받고 다시 누른 경우가 대표적.
+  static const String wageAlreadyProcessed = ApiReason.wageAlreadyProcessed;
+
+  /// [12-06 감사2] callableRequestInterimSettlement — 고른 근무일 중 승인된 다른 중간정산이 잡고 있는 것이 있음(요청 0).
+  static const String interimAlreadyLocked = ApiReason.interimAlreadyLocked;
 }
 
 /// [N7C · 판정303r] 일괄 출근·퇴근 결과의 행별 사유(`failures[].reason`) 중 앱이 **설명하는 것만**.
@@ -273,6 +280,16 @@ bool isUserFacingServerMessage(String? message) {
   return !RegExp(r'[A-Za-z_]{4,}').hasMatch(m);
 }
 
+/// [12-06] 서버 문구 → 화면에 보일 문장(보이면 안 되면 null). 앞에 붙은 사유 코드 꼬리표(`NATIONALITY_UNCONFIRMED 신분증…`)는
+///   떼고 본다 — 꼬리표 때문에 쓸모 있는 안내까지 버리지 않게. 판정에는 쓰지 않는다(판정 = details.code).
+///   [등록된 사유 코드]만 뗀다 — 문장 안 상태 이름('NO_SHOW 출근 기록이…')은 떼면 뜻이 바뀌므로 그대로 두고(→ 기본 안내).
+String? userFacingServerMessage(String? message) {
+  var m = message?.trim() ?? '';
+  final tag = RegExp(r'^([A-Z][A-Z0-9_]{3,})\s+').firstMatch(m);
+  if (tag != null && ApiReason.all.contains(tag.group(1))) m = m.substring(tag.end);
+  return isUserFacingServerMessage(m) ? m.trim() : null;
+}
+
 /// 관리자 처리 실패 안내 한 줄 — 예외 문자열(`$e`)을 붙이지 않는다.
 ///   ① details.code 가 [byCode] 에 있으면 그 안내 ② 오프라인이면 연결 안내
 ///   ③ 결과를 아는 서버 거절이고 문구가 보여도 되는 문장이면 서버 문구 ④ 나머지(시간 초과·연결 끊김·내부 오류·모르는 예외)는 [fallback].
@@ -280,13 +297,58 @@ String adminActionErrorMessage(Object error, {required String fallback, Map<Stri
   final code = serverRejectCodeOf(error);
   if (code != null && byCode[code] != null) return byCode[code]!;
   if (error is NetworkOfflineException) return error.message;
-  if (error is FirebaseFunctionsException &&
-      !serverOutcomeUnknownCodes.contains(error.code) &&
-      isUserFacingServerMessage(error.message)) {
-    return error.message!.trim();
+  if (error is FirebaseFunctionsException && !serverOutcomeUnknownCodes.contains(error.code)) {
+    final shown = userFacingServerMessage(error.message);
+    if (shown != null) return shown;
   }
   return fallback;
 }
+
+/// [12-06 같은 유형 점검] 사용자 처리 실패 한 줄 — 서버 예외(FirebaseFunctionsException)든, 서비스가 감싼
+///   `Exception('한국어 문장')` 이든 같은 거르기를 지난다. 예전 화면들은 `e.toString().replaceFirst('Exception: ', '')` 로
+///   '[firebase_functions/…] …' 접두어·문서 ID·영문 코드('DEADLINE_EXCEEDED')까지 그대로 보였다.
+String actionErrorMessage(Object error, {required String fallback}) {
+  if (error is FirebaseFunctionsException || error is NetworkOfflineException) {
+    return adminActionErrorMessage(error, fallback: fallback);
+  }
+  if (error is Exception) {
+    final s = error.toString();
+    if (s.startsWith('Exception: ')) return userFacingServerMessage(s.substring('Exception: '.length)) ?? fallback;
+  }
+  return fallback;
+}
+
+/// [12-06 핵심 흐름 점검] 급여 확정·수정·취소 실패 한 줄 — 서버 문구(영문 필드·상태 이름 섞임)를 그대로 붙이지 않는다.
+///   이미 처리됨(재시도) · 결과 모름(시간 초과)은 '실패'라고 단정하지 않고 다시 열어 상태를 보게 한다.
+///   [action] = '급여 확정' · '급여 수정' · '급여 취소'.
+String wageActionErrorMessage(Object error, {required String action}) {
+  if (serverRejectCodeOf(error) == ServerRejectCode.wageAlreadyProcessed) {
+    return '이미 처리된 급여예요 · 창을 닫았다 다시 열어 상태를 확인해 주세요';
+  }
+  if (wageActionOutcomeUnknown(error)) return '$action 결과를 확인하지 못했어요 · 창을 닫았다 다시 열어 상태를 확인해 주세요';
+  return adminActionErrorMessage(error, fallback: '$action하지 못했어요 · 잠시 뒤 다시 시도해 주세요');
+}
+
+/// 서버가 처리했는지 모른다(시간 초과·연결 끊김·내부 오류·모르는 예외) — 화면은 목록을 다시 읽어야 한다.
+///   [12-06 감사10] 급여 밖 화면도 같은 판정을 쓴다(화면별 집합 0). 보내기 전 오프라인 확인 실패만 '안 보냄'으로 확실하다.
+bool actionOutcomeUnknown(Object error) => error is FirebaseFunctionsException
+    ? serverOutcomeUnknownCodes.contains(error.code)
+    : error is! NetworkOfflineException;
+
+bool wageActionOutcomeUnknown(Object error) => actionOutcomeUnknown(error);
+
+/// [12-06 감사10] 처리 결과를 모를 때의 한 줄 — 호출부는 이 문구를 보인 뒤 **반드시 목록을 다시 읽는다**.
+const String actionOutcomeUnknownReloadedMessage = '처리 결과를 확인하지 못했어요 · 목록을 다시 불러왔으니 상태를 확인해 주세요';
+
+/// [12-06 감사10] 관리 동작 실패 한 줄 — 결과 모름은 '실패'로 단정하지 않는다([actionOutcomeUnknown] 이면 다시 읽기).
+///   예전: 시간 초과(FirebaseFunctionsException)가 '처리하지 못했어요'로 보였고 목록도 다시 읽지 않았다(서버는 반영했을 수 있음).
+String adminActionFailureMessage(Object error, {required String fallback, Map<String, String> byCode = const {}}) =>
+    actionOutcomeUnknown(error) ? actionOutcomeUnknownReloadedMessage
+        : adminActionErrorMessage(error, fallback: fallback, byCode: byCode);
+
+/// 이 실패 뒤 저장본이 바뀌었을 수 있다(이미 처리됨 · 결과 모름) — 부모 목록 새로 고침 신호를 보낸다.
+bool wageActionMayHaveApplied(Object error) =>
+    serverRejectCodeOf(error) == ServerRejectCode.wageAlreadyProcessed || wageActionOutcomeUnknown(error);
 
 // 관리자 처리 실패 기본 안내([adminActionErrorMessage] 의 fallback) — 결과를 모르면 다시 읽은 상태를 보게 한다.
 const String transferMarkFailedMessage = '이체 완료 처리를 하지 못했어요 · 목록을 다시 불러왔으니 상태를 확인해 주세요';
@@ -319,9 +381,14 @@ class ConfirmCancelResult {
   /// 사용자에게 보일 한 줄(성공이면 빈 문자열).
   final String message;
 
-  const ConfirmCancelResult._({required this.success, required this.outcomeUnknown, this.code, required this.message});
+  /// [12-06 감사9 A9-02] 서버 권위 판정 — 이 취소가 노쇼 상당(당일·시작 5분 전 이후)으로 기록됐는가(`shouldApplyNoShowPenalty`).
+  ///   성공 응답에만 있다. 화면은 자기 추정값 대신 이 값으로 '노쇼 기록' 을 말한다(없으면 추정값).
+  final bool? noShowApplied;
 
-  const ConfirmCancelResult.succeeded() : this._(success: true, outcomeUnknown: false, message: '');
+  const ConfirmCancelResult._({required this.success, required this.outcomeUnknown, this.code, required this.message, this.noShowApplied});
+
+  const ConfirmCancelResult.succeeded({bool? noShowApplied})
+      : this._(success: true, outcomeUnknown: false, message: '', noShowApplied: noShowApplied);
 
   /// CF 는 성공으로 답했지만 응답이 이상하다(근무자 uid 없음 등) — 결과 모름.
   const ConfirmCancelResult.unknown([String? code])
@@ -345,4 +412,110 @@ class ConfirmCancelResult {
 
   /// 관리자 목록 화면이 다시 읽은 뒤 띄우는 실패 안내 — 결과 모름이면 다시 불러온 상태를 보라고 말한다.
   String get adminToast => outcomeUnknown ? confirmCancelUnknownReloadedMessage : message;
+}
+
+/// [12-06 감사2 F4] 퇴사·계약해지·근무 변경 요청(요청·승인·거절·취소) 실패 한 줄 — 서비스가 false 로 접지 않고 올린 예외를 받는다.
+///   연결 계약 확인 미완료 → 다시 시도 · 결과 모름(시간 초과·연결 끊김) → 실패라고 단정하지 않음 · 그 밖 = 보여도 되는 서버 문구 또는 기본 안내.
+///   [action] = '퇴사 승인' · '계약해지 요청' 등.
+String requestActionErrorMessage(Object error, {required String action}) {
+  final truncated = contractScanTruncatedMessageOf(error);
+  if (truncated != null) return truncated;
+  if (wageActionOutcomeUnknown(error)) return '$action 결과를 확인하지 못했어요 · 목록을 다시 열어 상태를 확인해 주세요';
+  return adminActionErrorMessage(error, fallback: '$action하지 못했어요 · 잠시 뒤 다시 시도해 주세요');
+}
+
+/// [12-06 감사5 D5-02] 내 서류(신분증 등록·삭제 · 급여 계좌 저장) 실패 한 줄.
+///   결과 모름(시간 초과·연결 끊김 · 서버가 실제로는 반영했을 수 있음) → 실패로 단정하지 않는다(호출 화면은 사용자 정보를 다시 읽는다).
+///   그 밖 = 보여도 되는 서버 문구(앞 사유 꼬리표 제거 — 국적 미확정·서류 종류 등) 또는 기본 안내.
+String documentActionErrorMessage(Object error, {required String action}) {
+  if (error is FirebaseFunctionsException && serverOutcomeUnknownCodes.contains(error.code)) return '$action 결과를 확인하지 못했어요 · 최신 상태를 다시 불러왔으니 화면을 확인해 주세요';
+  return adminActionErrorMessage(error, fallback: '$action하지 못했어요 · 잠시 뒤 다시 시도해 주세요');
+}
+
+/// [12-06 감사5 D5-01] 서류 등록 callable 이 예외 없이 "받지 않음"을 돌려준 경우의 안내(받았으면 null).
+///   서버(callableMarkIdCardVerified)는 늦게 도착한 제출·정리 중 경로·탈퇴 진행·동시 서류 분류 변경이면
+///   아무것도 쓰지 않고 올린 사진을 치운 뒤 `{success:false, stale:true, reason}` 을 돌려준다 — 성공 안내를 띄우면 안 된다.
+String? documentSubmitNotAcceptedMessage(Object? result) {
+  if (result is! Map || result['success'] != false) return null;
+  return switch (result['reason']) {
+    'stale-seq' || 'missing-seq' => '더 나중에 올린 사진이 있어 이 사진은 등록하지 않았어요 · 화면에서 등록 상태를 확인해 주세요',
+    'retiring-path' => '정리 중인 사진이라 등록하지 않았어요 · 다시 찍거나 골라 주세요',
+    'account-deleting' => '탈퇴가 진행 중인 계정이라 서류를 등록할 수 없어요',
+    'nationality-changed' => '방금 다른 서류가 등록돼 이 사진은 등록하지 않았어요 · 화면을 확인한 뒤 다시 올려 주세요',
+    _ => '이 사진은 등록하지 않았어요 · 화면을 확인한 뒤 다시 올려 주세요',
+  };
+}
+
+/// 실패 뒤 목록을 다시 읽어야 하는가 — 결과 모름, 또는 상태가 이미 바뀌어 거절된 경우(이미 처리·해지 진행 중 등).
+bool requestActionNeedsReload(Object error) =>
+    wageActionOutcomeUnknown(error) ||
+    (error is FirebaseFunctionsException &&
+        const {ApiCode.failedPrecondition, ApiCode.alreadyExists, ApiCode.notFound}.contains(error.code));
+
+/// [12-06 감사3 #6] 진행 중 공고 한도 거절(`resource-exhausted` · 'MAX_ACTIVE_TO_LIMIT:N') 한 줄 — 생성·공개·재오픈 공용.
+///   원문('MAX_ACTIVE_TO_LIMIT:5')을 그대로 띄우지 않는다. 한도 거절이 아니면 null.
+String? postingLimitMessageOf(Object error) {
+  final raw = error is FirebaseFunctionsException ? (error.message ?? '') : error.toString();
+  final m = RegExp(r'MAX_ACTIVE_TO_LIMIT:\s*(\d+)').firstMatch(raw);
+  if (m == null) return null;
+  return '진행 중인 공고는 최대 ${m.group(1)}개예요 · 다른 공고를 마감한 뒤 다시 시도해 주세요';
+}
+
+/// [12-06 감사8 F2·F3] 급여 마감·마감 취소 일괄 결과 한 장 — 서버 `processed`·`alreadyClosed`/`alreadyReopened`(멱등 성공)·
+///   `skipped`+`skippedReasons`(건별 사유)를 화면이 같은 방식으로 읽는다. 예전 화면은 건너뛴 건을 모두 '실패 · 다시 시도'로 뭉갰다
+///   (이미 마감됨·다른 사업장·정산 잠금·이체 완료는 다시 시도해도 같다).
+class WageBatchOutcome {
+  final Set<String> doneIds; // 처리됨 + 이미 그 상태(멱등)
+  final Map<String, String> skippedReasons; // attendanceId → 사유 코드
+  const WageBatchOutcome(this.doneIds, this.skippedReasons);
+
+  /// [requested] 보낸 attendanceId 목록. 서버의 `alreadyClosed`/`alreadyReopened`(멱등 성공)는 skipped 에 없으므로 done 에 든다.
+  factory WageBatchOutcome.fromResult(Map<String, dynamic> result, List<String> requested) {
+    final skipped = ((result['skipped'] as List?) ?? const []).map((e) => '$e').toSet();
+    final rawReasons = result['skippedReasons'];
+    final reasons = <String, String>{
+      for (final id in skipped)
+        id: rawReasons is Map && rawReasons[id] != null ? '${rawReasons[id]}' : 'error',
+    };
+    final done = requested.where((id) => !skipped.contains(id)).toSet();
+    return WageBatchOutcome(done, reasons);
+  }
+}
+
+/// 건너뛴 사유 코드 → 짧은 안내. 다시 시도해도 같은 사유는 '다시 시도'를 말하지 않는다.
+String wageBatchSkipReasonLabel(String reason) {
+  // presentation-ok: 서버 일괄 처리의 건너뜀 사유 코드 → 안내 문장(업무 상태 이름·색이 아님)
+  switch (reason) {
+    case 'notFound':
+      return '근태 기록을 찾지 못했어요';
+    case 'otherBusiness':
+      return '다른 사업장의 근무예요';
+    case 'notCalculated':
+      return '급여 확정 전이라 마감할 수 없어요';
+    case 'no_due_date':
+      return '지급 예정일을 정하지 못했어요';
+    case 'settlementLocked':
+      return '중간정산이 진행 중이라 취소할 수 없어요';
+    // presentation-ok: 서버 건너뜀 사유 코드 'transferred'(근태 wageStatus 표시가 아니라 거절 이유 문장)
+    case 'transferred':
+      return '이미 이체가 끝나 취소할 수 없어요';
+    case 'notConfirmed':
+      return '마감된 상태가 아니에요';
+    default:
+      return '처리하지 못했어요 · 잠시 뒤 다시 시도해 주세요';
+  }
+}
+
+/// [12-06 감사7 F7-04] 탈퇴 시작(PreData) 차단 사유 — 서버가 details.code(새 서버) 또는 문구 머리 `[CODE]`(옛 서버)로
+///   알리는 거절이면 그 서버 문장(머리 제거)을 돌려준다. 예전 화면은 모두 '탈퇴 처리를 시작할 수 없습니다'로 뭉개
+///   미지급 급여·서명 대기 계약·대표 사업장 같은 **사용자가 풀어야 할 일**을 숨겼다. 그 밖이면 null.
+String? deletionBlockMessageOf(Object e) {
+  if (e is! FirebaseFunctionsException || e.code != ApiCode.failedPrecondition) return null;
+  final m = (e.message ?? '').trim();
+  final d = e.details;
+  final hasCode = d is Map && d['code'] is String;
+  final head = RegExp(r'^\[([A-Z][A-Z0-9_]+)\]\s*').firstMatch(m);
+  if (!hasCode && head == null) return null;
+  final body = head == null ? m : m.substring(head.end).trim();
+  return isUserFacingServerMessage(body) ? body : null;
 }
