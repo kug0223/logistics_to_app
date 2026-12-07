@@ -438,12 +438,8 @@ class WorkDetailDialog {
             if (startTime != null && endTime != null) ...[
               SizedBox(height: ResponsiveHelper.spacing(context, 10)),
               Builder(builder: (_) {
-                int toMins(String t) {
-                  final p = t.split(':');
-                  return int.parse(p[0]) * 60 + int.parse(p[1]);
-                }
-                int s = toMins(startTime);
-                int e = toMins(endTime);
+                int s = Kst.parseMinutesLooseOrThrow(startTime);
+                int e = Kst.parseMinutesLooseOrThrow(endTime);
                 if (e <= s) e += 1440;
                 final total = (e - s - breakMinutes).clamp(0, 1440);
                 final h = total ~/ 60;
@@ -799,12 +795,8 @@ class WorkDetailDialog {
               final wage = int.tryParse(value.text.replaceAll(',', ''));
               if (wage == null || wage <= 0) return const SizedBox.shrink();
 
-              int toMins(String t) {
-                final p = t.split(':');
-                return int.parse(p[0]) * 60 + int.parse(p[1]);
-              }
-              int s = toMins(startTime);
-              int e = toMins(endTime);
+              int s = Kst.parseMinutesLooseOrThrow(startTime);
+              int e = Kst.parseMinutesLooseOrThrow(endTime);
               if (e <= s) e += 1440;
               final workMins = (e - s - breakMinutes).clamp(1, 1440);
               final minWage = mwWage;

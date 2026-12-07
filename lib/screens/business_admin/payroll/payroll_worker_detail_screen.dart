@@ -1068,13 +1068,14 @@ class _WageStatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isTransferred = wageStatus == AttendanceModel.wageTransferred;
+    // 송금 화면의 2분 표기(이체 완료 / 미이체) — 정산 단계 표(미계산·정산 중·확정)를 '미이체'로 묶는 이 화면 전용 축
     final color = nonPayable
         ? AppColors.grey600
-        : (isTransferred ? AppColors.success : AppColors.warning);
+        : (isTransferred ? AppColors.success : AppColors.warning); // presentation-ok: 위 2분 표기 축
     // '이체 완료'는 앱에서 이체 처리로 기록된 상태다(은행 송금 확인이 아니다) — 문구는 기존 그대로.
     final label = nonPayable
         ? '${status == AttendanceModel.statusAbsent ? '결근' : '노쇼'} · 지급 없음'
-        : (isTransferred ? '이체 완료' : '미이체'); // [5C.2-P3] 용어 통일
+        : (isTransferred ? '이체 완료' : '미이체'); // [5C.2-P3] 용어 통일 · presentation-ok: 위 2분 표기와 같은 축
     final icon  = nonPayable
         ? Icons.remove_circle_outline
         : isTransferred

@@ -6,6 +6,7 @@ import 'insurance_rate_model.dart';
 import '../../utils/firestore_helper.dart';
 import '../../presentation/money_format.dart' show Money;
 import '../../presentation/status_tables.dart' show StatusPresentations;
+import '../../time/kst.dart' show Kst;
 
 // ─── 상태 ─────────────────────────────────────────────────────
 
@@ -330,12 +331,10 @@ class ContractSnapshot {
   }
 
   int _timeDiff(String s, String e) {
-    final sp = s.split(':');
-    final ep = e.split(':');
-    if (sp.length < 2 || ep.length < 2) return 0; // 잘못된 형식 방어
+    if (Kst.hmText(s).count < 2 || Kst.hmText(e).count < 2) return 0; // 잘못된 형식 방어
     // startTime/endTime은 TO 등록 시 "HH:mm" 형식으로만 저장 — parse 예외 없음
-    final sm = int.parse(sp[0]) * 60 + int.parse(sp[1]);
-    var em = int.parse(ep[0]) * 60 + int.parse(ep[1]);
+    final sm = Kst.parseMinutesLooseOrThrow(s);
+    var em = Kst.parseMinutesLooseOrThrow(e);
     if (em < sm) em += 24 * 60;
     return em - sm;
   }

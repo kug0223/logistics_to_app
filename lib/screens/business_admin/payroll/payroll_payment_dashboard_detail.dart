@@ -431,7 +431,7 @@ class _WorkerPayDetailScreenState extends State<_WorkerPayDetailScreen> {
                   color: AppColors.surface,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: isXfer ? AppColors.successBg : AppColors.grey200),
+                    color: isXfer ? AppColors.successBg : AppColors.grey200), // presentation-ok: 카드 테두리 강조(배지 아님)
                   boxShadow: [BoxShadow(
                     color: AppColors.shadow04,
                     blurRadius: 6, offset: const Offset(0, 2))],

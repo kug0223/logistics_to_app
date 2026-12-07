@@ -60,13 +60,13 @@ class FormatHelper {
   // 판정 대기 J42(규칙 밖 · 표식 아님) — 시험에서만 쓰는 로직(앱 호출 0)
   static int compareTime(String time1, String time2) {
     try {
-      final parts1 = time1.split(':');
-      final parts2 = time2.split(':');
+      final parts1 = Kst.hmFields(time1);
+      final parts2 = Kst.hmFields(time2);
       
-      final hour1 = int.parse(parts1[0]);
-      final minute1 = int.parse(parts1[1]);
-      final hour2 = int.parse(parts2[0]);
-      final minute2 = int.parse(parts2[1]);
+      final hour1 = parts1.h!;
+      final minute1 = parts1.m!;
+      final hour2 = parts2.h!;
+      final minute2 = parts2.m!;
       
       if (hour1 != hour2) return hour1 - hour2;
       return minute1 - minute2;
@@ -630,14 +630,9 @@ class FormatHelper {
   /// - 결과 0 이하면 '' 반환
   static String calcNetWorkTime(String startTime, String endTime, {int breakMinutes = 0}) {
     try {
-      int toMins(String t) {
-        final p = t.split(':');
-        return int.parse(p[0]) * 60 + int.parse(p[1]);
-      }
-      int s = toMins(startTime);
-      int e = toMins(endTime);
-      if (e <= s) e += 1440;
-      final net = (e - s - breakMinutes).clamp(0, 1440);
+      final span = Kst.spanMinutes(startTime, endTime);
+      if (span == null) return '';
+      final net = (span - breakMinutes).clamp(0, 1440);
       if (net <= 0) return '';
       return formatCompactHours(net);
     } catch (_) {

@@ -434,7 +434,7 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
     AttendanceModel? attendance,
   ) {
     if (attendance == null) return const SizedBox.shrink();
-    String? trim(String? v) => v?.split(':').take(2).join(':');
+    String? trim(String? v) => Kst.trimToHm(v);
 
     final rawIn = trim(attendance.originalCheckIn);
     final rawOut = trim(attendance.originalCheckOut);
@@ -672,8 +672,8 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
         'workDate': FormatHelper.formatDateISO(widget.date),
         'scheduledStart': scheduledStart,
         'scheduledEnd': scheduledEnd,
-        'actualStart': attendance.checkIn!.split(':').take(2).join(':'),
-        'actualEnd': attendance.checkOut!.split(':').take(2).join(':'),
+        'actualStart': Kst.trimToHm(attendance.checkIn!),
+        'actualEnd': Kst.trimToHm(attendance.checkOut!),
         'breakMinutes': effectiveBreak,
         'scheduledBreakMinutes': breakMinutes,          // TO 기준값 (OT 계산 기준)
         'appliedScheduledBreakMinutes': appliedSchedBreak, // 실제 적용 계약휴게
@@ -824,6 +824,9 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
       await payScheduleFetch;
 
       // ── CF 확정 병렬 실행 ─────────────────────────────────────
+      // [12-07 D4-1] 근무자별 실패는 서버 사유를 이름 옆에 남긴다(마감 경로와 같은 '이름 · 사유' 꼴).
+      //   예전엔 예외를 버리고 이름만 남겨 '휴게시간이 실제 근무 시간보다 길어요' 같은 사유가 화면에서 사라졌다.
+      var anyMayHaveApplied = false;
       final cfResults = await Future.wait(_pendingSelectedIds.map((appId) async {
         final attendance = widget.attendanceMap[appId];
         final app = widget.workers.where((w) => w.id == appId).firstOrNull;
@@ -834,7 +837,7 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
             success: false,
             appId: appId,
             wage: null as WageDetailModel?,
-            failedName: widget.userMap[app?.uid]?.name ?? appId,
+            failedName: '${widget.userMap[app?.uid]?.name ?? '근무자'} · 급여 계산이 끝나지 않았어요',
           );
         }
 
@@ -868,7 +871,7 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
             params = _wageParams[appId];
           }
           if (params == null) {
-            return (success: false, appId: appId, wage: null as WageDetailModel?, failedName: widget.userMap[app?.uid]?.name ?? appId);
+            return (success: false, appId: appId, wage: null as WageDetailModel?, failedName: '${widget.userMap[app?.uid]?.name ?? '근무자'} · 급여 계산이 끝나지 않았어요');
           }
           final result = await AlfitApi.instance.wage.calculateAndConfirmWage({
             ...params,
@@ -907,11 +910,12 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
           );
         } catch (e) {
           debugPrint('❌ 급여 확정 실패 ($appId): $e');
+          if (wageActionMayHaveApplied(e)) anyMayHaveApplied = true;
           return (
             success: false,
             appId: appId,
             wage: null as WageDetailModel?,
-            failedName: widget.userMap[app?.uid]?.name ?? appId,
+            failedName: '${widget.userMap[app?.uid]?.name ?? '근무자'} · ${wageActionErrorMessage(e, action: '급여 확정')}',
           );
         }
       }));
@@ -932,6 +936,11 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
         }
       }
 
+      if (successCount == 0 && anyMayHaveApplied) {
+        // 이미 처리됨 · 결과 모름 — 저장본이 바뀌었을 수 있으니 부모 목록을 다시 읽게 한다.
+        _hasChanges = true;
+        widget.onConfirmed?.call();
+      }
       if (successCount > 0) {
         _hasChanges = true;
         widget.onConfirmed?.call();
@@ -972,7 +981,7 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
           content: _buildFailureContent(
             failCount: failCount,
             failedNames: failedNames,
-            message: '해당 근무자를 개별 선택하여 다시 시도하거나, 잠시 후 재시도해주세요.',
+            message: '사유를 확인한 뒤 필요한 근무자만 다시 시도해 주세요.',
           ),
           actions: [_buildConfirmButton(context, '확인', AppColors.brand)],
         );

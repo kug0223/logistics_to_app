@@ -24,6 +24,7 @@ import '../../dialogs/apply/application_relation.dart';
 import '../../../utils/action_guard.dart';
 import '../../../time/time.dart';
 import '../../../presentation/money_format.dart';
+import '../../../presentation/presentation.dart' show StatusPresentations;
 
 part 'user_to_card_compact.dart';
 part 'user_to_card_expanded.dart';
@@ -731,7 +732,7 @@ class _UserTOCardState extends State<UserTOCard> {
       if (_hasApplied) ...[
         SizedBox(width: ResponsiveHelper.spacing(context, 6)),
         // [DU457] success 채움 + 흰 글자(2.78) → 지원 대화 업무 카드(WorkSelectionCard · DU274 WC3)의 '지원완료'와 같은 infoBg/infoDeep(7.56).
-        _pill(context, '지원완료', AppColors.infoBg, AppColors.infoDeep),
+        _pill(context, StatusPresentations.applied.short, StatusPresentations.applied.bg, StatusPresentations.applied.fg), // [12-07 U5]
       ],
       if (_isUrgent) ...[
         SizedBox(width: ResponsiveHelper.spacing(context, 6)),

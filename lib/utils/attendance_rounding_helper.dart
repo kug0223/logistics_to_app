@@ -76,10 +76,9 @@ RoundingResult _make(
 
 /// [workDate] + "HH:mm" 문자열 → 계약 출근 DateTime
 DateTime contractStartAt(DateTime workDate, String startTimeHHmm) {
-  final p = startTimeHHmm.split(':');
   // [R6 J27] 그 근무일의 KST 자정 + HH:mm = 계약 시각(instant). 근무일 입력은 저장 시각·근무일 키 모두 Kst.dayOf 로 같은 날.
   //   표현은 출퇴근 기록(Timestamp.toDate)과 같은 local 표현 — 시각(instant)은 기기 시간대와 무관하다.
-  final at = Kst.atMinutes(workDate, int.parse(p[0]) * 60 + int.parse(p[1]));
+  final at = Kst.atMinutes(workDate, Kst.parseMinutesLooseOrThrow(startTimeHHmm));
   return DateTime.fromMillisecondsSinceEpoch(at.millisecondsSinceEpoch);
 }
 

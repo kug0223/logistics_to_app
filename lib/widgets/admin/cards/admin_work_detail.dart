@@ -18,6 +18,8 @@ import '../../../services/firestore_service.dart';
 
 // Utils
 import '../../../utils/format_helper.dart';
+import '../../../utils/close_state_utils.dart';
+import '../../../presentation/status_tables.dart';
 import '../../../utils/responsive_helper.dart';
 
 // Theme
@@ -136,12 +138,11 @@ class _WorkDetailRowState extends State<WorkDetailRow> {
     final isFull =
         !widget.statsFailed && _confirmedCount >= widget.work.requiredCount;
     // work.isFull은 항상 false(모델에 통계 없음) → 로컬 isFull 사용
-    final slotDate = widget.toItem.slot?.date;
-    final isClosed = (widget.toItem.slot?.isEffectivelyClosed ?? false) ||
-        (slotDate != null
-            ? widget.work.isEffectivelyClosed(slotDate)
-            : widget.work.isClosed || widget.work.isTimeExpired) ||
-        isFull;
+    // [U1 · A-1] 행 마감은 공통 업무 행 판정 하나 — 공고 머리(그 날짜 행들의 합성)와 같은 답.
+    //   슬롯 저장 상태 closed · 공고 수동 마감 · 날짜 경과 · 업무 마감/지원 마감 · 정원 충족(통계 실패면 모름).
+    final isClosed = CloseStateUtils.isWorkRowClosed(
+        widget.toItem, widget.toItem.to, widget.work, StaffingClock.now(),
+        workFull: isFull);
     final isEmergency = widget.work.isEmergencyOpen;
 
     Color statusColor;
@@ -527,31 +528,32 @@ class _WorkDetailRowState extends State<WorkDetailRow> {
     final to = widget.toItem.to;
     final slot = widget.toItem.slot;
 
-    // 1. 마감됨
+    // 1. 마감됨 — [U1] 이름·아이콘·색은 공용 상태 표(공고 '마감')에서 받는다.
     if (isClosed) {
+      final p = StatusPresentations.ofPosting(TOStatus.closed);
       return Container(
         padding: EdgeInsets.symmetric(
           horizontal: ResponsiveHelper.spacing(context, 6),
           vertical: ResponsiveHelper.spacing(context, 2),
         ),
         decoration: BoxDecoration(
-          color: AppColors.grey100,
+          color: p.bg,
           borderRadius: BorderRadius.circular(6),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.lock,
+              p.icon ?? Icons.lock,
               size: ResponsiveHelper.iconSize(context, 9),
-              color: AppColors.grey600,
+              color: p.fg,
             ),
             SizedBox(width: ResponsiveHelper.spacing(context, 3)),
             Text(
-              '마감',
+              p.short,
               style: ResponsiveHelper.tinyStyle(
                 context,
-                color: AppColors.grey600,
+                color: p.fg,
               ),
             ),
           ],

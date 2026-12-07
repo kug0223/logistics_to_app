@@ -22,6 +22,7 @@ import {
 import type {NsLedgerEntry} from "../common/noshow";
 import {srvPersistNotificationWithId} from "../common/notify";
 import {CONFIRMED_STATUSES} from "../common/statuses";
+import {srvCleanupInactiveApplicationData} from "../profile/account_cleanup";
 import {isSuperAdmin, requireAuth, authorizeBusiness} from "../common/guard";
 import {kstDayStartMs, kstWall, srvKstDateNum, srvKstMonthDay, srvKstWeekdayKo, srvNoShowDayKey} from "../common/kst";
 // 장기 취소가 '어느 근무일'을 취소하는가. 후보:
@@ -678,6 +679,21 @@ async function srvCancelConfirmedApplicationCore(p: {
       // 계약 void 실패는 취소 자체를 롤백하지 않음 (이미 application CANCELED 확정)
       console.warn("[cancelConfirmedApplication] pending 계약 void 실패 (무시):", e);
     }
+  }
+
+  // 6-C. [12-07 U3 · 장부 C3] 연관 문서 정리(대기 신분증 요청 · 자동 열람권 회수 · 대기 일정 변경 요청 · 미계산 근태 표식)를
+  //   서버가 이 자리에서 한다. 예전에는 앱이 이 응답을 받은 뒤 callableCleanupApplicationData 를 따로 불러,
+  //   응답 직후 앱이 꺼지면 정리가 빠졌다. transitioned 와 무관하게 부른다 — 취소는 커밋됐는데 정리 전에 끊긴 호출을
+  //   다시 보내면(transitioned=false) 그때 마저 정리한다. 정리 함수는 거래 fence · 멱등(재활성이면 쓰기 0).
+  //   정리 실패는 취소를 되돌리지 않는다(이미 CANCELED 커밋) — 기록만 남기고 callableCleanupApplicationData 로 복구 가능.
+  try {
+    const fresh = await db.collection("applications").doc(applicationId).get();
+    if (fresh.exists) {
+      const r = await srvCleanupInactiveApplicationData(fresh);
+      console.info(`[cancelConfirmedApplication] 연관 정리 cleaned=${r.cleaned}${r.skipped ? " skip=" + r.skipped : ""}`);
+    }
+  } catch (e) {
+    console.warn("[cancelConfirmedApplication] 연관 정리 실패 (취소는 유지 · callableCleanupApplicationData 로 복구):", e);
   }
   return {transitioned, noShowEquivalent, cancelReasonCode};
 }

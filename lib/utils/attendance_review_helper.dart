@@ -34,12 +34,9 @@ class AttendanceReviewHelper {
   /// 파싱 불가 시 null.
   static DateTime? _at(DateTime workDate, String raw) {
     final timeStr = raw.length >= 5 ? raw.substring(0, 5) : raw;
-    final parts = timeStr.split(':');
-    if (parts.length < 2) return null;
-    final h = int.tryParse(parts[0]);
-    final m = int.tryParse(parts[1]);
-    if (h == null || m == null) return null;
-    return Kst.atMinutes(workDate, h * 60 + m); // [R6 J27 D5] 근무일 KST 자정 + HH:mm(instant) — 기기 시간대 무관
+    final mins = Kst.parseMinutesLoose(timeStr);
+    if (mins == null) return null;
+    return Kst.atMinutes(workDate, mins); // [R6 J27 D5] 근무일 KST 자정 + HH:mm(instant) — 기기 시간대 무관
   }
 
   /// 퇴근 예정 시각 — 종료가 시작보다 이르면 익일로 넘긴다 (야간 시프트).

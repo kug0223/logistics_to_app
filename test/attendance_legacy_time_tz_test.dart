@@ -284,7 +284,8 @@ void main() {
           m.contains("return DateTime(wd.year, wd.month, wd.day, h, m);"),
           isFalse,
           reason: '기기 local 달력 성분 복원(옛 결함 구조)이 돌아왔다');
-      expect(m.contains('Kst.atMinutes(wd, h * 60 + m)'), isTrue,
+      // [U2 12-07] HH:mm 분해는 공용 Kst.parseMinutesLoose(옛 사본과 같은 값) → 분을 Kst.atMinutes 에 넘긴다.
+      expect(m.contains('final mins = Kst.parseMinutesLoose(value);') && m.contains('Kst.atMinutes(wd, mins)'), isTrue,
           reason: 'v1 문자열 시각은 KST 근무일(Kst.atMinutes) 위에서 복원된다');
       // base 는 workDate instant(Timestamp.toDate()) — Kst.atMinutes 가 그 instant 의 KST 근무일을 잡으므로 기기 시간대와 무관하다.
       expect(m.contains('? workDateRaw.toDate()\n') || m.contains('? workDateRaw.toDate()\r\n'), isTrue);
@@ -353,7 +354,7 @@ void main() {
       final dlg = _read(
           'lib/screens/business_admin/dialogs/wage_confirm_dialog.dart');
       expect(
-          dlg.contains("'actualStart': attendance.checkIn!.split(':').take(2).join(':')"),
+          dlg.contains("'actualStart': Kst.trimToHm(attendance.checkIn!),"),
           isTrue,
           reason: '급여 확정 입력이 파싱값에서 온다는 사실이 바뀌었다');
       expect(hasApiCall(dlg, 'callableCalculateAndConfirmWage'), isTrue);

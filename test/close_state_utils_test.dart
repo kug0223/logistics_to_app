@@ -130,8 +130,19 @@ void main() {
       expect(CloseStateUtils.isToItemClosed(item, _masterTO(), now), isTrue);
     });
 
-    test('status=closed 이지만 closedBy=null (cascade) + 활성 업무상세 → 열림', () {
+    // [U1 · 판정 A-1 · 2026-12-07] 이전 의도(머리 열림 false)는 판정 이전 이력 — 저장 슬롯이 CLOSED 인 동안은
+    //   업무 행이 마감(서버 지원·새 확정 거부 · 근로자 선택 · 관리자 행과 같은 답)이므로 머리도 마감이다.
+    test('status=closed 이지만 closedBy=null (cascade) + 활성 업무상세 → 마감(A-1)', () {
       final slot = _slot(date: today, status: SlotStatus.closed); // cascade close
+      final item = _toItem(
+        slot: slot,
+        loadedWorkDetails: [_detail(applicationDeadline: now.add(const Duration(hours: 2)))],
+      );
+      expect(CloseStateUtils.isToItemClosed(item, _masterTO(), now), isTrue);
+    });
+
+    test('[U1 대조] 실제 재오픈(슬롯 OPEN) + 업무 열림 → 열림', () {
+      final slot = _slot(date: today, status: SlotStatus.open); // 슬롯 동기화가 OPEN 으로 쓴 뒤
       final item = _toItem(
         slot: slot,
         loadedWorkDetails: [_detail(applicationDeadline: now.add(const Duration(hours: 2)))],
@@ -223,10 +234,20 @@ void main() {
     });
 
     // ── CF 자동마감 + 편집 시나리오 ───────────────────────
-    test('CF 자동마감된 TO(status=closed, isManualClosed=false) + 새 업무상세 활성 → 열림', () {
+    // [U1 · A-1] 업무 편집만으로 슬롯 재오픈이 끝났다고 가정하지 않는다 — 저장 슬롯이 CLOSED 면 마감.
+    test('CF 자동마감된 TO(status=closed, isManualClosed=false) + 새 업무상세 활성 → 마감(A-1)', () {
       // CF가 슬롯을 status='closed'로 닫았지만 (closedBy=null),
       // 편집 후 새 업무상세가 미래 마감시간으로 추가됨
       final slot = _slot(date: today, status: SlotStatus.closed); // CF auto-close
+      final item = _toItem(
+        slot: slot,
+        loadedWorkDetails: [_detail(applicationDeadline: now.add(const Duration(hours: 3)))],
+      );
+      expect(CloseStateUtils.isToItemClosed(item, _masterTO(), now), isTrue);
+    });
+
+    test('[U1 대조] 편집 뒤 슬롯 동기화가 OPEN 으로 전환 + 새 업무 열림 → 열림', () {
+      final slot = _slot(date: today, status: SlotStatus.open);
       final item = _toItem(
         slot: slot,
         loadedWorkDetails: [_detail(applicationDeadline: now.add(const Duration(hours: 3)))],

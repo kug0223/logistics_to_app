@@ -444,8 +444,8 @@ class DailyRecord {
     final net = wd?.effectiveNetWage ?? 0;
     return DailyRecord(
       workDate: a.workDate,
-      checkIn: a.checkIn?.split(':').take(2).join(':'),
-      checkOut: a.checkOut?.split(':').take(2).join(':'),
+      checkIn: Kst.trimToHm(a.checkIn),
+      checkOut: Kst.trimToHm(a.checkOut),
       workMinutes: wd?.workMinutes ?? 0,
       overtimeMinutes: wd?.overtimeMinutes ?? 0,
       nightMinutes: wd?.nightMinutes ?? 0,

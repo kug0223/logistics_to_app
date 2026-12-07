@@ -19,6 +19,11 @@ typedef _P = StatusPresentation;
 typedef _T = StatusTone;
 
 abstract final class StatusPresentations {
+  // ───────────────────────── 행동 결과(상태 이름 아님) ─────────────────────────
+  /// [12-07 U5 · J31] 근로자가 이미 지원서를 냈다는 **행동 결과** — 지원 버튼 자리·일자리 카드·공고 상세 관계 칩 공용.
+  ///   상태 이름('대기 중')과 다른 말이며(판정 J31 보존), 색은 info(안내) 짝 한 벌 — 예전 화면마다 info · infoDark · infoDeep 로 갈렸다.
+  static const StatusPresentation applied = _P('지원완료', _T.info, icon: Icons.check_circle_outline);
+
   // ───────────────────────── 지원(applications.status) ─────────────────────────
 
   /// 관리자 화면 기준. 근로자에게 다르게 말하는 값은 [applicationWorker].
@@ -96,6 +101,9 @@ abstract final class StatusPresentations {
 
   static StatusPresentation ofAttendance(String? raw) =>
       attendance[raw] ?? attendance[AttendanceModel.statusUnconfirmed]!;
+
+  /// [12-07 U4] 근로자에게 보이는 결과 문장 '노쇼 처리됨' · '결근 처리됨' — 홈 오늘 카드와 출퇴근 화면이 같은 말을 쓴다.
+  static String attendanceOutcome(String raw) => '${ofAttendance(raw).label} 처리됨';
 
   // ───────────────────────── 급여 단계(attendance.wageStatus) ─────────────────────────
 

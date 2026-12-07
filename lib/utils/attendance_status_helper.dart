@@ -7,6 +7,7 @@
 import '../models/core/attendance_model.dart';
 import '../models/core/application_model.dart';
 import 'format_helper.dart';
+import '../time/kst.dart' show Kst;
 
 class AttendanceStatusHelper {
   // ── 시간 변환 ──────────────────────────────────────────────
@@ -15,12 +16,7 @@ class AttendanceStatusHelper {
   /// 구버전 데이터나 수동 입력으로 형식이 깨진 시간 문자열이 올 수 있음.
   /// 파싱 실패 시 0 반환 → 지각 판단에서 항상 정각 처리됨 (관대한 방향).
   static int timeToMinutes(String timeStr) {
-    try {
-      final parts = timeStr.split(':');
-      return int.parse(parts[0]) * 60 + int.parse(parts[1]);
-    } catch (_) {
-      return 0;
-    }
+    return Kst.parseMinutesLoose(timeStr) ?? 0;
   }
 
   /// 두 시간 사이 분 수 계산 (자정 넘김 자동 처리)

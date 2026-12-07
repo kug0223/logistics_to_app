@@ -471,11 +471,8 @@ class AttendanceModel {
     }
     if (value is String && value.length >= 4) {
       // v1: "H:mm"/"HH:mm"/"HH:mm:ss" — workDate 기준으로 복원 (문자열 자체가 KST)
-      final parts = value.split(':');
-      if (parts.length < 2) return null;
-      final h = int.tryParse(parts[0]);
-      final m = int.tryParse(parts[1]);
-      if (h == null || m == null) return null;
+      final mins = Kst.parseMinutesLoose(value);
+      if (mins == null) return null;
       if (workDateRaw == null) return null;
       try {
         final wd = workDateRaw is Timestamp
@@ -487,7 +484,7 @@ class AttendanceModel {
                 : null;
         if (wd == null) return null;
         // [R6 J27] v1 HH:mm = 그 근무일(KST) + 시각(instant) · v2(Timestamp.toDate)와 같은 local 표현.
-        return DateTime.fromMillisecondsSinceEpoch(Kst.atMinutes(wd, h * 60 + m).millisecondsSinceEpoch);
+        return DateTime.fromMillisecondsSinceEpoch(Kst.atMinutes(wd, mins).millisecondsSinceEpoch);
       } catch (_) {
         return null;
       }

@@ -190,8 +190,8 @@ extension _AttendanceCheckActions on _AttendanceCheckScreenState {
     }
 
     if (original == null || rounded == null || rounded.isEmpty) return;
-    final originalTrimmed = original.split(':').take(2).join(':');
-    final roundedTrimmed  = rounded.split(':').take(2).join(':');
+    final originalTrimmed = Kst.trimToHm(original);
+    final roundedTrimmed  = Kst.trimToHm(rounded);
     if (originalTrimmed == roundedTrimmed) return;
 
     final label = isCheckIn ? '출근' : '퇴근';

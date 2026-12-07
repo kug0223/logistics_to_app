@@ -13,6 +13,7 @@ import '../../../widgets/work_type_icon.dart';
 import '../../../widgets/dialogs/styled_dialog.dart';
 import '../../../models/ui/admin_to_list_ui_models.dart';
 import '../../../models/ui/work_capacity_reading.dart';
+import '../../../utils/close_state_utils.dart';
 import '../../../theme/app_colors.dart';
 import '../../../widgets/common/app_checkbox.dart';
 import '../../../time/time.dart';
@@ -571,11 +572,16 @@ class WorkDetailManagementDialog {
 
     // CF가 슬롯 status='closed'를 기록했어도 in-memory workDetail.closedAt은
     // 아직 반영 안 된 경우(stale 캐시) → 슬롯 상태로 보정
-    // isEffectivelyClosed = isManualClosed || status=='closed' || isDatePast
-    final slot = toItem.slot;
-    if (slot != null && slot.isEffectivelyClosed && !work.isEmergencyOpen) {
-      if (slot.isManualClosed) return _WDS.closed;
-      if (slot.isFull) return _WDS.full;   // 인원충족 마감 — timeExpired와 구분
+    // [U1 · A-1] 상위(슬롯 범위) 마감은 공통 판정 하나 — 업무 행·공고 머리와 같은 답.
+    //   긴급모집이 슬롯 CLOSED·FULL·날짜 경과를 우회해 '긴급모집'으로 보이지 않게 한다(서버 지원·확정은 거부).
+    final scope = CloseStateUtils.slotScopeCloseOf(toItem, toItem.to, AppClock.now());
+    if (scope != SlotScopeClose.none) {
+      final slot = toItem.slot;
+      if (scope == SlotScopeClose.posting || (slot?.isManualClosed ?? false) ||
+          scope == SlotScopeClose.manual) {
+        return _WDS.closed;
+      }
+      if (scope == SlotScopeClose.full) return _WDS.full;   // 인원충족 마감 — timeExpired와 구분
       return _WDS.timeExpired;
     }
 

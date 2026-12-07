@@ -108,9 +108,10 @@ extension _UserTOCardExpanded on _UserTOCardState {
     Color statusBg;
     Color statusFg;
     if (hasApplied) {
-      statusLabel = '지원완료';
-      statusBg = AppColors.infoBg;
-      statusFg = AppColors.info;
+      // [12-07 U5] 공용 행동 결과 표 — 예전 글자색 info(밝은 파랑 · 대비 부족)를 다른 카드와 같은 infoDeep 로.
+      statusLabel = StatusPresentations.applied.short;
+      statusBg = StatusPresentations.applied.bg;
+      statusFg = StatusPresentations.applied.fg;
     } else if (isPending) {
       statusLabel = '예약';
       statusBg = AppColors.warningBg;

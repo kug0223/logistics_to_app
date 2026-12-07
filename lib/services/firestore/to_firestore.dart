@@ -50,14 +50,14 @@ Map<String, dynamic> slotDeadlineUpdateData({
     );
     DateTime? deadline;
     if (deadlineType == 'HOURS_BEFORE') {
-      final parts = newDef.startTime.split(':');
-      if (parts.length >= 2) {
+      final parts = Kst.hmFields(newDef.startTime);
+      if (parts.count >= 2) {
         // startTime은 항상 KST — DateTime.utc()로 생성 후 KST→UTC(-9h) 변환
         // [D296-DL-01] 근무일은 KST 달력일로 정한다 — slot.date 는 KST 자정 instant 를 기기 시간대로 읽은 값이라
         //   UTC·미국 기기에서 .day 가 하루 앞선다(마감이 하루 일찍). FormatHelper.toKstDate 는 기기 시간대와 무관하다.
         final kstDay = FormatHelper.toKstDate(slot.date);
         deadline = Kst.midnightOf(kstDay.year, kstDay.month, kstDay.day)
-            .add(Duration(hours: int.tryParse(parts[0]) ?? 0, minutes: int.tryParse(parts[1]) ?? 0))
+            .add(Duration(hours: parts.h ?? 0, minutes: parts.m ?? 0))
             .subtract(Duration(hours: hoursBeforeStart));
       }
     } else if (deadlineType == 'FIXED_TIME' && fixedDeadline != null) {
@@ -491,14 +491,14 @@ extension TOFirestore on FirestoreService {
             ? (dates?.reduce((a, b) => a.isBefore(b) ? a : b) ?? AppClock.now())
             : (rangeStart ?? AppClock.now());
 
-        final parts = publishTime.split(':');
-        if (parts.length < 2) {
+        final parts = Kst.hmFields(publishTime);
+        if (parts.count < 2) {
           isPublished = true; // 형식 오류 시 즉시 공개 폴백
           debugPrint('⚠️ [TO] publishTime 형식 오류: $publishTime');
         } else {
           // int.parse 대신 tryParse — 잘못된 시간값(예: "25:00", "AB:CD")으로 인한 크래시 방지
-          final hour = int.tryParse(parts[0]);
-          final minute = int.tryParse(parts[1]);
+          final hour = parts.h;
+          final minute = parts.m;
           if (hour == null || minute == null || hour > 23 || minute > 59) {
             isPublished = true;
             debugPrint('⚠️ [TO] publishTime 파싱 실패 (즉시 공개 폴백): $publishTime');
@@ -1296,12 +1296,12 @@ extension TOFirestore on FirestoreService {
         if (publishMode == 'scheduled' &&
             publishDaysBefore != null &&
             publishTime != null) {
-          final parts = publishTime.split(':');
-          if (parts.length >= 2) {
+          final parts = Kst.hmFields(publishTime);
+          if (parts.count >= 2) {
             // int.parse → int.tryParse: 잘못된 publishTime 입력 시 FormatException 크래시 방지
             // createTO·_createSlots는 이미 tryParse 사용 중 — 여기서도 통일
-            final hour = int.tryParse(parts[0]);
-            final minute = int.tryParse(parts[1]);
+            final hour = parts.h;
+            final minute = parts.m;
             if (hour == null || minute == null || hour > 23 || minute > 59) continue;
             // DateTime.utc로 KST→UTC 명시 변환 — CF calcVisibleFromMs와 동일 패턴
             // DateTime(y,m,d,h,min)은 기기 로컬 타임존 기준이므로 UTC 에뮬레이터에서 9시간 오차 발생

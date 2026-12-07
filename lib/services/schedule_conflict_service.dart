@@ -272,11 +272,11 @@ class ScheduleConflictService {
 
   /// 시간 문자열을 분 단위로 변환 (예: "09:30" → 570)
   int _timeToMinutes(String time) {
-    final parts = time.split(':');
-    if (parts.length != 2) return 0;
+    final parts = Kst.hmFields(time);
+    if (parts.count != 2) return 0;
 
-    final hours = int.tryParse(parts[0]) ?? 0;
-    final minutes = int.tryParse(parts[1]) ?? 0;
+    final hours = parts.h ?? 0;
+    final minutes = parts.m ?? 0;
 
     return hours * 60 + minutes;
   }

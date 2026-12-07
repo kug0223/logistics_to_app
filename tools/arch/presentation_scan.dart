@@ -245,6 +245,26 @@ List<StatusSite> scanStatusSites(String path, String src) {
       if (form == null) continue;
       final key = '${t.domain}|${t.status}|$form';
       if (!seen.add(key)) continue;
+      // [12-07 U4 · 장부 C4] `final isX = <상태> == …;` 처럼 비교를 bool 변수에 담고 아래에서 `isX ? '문구' : …` 로
+      //   이름·색을 정하는 꼴 — 비교 줄 범위에는 표시가 없어 예전엔 못 잡았다(홈 최근 행 '기타' 사례).
+      //   같은 블록 아래 40줄 안의 그 변수 삼항 줄을 갈래 범위로 본다(줄 번호 = 삼항 줄).
+      if (form == 'eq') {
+        final asg = _boolAssignRe.firstMatch(code[i]);
+        if (asg != null) {
+          final name = asg.group(1)!;
+          final use = RegExp(r'(?<![\w.$])' + RegExp.escape(name) + r'\s*\?(?!\?|\.)');
+          for (var k = i + 1; k < code.length && k <= i + 40; k++) {
+            if (!use.hasMatch(masked[k])) continue;
+            final line = code[k];
+            final strs = [for (final m in _hangulStr.allMatches(line)) m.group(2)!];
+            final cols = [for (final m in _colorTok.allMatches(line)) m.group(0)!.replaceAll(RegExp(r'\s'), '')];
+            final icons = [for (final m in _iconTok.allMatches(line)) m.group(0)!.replaceAll(RegExp(r'\s'), '')];
+            if (strs.isEmpty && cols.isEmpty && icons.isEmpty) continue;
+            if (!seen.add('${t.domain}|${t.status}|bool_ternary|$k')) continue;
+            out.add(StatusSite(path, k + 1, t.domain, t.status, 'bool_ternary', strs, cols, icons, raw[k].trim()));
+          }
+        }
+      }
       final region = _region(form, code, masked, i, t.end);
       out.add(StatusSite(
         path,
@@ -261,6 +281,9 @@ List<StatusSite> scanStatusSites(String path, String src) {
   }
   return out;
 }
+
+/// `final|var|bool <이름> = …` 대입 줄(비교를 bool 변수에 담는 꼴).
+final _boolAssignRe = RegExp(r'^\s*(?:final\s+(?:bool\s+)?|var\s+|bool\s+)([A-Za-z_]\w*)\s*=(?!=)');
 
 bool _hasAnyToken(String path, String c, String mk) =>
     _rawTok.hasMatch(c) || _enumTokens.keys.any((r) => r.hasMatch(mk)) || (_bareTokens[path]?.keys.any((r) => r.hasMatch(mk)) ?? false);

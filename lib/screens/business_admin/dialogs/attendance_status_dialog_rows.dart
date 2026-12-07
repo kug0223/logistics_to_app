@@ -453,18 +453,18 @@ extension _AttStatusRows on _AttendanceStatusDialogState {
     if (s != 'checkin' && s != 'late') return false;
     final effEnd = WorkDetailHelper.effectiveEnd(app, _workDetailTimeMap);
     if (effEnd.isEmpty) return false;
-    final parts = effEnd.split(':');
-    if (parts.length != 2) return false;
-    final endH = int.tryParse(parts[0]);
-    final endM = int.tryParse(parts[1]);
+    final parts = Kst.hmFields(effEnd);
+    if (parts.count != 2) return false;
+    final endH = parts.h;
+    final endM = parts.m;
     if (endH == null || endM == null) return false;
     // _kstDay 기준으로 퇴근 예정시각 계산 (야간 자정 넘김 보정)
     final workDay = _kstDay;
     var endAt = Kst.atMinutes(workDay, endH * 60 + endM); // [R6 J27 D5] KST 근무일 + 퇴근 예정(instant)
     final effStart = WorkDetailHelper.effectiveStart(app, _workDetailTimeMap);
-    final startParts = effStart.split(':');
-    final startH = int.tryParse(startParts.first) ?? 0;
-    final startM = startParts.length > 1 ? (int.tryParse(startParts[1]) ?? 0) : 0;
+    final startParts = Kst.hmFields(effStart);
+    final startH = startParts.h ?? 0;
+    final startM = startParts.m ?? 0;
     if (endH < startH || (endH == startH && endM < startM)) endAt = endAt.add(const Duration(days: 1));
     return AppClock.now().isAfter(endAt);
   }

@@ -116,7 +116,7 @@ void main() {
   group('CN2-3 — 클라이언트 추가 왕복이 사라졌다', () {
     test('CN2-30 확정취소 서비스에 알림 호출이 없다', () {
       final m = _sliceOf(appSvc, 'Future<bool> cancelConfirmedApplication(',
-          'Future<void> _cleanupApplicationRelatedData(');
+          'Future<ReconfirmResult> respondToReconfirm('); // [12-07 U3] 앱 정리 헬퍼 제거(정리 = CF 6-C) — 끝 표지를 다음 메서드로
       expect(m.contains('createNotification'), false);
       expect(m.contains('createConfirmationCanceled'), false);
       expect(m.contains('createConfirmationCanceledByWorker'), false);

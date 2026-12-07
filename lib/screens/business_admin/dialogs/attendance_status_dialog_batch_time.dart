@@ -11,8 +11,8 @@ extension _AttStatusBatchTime on _AttendanceStatusDialogState {
     
     if (initialTime != null) {
       try {
-        final parts = initialTime.split(':');
-        initial = TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1]));
+        final parts = Kst.hmFields(initialTime);
+        initial = TimeOfDay(hour: parts.h!, minute: parts.m!);
       } catch (e) {
         // 파싱 실패 시 현재 시간 사용
       }

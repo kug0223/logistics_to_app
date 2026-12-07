@@ -8,8 +8,7 @@ extension _AttStatusBatchProcess on _AttendanceStatusDialogState {
 
   /// workDate + "HH:mm" → 시각(KST 근무일 + HH:mm · 반올림 차이 계산 전용) — [R6 J27 D5]
   DateTime _hmToDateTime(DateTime workDate, String hhmm) {
-    final parts = hhmm.split(':');
-    return Kst.atMinutes(workDate, int.parse(parts[0]) * 60 + int.parse(parts[1]));
+    return Kst.atMinutes(workDate, Kst.parseMinutesLooseOrThrow(hhmm));
   }
 
   /// workDate + checkIn DateTime + checkOut "HH:mm" → DateTime (야간 자동 처리, 반올림 전용)
@@ -23,9 +22,8 @@ extension _AttStatusBatchProcess on _AttendanceStatusDialogState {
   /// HH:mm → KST 기준 UTC epoch (CF 전송용)
   /// 기기 시간대(UTC 시뮬레이터 등)와 무관하게 항상 KST 기준으로 epoch 계산
   int _hmToKstEpochMs(DateTime workDate, String hhmm) {
-    final parts = hhmm.split(':');
     return Kst.midnightOf(workDate.year, workDate.month, workDate.day)
-        .add(Duration(hours: int.parse(parts[0]), minutes: int.parse(parts[1])))
+        .add(Duration(minutes: Kst.parseMinutesLooseOrThrow(hhmm)))
         .millisecondsSinceEpoch;
   }
 

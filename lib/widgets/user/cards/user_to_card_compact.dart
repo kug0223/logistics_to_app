@@ -37,7 +37,7 @@ extension _UserTOCardCompact on _UserTOCardState {
     // ── 상태행 — [D316 §4.2] 위치 줄 바로 아래 왼쪽: 지원완료(개인 지원관계) · 마감임박(기존 판정) · 게시시각.
     //   항상 위치 줄과 다른 행이라 긴 위치와 같은 줄에서 경쟁하지 않는다. 없음이면 빈칸 예약 0(배지만 빠진다).
     final statusChunks = <Widget>[
-      if (_hasApplied) _compactStatusPill(context, '지원완료', AppColors.infoBg, AppColors.infoDeep),
+      if (_hasApplied) _compactStatusPill(context, StatusPresentations.applied.short, StatusPresentations.applied.bg, StatusPresentations.applied.fg), // [12-07 U5]
       if (_isUrgent) _compactStatusPill(context, '마감임박', AppColors.warningDark, AppColors.textOnDark),
       Text(_timeAgo, style: meta),
     ];
@@ -50,7 +50,7 @@ extension _UserTOCardCompact on _UserTOCardState {
     // 상태행 조각 중 가장 넓은 것(옆 영역에 들어가는지 판정 · 실제 글자 배율).
     double widestStatus() {
       var w = _oneLine(context, _timeAgo, meta);
-      for (final label in [if (_hasApplied) '지원완료', if (_isUrgent) '마감임박']) {
+      for (final label in [if (_hasApplied) StatusPresentations.applied.short, if (_isUrgent) '마감임박']) {
         final pw = _oneLine(context, label, AppTextStyles.roleBadge(color: AppColors.textPrimary)) + 16;
         if (pw > w) w = pw;
       }

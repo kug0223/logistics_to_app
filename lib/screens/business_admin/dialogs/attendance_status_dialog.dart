@@ -1098,16 +1098,16 @@ class _AttendanceStatusDialogState extends State<AttendanceStatusDialog>
       final isPastDay = _kstDay.isBefore(today);
       bool isOverdue = false;
       if (!isPastDay && expectedEnd.isNotEmpty) {
-        final endParts = expectedEnd.split(':');
-        if (endParts.length == 2) {
-          final endH = int.tryParse(endParts[0]);
-          final endM = int.tryParse(endParts[1]);
+        final endParts = Kst.hmFields(expectedEnd);
+        if (endParts.count == 2) {
+          final endH = endParts.h;
+          final endM = endParts.m;
           if (endH != null && endM != null) {
             final workDay = _kstDay;
             var endAt = Kst.atMinutes(workDay, endH * 60 + endM); // [R6 J27 D5] KST 근무일 + 퇴근 예정(instant)
-            final startParts = expectedStart.split(':');
-            final startH = int.tryParse(startParts.first) ?? 0;
-            final startM = startParts.length > 1 ? (int.tryParse(startParts[1]) ?? 0) : 0;
+            final startParts = Kst.hmFields(expectedStart);
+            final startH = startParts.h ?? 0;
+            final startM = startParts.m ?? 0;
             if (endH < startH || (endH == startH && endM < startM)) endAt = endAt.add(const Duration(days: 1));
             isOverdue = AppClock.now().isAfter(endAt);
           }
@@ -1205,9 +1205,7 @@ class _AttendanceStatusDialogState extends State<AttendanceStatusDialog>
 
   /// "HH:mm:ss" → "HH:mm"  (초 제거)
   String _trimSeconds(String timeStr) {
-    final parts = timeStr.split(':');
-    if (parts.length < 2) return timeStr;
-    return '${parts[0]}:${parts[1]}';
+    return Kst.trimToHm(timeStr);
   }
 
   /// 탭별 근로자 분류

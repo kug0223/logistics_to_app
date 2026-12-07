@@ -56,9 +56,9 @@ class AttendanceQuickTimeSheet extends StatefulWidget {
   ///   KST 02:17 에 `현재 17:20` 이 기본값이 되고 그대로 저장됐다(15시간 뒤 퇴근).
   ///   시각을 9시간 더하지 않고 기존 변환([FormatHelper.formatTime] = instant → KST HH:mm)을 쓴다.
   static ({int hour, int minute}) roundedKstNow([DateTime? instant]) {
-    final hm = FormatHelper.formatTime(instant ?? AppClock.now()).split(':');
-    final hour = int.parse(hm[0]);
-    final minute = int.parse(hm[1]);
+    final hm = Kst.hmFields(FormatHelper.formatTime(instant ?? AppClock.now()));
+    final hour = hm.h!;
+    final minute = hm.m!;
     final roundedStep = (minute / 10).round();
     if (roundedStep >= 6) {
       return (hour: (hour + 1) % 24, minute: 0);
@@ -86,8 +86,8 @@ class _AttendanceQuickTimeSheetState extends State<AttendanceQuickTimeSheet> {
     for (final t in times) {
       if (!seen.add(t)) continue;
       try {
-        final parts = t.split(':');
-        result.add((hour: int.parse(parts[0]), minute: int.parse(parts[1])));
+        final parts = Kst.hmFields(t);
+        result.add((hour: parts.h!, minute: parts.m!));
       // 잘못된 형식의 시간 문자열은 조용히 건너뜀 — 파싱 불가 항목 제외
       } catch (_) {}
     }

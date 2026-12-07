@@ -141,8 +141,9 @@ extension _JobPostingWork on _JobPostingScreenState {
       WorkApplyRelation.confirmed ||
       WorkApplyRelation.contractPending =>
         ('확정', Icons.verified_outlined, AppColors.success),
+      // [12-07 U5] 공용 행동 결과 표(예전 infoDark — 다른 카드는 infoDeep 였다).
       WorkApplyRelation.pending =>
-        ('지원완료', Icons.check_circle_outline, AppColors.infoDark),
+        (StatusPresentations.applied.label, StatusPresentations.applied.icon!, StatusPresentations.applied.fg),
       // 초대는 수락·거절로 답하는 것이지 다시 지원하는 것이 아니다.
       //   [R6-B J31 · A7 §5-8] 같은 사건 = 같은 말·색 — 지원 카드와 같이 근로자 표 '근무 초대'(brand).
       WorkApplyRelation.invited => (

@@ -18,6 +18,7 @@ import '../../utils/wage_calculation_lines.dart';
 import 'payslip_period_helper.dart';
 import '../../utils/off_main.dart';
 import '../../presentation/money_format.dart';
+import '../../time/kst.dart' show Kst;
 
 /// 임금명세서 생성에 필요한 데이터 묶음
 class PayslipData {
@@ -92,8 +93,8 @@ class PayslipData {
       workerBirthDate: workerBirthDate,
       workDate: attendance.workDate,
       workType: attendance.workType,
-      checkIn: attendance.checkIn?.split(':').take(2).join(':'),
-      checkOut: attendance.checkOut?.split(':').take(2).join(':'),
+      checkIn: Kst.trimToHm(attendance.checkIn),
+      checkOut: Kst.trimToHm(attendance.checkOut),
       workMinutes: wd.workMinutes,
       wageDetail: wd,
       wageStatus: status,

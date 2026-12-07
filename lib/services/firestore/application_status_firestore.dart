@@ -391,7 +391,6 @@ extension ApplicationStatusFirestore on FirestoreService {
       if (uid.isEmpty) return const ConfirmCancelResult.unknown();
 
       final toId = cfData['toId'] as String?;
-      final businessId = cfData['businessId'] as String?;
       final isAdminCancel = cfData['isAdminCancel'] as bool? ?? false;
       // 서버가 판정한 penalty 여부를 사용 (client boolean 무시)
       final serverShouldPenalty = cfData['shouldApplyNoShowPenalty'] as bool? ?? false;
@@ -403,19 +402,12 @@ extension ApplicationStatusFirestore on FirestoreService {
       // serverShouldPenalty=$serverShouldPenalty 참고용 — no-show penalty도 서버 인라인 처리됨
       if (toId != null) clearCache(toId: toId);
 
-      // 4+5. 슬롯 재계산 + 관련 데이터 정리 동시 실행 (2 RTT → 1 RTT)
-      final cleanupBusinessId = isAdminCancel
-          ? (businessId?.isEmpty ?? true) ? null : businessId
-          : null;
       // [12-05 상태값 전수 · 슬롯 status 주인] 여기서 슬롯 open/full 을 다시 쓰던 낙관적 재계산을 지웠다.
       //   슬롯 status 의 주인은 카운터를 센 트랜잭션(syncTOStats → srvSyncSlotCountersTx) 하나다.
       //   앱이 두 번째 writer 가 되면 낡은 status 덮어쓰기와 같은 뿌리이고, 근로자 세션은 rules 에
       //   막혀 조용히 실패했다(관리자에게만 즉시 반영되는 불일치). 가드: test/cancel_reason_registry_guard_test.dart SSO-01.
-      await _cleanupApplicationRelatedData(
-        applicationId: applicationId,
-        uid: uid,
-        businessId: cleanupBusinessId,
-      );
+      // [12-07 U3 · 장부 C3] 연관 문서 정리는 확정 취소 CF 안(srvCancelConfirmedApplicationCore 6-C)이 한다 —
+      //   응답 뒤 앱이 따로 부르면 앱이 꺼질 때 정리가 빠졌다. 가드: test/l55_followup_owner_test.dart.
 
       // 6. 알림 — [R8-P3B.1] callableCancelConfirmedApplication CF 안으로 이관.
       //
@@ -684,34 +676,8 @@ extension ApplicationStatusFirestore on FirestoreService {
   //   그리고 드문 경로에서는 callableRecalculateTOStats 전량 재집계.
   //   같은 판단을 두 군데서 하지 않기 위해 여기 남겨 두지 않는다.
 
-  // ───────────────────────────────────────────────────────
-  // 연관 데이터 정리
-  // ───────────────────────────────────────────────────────
-
-  /// 지원서 취소/퇴사 시 연관 데이터(신분증요청, 스케줄변경, 출근기록) 일괄 정리
-  ///
-  /// [businessId] 유무에 따라 Firestore 보안 규칙 경로가 달라짐:
-  ///   null → USER 경로: `targetUserId == uid` 필터 사용
-  ///          (근무자 자기 취소: cancelApplication, cancelConfirmedApplication isAdminCancel=false)
-  ///   non-null → ADMIN 경로: `requesterBusinessId == businessId` 필터 사용
-  ///          (관리자 취소: cancelConfirmedApplication isAdminCancel=true)
-  ///
-  // callableCleanupApplicationData CF 이전 완료
-  // Admin SDK로 idCardAccessRequests·schedule_change_requests·attendance 일괄 정리.
-  // USER list 직접 쿼리 불필요 → schedule_change_requests·idCardAccessRequests USER list 규칙 차단 가능.
-  Future<void> _cleanupApplicationRelatedData({
-    required String applicationId,
-    required String uid,   // CF 내부에서 application.uid로 서버 검증 — 이 값은 미사용
-    String? businessId,    // CF 내부에서 callerUid 권한 검증 — 이 값은 미사용
-    WriteBatch? batch,     // CF는 자체 배치 사용 — 이 값은 미사용
-  }) async {
-    try {
-      await ApiTransport.instance.callRaw(ApiFns.callableCleanupApplicationData, {'applicationId': applicationId});
-    } catch (e) {
-      debugPrint('❌ 연관 데이터 정리 실패: $e');
-      if (batch != null) rethrow;
-    }
-  }
+  // [12-07 U3] 연관 데이터 정리(_cleanupApplicationRelatedData)는 지웠다 — 대기 취소는 서버 trigger(L55),
+  //   확정 취소는 확정 취소 CF 안(6-C)이 정리한다. 앱이 정리 callable 을 부르는 곳은 0 이다.
 
   // ───────────────────────────────────────────────────────
   // 알림 헬퍼

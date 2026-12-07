@@ -152,13 +152,7 @@ class WageCalculator {
           : null;
     }
     if (wageType == 'daily') {
-      int? toMin(String t) {
-        final p = t.split(':');
-        if (p.length < 2) return null;
-        final h = int.tryParse(p[0]), m = int.tryParse(p[1]);
-        return (h == null || m == null) ? null : h * 60 + m;
-      }
-      final s = toMin(startTime), e0 = toMin(endTime);
+      final s = Kst.parseMinutesLoose(startTime), e0 = Kst.parseMinutesLoose(endTime);
       if (s == null || e0 == null) return null;
       final e = e0 < s ? e0 + 1440 : e0;
       final work = e - s - breakMinutes;
@@ -547,10 +541,10 @@ class WageCalculator {
   /// 시간 문자열을 분으로 변환 (파싱 실패 시 null 반환)
   static int? _parseTime(String time) {
     try {
-      final parts = time.split(':');
-      if (parts.length < 2) return null;
-      final hour = int.parse(parts[0]);
-      final minuteStr = parts[1];
+      final parts = Kst.hmText(time);
+      if (parts.count < 2) return null;
+      final hour = int.parse(parts.h);
+      final minuteStr = parts.m!;
       final minute = int.parse(
           minuteStr.length >= 2 ? minuteStr.substring(0, 2) : minuteStr);
       if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;

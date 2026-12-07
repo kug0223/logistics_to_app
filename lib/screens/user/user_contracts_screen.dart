@@ -488,7 +488,7 @@ class _ContractCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        // voided: 배경을 살짝 흐리게 — 비활성 시각 신호
+        // voided: 배경을 살짝 흐리게 — 비활성 시각 신호 · presentation-ok: 카드 바탕 흐림(상태 배지는 표 사용)
         color: isVoided ? AppColors.background : AppColors.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(

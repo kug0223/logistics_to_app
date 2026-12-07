@@ -1344,9 +1344,9 @@ class _DayApplicantsDialogState extends State<DayApplicantsDialog> {
     }
 
     int timeToMinutes(String t) {
-      final parts = t.split(':');
-      if (parts.length != 2) return 0;
-      return (int.tryParse(parts[0]) ?? 0) * 60 + (int.tryParse(parts[1]) ?? 0);
+      final parts = Kst.hmFields(t);
+      if (parts.count != 2) return 0;
+      return (parts.h ?? 0) * 60 + (parts.m ?? 0);
     }
 
     return groups.values.toList()

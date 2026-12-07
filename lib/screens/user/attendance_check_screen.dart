@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../presentation/money_format.dart';
+import '../../presentation/status_tables.dart' show StatusPresentations;
 import '../../models/core/application_model.dart';
 import '../../models/core/attendance_model.dart';
 import '../../models/core/business_model.dart';

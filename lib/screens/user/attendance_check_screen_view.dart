@@ -639,7 +639,7 @@ extension _AttendanceCheckView on _AttendanceCheckScreenState {
           ),
           SizedBox(width: ResponsiveHelper.spacing(context, 8)),
           Text(
-            isNoShow ? '노쇼 처리됨' : '결근 처리됨',
+            StatusPresentations.attendanceOutcome(isNoShow ? AttendanceModel.statusNoShow : AttendanceModel.statusAbsent), // [12-07 U4]
             style: ResponsiveHelper.bodyStyle(context).copyWith(
               fontWeight: FontWeight.bold,
               color: AppColors.errorDark,
@@ -687,8 +687,7 @@ extension _AttendanceCheckView on _AttendanceCheckScreenState {
   /// "HH:mm:ss" → "HH:mm"
   String _trimSeconds(String? t) {
     if (t == null) return '-';
-    final parts = t.split(':');
-    return parts.length >= 2 ? '${parts[0]}:${parts[1]}' : t;
+    return Kst.trimToHm(t);
   }
 
   /// 출근 정보 카드

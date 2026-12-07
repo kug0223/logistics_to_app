@@ -432,10 +432,10 @@ class _TOGroupCardState extends State<TOGroupCard> {
       final lastDate = masterTO.rangeEnd;
       if (lastDate != null && masterTO.workDetails.isNotEmpty) {
         multiSlotTimeExpired = masterTO.workDetails.every((d) {
-          final parts = d.startTime.split(':');
-          if (parts.length != 2) return false;
-          final h = int.tryParse(parts[0]);
-          final m = int.tryParse(parts[1]);
+          final parts = Kst.hmFields(d.startTime);
+          if (parts.count != 2) return false;
+          final h = parts.h;
+          final m = parts.m;
           if (h == null || m == null) return false;
           // [R6-B J27 · D6] 마감 = 그 KST 근무일의 시작 시각(벽시계) − N 시간.
           final deadline = Kst.atMinutes(lastDate, h * 60 + m)
@@ -1091,10 +1091,10 @@ class _TOGroupCardState extends State<TOGroupCard> {
       }
       return details.map((d) {
         if (d.applicationDeadline != null) return d;
-        final parts = d.startTime.split(':');
-        if (parts.length != 2) return d;
-        final h = int.tryParse(parts[0]);
-        final m = int.tryParse(parts[1]);
+        final parts = Kst.hmFields(d.startTime);
+        if (parts.count != 2) return d;
+        final h = parts.h;
+        final m = parts.m;
         if (h == null || m == null) return d;
         // [R6-B J27 · D6] 마감 = 그 KST 근무일의 시작 시각 − N 시간.
         final deadline = Kst.atMinutes(refDate, h * 60 + m)
@@ -1132,10 +1132,10 @@ class _TOGroupCardState extends State<TOGroupCard> {
     }
     return details.map((d) {
       if (d.applicationDeadline != null) return d;
-      final parts = d.startTime.split(':');
-      if (parts.length != 2) return d;
-      final h = int.tryParse(parts[0]);
-      final m = int.tryParse(parts[1]);
+      final parts = Kst.hmFields(d.startTime);
+      if (parts.count != 2) return d;
+      final h = parts.h;
+      final m = parts.m;
       if (h == null || m == null) return d;
       // [R6-B J27 · D6] 마감 = 그 KST 근무일의 시작 시각 − N 시간.
       final deadline = Kst.atMinutes(refDate, h * 60 + m)

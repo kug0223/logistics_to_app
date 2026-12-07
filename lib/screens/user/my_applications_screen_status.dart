@@ -248,6 +248,7 @@ extension _MyApplicationsStatus on _MyApplicationsScreenState {
         },
         icon: const Icon(Icons.logout_outlined, size: 15),
         label: Text(
+          // presentation-ok: 버튼 행동 문구(반려 뒤 다시 신청) — 상태 이름이 아니다
           isRejected ? '퇴사 재신청' : '퇴사 신청',
           style: const TextStyle(fontSize: 13),
         ),

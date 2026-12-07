@@ -256,10 +256,8 @@ class WorkSelectionCard extends StatelessWidget {
           // 위에서 처리됨
           (text, bgColor, textColor) = _ofTable(StatusPresentations.ofApplication(AppStatus.confirmed, audience: StatusAudience.worker));
           break;
-        case WorkApplicationStatus.pending: // presentation-ok: J31 지원 버튼 자리 '지원완료' = 이미 제출했다는 행동 결과(상태 이름 아님 · 판정 보존)
-          text = '지원완료';
-          bgColor = AppColors.infoBg;
-          textColor = AppColors.infoDeep; // [DU274 WC3] infoDark 4.03 → infoDeep(같은 파랑, 4.5 이상)
+        case WorkApplicationStatus.pending: // [12-07 U5] J31 행동 결과 '지원완료' = 공용 표 StatusPresentations.applied
+          (text, bgColor, textColor) = _ofTable(StatusPresentations.applied);
           break;
         case WorkApplicationStatus.invited:
           // [R6-B J31 · A7 §5-8] '초대 확인'(warning) → 근로자 표 '근무 초대'(brand).

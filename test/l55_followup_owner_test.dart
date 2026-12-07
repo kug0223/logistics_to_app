@@ -38,6 +38,16 @@ void main() {
     expect(m.contains("'status': 'rejected'"), isTrue);
   });
 
+  test('LF-4 [12-07 U3] 앱은 연관 정리 callable 을 부르지 않는다(확정 취소 정리 = CF 6-C)', () {
+    for (final f in Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))) {
+      final p = f.path.replaceAll('\\', '/');
+      if (p.startsWith('lib/api/generated/')) continue; // 생성된 API 목록은 함수 이름만 가진다
+      final s = f.readAsStringSync();
+      expect(s.contains('ApiFns.callableCleanupApplicationData'), isFalse, reason: p);
+      expect(s.contains('_cleanupApplicationRelatedData('), isFalse, reason: p);
+    }
+  });
+
   test('LF-3 서버 trigger 가 주인이다', () {
     final f = _read('functions/src/application/followups.ts');
     for (final n in ['onApplicationPendingCanceledFollowup', 'onMemberInvitationRejectedFollowup']) {

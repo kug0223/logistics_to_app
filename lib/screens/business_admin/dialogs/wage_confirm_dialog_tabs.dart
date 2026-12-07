@@ -218,7 +218,7 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
               final wage = _calculatedWages[app.id];
 
               final name = user?.name ?? '이름 없음';
-              final workTime = '${attendance?.checkIn?.split(':').take(2).join(':') ?? '-'} ~ ${attendance?.checkOut?.split(':').take(2).join(':') ?? '-'}';
+              final workTime = '${Kst.trimToHm(attendance?.checkIn) ?? '-'} ~ ${Kst.trimToHm(attendance?.checkOut) ?? '-'}';
               final workHours = wage?.workHours.toStringAsFixed(1) ?? '-';
               final netWage = wage != null
                   ? FormatHelper.formatWage(wage.effectiveNetWage)
@@ -522,7 +522,7 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
 
     final name = user?.name ?? '이름 없음';
     final genderAge = _formatGenderAge(user);
-    final workTime = '${attendance?.checkIn?.split(':').take(2).join(':') ?? '-'} ~ ${attendance?.checkOut?.split(':').take(2).join(':') ?? '-'}';
+    final workTime = '${Kst.trimToHm(attendance?.checkIn) ?? '-'} ~ ${Kst.trimToHm(attendance?.checkOut) ?? '-'}';
     final workHours = wage?.workHours.toStringAsFixed(1) ?? '-';
     final hasDeductions = wage != null &&
         wage.taxDeductionType != InsuranceRateModel.typeNone &&

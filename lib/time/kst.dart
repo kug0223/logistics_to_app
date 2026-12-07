@@ -118,6 +118,55 @@ abstract final class Kst {
 
   static final RegExp _hm = RegExp(r'^(\d{1,2}):(\d{2})$');
 
+  // ── [U2] 느슨한 'H:M' 읽기 — 옛 화면·서비스 사본(`split(':')` + int.parse)의 공용 자리 ──
+  //   엄격한 [parseMinutes] 와 달리 자릿수·범위 검사가 없다(옛 사본 결과를 그대로 두려고).
+  //   ':' 로 나눈 앞 두 칸만 본다 — 'HH:MM:SS' 의 초는 무시. 잘못된 입력의 폴백은 호출부가 정한다.
+  //   lib 에서 `split(':')` 는 이 파일만 쓴다(test/arch/hhmm_parse_guard_test.dart).
+
+  /// [s] 를 ':' 로 나눈 칸 수와 앞 두 칸 원문(두 번째 칸이 없으면 null).
+  static ({int count, String h, String? m}) hmText(String s) {
+    final p = s.split(':');
+    return (count: p.length, h: p[0], m: p.length > 1 ? p[1] : null);
+  }
+
+  /// [hmText] 앞 두 칸을 각각 `int.tryParse` — 칸별 실패(또는 칸 없음)는 그 칸만 null.
+  static ({int count, int? h, int? m}) hmFields(String s) {
+    final t = hmText(s);
+    final m = t.m;
+    return (count: t.count, h: int.tryParse(t.h), m: m == null ? null : int.tryParse(m));
+  }
+
+  /// 앞 두 칸이 모두 정수면 `h * 60 + m`(범위 검사 없음 · 'H:MM'·'HH:MM:SS' 허용), 아니면 null.
+  /// [exact] 면 칸이 정확히 두 개('HH:MM')일 때만.
+  static int? parseMinutesLoose(String? s, {bool exact = false}) {
+    if (s == null) return null;
+    final f = hmFields(s);
+    if (f.count < 2 || (exact && f.count != 2)) return null;
+    final h = f.h, m = f.m;
+    return (h == null || m == null) ? null : h * 60 + m;
+  }
+
+  /// [parseMinutesLoose] 와 같은 값이되 못 읽으면 옛 `int.parse` 사본과 같은 예외
+  /// (숫자 아님 = FormatException · ':' 없음 = RangeError).
+  static int parseMinutesLooseOrThrow(String s) {
+    final p = s.split(':');
+    return int.parse(p[0]) * 60 + int.parse(p[1]);
+  }
+
+  /// 시작~종료 길이(분). 종료가 시작과 같거나 이르면 다음 날 종료(+1440 · 밤샘). 한쪽이라도 못 읽으면 null.
+  /// 읽기 규칙은 [parseMinutesLoose].
+  static int? spanMinutes(String? start, String? end) {
+    final s = parseMinutesLoose(start), e = parseMinutesLoose(end);
+    if (s == null || e == null) return null;
+    return (e <= s ? e + 1440 : e) - s;
+  }
+
+  /// 'HH:MM:SS' → 'HH:MM'(앞 두 칸). ':' 가 없으면 그대로 · null 이면 null.
+  static T trimToHm<T extends String?>(T s) {
+    if (s == null) return s;
+    return s.split(':').take(2).join(':') as T;
+  }
+
   /// 근무일 + `'HH:MM'`(KST 벽시계) → 시각. 형식이 어긋나면 null(`24:00` 도 null — 종료 시각은 [shiftSpan]).
   static DateTime? at(DateTime instantOrDay, String? hhmm) {
     final min = parseMinutes(hhmm);

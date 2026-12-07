@@ -651,14 +651,14 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
       // 업무별 applicationDeadline 재계산 (슬롯 수정으로 추가된 업무도 deadline 누락 방지)
       DateTime? slotDeadline;
       final updatedWorkDetails = _workDetails.map((work) {
-        final parts = work.startTime.split(':');
-        if (parts.length != 2) return work;
+        final parts = Kst.hmFields(work.startTime);
+        if (parts.count != 2) return work;
         // startTime은 항상 KST — DateTime.utc()로 생성 후 KST→UTC(-9h) 변환
         // [D296-DL-01] 근무일은 KST 달력일로 정한다 — slot.date 는 KST 자정 instant 를 기기 시간대로 읽은 값이라
         //   UTC·미국 기기에서 .day 가 하루 앞선다(마감이 하루 일찍). FormatHelper.toKstDate 는 기기 시간대와 무관하다.
         final kstDay = FormatHelper.toKstDate(slot.date);
         final deadline = Kst.midnightOf(kstDay.year, kstDay.month, kstDay.day)
-            .add(Duration(hours: int.tryParse(parts[0]) ?? 0, minutes: int.tryParse(parts[1]) ?? 0))
+            .add(Duration(hours: parts.h ?? 0, minutes: parts.m ?? 0))
             .subtract(Duration(hours: _hoursBeforeStart));
         return work.copyWith(applicationDeadline: deadline);
       }).toList();
@@ -1257,10 +1257,10 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
   /// 슬롯 날짜 기준으로 visibleFrom 계산. (visibleFrom, clearVisibleFrom) 반환
   (DateTime?, bool) _calcSlotVisibleFrom(DateTime slotDate) {
     if (_publishMode != 'scheduled') return (null, true);
-    final parts = _publishTime.split(':');
-    if (parts.length < 2) return (null, true);
-    final h = int.tryParse(parts[0]);
-    final m = int.tryParse(parts[1]);
+    final parts = Kst.hmFields(_publishTime);
+    if (parts.count < 2) return (null, true);
+    final h = parts.h;
+    final m = parts.m;
     if (h == null || m == null) return (null, true);
     // DateTime.utc로 KST→UTC 명시 변환 — TZ-01(updateSlotsPublishSettings)과 동일 패턴
     // DateTime(y,m,d,h,m)은 기기 로컬 타임존 기준 → UTC 시뮬레이터에서 9시간 오차

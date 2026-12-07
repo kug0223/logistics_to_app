@@ -30,7 +30,7 @@ extension _UserHomeHero on _UserHomeScreenState {
       progressColor = AppColors.grey600;
     } else if (isNoShow || isAbsent) {
       // 목적지 화면과 같은 문구 — 노쇼·결근을 근무 완료로 바꿔 말하지 않는다.
-      progressLabel = isNoShow ? '노쇼 처리됨' : '결근 처리됨';
+      progressLabel = StatusPresentations.attendanceOutcome(isNoShow ? AttendanceModel.statusNoShow : AttendanceModel.statusAbsent); // [12-07 U4]
       // [DU595b · 판정139 §3 :44 PP-STATUS-PAIR] 명시 결근 결과 = 노쇼와 같은 error 짝(진한 글 errorDark) — 출근 기록 없음 · 퇴근 필요는 warning 그대로.
       progressColor = AppColors.errorDark;
     } else if (hasCheckedOut) {
@@ -795,6 +795,7 @@ extension _UserHomeHero on _UserHomeScreenState {
                 height: 6 * s,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
+                  // presentation-ok: 일정 목록 점 색(대기=주의 · 확정=성공) — 이름은 바로 옆 statusOf 가 표에서 가져온다
                   color: isPending ? AppColors.warningDarkest : AppColors.successDark,
                 ),
               ),
