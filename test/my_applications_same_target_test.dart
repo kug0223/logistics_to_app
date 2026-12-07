@@ -344,7 +344,7 @@ void main() {
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.text('내 지원 내역'), findsWidgets);
+    expect(find.text('내 지원'), findsWidgets);
 
     // onBack 이 null 이면 Navigator.pop — 원래 화면으로 돌아온다.
     final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
@@ -352,7 +352,7 @@ void main() {
     for (var i = 0; i < 15; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.text('내 지원 내역'), findsNothing);
+    expect(find.text('내 지원'), findsNothing);
     expect(find.text('원래 탭'), findsOneWidget);
   });
 

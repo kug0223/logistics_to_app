@@ -57,7 +57,7 @@ extension _WorkApplicantsBatch on _WorkApplicantsDialogState {
       if (sealReady != true) {
         if (!mounted) return;
         if (sealReady == null) {
-          ToastHelper.showError('사업주 날인 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
+          ToastHelper.showError(AdminCopyText.sealCheckFailed);
         } else {
           await _showSealMissingDialog(isBatchApprove: true);
         }
@@ -379,17 +379,17 @@ extension _WorkApplicantsBatch on _WorkApplicantsDialogState {
       //   섞으면 관리자가 할 일을 못 고른다 — 재발송할 건, 확인할 건,
       //   손대지 않은 건, 시도조차 못 한 건은 각자 다른 행동을 부른다.
       final skippedMsg = skippedCount > 0
-          ? '\n$skippedCount건은 지원자 정보를 불러오지 못해 시도하지 못했습니다.'
+          ? '\n$skippedCount건 미시도(지원자 정보 불러오기 실패)'
           : '';
       final unknownMsg = unknownCount > 0
-          ? '\n$unknownCount건은 처리 여부를 확인하지 못했습니다. 목록에서 계약 상태를 확인해주세요.'
+          ? '\n$unknownCount건 처리 여부 확인 실패 · 목록에서 계약 상태 확인'
           : '';
       final reissueMsg = reissueCount > 0
-          ? '\n$reissueCount건은 확정은 유지됐고 계약서만 발송되지 않았습니다. '
-              '계약서 미작성 목록에서 다시 발송해주세요.'
+          ? '\n$reissueCount건 확정 유지 · 계약서 미발송 '
+              '(계약서 미작성 목록에서 다시 발송)'
           : '';
       final rejectedMsg = rejectedCount > 0
-          ? '\n$rejectedCount건은 그 사이 다른 변경이 있어 건드리지 않았습니다.'
+          ? '\n$rejectedCount건 그 사이 변경돼 건너뜀'
           : '';
       final tailMsg = '$reissueMsg$rejectedMsg$unknownMsg$skippedMsg';
       if (failedCount > 0) {
@@ -473,8 +473,8 @@ extension _WorkApplicantsBatch on _WorkApplicantsDialogState {
                 // [BULK-DISPATCH] 한 근무일 = 한 계약 = 한 장이다.
                 //   "N명에게"는 사람 수로 읽혀서, 같은 사람의 3일을 고른
                 //   관리자가 3명에게 보내는 줄 알았다.
-                '아래 조건으로 선택한 $count건의 근무에 계약서가 발송됩니다.\n'
-                '근무일마다 계약서가 1장씩 따로 만들어집니다.\n'
+                '선택한 근무 $count건에 계약서를 보내요.\n'
+                '근무일마다 1장씩 따로 만들어져요.\n'
                 '이름·생년월일 등 개인정보는 각 근무자별로 적용됩니다.',
                 style: ResponsiveHelper.smallStyle(ctx, color: AppColors.textPrimary),
                 textAlign: TextAlign.center,
@@ -567,7 +567,7 @@ extension _WorkApplicantsBatch on _WorkApplicantsDialogState {
       if (sealReady != true) {
         if (!mounted) return;
         if (sealReady == null) {
-          ToastHelper.showError('사업주 날인 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
+          ToastHelper.showError(AdminCopyText.sealCheckFailed);
         } else {
           await _showSealMissingDialog(isBatchApprove: true);
         }
@@ -635,85 +635,36 @@ extension _WorkApplicantsBatch on _WorkApplicantsDialogState {
     // 7. 일괄 계약서 생성 + 날인
     setState(() => _isContractBatchProcessing = true);
     try {
-      // [BULK-DISPATCH] 'sent' | 'already' | 'failed' — 세 결과를 구별한다.
-      //   `already-exists` 는 서버가 **중복 발송을 막은 것**이고 계약서는 이미
-      //   있다. 실패로 적으면 관리자가 눌러도 눌러도 같은 경고를 본다.
-      Future<String> processOne(Map<String, dynamic> item) async {
-        final app = item['application'] as ApplicationModel;
-        final user = item['user'] as UserModel?;
-        if (user == null) return 'failed';
-        final appWorkDetail = widget.work ?? _getWorkForApp(app);
-        if (appWorkDetail == null) return 'failed';
-        try {
-          final contract = await ContractService().findOrCreateContract(
-            application: app,
-            business: business,
-            worker: user,
-            workDetail: appWorkDetail,
-            articles: articles,
-            templateId: templatePick?.templateId, // [DEFECT1-TEMPLATE]
-          );
-          await ContractService().saveEmployerSignature(
-            contract: contract,
-          );
-          return 'sent';
-        } on FirebaseFunctionsException catch (e) {
-          if (e.code == ApiCode.alreadyExists) {
-            debugPrint('ℹ️ [${app.id}] 이미 발송된 근무 — 중복 발송 차단됨');
-            return 'already';
-          }
-          debugPrint('❌ [${app.id}] 계약서 발송 실패: $e');
-          return 'failed';
-        } catch (e) {
-          debugPrint('❌ [${app.id}] 계약서 발송 실패: $e');
-          return 'failed';
-        }
-      }
-
-      const batchSize = 5;
-      int successCount = 0;
-      int alreadyCount = 0;
-      final List<Map<String, dynamic>> successItems = [];
-      for (var i = 0; i < toProcess.length; i += batchSize) {
-        final batch = toProcess.sublist(i, min(i + batchSize, toProcess.length));
-        final results = await Future.wait(batch.map(processOne));
-        if (!mounted) return;
-        for (var j = 0; j < batch.length; j++) {
-          if (results[j] == 'sent') {
-            successCount++;
-            successItems.add(batch[j]);
-          } else if (results[j] == 'already') {
-            alreadyCount++;
-          }
-        }
-      }
-
+      // [12-07 B4] 당일 명단과 같은 한 벌(ContractDispatch.runBatch) — 건별 실패는 '이름 · 사유'.
+      //   'sent' | 'already' | 'failed' 세 결과 구별 · 단위 '건'(한 근무일 = 한 계약)은 그대로.
+      final outcome = await ContractDispatch.runBatch(
+        targets: [
+          for (final item in toProcess)
+            ContractDispatchTarget(
+              application: item['application'] as ApplicationModel,
+              worker: item['user'] as UserModel?,
+              workDetail: widget.work ?? _getWorkForApp(item['application'] as ApplicationModel),
+            ),
+        ],
+        business: business,
+        articles: articles,
+        templateId: templatePick?.templateId, // [DEFECT1-TEMPLATE]
+        isActive: () => mounted,
+      );
+      if (outcome == null || !mounted) return;
+      await ContractDispatch.showResult(context, outcome, toProcess.length);
       if (!mounted) return;
-      // [BULK-DISPATCH] 단위는 **건**이다 — 한 근무일 = 한 독립 계약이라서
-      //   같은 근로자의 3일이 3건으로 잡힌다. "명"으로 적으면 사람 수로 읽힌다.
-      final failedCount = toProcess.length - successCount - alreadyCount;
-      if (failedCount > 0) {
-        ToastHelper.showWarning('$successCount/${toProcess.length}건 계약서 발송 완료. '
-            '실패한 $failedCount건은 다시 시도해주세요.');
-      } else if (alreadyCount > 0) {
-        ToastHelper.showSuccess(successCount > 0
-            ? '$successCount건 계약서를 발송했습니다 ($alreadyCount건은 이미 발송된 근무)'
-            : '$alreadyCount건은 이미 계약서가 발송된 근무예요');
-      } else {
-        ToastHelper.showSuccess('${toProcess.length}건 계약서를 발송했습니다');
-      }
-      if (successCount > 0) {
+      if (outcome.doneCount > 0) {
         _hasChanges = true;
         setState(() {
-          for (final item in successItems) {
-            final app = item['application'] as ApplicationModel;
-            _contractStatusMap = _contractStatusMap.withStatus(app.id, 'pending_worker');
+          for (final id in outcome.doneIds) {
+            _contractStatusMap = _contractStatusMap.withStatus(id, 'pending_worker');
           }
         });
       }
-      // 이미 발송된 건은 **현재 상태를 모른다**(근로자가 서명했을 수도 있다).
+      // 이미 발송된 건·결과 모름은 **현재 상태를 모른다**(근로자가 서명했을 수도 있다).
       //   `pending_worker` 로 추측해 쓰지 않고 서버에서 다시 읽는다.
-      if (alreadyCount > 0) {
+      if (outcome.mayHaveApplied) {
         _hasChanges = true;
         await _loadApplicants();
       }
@@ -766,7 +717,7 @@ extension _WorkApplicantsBatch on _WorkApplicantsDialogState {
       if (sealReady != true) {
         if (!mounted) return;
         if (sealReady == null) {
-          ToastHelper.showError('사업주 날인 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
+          ToastHelper.showError(AdminCopyText.sealCheckFailed);
         } else {
           await _showSealMissingDialog(isBatchApprove: false);
         }
@@ -855,8 +806,17 @@ extension _WorkApplicantsBatch on _WorkApplicantsDialogState {
       // 순회 중 컬렉션 변경을 방지하기 위해 복사본으로 순회
       final idsToReject = List<String>.from(_selectedIds);
 
-      // 병렬 거절 처리 — 개별 try-catch로 성공/실패 카운팅
-      final rejectResults = await Future.wait(idsToReject.map((appId) async {
+      // 병렬 거절 처리 — 건별 결과 수집
+      // [12-07 B4] 건별 실패는 '이름 · 사유'(공용 actionErrorMessage) — 예전엔 catch 가 false 만 돌려
+      //   전부 실패면 '거절 처리 중 오류가 발생했습니다'(AER-3 예외) · 일부면 '(n건 실패)'만 보였다.
+      final outcome = BatchOutcome();
+      String nameOf(String appId) => _personLabelOf(
+          _applicants
+              .where((item) => (item['application'] as ApplicationModel).id == appId)
+              .map((item) => item['user'] as UserModel?)
+              .firstOrNull,
+          '지원자');
+      await Future.wait(idsToReject.map((appId) async {
         try {
           await _firestoreService.updateApplicationStatus(
             applicationId: appId,
@@ -864,27 +824,32 @@ extension _WorkApplicantsBatch on _WorkApplicantsDialogState {
             rejectedBy: adminUID,
             message: reason,
           );
-          return true;
+          outcome.done(appId);
         } catch (e) {
           debugPrint('❌ [_batchReject] 거절 실패 [$appId]: $e');
-          return false;
+          outcome.failWith(appId, name: nameOf(appId), error: e, fallback: applicantRejectFailedMessage);
         }
       }));
-      final successCount = rejectResults.where((r) => r).length;
-      final failCount = rejectResults.where((r) => !r).length;
+      final successCount = outcome.doneCount;
+      final failCount = outcome.failCount;
 
       if (!mounted) return;
-      if (successCount > 0) {
-        final msg = failCount > 0
-            ? '$successCount건 거절 완료 ($failCount건 실패)'
-            : '$successCount건의 지원을 거절했습니다';
-        ToastHelper.showSuccess(msg);
+      if (successCount > 0 || outcome.mayHaveApplied) {
+        if (successCount > 0) {
+          final msg = failCount > 0
+              ? '$successCount건 거절 완료 ($failCount건 실패)'
+              : '$successCount건의 지원을 거절했습니다';
+          ToastHelper.showSuccess(msg);
+        }
         _selectedIds.clear();
         await _loadApplicants();
         if (!mounted) return;
         await _updateLocalStats();
-      } else {
-        ToastHelper.showError('거절 처리 중 오류가 발생했습니다');
+      }
+      if (failCount > 0 && mounted) {
+        // [BULK-DISPATCH] 선택 단위 = 지원서(근무일) 건.
+        await DialogHelper.showBatchFailures(context,
+            title: successCount > 0 ? '일부 거절 실패' : '거절 실패', failedLines: outcome.failedLines, unit: '건');
       }
     } catch (e) {
       if (mounted) ToastHelper.showError(actionErrorMessage(e, fallback: '거절 처리 중 오류가 발생했습니다'));

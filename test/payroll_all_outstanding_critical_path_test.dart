@@ -832,7 +832,7 @@ void main() {
       expect(seen.payable, 1);
       expect(seen.bare, 0);
       // [DU599b g1 · 판정179 P4 기대 갱신] 예전 '근로자 정보 보완 대기' — 화면 안내 호칭 '근무자'(판정156 Q3 :39) · 같은 뜻의 음성 기대.
-      expect(seen.shows('근무자 정보 보완 대기'), isFalse);
+      expect(seen.shows('근무자 보완 대기'), isFalse);
       expect(seen.shows('통장사본 확인 필요'), isFalse);
     });
 
@@ -935,7 +935,7 @@ void main() {
         .evaluate()
         // [DU285 따라잡기] 확인창 본문이 기본 배율에서도 넘치면 낱말 묶기(WJ) 꼴로 표시된다 — 보이는 글을 원문으로 비교한다
         .map((e) => TextLayout.plain((e.widget as Text).data ?? ''))
-        .firstWhere((s) => s.contains('이체 완료 처리하시겠습니까'), orElse: () => '');
+        .firstWhere((s) => s.contains('이체 완료 처리할까요?'), orElse: () => '');
 
     Future<_Call> confirmAndSkipNote(WidgetTester t, _Srv s) async {
       await t.tap(findVisibleText('이체 완료 처리').last);

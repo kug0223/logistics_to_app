@@ -1,6 +1,6 @@
 // [N7 · D296-HOME-01] (제출 재현 시험 H01-1–4 + 판정302 필수 셀 H01-5–8)
 // [D296-HOME-01 재현] 근로자 홈 '오늘의 약속' — 장기 근무의 오늘 근무를 **계약 시작일(app.workDate)** 기준 시각으로 계산해
-//   시작 전인데 '근무 시간이 지났어요 · 출근 기록이 없어요'를 보이는가.
+//   시작 전인데 '근무 시간 지남 · 출근 기록 없음'를 보이는가.
 //   실측 조건: 장기 P4 월–토 17:00–17:30 · 11-30 시작 · 오늘 12-01(화) 12:56 KST · 11-30 근태 NO_SHOW · 기기 TZ Asia/Seoul.
 //   기대(수리 뒤): '출근까지 4시간 4분' · '지났어요' 0 · 11-30 노쇼를 오늘로 보지 않음.
 //   records/work/perf-first-load-1/d296_home01/ 원본 · D: 사본(test/)에서 실행 · A 편집 0.
@@ -137,7 +137,7 @@ void main() {
 
   testWidgets('H01-3 같은 장기 근무 오늘 17:40 — 그때는 지났다고 말한다', (t) async {
     await _pump(t, DateTime.utc(2026, 12, 1, 8, 40), _reads([_longApp()], [_noShowNov30()]));
-    expect(_shown(t).contains('근무 시간이 지났어요 · 출근 기록이 없어요'), isTrue);
+    expect(_shown(t).contains('근무 시간 지남 · 출근 기록 없음'), isTrue);
   });
 
   testWidgets('H01-4 대조: 단기 근무(오늘 workDate) 12:56 — 출근까지 4시간 4분(기존 동작)', (t) async {

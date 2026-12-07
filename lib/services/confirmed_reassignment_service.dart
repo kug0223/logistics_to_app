@@ -210,7 +210,7 @@ class ConfirmedReassignmentService {
     } on FirebaseFunctionsException catch (e) {
       debugPrint('❌ cancel 실패: ${e.code} ${e.message}');
       if (isOutcomeUnknown(e)) {
-        ToastHelper.showWarning('철회 결과를 확인하지 못했어요 · 목록을 다시 불러왔으니 상태를 확인해 주세요');
+        ToastHelper.showWarning('철회 결과를 확인하지 못했어요 · 목록에서 상태를 확인해 주세요');
         return null;
       }
       ToastHelper.showError(adminActionErrorMessage(e, fallback: '철회에 실패했습니다.'));

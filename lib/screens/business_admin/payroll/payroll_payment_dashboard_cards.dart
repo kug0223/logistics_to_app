@@ -28,6 +28,8 @@ class _WorkerPayCard extends StatelessWidget {
   final String bankInfo;
   final String? businessName;
   final int netAmount;
+  /// [B7 표시 합계] 금액 누락 안내('부분합 · 확인 필요 N건') — 없으면 null.
+  final String? amountNote;
   final int recordCount;
   final bool isTransferred;
   final bool isPartiallyTransferred; // 일부 이체 완료 (중간정산)
@@ -62,6 +64,7 @@ class _WorkerPayCard extends StatelessWidget {
     required this.bankInfo,
     this.businessName,
     required this.netAmount,
+    this.amountNote,
     required this.recordCount,
     required this.isTransferred,
     this.isPartiallyTransferred = false,
@@ -251,6 +254,10 @@ class _WorkerPayCard extends StatelessWidget {
                               // [COMMON-TEXT-LAYOUT.28] 금액은 말줄임하지 않는다 — 좁으면 위에서 배치를 바꾼다.
                               softWrap: false,
                             ),
+                            if (amountNote != null)
+                              Text(amountNote!,
+                                  style: ResponsiveHelper.tinyStyle(context,
+                                      color: AppColors.warningDark, fontWeight: FontWeight.w600)),
                             const SizedBox(height: 6),
                             // [DOC-P2] 지급 준비의 일상 동작이다 — 예외일
                             //   때만 열리던 것을 지급할 돈이 남아 있으면
@@ -535,6 +542,9 @@ class _RequestCard extends StatelessWidget {
 class _DashboardSummaryHeader extends StatelessWidget {
   final int pendingAmount;
   final int transferredAmount;
+  /// [B7 표시 합계] 금액 누락 안내 — 없으면 null.
+  final String? pendingNote;
+  final String? transferredNote;
   final int pendingCount;
   final int completedCount;
   final int overdueCount;
@@ -544,6 +554,8 @@ class _DashboardSummaryHeader extends StatelessWidget {
   const _DashboardSummaryHeader({
     required this.pendingAmount,
     required this.transferredAmount,
+    this.pendingNote,
+    this.transferredNote,
     required this.pendingCount,
     required this.completedCount,
     required this.overdueCount,
@@ -554,7 +566,7 @@ class _DashboardSummaryHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final hasPending    = pendingAmount > 0;
+    final hasPending    = pendingAmount > 0 || pendingNote != null;
     final pendingColor  = hasPending ? AppColors.warningDark : AppColors.grey400;
     final pendingBg     = hasPending
         ? AppColors.warning.withValues(alpha: 0.08)
@@ -665,6 +677,10 @@ class _DashboardSummaryHeader extends StatelessWidget {
                             .copyWith(
                                 fontSize: 22, fontWeight: FontWeight.w800),
                       ),
+                      if (pendingNote != null)
+                        Text(pendingNote!,
+                            style: ResponsiveHelper.tinyStyle(context,
+                                color: AppColors.warningDark, fontWeight: FontWeight.w600)),
                       const SizedBox(height: 3),
                       Row(children: [
                         Icon(Icons.person_outline,
@@ -710,6 +726,10 @@ class _DashboardSummaryHeader extends StatelessWidget {
                             .copyWith(
                                 fontSize: 22, fontWeight: FontWeight.w800),
                       ),
+                      if (transferredNote != null)
+                        Text(transferredNote!,
+                            style: ResponsiveHelper.tinyStyle(context,
+                                color: AppColors.warningDark, fontWeight: FontWeight.w600)),
                       const SizedBox(height: 3),
                       Row(children: [
                         const Icon(Icons.person_outline,

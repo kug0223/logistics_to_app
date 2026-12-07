@@ -882,7 +882,7 @@ extension _GroupCardLines on _TOGroupCardState {
         borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
-        '마감임박',
+        DeadlineText.imminentLabel,
         style: ResponsiveHelper.tinyStyle(
           context,
           color: AppColors.warningDark,

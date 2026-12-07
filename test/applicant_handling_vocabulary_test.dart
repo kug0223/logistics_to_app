@@ -90,11 +90,13 @@ void main() {
       expect(_source(_work).contains("case 'pending_worker':"), true, reason: '$_work 서명 대기 갈래 소실');
     });
 
-    test('AHV-04 "계약 대기 상태" 설명은 유지된다', () {
-      // 확정의 결과가 CONTRACT_PENDING임을 알리는 좋은 문구다(§8).
+    test('AHV-04 확정 결과(계약서 작성으로 이어짐) 설명은 유지된다', () {
+      // 확정의 결과가 CONTRACT_PENDING임을 알리는 문구(§8).
+      // [12-07 COPY C7] 앞줄 '계약 대기 상태로 변경하시겠습니까? 이후 계약서를 직접 작성·서명해야 합니다'는
+      //   바로 뒤 줄('확정하면 바로 계약서 작성으로 이어지고…')과 같은 말이라 '확정할까요?'로 줄였다 — 뜻은 뒤 줄이 지킨다.
       final c = _copyOf(_day);
-      expect(c.contains('계약 대기 상태로 변경하시겠습니까'), true);
-      expect(c.contains('이후 계약서를 직접 작성·서명해야 합니다'), true);
+      expect(c.contains('확정할까요?'), true);
+      expect(c.contains('확정하면 바로 계약서 작성으로 이어지고'), true);
     });
   });
 

@@ -1,0 +1,30 @@
+{
+  "_comment": "[B1 · 개념 지도 판정 §2 · 2026-12-07] 장기 근무일 공유 사례 표 — 앱 LongTermDay.verdict(test/long_term_day_shared_cases_test.dart)와 서버 longTermEligibleOnDay·홈/Queue 펼치기(functions/test/b1_long_term_workdays.test.js)가 같은 표를 읽는다. 날짜 문자열은 KST 벽시계('YYYY-MM-DD' = KST 00:00 · 'YYYY-MM-DDTHH:MM' = 그 KST 시각). base 는 각 사례 app 의 기본값(토요일 근무 · 10/1~11/30).",
+  "base": {
+    "workDate": "2026-10-01",
+    "workEndDate": "2026-11-30",
+    "workDays": ["토"]
+  },
+  "cases": [
+    {"id": "C01-eligible-sat", "app": {}, "day": "2026-10-03", "reason": "ELIGIBLE"},
+    {"id": "C02-non-workday-sun", "app": {}, "day": "2026-10-04", "reason": "NON_WORKDAY"},
+    {"id": "C03-before-start", "app": {}, "day": "2026-09-26", "reason": "BEFORE_START"},
+    {"id": "C04-no-end", "app": {"workEndDate": null}, "day": "2026-10-03", "reason": "NO_END"},
+    {"id": "C05-no-end-even-with-extra", "app": {"workEndDate": null, "extraWorkDates": ["2026-10-07"]}, "day": "2026-10-07", "reason": "NO_END"},
+    {"id": "C06-empty-weekdays", "app": {"workDays": []}, "day": "2026-10-03", "reason": "NON_WORKDAY"},
+    {"id": "C07-empty-weekdays-explicit-extra", "app": {"workDays": [], "extraWorkDates": ["2026-10-07"]}, "day": "2026-10-07", "reason": "ELIGIBLE"},
+    {"id": "C08-extra-beats-leave-same-day", "app": {"extraWorkDates": ["2026-10-10"], "leaveDates": ["2026-10-10"]}, "day": "2026-10-10", "reason": "ELIGIBLE"},
+    {"id": "C09-extra-beats-leave-offday", "app": {"extraWorkDates": ["2026-10-07"], "leaveDates": ["2026-10-07"]}, "day": "2026-10-07", "reason": "ELIGIBLE"},
+    {"id": "C10-leave-on-workday", "app": {"leaveDates": ["2026-10-10"]}, "day": "2026-10-10", "reason": "LEAVE"},
+    {"id": "C11-after-end", "app": {}, "day": "2026-12-05", "reason": "AFTER_END"},
+    {"id": "C12-end-day-inclusive", "app": {"workEndDate": "2026-11-28"}, "day": "2026-11-28", "reason": "ELIGIBLE"},
+    {"id": "C13-extra-after-end", "app": {"extraWorkDates": ["2026-12-07"]}, "day": "2026-12-07", "reason": "AFTER_END"},
+    {"id": "C14-after-resign", "app": {"actualResignDate": "2026-10-15"}, "day": "2026-10-17", "reason": "AFTER_RESIGN"},
+    {"id": "C15-resign-day-inclusive", "app": {"actualResignDate": "2026-10-17"}, "day": "2026-10-17", "reason": "ELIGIBLE"},
+    {"id": "C16-confirmed-later-pushes-start", "app": {"confirmedAt": "2026-10-08T15:00"}, "day": "2026-10-03", "reason": "BEFORE_START"},
+    {"id": "C17-confirmed-later-after", "app": {"confirmedAt": "2026-10-08T15:00"}, "day": "2026-10-10", "reason": "ELIGIBLE"},
+    {"id": "C18-desired-blocks-confirm-push", "app": {"desiredStartDate": "2026-10-01", "confirmedAt": "2026-10-08T15:00"}, "day": "2026-10-03", "reason": "ELIGIBLE"},
+    {"id": "C19-extra-kst-early-morning", "app": {"workDays": [], "extraWorkDates": ["2026-10-07T00:30"]}, "day": "2026-10-07", "reason": "ELIGIBLE"},
+    {"id": "C20-confirmed-kst-early-morning", "app": {"confirmedAt": "2026-10-03T08:59"}, "day": "2026-10-03", "reason": "ELIGIBLE"}
+  ]
+}

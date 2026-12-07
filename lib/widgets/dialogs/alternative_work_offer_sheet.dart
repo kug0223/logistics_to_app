@@ -18,6 +18,7 @@ import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/core/work_detail_model.dart';
+import '../../models/ui/invite_capacity_state.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/dialog_helper.dart';
 import '../../utils/format_helper.dart';
@@ -375,8 +376,14 @@ class AlternativeWorkOfferSheet {
     required bool muted,
     required VoidCallback? onTap,
   }) {
-    final remain =
-        work.requiredCount > 0 ? work.requiredCount - confirmedCount : null;
+    // [B8 · 개념 지도 C8] 남은 자리 = 공용 부족 식(staffingShortageOf) — 초과 확정이어도 음수('남은 자리 -1명')가 없다.
+    final remain = work.requiredCount > 0
+        ? staffingShortageOf(
+            capacity: inviteCapacityStateOf(canonicalConfirmed: confirmedCount, requiredCount: work.requiredCount),
+            requiredCount: work.requiredCount,
+            seatedConfirmed: confirmedCount,
+          )
+        : null;
     final fg = muted ? AppColors.grey600 : AppColors.grey800;
     return Material(
       color: muted ? AppColors.grey100 : Colors.transparent,

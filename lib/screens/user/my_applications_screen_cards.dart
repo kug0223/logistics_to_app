@@ -89,10 +89,10 @@ extension _MyApplicationsCards on _MyApplicationsScreenState {
                   const SizedBox(height: 4),
                   KeepWordsText(
                     toDenied
-                        ? '현재 이 공고를 볼 수 없어요 · 내 근무 약속은 그대로예요'
+                        ? '이 공고를 볼 수 없어요 · 내 지원은 그대로예요'
                         : toLoadFailed
-                            ? '공고 정보를 불러오지 못했어요(연결 문제 등) · 새로고침하면 다시 시도해요 · 내 근무 약속은 그대로예요'
-                            : '공고가 삭제되어 공고 상세는 볼 수 없어요 · 내 근무 약속은 그대로예요',
+                            ? '공고를 불러오지 못했어요 · 내 지원은 그대로예요'
+                            : '삭제된 공고예요 · 내 지원은 그대로예요',
                     style: AppTextStyles.roleSupport(color: AppColors.textSecondary),
                   ),
                 ],
@@ -182,7 +182,7 @@ extension _MyApplicationsCards on _MyApplicationsScreenState {
     final subText = '${app.businessName} · ${statusInfo.label}'
         '${isDeleted ? ' · 공고 삭제됨' : ''}'
         '${loadFailed ? ' · 새로고침하면 다시 보여요' : ''}'
-        '${denied ? ' · 현재 이 공고를 볼 수 없어요' : ''}';
+        '${denied ? ' · 이 공고를 볼 수 없어요' : ''}';
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -284,9 +284,7 @@ extension _MyApplicationsCards on _MyApplicationsScreenState {
   }
 
   Widget _buildDdayBadge(DateTime endDate, {required DateTime now}) {
-    final end       = FormatHelper.toKstDate(endDate);
-    final todayOnly = FormatHelper.toKstDate(now);
-    final remaining = end.difference(todayOnly).inDays;
+    final remaining = Kst.daysFromToday(endDate, now: now);
 
     final String label;
     final Color  color;
@@ -295,11 +293,12 @@ extension _MyApplicationsCards on _MyApplicationsScreenState {
     // [F318 D-2 · 감사318 §4] 숫자는 **종료일까지** 남은 날이다(시작일 아님) — 글에 '종료'를 붙여 뜻을 밝힌다.
     //   계산 · 분기 · 색 · 기준일(종료 KST 날짜 − 오늘 KST 날짜)은 그대로다. 만료 글도 그대로.
     if (remaining < 0)       { label = '만료';        color = AppColors.grey500; ink = AppColors.textSecondary; }
-    else if (remaining == 0) { label = '오늘 종료';    color = AppColors.error;   ink = AppColors.errorDark; }
-    else if (remaining <= 7) { label = '종료 D-$remaining'; color = AppColors.error;   ink = AppColors.errorDark; }
-    else if (remaining <= 14){ label = '종료 D-$remaining'; color = AppColors.warning; ink = AppColors.warningDark; }
+    // [B6] D-day 표기는 DdayText 하나 — '오늘 종료' 사본 대신 '종료 D-Day'(문맥 '종료' 는 따로 붙인다).
+    else if (remaining == 0) { label = '종료 ${DdayText.of(remaining)}'; color = AppColors.error;   ink = AppColors.errorDark; }
+    else if (remaining <= 7) { label = '종료 ${DdayText.of(remaining)}'; color = AppColors.error;   ink = AppColors.errorDark; }
+    else if (remaining <= 14){ label = '종료 ${DdayText.of(remaining)}'; color = AppColors.warning; ink = AppColors.warningDark; }
     // [DU575] 정상 남은 기간(>14일)은 중립 grey500 10% 면(= grey100) · textSecondary 글(판정139 §4 544-4) — 임박 · 오늘 · 만료 분기와 숫자 · 기준일 그대로.
-    else                     { label = '종료 D-$remaining'; color = AppColors.grey500; ink = AppColors.textSecondary; }
+    else                     { label = '종료 ${DdayText.of(remaining)}'; color = AppColors.grey500; ink = AppColors.textSecondary; }
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),

@@ -7,8 +7,8 @@ extension _AttendanceCheckView on _AttendanceCheckScreenState {
     return AppEmptyState(
       icon: Icons.cloud_off_outlined,
       iconColor: AppColors.grey500,
-      title: '근무 정보를 불러오지 못했습니다',
-      subtitle: '확정된 근무가 없다는 뜻이 아닙니다.\n잠시 후 다시 시도해주세요.',
+      title: '근무 정보를 불러오지 못했어요',
+      subtitle: '잠시 후 다시 시도해 주세요.',
       action: TextButton.icon(
         onPressed: _isLoading ? null : _loadTodayWorks,
         icon: const Icon(Icons.refresh, size: 18),
@@ -22,9 +22,8 @@ extension _AttendanceCheckView on _AttendanceCheckScreenState {
     return AppEmptyState(
       icon: Icons.manage_search_outlined,
       iconColor: AppColors.grey500,
-      title: '오늘 근무를 모두 확인하지 못했어요',
-      subtitle: '지원 내역이 많아 일부만 불러왔어요.'
-          '\n확정된 근무가 없다는 뜻이 아니에요. 다시 시도해 주세요.',
+      title: '지원 내역을 일부만 불러왔어요',
+      subtitle: '오늘 근무가 빠졌을 수 있어요. 다시 시도해 주세요.',
       action: TextButton.icon(
         onPressed: _isLoading ? null : _loadTodayWorks,
         icon: const Icon(Icons.refresh, size: 18),
@@ -113,7 +112,7 @@ extension _AttendanceCheckView on _AttendanceCheckScreenState {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    '아직 출근 전이에요 · 누르면 현재 위치를 한 번 확인해요',
+                    '누르면 위치 확인 후 출근해요',
                     textAlign: TextAlign.center,
                     style: ResponsiveHelper.smallStyle(context,
                         color: AppColors.textSecondary),
@@ -135,12 +134,12 @@ extension _AttendanceCheckView on _AttendanceCheckScreenState {
       CheckInContractState.employerPending => (
           '사업주 서명을 기다리고 있어요',
           '사업주가 서명한 계약서를 받으면 동의 후 출근할 수 있어요. '
-              '근무가 가까우면 근무 상세에서 사업장 연락처를 확인해 주세요.',
+              '사업장 연락처는 근무 상세에서 확인해 주세요.',
         ),
       CheckInContractState.missing => (
           '아직 근로계약서를 받지 않았어요',
           '사업장에서 계약서를 보내면 동의 후 출근할 수 있어요. '
-              '근무가 가까우면 근무 상세에서 사업장 연락처를 확인해 주세요.',
+              '사업장 연락처는 근무 상세에서 확인해 주세요.',
         ),
       CheckInContractState.unknown => (
           '계약서 상태를 확인하지 못했어요',
@@ -367,6 +366,9 @@ extension _AttendanceCheckView on _AttendanceCheckScreenState {
               _buildNoShowBanner(attendance!.status)
             else if (shiftEnded)
               _buildShiftEndedBanner()
+            else if (!hasCheckedIn && work.hasInvalidSchedule)
+              // [B5 invalid] 시작 == 종료 약속 — 서버 출근이 SHIFT_TIME_INVALID 로 거절한다. 누를 것 대신 확인 안내.
+              _buildShiftEndedBanner(text: '${WorkerCopyText.shiftTimeInvalid} · 관리자에게 문의해 주세요')
             else if (!hasCheckedIn)
               _buildCheckInArea(work)
             else if (!hasCheckedOut)
@@ -582,7 +584,7 @@ extension _AttendanceCheckView on _AttendanceCheckScreenState {
   /// [DEVICE-MISMATCH-FIX] 출근 기록 없이 근무 시간이 끝났다 — 누를 것이 없다.
   ///   노쇼 확정은 서버 자동 처리(다음 날 06:00) 또는 관리자 몫이므로
   ///   여기서 `노쇼`라고 단정하지 않는다.
-  Widget _buildShiftEndedBanner() {
+  Widget _buildShiftEndedBanner({String text = WorkerCopyText.shiftEndedNoCheckIn}) {
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(ResponsiveHelper.spacing(context, 12)),
@@ -602,7 +604,7 @@ extension _AttendanceCheckView on _AttendanceCheckScreenState {
           SizedBox(width: ResponsiveHelper.spacing(context, 8)),
           Flexible(
             child: Text(
-              '근무 시간이 지났어요 · 출근 기록이 없어요',
+              text,
               textAlign: TextAlign.center,
               style: ResponsiveHelper.bodyStyle(context).copyWith(
                 fontWeight: FontWeight.bold,
@@ -685,6 +687,8 @@ extension _AttendanceCheckView on _AttendanceCheckScreenState {
   }
 
   /// "HH:mm:ss" → "HH:mm"
+  String _punchLine(PunchText t) => '${t.label} 시각: ${t.value}';
+
   String _trimSeconds(String? t) {
     if (t == null) return '-';
     return Kst.trimToHm(t);
@@ -752,13 +756,14 @@ extension _AttendanceCheckView on _AttendanceCheckScreenState {
           ),
           SizedBox(height: ResponsiveHelper.spacing(context, 8)),
           Text(
-            '출근 시각: ${_trimSeconds(attendance.checkIn)}',
+            // [12-07 P2] 저장 시각 = 인정 시각 — 실제 시각과 다르면 함께 보인다.
+            _punchLine(AttendancePunchText.of(isCheckIn: true, finalText: _trimSeconds(attendance.checkIn), finalHm: attendance.checkIn, originalHm: attendance.originalCheckIn)),
             style: ResponsiveHelper.smallStyle(context, color: AppColors.grey700),
           ),
           if (attendance.hasCheckedOut) ...[
             SizedBox(height: ResponsiveHelper.spacing(context, 4)),
             Text(
-              '퇴근 시각: ${_trimSeconds(attendance.checkOut)}',
+              _punchLine(AttendancePunchText.of(isCheckIn: false, finalText: _trimSeconds(attendance.checkOut), finalHm: attendance.checkOut, originalHm: attendance.originalCheckOut)),
               style: ResponsiveHelper.smallStyle(context, color: AppColors.grey700),
             ),
             SizedBox(height: ResponsiveHelper.spacing(context, 4)),

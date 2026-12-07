@@ -127,11 +127,11 @@ Future<void> _d311Run(WidgetTester t) async {
   const kEditTitle = '근무 가능일 선택';
   final kAppsFail = after ? '일정을 불러오지 못했어요' : '일정을 불러오지 못했습니다';
   final kAppsSub = after
-      ? '일정이 없다는 뜻은 아니에요. 잠시 후 다시 시도해 주세요.'
+      ? '잠시 후 다시 시도해 주세요.'
       : '일정이 없다는 뜻이 아닙니다. 잠시 후 다시 시도해주세요.';
   final kAppsToast = after ? '일정을 불러오지 못했어요' : '데이터를 불러오는데 실패했습니다.';
-  const kZeroDesc = "가능일을 등록하면 그 날 새 공고 알림을 받고, '초대 받을 지역'까지 설정하면 사업장의 근무 제안도 받을 수 있어요.";
-  const kOnDesc = '등록한 날 내 지역에 새 공고가 열리면 알림을 받아요. 조건이 맞는 사업장이 먼저 제안할 수도 있어요.';
+  const kZeroDesc = "등록하면 그 날 새 공고 알림을 받아요. '초대 받을 지역'도 설정하면 근무 제안도 받아요.";
+  const kOnDesc = '그 날 내 지역 새 공고 알림을 받아요. 사업장 제안도 받을 수 있어요.';
 
   // ── 원격 채널: 쓰기·functions 0, Firestore 읽기는 route 창에서만 ──
   const fnChannel = 'dev.flutter.pigeon.cloud_functions_platform_interface.CloudFunctionsHostApi.call';

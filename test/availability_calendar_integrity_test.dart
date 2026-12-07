@@ -258,8 +258,8 @@ Iterable<Container> _filledDots(WidgetTester t) =>
 const _kLoading = '근무 가능일을 확인하고 있어요';
 const _kFailed = '등록한 근무 가능일을 불러오지 못했어요';
 const _kRetry = '다시 시도';
-const _kZero = '가능일을 등록하면 그 날 새 공고 알림을 받고, '
-    "'초대 받을 지역'까지 설정하면 사업장의 근무 제안도 받을 수 있어요.";
+const _kZero = '등록하면 그 날 새 공고 알림을 받아요. '
+    "'초대 받을 지역'도 설정하면 근무 제안도 받아요.";
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));

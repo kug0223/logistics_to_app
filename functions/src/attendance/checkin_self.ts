@@ -2,6 +2,7 @@
 import {HttpsError} from "firebase-functions/v2/https";
 import * as admin from "firebase-admin";
 import {_resolveAttendanceWorkContext, srvEffectiveAttendanceRules} from "./shared";
+import {srvLateSyncTrackInTx, srvLateWasNotLateInTx} from "./late_sync";
 import type {AttendanceRulesData} from "./shared";
 import {srvLongTermEligibleOnDay} from "../common/application";
 import {srvCommittedStartTime} from "../common/attendance";
@@ -217,6 +218,10 @@ export const callableBatchAdjustAttendanceTime = onCall(
                   }
                 }
               }
+              // [B4 판정 (b) · 12-07] 출근 시각 정정이 정시(또는 출근 없음)였던 근태를 고치면 지각 연동 추적 대상으로 표시한다
+              //   (같은 거래 · 증감은 근태 쓰기 트리거가 저장 상태로). 지각이던 근태를 다른 지각 시각으로 바꾸는 것은 새로 세지 않는다.
+              //   이미 추적 중인 근태는 표시와 무관하게 트리거가 따라간다. 읽기는 아래 쓰기보다 앞선다.
+              const adjTrackLate = checkInMs != null && await srvLateWasNotLateInTx(tx, snapData);
               const updates: Record<string, unknown> = {
                 isModified: true,
                 modifiedAt: now,
@@ -274,6 +279,7 @@ export const callableBatchAdjustAttendanceTime = onCall(
                 // callableBatchCheckOut(resetWageDetail=true) / callableWageCancel / callableBatchResetAttendance와 동일 패턴
                 updates["yearMonth"] = admin.firestore.FieldValue.delete();
               }
+              if (adjTrackLate) srvLateSyncTrackInTx(tx, attendanceId, String(snapData.userId ?? ""), "BatchAdjustAttendanceTime");
               tx.update(attRef, updates);
             });
             if (!skippedSet.has(attendanceId)) successCount++;

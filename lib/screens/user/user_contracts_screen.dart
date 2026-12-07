@@ -17,9 +17,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/core/application_model.dart' show AppStatus, ApplicationModel;
 import '../../models/core/employment_contract_model.dart';
 import '../../providers/user_provider.dart';
 import '../../services/contract_service.dart';
+import '../../services/firestore_service.dart';
 import '../../theme/app_colors.dart';
 import '../../presentation/presentation.dart' show Money, StatusPresentations, StatusAudience;
 import '../../utils/toast_helper.dart';
@@ -27,9 +29,13 @@ import '../../screens/contract/contract_sign_screen.dart';
 import '../../widgets/common/loading_widget.dart';
 import '../../widgets/common/app_empty_state.dart';
 import 'package:ALfit/time/kst.dart';
+import 'contract_work_cancel_summary.dart';
 
 class UserContractsScreen extends StatefulWidget {
-  const UserContractsScreen({super.key});
+  const UserContractsScreen({super.key, this.applicationOnce});
+
+  /// [12-07 P6] 연결 지원서 한 건 읽기(시험 대역). null = [FirestoreService.getApplicationOnce](본인 문서 get · rules 허용).
+  final Future<ApplicationModel?> Function(String applicationId)? applicationOnce;
 
   @override
   State<UserContractsScreen> createState() => _UserContractsScreenState();
@@ -73,6 +79,61 @@ class _UserContractsScreenState extends State<UserContractsScreen> {
         bool hasMore
       })> _tabCache = {};
 
+  // [12-07 P6] 서명 완료 계약의 연결 지원서 조회 결과(id → 결과). 화면 안에서만 · 당겨서 새로고침이면 비운다.
+  //   못 읽은 것은 failed 로 남겨 표시를 생략한다(정상/취소로 합성 0).
+  late final Future<ApplicationModel?> Function(String) _applicationOnce =
+      widget.applicationOnce ?? FirestoreService().getApplicationOnce;
+  final Map<String, LinkedApplicationRead> _linkedApps = {};
+  final Set<String> _linkedInFlight = {};
+  int _linkedGen = 0;
+
+  // [12-07 P6-1] 조회 세대를 계정에 묶는다 — 계정이 바뀌면 탭 캐시·연결 지원서 결과·진행 중 표시를 버리고 세대를 넘긴다.
+  //   그 뒤 도착한 옛 계정 응답(계약 목록 · 더 보기 · 연결 지원서)은 화면에 반영하지 않는다.
+  String? _boundUid;
+
+  void _bindUid(String uid) {
+    if (_boundUid != null && _boundUid != uid) {
+      _tabCache.clear();
+      _linkedApps.clear();
+      _linkedInFlight.clear();
+      _linkedGen++;
+    }
+    _boundUid = uid;
+  }
+
+  /// 보이는 서명 완료 계약 중 아직 읽지 않은 연결 지원서만 읽는다(계약 목록이 바뀔 때 1회 · polling 없음).
+  Future<void> _resolveLinkedApps(List<EmploymentContractModel> items) async {
+    final uid = _uid;
+    if (uid == null) return;
+    _bindUid(uid);
+    final gen = _linkedGen;
+    final need = <String>{
+      for (final c in items)
+        if (c.status == ContractStatus.completed)
+          for (final id in contractLinkedApplicationIds(c))
+            if (!_linkedApps.containsKey(id) && !_linkedInFlight.contains(id)) id,
+    };
+    if (need.isEmpty) return;
+    _linkedInFlight.addAll(need);
+    final results = await Future.wait(need.map((id) async {
+      try {
+        return MapEntry<String, LinkedApplicationRead>(id, (app: await _applicationOnce(id), failed: false));
+      } catch (e) {
+        debugPrint('⚠️ 계약 연결 지원서 조회 실패: $e');
+        return MapEntry<String, LinkedApplicationRead>(id, (app: null, failed: true));
+      }
+    }));
+    if (!mounted || gen != _linkedGen || _uid != uid) return;
+    _linkedInFlight.removeAll(need);
+    setState(() => _linkedApps.addEntries(results));
+  }
+
+  ContractWorkCancelSummary _workCancelOf(EmploymentContractModel c) {
+    final uid = _uid;
+    if (uid == null) return ContractWorkCancelSummary.unknown;
+    return summarizeContractWorkCancel(c, _linkedApps, workerUid: uid);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -108,6 +169,7 @@ class _UserContractsScreenState extends State<UserContractsScreen> {
       if (mounted) setState(() => _isLoading = false);
       return;
     }
+    _bindUid(uid); // [12-07 P6-1] 다른 계정의 탭 캐시를 이 계정 결과로 보이지 않는다
     final tabIdx = _selectedTab;
 
     // 캐시 히트: 스피너 없이 즉시 표시
@@ -120,6 +182,7 @@ class _UserContractsScreenState extends State<UserContractsScreen> {
           _hasMore = cached.hasMore;
           _isLoading = false;
         });
+        unawaited(_resolveLinkedApps(_items));
         return;
       }
     }
@@ -140,6 +203,8 @@ class _UserContractsScreenState extends State<UserContractsScreen> {
         statusFilter: requestFilter,
       );
       if (!mounted) return;
+      // [12-07 P6-1] 조회 중 계정이 바뀌었다 — 옛 계정 결과는 캐시·화면 어디에도 두지 않는다(아래에서 새 계정으로 다시 읽는다).
+      if (_uid != uid) return;
       // CF 호출 중 탭이 바뀐 경우: 결과는 요청 탭 캐시에만 저장
       _tabCache[tabIdx] = (
         items: List.from(result.items),
@@ -152,10 +217,11 @@ class _UserContractsScreenState extends State<UserContractsScreen> {
           _lastDocId = result.lastDocId;
           _hasMore = result.hasMore;
         });
+        unawaited(_resolveLinkedApps(result.items));
       }
     } catch (e) {
       debugPrint('❌ 계약 목록 로드 실패: $e');
-      if (mounted) {
+      if (mounted && _uid == uid) { // [12-07 P6-1] 옛 계정 조회의 실패는 새 계정 화면에 실패로 남기지 않는다
         // 실패를 화면 상태로 남긴다 — "계약 없음"과 갈린다.
         setState(() => _loadError = '계약서 목록을 불러오지 못했습니다.');
         ToastHelper.showError('계약서 목록을 불러오지 못했습니다');
@@ -163,6 +229,9 @@ class _UserContractsScreenState extends State<UserContractsScreen> {
     } finally {
       _fetchInProgress = false;
       if (mounted) setState(() => _isLoading = false);
+      // [12-07 P6-1] 조회 중 계정이 바뀌었다(위 폐기 return 포함) — 이 호출이 끝난 뒤 새 계정으로 한 번 다시 읽는다.
+      //   로그아웃이면 _uid null → 읽기 0. 다시 읽는 회차가 같은 꼴이면 그 회차의 uid 로 판정한다(연쇄는 계정 변경 횟수 이하).
+      if (mounted && _uid != null && _uid != uid) scheduleMicrotask(() { if (mounted) _load(); });
     }
     // 탭이 바뀐 경우 현재 탭 데이터 재로드 (_fetchInProgress 해제 후 재진입)
     if (mounted && _selectedTab != tabIdx) _load();
@@ -171,6 +240,10 @@ class _UserContractsScreenState extends State<UserContractsScreen> {
   // pull-to-refresh: 현재 탭 캐시만 무효화
   Future<void> _refresh() {
     _tabCache.remove(_selectedTab);
+    // [12-07 P6] 연결 근무 상태도 새로 읽는다(늦게 온 옛 결과는 세대로 버린다).
+    _linkedApps.clear();
+    _linkedInFlight.clear();
+    _linkedGen++;
     return _load(useCache: false);
   }
 
@@ -192,12 +265,14 @@ class _UserContractsScreenState extends State<UserContractsScreen> {
       if (!mounted) return;
       // CF 응답 중 탭이 전환된 경우 stale 결과 폐기
       // 현재 탭 데이터에 이전 탭 결과가 append되는 오염 방지
-      if (_selectedTab != tabIdx) return;
+      // [12-07 P6-1] 계정이 바뀐 경우도 폐기 — 새 계정 목록에 옛 계정 다음 페이지를 붙이지 않는다.
+      if (_selectedTab != tabIdx || _uid != uid) return;
       setState(() {
         _items.addAll(result.items);
         _lastDocId = result.lastDocId;
         _hasMore = result.hasMore;
       });
+      unawaited(_resolveLinkedApps(result.items));
       _tabCache[tabIdx] = (
         items: List.from(_items),
         lastDocId: _lastDocId,
@@ -249,6 +324,7 @@ class _UserContractsScreenState extends State<UserContractsScreen> {
           _items[idx] = updated;
         }
       });
+      if (updated != null) unawaited(_resolveLinkedApps([updated]));
       // 단건 변경 → 다른 탭은 stale → 전체 클리어 후 현재 탭만 캐시 복원
       final currentIdx = _selectedTab;
       _tabCache.clear();
@@ -334,6 +410,7 @@ class _UserContractsScreenState extends State<UserContractsScreen> {
                         return RepaintBoundary(
                           child: _ContractCard(
                             contract: _items[i],
+                            workCancelLabel: contractWorkCancelLabel(_workCancelOf(_items[i])),
                             onTap: () => _openContract(_items[i]),
                           ),
                         );
@@ -477,7 +554,10 @@ class _PillChip extends StatelessWidget {
 class _ContractCard extends StatelessWidget {
   final EmploymentContractModel contract;
   final VoidCallback onTap;
-  const _ContractCard({required this.contract, required this.onTap});
+
+  /// [12-07 P6] 연결 근무 취소 보조 표시('근무 취소'/'일부 근무 취소') — null 이면 없음(모름 포함).
+  final String? workCancelLabel;
+  const _ContractCard({required this.contract, required this.onTap, this.workCancelLabel});
 
   @override
   Widget build(BuildContext context) {
@@ -532,7 +612,21 @@ class _ContractCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    _StatusBadge(status),
+                    // [12-07 P6] 보조 표시가 있으면 두 배지를 줄바꿈 가능하게(좁은 화면·큰 글자) · 없으면 기존 그대로.
+                    if (workCancelLabel == null)
+                      _StatusBadge(status)
+                    else
+                      Flexible(
+                        child: Wrap(
+                          alignment: WrapAlignment.end,
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            _WorkCancelBadge(workCancelLabel!),
+                            _StatusBadge(status),
+                          ],
+                        ),
+                      ),
                   ],
                 ),
                 const SizedBox(height: 2),
@@ -739,6 +833,33 @@ class _StatusBadge extends StatelessWidget {
           fontSize: 12,
           fontWeight: FontWeight.w700,
           color: fg,
+        ),
+      ),
+    );
+  }
+}
+
+// ── [12-07 P6] 연결 근무 취소 보조 배지 ─────────────────────────────
+//   계약 상태 배지('계약 완료')는 그대로 두고 옆에 덧붙인다. 색 = 지원 표의 '취소'와 같은 neutral 짝(새 색 0).
+class _WorkCancelBadge extends StatelessWidget {
+  final String label;
+  const _WorkCancelBadge(this.label);
+
+  @override
+  Widget build(BuildContext context) {
+    final p = StatusPresentations.ofApplication(AppStatus.canceled, audience: StatusAudience.worker);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: p.bg,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: p.fg,
         ),
       ),
     );

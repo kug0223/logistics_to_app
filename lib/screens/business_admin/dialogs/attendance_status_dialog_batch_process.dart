@@ -12,12 +12,10 @@ extension _AttStatusBatchProcess on _AttendanceStatusDialogState {
   }
 
   /// workDate + checkIn DateTime + checkOut "HH:mm" → DateTime (야간 자동 처리, 반올림 전용)
+  ///   [B5] **실제 펀치** 규칙(출근 이후가 아니면 다음 날) — 공용 [Kst.punchEndAfter]. 예정 회차 invalid 규칙과 다르다.
   DateTime _hmToDateTimeCheckout(
-      DateTime workDate, DateTime checkInDt, String checkOutHHmm) {
-    var dt = _hmToDateTime(workDate, checkOutHHmm);
-    if (!dt.isAfter(checkInDt)) dt = dt.add(const Duration(days: 1));
-    return dt;
-  }
+      DateTime workDate, DateTime checkInDt, String checkOutHHmm) =>
+      Kst.punchEndAfter(checkInDt, _hmToDateTime(workDate, checkOutHHmm));
 
   /// HH:mm → KST 기준 UTC epoch (CF 전송용)
   /// 기기 시간대(UTC 시뮬레이터 등)와 무관하게 항상 KST 기준으로 epoch 계산
@@ -31,7 +29,8 @@ extension _AttStatusBatchProcess on _AttendanceStatusDialogState {
   int _hmCheckoutToKstEpochMs(
       DateTime workDate, DateTime checkInDt, String checkOutHHmm) {
     final checkoutLocal = _hmToDateTime(workDate, checkOutHHmm);
-    final isNextDay = !checkoutLocal.isAfter(checkInDt);
+    // [B5] 실제 펀치 규칙 — _hmToDateTimeCheckout 과 같은 공용 판정(다음 날로 넘겼는가).
+    final isNextDay = !Kst.punchEndAfter(checkInDt, checkoutLocal).isAtSameMomentAs(checkoutLocal);
     var ms = _hmToKstEpochMs(workDate, checkOutHHmm);
     if (isNextDay) ms += const Duration(days: 1).inMilliseconds;
     return ms;
@@ -116,7 +115,7 @@ extension _AttStatusBatchProcess on _AttendanceStatusDialogState {
 
   String _previewName(ApplicationModel app) {
     final u = _userMap[app.uid];
-    final name = u?.name ?? '근무자';
+    final name = PersonName.worker(u?.name);
     final p = u?.personLabel;
     return p == null ? name : '$name ($p)';
   }
@@ -206,7 +205,7 @@ extension _AttStatusBatchProcess on _AttendanceStatusDialogState {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('이 근무의 근태 기준을 적용하면 $label 시각이 이렇게 기록돼요.',
+            Text('근태 기준 적용 시 $label 시각',
                 style: ResponsiveHelper.smallStyle(ctx, color: AppColors.grey700)),
             SizedBox(height: ResponsiveHelper.spacing(ctx, 10)),
             Container(
@@ -319,7 +318,6 @@ extension _AttStatusBatchProcess on _AttendanceStatusDialogState {
     setState(() => _isLoading = true);
     try {
       final entries = <Map<String, dynamic>>[];
-      final lateApps = <ApplicationModel>[];
 
       for (var appId in _selectedIds) {
         final idx = _confirmedWorkers.indexWhere((a) => a.id == appId);
@@ -344,14 +342,6 @@ extension _AttStatusBatchProcess on _AttendanceStatusDialogState {
         };
         if (existing != null) entry['attendanceId'] = existing.id;
         entries.add(entry);
-
-        final expectedStartTime = WorkDetailHelper.effectiveStart(app, _workDetailTimeMap);
-        if (AttendanceStatusHelper.isLate(
-          effectiveTime, expectedStartTime,
-          isNextDay: AttendanceStatusHelper.isNextDayCheckIn(effectiveTime, expectedStartTime),
-        )) {
-          lateApps.add(app);
-        }
       }
 
       if (entries.isEmpty) {
@@ -365,24 +355,7 @@ extension _AttStatusBatchProcess on _AttendanceStatusDialogState {
       // 처리하지 못한 건을 성공 옆에 묻지 않는다.
       final failed = result['failed'] as int? ?? 0;
 
-      // 지각 신뢰도 연동 — CF 성공 후, 단건 실패는 무시
-      await Future.wait(lateApps.map((app) async {
-        final attendanceId = _attendanceMap[app.id]?.id;
-        if (attendanceId == null) {
-          debugPrint('⚠️ callableReportLate 건너뜀: attendanceId 없음 (appId=${app.id})');
-          return;
-        }
-        try {
-          await ApiTransport.instance.callRaw(ApiFns.callableReportLate, {
-            'userId': app.uid,
-            'businessId': app.businessId,
-            'mode': 'late',
-            'attendanceId': attendanceId,
-          });
-        } catch (cfErr) {
-          debugPrint('⚠️ callableReportLate 실패 (무시): $cfErr');
-        }
-      }));
+      // [B4 판정 (b) · 12-07] 지각 횟수는 서버가 저장된 근태로 맞춘다(근태 쓰기 트리거) — 앱 후속 호출 0.
 
       if (!mounted) return;
       // 처리하지 못한 건이 있으면 그 사실을 함께 말한다.
@@ -523,7 +496,6 @@ extension _AttStatusBatchProcess on _AttendanceStatusDialogState {
     setState(() => _isLoading = true);
     try {
       final entries = <Map<String, dynamic>>[];
-      final lateApps = <ApplicationModel>[];
 
       for (final appId in _selectedIds) {
         final idx = _confirmedWorkers.indexWhere((a) => a.id == appId);
@@ -550,14 +522,6 @@ extension _AttStatusBatchProcess on _AttendanceStatusDialogState {
         };
         if (existing != null) entry['attendanceId'] = existing.id;
         entries.add(entry);
-
-        final expectedStartTime = WorkDetailHelper.effectiveStart(app, _workDetailTimeMap);
-        if (AttendanceStatusHelper.isLate(
-          effectiveTime, expectedStartTime,
-          isNextDay: AttendanceStatusHelper.isNextDayCheckIn(effectiveTime, expectedStartTime),
-        )) {
-          lateApps.add(app);
-        }
       }
 
       if (entries.isNotEmpty) {
@@ -567,23 +531,7 @@ extension _AttStatusBatchProcess on _AttendanceStatusDialogState {
         // 처리하지 못한 건을 성공 옆에 묻지 않는다.
         final failed = result['failed'] as int? ?? 0;
 
-        await Future.wait(lateApps.map((app) async {
-          final attendanceId = _attendanceMap[app.id]?.id;
-          if (attendanceId == null) {
-            debugPrint('⚠️ callableReportLate 건너뜀: attendanceId 없음 (appId=${app.id})');
-            return;
-          }
-          try {
-            await ApiTransport.instance.callRaw(ApiFns.callableReportLate, {
-              'userId': app.uid,
-              'businessId': app.businessId,
-              'mode': 'late',
-              'attendanceId': attendanceId,
-            });
-          } catch (cfErr) {
-            debugPrint('⚠️ callableReportLate 실패 (무시): $cfErr');
-          }
-        }));
+        // [B4 판정 (b) · 12-07] 지각 횟수는 서버가 저장된 근태로 맞춘다(근태 쓰기 트리거) — 앱 후속 호출 0.
 
         if (!mounted) return;
         if (processed > 0) {
@@ -636,7 +584,7 @@ extension _AttStatusBatchProcess on _AttendanceStatusDialogState {
         final attendance = _attendanceMap[app.id];
         if (attendance == null) continue;
 
-        final workerName = _userMap[app.uid]?.name ?? '근무자';
+        final workerName = PersonName.worker(_userMap[app.uid]?.name);
         if (attendance.wageStatus == AttendanceModel.wageConfirmed || // presentation-ok: 수정 불가 업무 규칙(확정·이체 건 차단) — 표시 갈래 아님
             attendance.wageStatus == AttendanceModel.wageTransferred) {
           failMessages.add('$workerName: 급여 확정/이체 완료 건은 수정 불가');

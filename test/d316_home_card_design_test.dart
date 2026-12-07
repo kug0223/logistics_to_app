@@ -534,7 +534,7 @@ void main() {
     await _pumpHome(t, reads: _reads(dayRows: {
       'biz1': [_row('a', '06:00', '09:00', req: 1, conf: 1), _row('u', '??', '??'), _row('c', '14:00', '18:00')],
     }, clock: () => _clockAt(10, 0)));
-    expect(findVisibleText('확인된 다음 시작 14:00 시작 · 업무 1건 · 배정 0건'), findsOneWidget);
+    expect(findVisibleText('확인된 다음 14:00 시작 · 업무 1건 · 배정 0건'), findsOneWidget);
     expect(findVisibleText('시간 확인 필요 1건'), findsOneWidget);
     final ic = _iconsIn(t, find.byKey(const ValueKey('admin-home-today-time-unknown'))).first;
     expect(ic.icon, Icons.info);

@@ -88,7 +88,8 @@ void main() {
       // [E2-NARROW] 점+숫자 묶음이 줄을 바꿀 수 있게 group(...) 으로 감쌌다 — 어휘는 그대로.
       expect(detail, contains("group(confirmedColor, '충원 \$_confirmedCount')"));
       expect(detail, contains("group(pendingColor, '대기 \$_pendingCount')"));
-      expect(detail, contains("group(missingColor, '미충원 \$missing')"));
+      // [B8 · 2026-12-07] 미충원은 공용 부족 식 — 모르면 '확인 불가'(정원을 미충원으로 말하지 않는다).
+      expect(detail, contains("group(missingColor, missing == null ? '미충원 확인 불가' : '미충원 \$missing')"));
       expect(detail, isNot(contains("'확정 \$_confirmedCount'")));
     });
 
@@ -114,7 +115,7 @@ void main() {
       final line = _slice(card, 'Widget _buildStaffingLine(', 'Widget _build');
       expect(line, isNot(contains('확정')));
       // 업무 행도 마찬가지.
-      final row = _slice(detail, "group(confirmedColor, '충원", "group(missingColor, '미충원");
+      final row = _slice(detail, "group(confirmedColor, '충원", "group(missingColor, missing == null ? '미충원");
       expect(row, isNot(contains('확정')));
     });
   });

@@ -75,7 +75,7 @@ extension _MyApplicationsStates on _MyApplicationsScreenState {
       child: Column(
         children: [
           KeepWordsText(
-            '여기까지 확인했어요 · 더 찾아볼 수 있어요',
+            '여기까지 불러왔어요 · 더 있을 수 있어요',
             textAlign: TextAlign.center,
             style: AppTextStyles.roleBody(color: AppColors.textSecondary),
           ),
@@ -103,7 +103,7 @@ extension _MyApplicationsStates on _MyApplicationsScreenState {
           const Icon(Icons.sync_problem, size: 16, color: AppColors.warningDark),
           SizedBox(width: ResponsiveHelper.spacing(context, 8)),
           Expanded(
-            child: KeepWordsText('최신 정보를 불러오지 못했어요. 아래는 이전에 받은 내용입니다.',
+            child: KeepWordsText(WorkerCopyText.staleShown,
                 // [DU610b] 이전 자료 안내 = 판단 본문 16 · warningDark 그대로(판정149 :47 ⑦ · stale 의미색 유지).
                 style: AppTextStyles.roleBody(color: AppColors.warningDark)),
           ),
@@ -196,9 +196,9 @@ extension _MyApplicationsStates on _MyApplicationsScreenState {
     final String title = switch (group) {
       _UiGroup.inProgress => '진행 중인 지원이 없어요',
       _UiGroup.confirmed  => '확정된 일자리가 없어요',
-      _UiGroup.ended      => '종료된 지원 내역이 없어요',
+      _UiGroup.ended      => '종료된 지원이 없어요',
       _UiGroup.invited    => '받은 초대가 없어요',
-      _UiGroup.all        => '일치하는 지원 내역이 없어요',
+      _UiGroup.all        => '맞는 지원이 없어요',
     };
     final IconData icon = group == _UiGroup.invited
         ? Icons.mail_outline

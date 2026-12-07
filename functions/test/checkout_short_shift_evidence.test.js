@@ -490,14 +490,14 @@ t('SS10-1 0분이면 "퇴근 완료" 로만 말하지 않는다', () => {
   const i = scr.indexOf('Future<void> _checkOut(');
   const j = scr.indexOf('\n  Future<void> _respondToReconfirm', i);
   const b = scr.slice(i, j < 0 ? i + 4000 : j);
-  assert.ok(b.includes("att?.isZeroWork == true"),
+  assert.ok(b.includes("isZeroWork == true"),
     '0분 여부로 분기하지 않는다');
   assert.ok(b.includes('퇴근 시각은 기록됐어요'),
     '실제 퇴근이 기록됐다는 사실을 말하지 않는다');
-  assert.ok(b.includes('관리자 확인이 필요합니다'),
+  assert.ok(b.includes('관리자 확인이 필요해요'),
     '관리자 확인 필요를 말하지 않는다');
   // 0분 분기에서는 성공 토스트가 뜨지 않는다
-  const zi = b.indexOf("att?.isZeroWork == true");
+  const zi = b.indexOf("isZeroWork == true");
   const ei = b.indexOf('} else {', zi);
   assert.ok(zi > 0 && ei > zi);
   assert.ok(!b.slice(zi, ei).includes('퇴근이 완료되었습니다'),

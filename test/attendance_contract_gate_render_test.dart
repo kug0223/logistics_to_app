@@ -222,7 +222,7 @@ void main() {
     await _pump(t, r);
     expect(_open(t), isFalse, reason: '모름은 동의가 아니다');
     expect(find.text('계약서 상태를 확인하지 못했어요'), findsOneWidget);
-    expect(findVisibleText('근무 정보를 불러오지 못했습니다'), findsNothing,
+    expect(findVisibleText('근무 정보를 불러오지 못했어요'), findsNothing,
         reason: '계약 읽기 실패가 근무 목록 실패로 번지지 않는다');
     expect(r.contractCalls, 1);
     await t.tap(findVisibleText('다시 시도'));

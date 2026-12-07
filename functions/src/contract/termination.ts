@@ -3,6 +3,7 @@ import {HttpsError} from "firebase-functions/v2/https";
 import {Timestamp} from "firebase-admin/firestore";
 import * as admin from "firebase-admin";
 import {resignDerived} from "../resign_agg";
+import {SRV_TERMINATION_DERIVED_RESET, terminationAutoApproveAtSeconds} from "../termination_agg";
 import {
   getSubAdminsWithPermission,
   authorizeBusiness,
@@ -214,10 +215,16 @@ export const callableRequestTermination = onCall(
         d.setDate(d.getDate() + 30);
         terminationDate = admin.firestore.Timestamp.fromDate(d);
       }
+      // [B6 · 개념 지도 판정 §2] 이 attempt 의 서버 접수시각 r 을 한 번 취해 요청시각과 자동 승인 경계에 같이 쓴다
+      //   (퇴사 BL284-01 과 같은 방식 · 재시도면 r 도 다시 취한다 — 저장되는 값은 마지막 성공 attempt 의 r 하나).
+      //   terminationAutoApproveAt = ceilKSTMidnight(r + 72h) · 정각이면 그대로. 종료효력일과는 별개다.
+      //   (예전 serverTimestamp() 커밋시각과 완전히 같다고 주장하지 않는다 · 커밋 감사시각은 결정로그 at 이 보존)
+      const trRequestedAt = Timestamp.now();
       // [EXIT-DECISION-LOG] 요청마다 주기 +1 · 결정 이력(REQUEST). [3eaa · SERVER-MERGE-1 §3차] DEV 10-23 퇴사·해지 묶음(lib 09183bec) 변경을 옮겼다.
       const trUpd = {
         terminationStatus: "PENDING",
-        terminationRequestedAt: admin.firestore.FieldValue.serverTimestamp(),
+        terminationRequestedAt: trRequestedAt,
+        terminationAutoApproveAt: Timestamp.fromMillis(terminationAutoApproveAtSeconds(trRequestedAt) * 1000),
         terminationReason: reason,
         terminationRequestedByUid: callerUid,
         terminationEffectiveDate: terminationDate,
@@ -297,6 +304,7 @@ export const callableCancelTermination = onCall(
         terminationReason: null,
         terminationRequestedByUid: null,
         terminationEffectiveDate: null,
+        ...SRV_TERMINATION_DERIVED_RESET, // [B6] 요청이 없어지면 자동 승인 경계도 없다
       };
       // [L57 r6] 계약 terminationStatus PENDING → null 도 같은 거래에서(읽기는 쓰기 전).
       const tcContractRefs = await srvTerminationContractRefsInTx(tx, applicationId, bId, "restore");
@@ -442,6 +450,7 @@ export const callableApproveTermination = onCall(
         terminationRespondedAt: admin.firestore.FieldValue.serverTimestamp(),
         terminationApprovedBy: callerUid,
         actualResignDate: terminationEffectiveDate,
+        ...SRV_TERMINATION_DERIVED_RESET, // [B6] 결정됐으면 자동 승인 경계는 현재 요청에 묶이지 않는다
       };
       tx.update(appRef, taUpd);
       srvExitDecisionLogInTx(tx, applicationId, d, "TERMINATION", "APPROVE", {type: isWorker ? "WORKER" : "ADMIN", uid: callerUid}, taUpd);
@@ -732,6 +741,7 @@ export const callableRejectTermination = onCall(
         terminationStatus: "REJECTED",
         terminationRespondedAt: admin.firestore.FieldValue.serverTimestamp(),
         terminationRejectReason: rejectReason ?? null,
+        ...SRV_TERMINATION_DERIVED_RESET, // [B6]
       };
       // [L57 r6 · TERM-REJECT-CONTRACT-FIX] 계약 terminationStatus PENDING → null 을 거절과 같은 거래에서(읽기는 쓰기 전).
       const tjContractRefs = await srvTerminationContractRefsInTx(tx, applicationId, businessId, "restore");

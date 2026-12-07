@@ -545,7 +545,7 @@ void main() {
       expect(plan, contains("_ => '확인 필요',"));
 
       final dash = _flat(_codeOf(_src(_dashPath)));
-      expect(dash, contains('이체에서 제외되었습니다. 목록에서 상태를 확인해주세요.'),
+      expect(dash, contains('건 이체 제외 · 목록에서 상태 확인'),
           reason: '구버전 응답이라 사유를 몰라도 제외 사실은 말해야 한다');
     });
   });

@@ -163,7 +163,8 @@ void main() {
       // 소유자는 member 문서와 무관하게 통과한다 — 기존 첫 절을 유지했다.
       // [R2-T2] 소유자 판정 = 공용 장치 PermissionFacts.roleOf(소유자 = AdminRole.owner · isBusinessAdmin 과 같은 역할).
       expect(settings.contains("isOwner ||"), isTrue);
-      expect(settings.contains('final isOwner = role == AdminRole.owner;'), isTrue);
+      // [SAME 12-07] roleOf(user) == owner → 같은 사용자 값으로 만든 AdminPermissions.isOwner(같은 답).
+      expect(settings.contains('final isOwner = perms.isOwner;'), isTrue);
     });
   });
 

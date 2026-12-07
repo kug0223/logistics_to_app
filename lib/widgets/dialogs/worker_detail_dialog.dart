@@ -44,6 +44,7 @@ import '../../services/worker_payroll_account_service.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import '../../utils/server_reject_codes.dart';
 import '../../time/time.dart';
+import '../../presentation/admin_copy_text.dart';
 
 part 'worker_detail_dialog_info.dart';
 part 'worker_detail_dialog_sections.dart';
@@ -195,7 +196,7 @@ class _WorkerDetailDialogState extends State<WorkerDetailDialog> {
   PermissionCheck _reviewPermission({bool listen = false}) =>
       _targetPerm(Perm.manageWorkers, listen: listen, businessId: widget.businessId ?? '');
 
-  static const String _noReviewPermissionText = '리뷰는 인력 관리 권한이 있어야 작성·확인할 수 있어요';
+  static const String _noReviewPermissionText = '리뷰: 근무자 관리 권한 필요';
   bool? _hasAttendance;  // 출퇴근 기록 여부 (null=로딩중·확인 실패, true=있음, false=없음)
   /// [R6 J15] 출근 기록 확인 실패 — 확정취소를 보류하고 그 자리에서 다시 확인한다(실패를 '기록 없음'으로 접지 않는다).
   bool _attendanceCheckFailed = false;
@@ -824,7 +825,7 @@ class _TaxIdentityReviewSheet extends StatelessWidget {
                 style: ResponsiveHelper.subtitleStyle(context)
                     .copyWith(fontWeight: FontWeight.bold)),
             SizedBox(height: ResponsiveHelper.spacing(context, 4)),
-            Text('아래 등록 정보가 신분증과 같은지 확인해주세요.',
+            Text('등록 정보가 신분증과 같은지 확인해 주세요.',
                 style: ResponsiveHelper.smallStyle(context,
                     color: AppColors.grey500)),
             SizedBox(height: ResponsiveHelper.spacing(context, 12)),

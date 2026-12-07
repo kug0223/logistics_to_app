@@ -386,19 +386,19 @@ class _FilterDialogState extends State<FilterDialog> {
   }
 
   DateTimeRange _thisWeekRange(DateTime today) {
-    final monday = today.subtract(Duration(days: today.weekday - 1));
+    final monday = Kst.weekStart(today); // [SAME 12-07] today = KST 근무일 키 → 같은 월요일 키
     return DateTimeRange(start: monday, end: monday.add(const Duration(days: 6)));
   }
 
   DateTimeRange _nextWeekRange(DateTime today) {
-    final nextMonday = today.add(Duration(days: 8 - today.weekday));
+    final nextMonday = Kst.addDays(Kst.weekStart(today), 7);
     return DateTimeRange(start: nextMonday, end: nextMonday.add(const Duration(days: 6)));
   }
 
   DateTimeRange _thisMonthRange(DateTime today) {
     // [R6-B J27] KST 오늘 키의 달 1일 ~ 말일 키(성분).
-    final first = DateTime.utc(today.year, today.month, 1);
-    final last = DateTime.utc(today.year, today.month + 1, 0);
+    final first = Kst.monthStartDay(today);
+    final last = Kst.addDays(first, Kst.lastDayOfMonth(today.year, today.month) - 1);
     return DateTimeRange(start: first, end: last);
   }
 

@@ -763,11 +763,10 @@ class _TODateSelectorState extends State<TODateSelector> {
 
   /// 날짜 그리드
   Widget _buildDateGrid(BuildContext context, DateTime today) {
-    final firstDayOfMonth = DateTime.utc(_focusedDay.year, _focusedDay.month, 1);
-    final lastDayOfMonth = DateTime.utc(_focusedDay.year, _focusedDay.month + 1, 0);
+    final firstDayOfMonth = Kst.monthStartDay(_focusedDay); // _focusedDay = 근무일 키(Kst.today · DateTime.utc)
     final firstWeekday = firstDayOfMonth.weekday % 7;
 
-    final daysInMonth = lastDayOfMonth.day;
+    final daysInMonth = Kst.lastDayOfMonth(_focusedDay.year, _focusedDay.month);
     final totalCells = ((firstWeekday + daysInMonth) / 7).ceil() * 7;
 
     List<Widget> rows = [];
@@ -1460,7 +1459,7 @@ class _TODateSelectorState extends State<TODateSelector> {
 
   /// 주간 날짜 가져오기 (월~일)
   List<DateTime> _getWeekDates(DateTime today, {required bool isNextWeek}) {
-    final monday = today.subtract(Duration(days: today.weekday - 1));
+    final monday = Kst.weekStart(today); // today = Kst.today() 근무일 키
     final targetMonday = isNextWeek ? monday.add(const Duration(days: 7)) : monday;
     return List.generate(7, (i) => targetMonday.add(Duration(days: i)));
   }

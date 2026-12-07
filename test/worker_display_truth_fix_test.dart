@@ -19,7 +19,7 @@ import 'package:ALfit/models/core/application_model.dart';
 import 'package:ALfit/models/core/attendance_model.dart';
 import 'package:ALfit/models/core/user_model.dart';
 import 'package:ALfit/providers/user_provider.dart';
-import 'package:ALfit/utils/calendar_helper.dart';
+import 'package:ALfit/utils/worker_earnings.dart';
 import 'package:ALfit/widgets/calendar/schedule_card.dart';
 
 DateTime _kst(int y, int mo, int d, [int h = 0, int mi = 0]) =>
@@ -170,26 +170,28 @@ void main() {
           checkOut: _kst(2026, 10, 20, 14, 0)),
     ];
 
-    test('WI-1 [DEV 재현 Zdn7] now 를 주면 종료된 미출근은 제외', () {
-      expect(CalendarHelper.isScheduledIncome(zdn7, atts, now: now), isFalse);
+    // [P3 핀 갱신] 옛 CalendarHelper.isScheduledIncome · getTotalIncome 은 지웠다 — 같은 사실을 공용 회차 계산
+    //   (WorkerEarnings: 회차별 · 그 날 종료 판정)으로 고정한다. 옛 WI-4(now 없는 하위 호환)는 now 가 필수가 되어 없앴다.
+    MonthlyEarnings oct(List<ApplicationModel> apps) =>
+        WorkerEarnings.compute(year: 2026, month: 10, now: now, applications: apps, attendances: atts);
+    EarningsOccurrence occ(MonthlyEarnings e, String id) => e.occurrences.firstWhere((o) => o.app?.id == id);
+
+    test('WI-1 [DEV 재현 Zdn7] 종료된 미출근은 예정이 아니다(출근 기록 없음)', () {
+      final o = occ(oct([zdn7]), 'zdn7');
+      expect(o.bucket, isNull);
+      expect(o.note, EarningsNote.noCheckIn);
     });
 
     test('WI-2 아직 오지 않은 근무는 그대로 예정', () {
-      expect(CalendarHelper.isScheduledIncome(later, atts, now: now), isTrue);
+      expect(occ(oct([later]), 'later').bucket, EarningsBucket.scheduled);
     });
 
-    test('WI-3 출근한 근무는 예정이 아니다(기존 규칙 유지)', () {
-      expect(CalendarHelper.isScheduledIncome(rube, atts, now: now), isFalse);
+    test('WI-3 출근한 근무는 예정이 아니다(정산 중)', () {
+      expect(occ(oct([rube]), 'rube').bucket, EarningsBucket.settling);
     });
 
-    test('WI-4 now 를 주지 않는 호출부는 예전과 같다(하위 호환)', () {
-      expect(CalendarHelper.isScheduledIncome(zdn7, atts), isTrue);
-    });
-
-    test('WI-5 월 합계 — 남는 것은 아직 오지 않은 근무뿐', () {
-      final total = CalendarHelper.getTotalIncome([zdn7, rube, later], d20,
-          attendances: atts, now: now);
-      expect(total, 12000);
+    test('WI-5 월 예정 합계 — 남는 것은 아직 오지 않은 근무뿐', () {
+      expect(oct([zdn7, rube, later]).of(EarningsBucket.scheduled).known, 12000);
     });
   });
 
@@ -244,19 +246,23 @@ void main() {
     });
 
     test('SP-3 수입 상세 — 일했고 급여 확정 전인 행은 정산 중', () {
+      // [P3 핀 갱신] 이름은 공용 표기 한 벌(EarningsText.name) — 화면은 그 이름을 쓴다.
       final s = src('lib/screens/user/income_detail_screen.dart');
-      expect(s.contains("'정산 중'"), isTrue);
+      expect(s.contains('EarningsText.name(EarningsBucket.settling)'), isTrue);
+      expect(src('lib/utils/worker_earnings.dart').contains("EarningsBucket.settling => '정산 중'"), isTrue);
       expect(s.contains("statusLabel = app == null ? '근무 완료 · 금액 확인 필요' : '근무 완료'"),
           isFalse);
     });
 
     test('SP-4 수입 상세 — 출근 기록 없이 끝난 근무 행은 근무 예정 금액을 말하지 않는다', () {
+      // [P3 핀 갱신] 종료 판정은 공용 계산이 회차(그 날)마다 한다 — 화면은 합계 밖 회차에 '출근 기록 없음' · 0원.
       final s = src('lib/screens/user/income_detail_screen.dart');
-      final i = s.indexOf("statusLabel = '출근 기록 없음'");
+      expect(s.contains("statusLabel = '출근 기록 없음'"), isTrue);
+      final shared = src('lib/utils/worker_earnings.dart');
+      final i = shared.indexOf('app.hasShiftEndedOn(day, now)');
+      final j = shared.indexOf('return make(EarningsBucket.scheduled');
       expect(i, greaterThan(-1));
-      final j = s.indexOf("statusLabel = '근무 예정'");
       expect(i < j, isTrue, reason: '종료 판정이 근무 예정 분기보다 먼저다');
-      expect(s.substring(i - 400, i).contains('app.hasShiftEndedAt('), isTrue);
     });
   });
 }

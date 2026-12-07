@@ -97,9 +97,9 @@ void main() {
     await Firebase.initializeApp();
   });
 
-  const titles = ['신분증 등록', '신분증 인증', '계좌 정보 등록', '통장사본 등록'];
-  const readyDesc = ['신분증이 등록되어 있습니다', '신분증 인증이 완료되었습니다', '계좌 정보가 등록되어 있습니다', '통장사본이 등록되어 있습니다'];
-  const notReadyDesc = ['신분증 등록이 필요합니다.', '단기 공고 지원 시 신분증 인증이 필요합니다.', '계좌 정보 등록이 필요합니다.', '통장사본 등록이 필요합니다.'];
+  const titles = ['신분증 등록', '신분증 인증', '계좌 등록', '통장사본 등록'];
+  const readyDesc = ['신분증 등록 완료', '신분증 인증이 완료됐어요', '계좌 등록 완료', '통장사본 등록 완료'];
+  const notReadyDesc = ['신분증 등록이 필요해요', '단기 공고 지원 시 신분증 인증이 필요해요.', '계좌 등록이 필요해요', '통장사본 등록이 필요해요'];
 
   testWidgets('D251 $phase', (t) async {
     await t.runAsync(vqLoadFonts);

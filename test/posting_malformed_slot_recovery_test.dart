@@ -329,12 +329,12 @@ void main() {
               ": '선택한 \${deleteSlotIds.length}개 날짜를 삭제하시겠습니까?',"),
           true);
       expect(
-          cardDelete.contains("'날짜 정보를 확인할 수 없는 항목이 포함되어 있습니다.\\n'"),
+          cardDelete.contains("'날짜를 확인할 수 없는 항목이 있어요.\\n'"),
           true);
     });
 
     test('04-b 03L.1 조건부 문구 유지 (§14)', () {
-      expect(cardDelete.contains("'삭제 후 남은 날짜가 없으면 미공개 공고도 함께 삭제됩니다.',"),
+      expect(cardDelete.contains("'남은 날짜가 없으면 미공개 공고도 함께 삭제돼요.',"),
           true);
       expect(cardDelete.contains('deletesAll'), false);
     });

@@ -285,21 +285,21 @@ void main() {
       await _pump(t, _reads(_serverLike(failOnce: {9}), calls: calls));
       // 집계 문서가 없는 달은 원장을 못 읽으면 빈 카드로 '확인 못함'(데이터 없음이 아니다).
       expect(find.text('확인 못함'), findsOneWidget);
-      expect(find.bySemanticsLabel('9월 미이체를 확인하지 못했어요.'), findsOneWidget);
+      expect(find.bySemanticsLabel('9월 미이체 확인 실패'), findsOneWidget);
       final before = Map.of(calls);
       await t.tap(find.bySemanticsLabel('다시 확인'));
       for (var i = 0; i < 10; i++) { await t.pump(const Duration(milliseconds: 100)); }
       final diff = {for (final k in calls.keys) if (calls[k] != before[k]) k: calls[k]! - (before[k] ?? 0)};
       expect(diff, {'ledger:${_ymOf(9)}~${_ymOf(9)}': 1}, reason: '성공한 다른 달을 다시 읽지 않는다');
       expect(find.text('확인 못함'), findsNothing);
-      expect(find.bySemanticsLabel('9월 미이체를 확인하지 못했어요.'), findsNothing);
+      expect(find.bySemanticsLabel('9월 미이체 확인 실패'), findsNothing);
     });
 
     testWidgets('AW-3 10월 한 달이 상한(서버 집계 없음) — 10월만 확인 못함, 배너가 건수가 많다고 말한다', (t) async {
       if (_monthsSoFar < 10) return;
       await _pump(t, _reads(_serverLike(limitMonths: {10})));
       expect(find.text('확인 못함'), findsOneWidget);
-      expect(find.bySemanticsLabel('10월 미이체를 확인하지 못했어요. 건수가 많은 달이 있어요.'), findsOneWidget);
+      expect(find.bySemanticsLabel('10월 미이체 확인 실패 · 건수가 많은 달이 있어요'), findsOneWidget);
       expect(find.text('미이체 ${_expect(1000).nt}'), findsNWidgets(_monthsSoFar - 1));
     });
 
@@ -345,7 +345,7 @@ void main() {
       for (var i = 0; i < 20; i++) { await t.pump(const Duration(milliseconds: 100)); }
       // 카드가 눌리는 영역이라 화면 읽기 노드는 카드 하나로 합쳐진다 — Text 의 의미 라벨로 찾는다.
       expect(find.byWidgetPredicate((w) => w is Text && w.semanticsLabel == '미이체 ${_expect(1000).nt} · 이전 조회'), findsOneWidget);
-      expect(find.bySemanticsLabel('1월 미이체를 확인하지 못했어요.'), findsOneWidget);
+      expect(find.bySemanticsLabel('1월 미이체 확인 실패'), findsOneWidget);
     });
 
     for (final (w, s) in [(320.0, 1.3), (392.0, 2.0)]) {

@@ -401,6 +401,10 @@ extension ApplicationStatusFirestore on FirestoreService {
       // 2. 캐시 무효화 (Fix-A: capacity decrement는 서버 TX에서 atomic 처리 완료 — 별도 CF 호출 불필요)
       // serverShouldPenalty=$serverShouldPenalty 참고용 — no-show penalty도 서버 인라인 처리됨
       if (toId != null) clearCache(toId: toId);
+      // [12-07 P57-1] 확정 취소도 지원·대기 취소 writer 와 같은 장치로 그 근무자의 지원 캐시·mutation 세대를 넘긴다 —
+      //   clearCache(toId:) 는 no-op 이라 홈·일자리 재노출이 취소를 보지 못했다(세대 그대로). 관리자 취소면 관리자 기기의
+      //   그 근무자 캐시만 비운다(근무자 기기는 다음 읽기·FCM 경로 그대로).
+      invalidateMyApplicationsCache(uid);
 
       // [12-05 상태값 전수 · 슬롯 status 주인] 여기서 슬롯 open/full 을 다시 쓰던 낙관적 재계산을 지웠다.
       //   슬롯 status 의 주인은 카운터를 센 트랜잭션(syncTOStats → srvSyncSlotCountersTx) 하나다.
@@ -516,43 +520,8 @@ extension ApplicationStatusFirestore on FirestoreService {
   }
 
 
-  // ───────────────────────────────────────────────────────
-  // 일괄 처리
-  // ───────────────────────────────────────────────────────
-
-  /// 지원서 일괄 확정
-  ///
-  /// [설계 원칙] 반드시 순차 처리(for-loop)를 사용한다.
-  /// 이전 코드는 Future.wait으로 병렬 확정을 시도했으나, 같은 지원자의 여러 지원서를
-  /// 동시에 확정하면 _confirmWithConflictCheck 내부의 CONTRACT_PENDING 선점 트랜잭션이
-  /// 서로 충돌(이슈 #186)을 필연적으로 일으킨다. 순차 처리 시 앞 확정이 완료된 후
-  /// 충돌 탐지가 정상 작동해 자동 취소까지 올바르게 처리된다.
-  Future<BatchResult> batchConfirmApplications({
-    required List<String> applicationIds,
-    required String adminUID,
-  }) async {
-    if (applicationIds.isEmpty) return BatchResult(success: 0, failed: 0);
-    int success = 0;
-    int failed = 0;
-    // failedIds로 부분 실패 시 재처리 대상 applicationId 특정 가능
-    final List<String> failedIds = [];
-    for (final id in applicationIds) {
-      try {
-        await updateApplicationStatus(
-          applicationId: id,
-          status: 'CONFIRMED',
-          confirmedBy: adminUID,
-        );
-        success++;
-      } catch (e) {
-        debugPrint('❌ 지원서 일괄 확정 실패 ($id): $e');
-        failed++;
-        failedIds.add(id); // 실패한 applicationId 기록
-      }
-    }
-    return BatchResult(success: success, failed: failed, failedIds: failedIds);
-  }
-
+  // [12-07 B4] 호출 0 이던 batchConfirmApplications(지원서 일괄 확정 · 실패 사유 없이 failedIds 만) 삭제.
+  //   일괄 확정은 화면(work_applicants_dialog _batchApprove · callable 경로)이 한다.
 
   // ───────────────────────────────────────────────────────
   // 내부 헬퍼

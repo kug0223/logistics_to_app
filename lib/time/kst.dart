@@ -153,12 +153,13 @@ abstract final class Kst {
     return int.parse(p[0]) * 60 + int.parse(p[1]);
   }
 
-  /// 시작~종료 길이(분). 종료가 시작과 같거나 이르면 다음 날 종료(+1440 · 밤샘). 한쪽이라도 못 읽으면 null.
-  /// 읽기 규칙은 [parseMinutesLoose].
+  /// 예정 회차 시작~종료 길이(분). 종료가 시작보다 이르면 다음 날 종료(+1440 · 밤샘).
+  /// 한쪽이라도 못 읽거나 시작 == 종료(유효하지 않은 회차 · [B5 · 12-07 invalid])면 null. 읽기 규칙은 [parseMinutesLoose].
   static int? spanMinutes(String? start, String? end) {
     final s = parseMinutesLoose(start), e = parseMinutesLoose(end);
     if (s == null || e == null) return null;
-    return (e <= s ? e + 1440 : e) - s;
+    final em = scheduledEndMinutes(s, e);
+    return em == null ? null : em - s;
   }
 
   /// 'HH:MM:SS' → 'HH:MM'(앞 두 칸). ':' 가 없으면 그대로 · null 이면 null.
@@ -176,13 +177,64 @@ abstract final class Kst {
   /// 근무일 + 00:00 부터 분(1440 이상이면 다음 날로) → 시각.
   static DateTime atMinutes(DateTime instantOrDay, int minutes) => startOf(instantOrDay).add(Duration(minutes: minutes));
 
-  /// 근무 회차 [시작, 종료) 시각. 종료가 시작과 같거나 이르면 다음 날 종료(야간) · 종료 `24:00` 허용.
-  /// 시각을 모르면 null.
+  // ── [B5 · 12-07] 회차 종료 시각의 밤샘 규칙 — 앱의 한 곳 ──
+  //   종료가 시작보다 이르면 다음 날 종료(야간). 같은 시각(시작 == 종료)은 의미가 셋으로 나뉜다(판정 B3B5 audit_1 §2):
+  //     · **예정 회차**(약속 startTime~endTime) — 유효하지 않은 회차(invalid). 24시간·0분 근무로 해석하지 않는다.
+  //       [scheduledEndMinutes] · [scheduledSpanAt] · [shiftSpan] · [spanMinutes] 가 null 을 돌려주고,
+  //       소비처는 '근무 중·종료·퇴근 미확인·급여 0'을 시간만으로 만들지 않는다([isScheduledShiftInvalid] → '근무시간 확인 필요').
+  //       입력(업무 추가·편집)·서버 새 약속(공고·슬롯·지원·초대·승인·확정·초대 수락·연장)은 같은 판정으로 거절한다(SHIFT_TIME_INVALID).
+  //     · **일반 차이**(예정 퇴근→실제 퇴근 추가분 · 근태 반올림 계약 종료 · 일급 소정시간) — 같은 시각 = 0분([shiftEndMinutes]/[shiftEndAfter] false).
+  //     · **실제 펀치**(출근 instant 기준 퇴근 벽시계) — 같은 시각 = 다음 날([punchEndAfter] · 날짜가 붙은 사실 기록).
+  //   lib/time 밖의 손 사본과 `overnightWhenEqual: true` 는 test/arch/boundary_timer_guard_test.dart 가 막는다.
+
+  /// [B5 invalid] 예정 회차의 시작·종료를 읽은 뒤 같은 분인가(= 유효하지 않은 회차). 못 읽는 값은 false(형식 판정은 따로).
+  ///   읽기 규칙은 [parseMinutesLoose](저장값 'HH:MM:SS' 포함). '00:00'~'24:00' 은 0 ≠ 1440 이라 invalid 아님.
+  static bool isScheduledShiftInvalid(String? start, String? end) {
+    final s = parseMinutesLoose(start), e = parseMinutesLoose(end);
+    return s != null && e != null && s == e;
+  }
+
+  /// [B5 invalid] 예정 회차 시작·종료 분 → 종료 분(종료 < 시작이면 +1440). 같으면 null(유효하지 않은 회차).
+  static int? scheduledEndMinutes(int start, int end) =>
+      end == start ? null : shiftEndMinutes(start, end, overnightWhenEqual: false);
+
+  /// [B5 invalid] 같은 날로 만든 예정 시작·종료 시각 → [시작, 종료). 한쪽이라도 모르거나 같은 순간이면 null.
+  ///   종료가 이르면 +1일. 표현(local/UTC)은 [end] 그대로.
+  static ({DateTime start, DateTime end})? scheduledSpanAt(DateTime? start, DateTime? end) {
+    if (start == null || end == null || end.isAtSameMomentAs(start)) return null;
+    return (start: start, end: shiftEndAfter(start, end, overnightWhenEqual: false));
+  }
+
+  /// 분(00:00 기준) 시작·종료 → 종료 분(밤샘이면 +1440). **일반 차이·실제 값 전용** — 예정 회차는 [scheduledEndMinutes].
+  static int shiftEndMinutes(int start, int end, {required bool overnightWhenEqual}) =>
+      (end < start || (overnightWhenEqual && end == start)) ? end + 1440 : end;
+
+  /// 같은 날로 만든 시작·종료 시각 → 밤샘이면 종료 +1일. 표현(local/UTC)은 [end] 그대로.
+  ///   **일반 차이·실제 값 전용** — 예정 회차는 [scheduledSpanAt].
+  static DateTime shiftEndAfter(DateTime start, DateTime end, {required bool overnightWhenEqual}) =>
+      (end.isBefore(start) || (overnightWhenEqual && end.isAtSameMomentAs(start))) ? end.add(_day) : end;
+
+  /// [shiftEndAfter] 의 짝 — 한쪽이라도 모르면 null. 예정 회차는 [scheduledSpanAt].
+  static ({DateTime start, DateTime end})? shiftSpanAt(DateTime? start, DateTime? end,
+      {required bool overnightWhenEqual}) {
+    if (start == null || end == null) return null;
+    return (start: start, end: shiftEndAfter(start, end, overnightWhenEqual: overnightWhenEqual));
+  }
+
+  /// [B5 · 실제 펀치] 출근 시각 [checkIn] + 같은 근무일로 만든 퇴근 벽시계 [checkoutSameDay] → 실제 퇴근 시각.
+  ///   퇴근이 출근 **이후가 아니면** 다음 날(같은 벽시계 = 24시간 뒤 — 날짜가 붙은 사실 기록 규칙 · 예정 회차 규칙 아님).
+  static DateTime punchEndAfter(DateTime checkIn, DateTime checkoutSameDay) =>
+      checkoutSameDay.isAfter(checkIn) ? checkoutSameDay : checkoutSameDay.add(_day);
+
+  /// 근무 회차(예정) [시작, 종료) 시각. 종료가 시작보다 이르면 다음 날 종료(야간) · 종료 `24:00` 허용.
+  /// 시각을 모르거나 시작 == 종료(유효하지 않은 회차 · [isScheduledShiftInvalid])면 null.
   static ({DateTime start, DateTime end})? shiftSpan(DateTime instantOrDay, String? start, String? end) {
     final s = parseMinutes(start);
     final e = parseMinutes(end, allow24: true);
     if (s == null || e == null) return null;
-    return (start: atMinutes(instantOrDay, s), end: atMinutes(instantOrDay, e <= s ? e + 1440 : e));
+    final em = scheduledEndMinutes(s, e);
+    if (em == null) return null;
+    return (start: atMinutes(instantOrDay, s), end: atMinutes(instantOrDay, em));
   }
 
   // ───────────────────────────── 월 ─────────────────────────────

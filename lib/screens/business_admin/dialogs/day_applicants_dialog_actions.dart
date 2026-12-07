@@ -54,7 +54,7 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
       final sealReady = await BusinessPostingReadiness.employerSealReady(business.id);
       if (!mounted) return;
       if (sealReady == null) {
-        ToastHelper.showError('사업주 날인 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
+        ToastHelper.showError(AdminCopyText.sealCheckFailed);
         return;
       }
       if (!sealReady) {
@@ -63,8 +63,8 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
           context,
           title: '사업주 날인 미등록',
           message: up.isSubAdmin
-              ? '일괄 계약 발송에는 사업주 날인이 필요합니다.\n사업주에게 날인 등록을 요청해주세요.'
-              : '일괄 계약 발송에는 사업주 날인이 필요합니다.\n설정 > 사업주 날인에서 도장 또는 서명을 먼저 등록해주세요.',
+              ? AdminCopyText.sealRequiredStaff
+              : AdminCopyText.sealRequiredOwner,
           confirmText: up.isSubAdmin ? '확인' : '설정으로 이동',
           cancelText: '취소',
         );
@@ -128,85 +128,32 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
       if (confirmed != true || !mounted) return;
 
       // 6. 일괄 계약서 생성 + 날인(서버가 owner 날인을 찍는다)
-      final finalWorkDetail = workDetail;
-
-      // 'sent'  = 이번에 발송됨
-      // 'already' = 서버가 이미 발송된 근무라고 답함 — 다시 시도할 일이 아니다
-      // 'failed'  = 실제 실패
-      Future<String> processOne(ApplicationModel app) async {
-        final user = _userMap[app.uid];
-        if (user == null) return 'failed';
-        try {
-          final contract = await ContractService().findOrCreateContract(
-            application: app,
-            business: business,
-            worker: user,
-            workDetail: finalWorkDetail,
-            articles: articles!,
-            templateId: templateId,
-          );
-          await ContractService().saveEmployerSignature(contract: contract);
-          return 'sent';
-        } on FirebaseFunctionsException catch (e) {
-          if (e.code == ApiCode.alreadyExists) {
-            debugPrint('ℹ️ [${app.id}] 이미 발송된 근무 — 중복 발송 차단됨');
-            return 'already';
-          }
-          debugPrint('❌ [${app.id}] 계약서 발송 실패: $e');
-          return 'failed';
-        } catch (e) {
-          debugPrint('❌ [${app.id}] 계약서 발송 실패: $e');
-          return 'failed';
-        }
-      }
-
-      const batchSize = 5;
-      int successCount = 0;
-      int alreadyCount = 0;
-      final List<ApplicationModel> successApps = [];
-      for (var i = 0; i < toProcess.length; i += batchSize) {
-        final batch =
-            toProcess.sublist(i, min(i + batchSize, toProcess.length));
-        final results = await Future.wait(batch.map(processOne));
-        if (!mounted) return;
-        for (var j = 0; j < batch.length; j++) {
-          if (results[j] == 'sent') {
-            successCount++;
-            successApps.add(batch[j]);
-          } else if (results[j] == 'already') {
-            alreadyCount++;
-            // [BULK-DISPATCH] 목록이 낡아 다시 누른 경우다. 다만 그 계약이
-            //   지금 **어느 상태인지는 모른다** — 근로자가 이미 서명했을 수도
-            //   있다. `pending_worker` 로 적으면 완료된 계약을 서명대기로
-            //   보여 준다. 추측하지 않고 아래에서 서버를 다시 읽는다.
-          }
-        }
-      }
-
+      // [12-07 B4] 업무별 지원자 창과 같은 한 벌(ContractDispatch.runBatch) — 건별 실패는 '이름 · 사유'.
+      //   결과 단위는 '건'으로 맞췄다(예전 '…명 계약서 발송 완료'·'명에게' ↔ '실패한 …건' 섞임).
+      final outcome = await ContractDispatch.runBatch(
+        targets: [
+          for (final app in toProcess)
+            ContractDispatchTarget(application: app, worker: _userMap[app.uid], workDetail: workDetail),
+        ],
+        business: business,
+        articles: articles,
+        templateId: templateId,
+        isActive: () => mounted,
+      );
+      if (outcome == null || !mounted) return;
+      await ContractDispatch.showResult(context, outcome, toProcess.length);
       if (!mounted) return;
-      final failedCount = toProcess.length - successCount - alreadyCount;
-      if (failedCount > 0) {
-        ToastHelper.showWarning(
-            '$successCount/${toProcess.length}명 계약서 발송 완료. 실패한 $failedCount건은 다시 시도해주세요.');
-      } else if (alreadyCount > 0) {
-        ToastHelper.showSuccess(successCount > 0
-            ? '$successCount명에게 계약서가 발송되었습니다 ($alreadyCount건은 이미 발송된 근무)'
-            : '$alreadyCount건은 이미 계약서가 발송된 근무예요');
-      } else {
-        ToastHelper.showSuccess('${toProcess.length}명에게 계약서가 발송되었습니다');
-      }
-      if (successCount > 0) {
+      if (outcome.doneCount > 0) {
         _hasChanges = true;
         setState(() {
-          for (final app in successApps) {
-            _contractStatusMap = _contractStatusMap.withStatus(app.id, 'pending_worker');
+          for (final id in outcome.doneIds) {
+            _contractStatusMap = _contractStatusMap.withStatus(id, 'pending_worker');
           }
         });
       }
-      if (alreadyCount > 0) {
-        _hasChanges = true;
-        await _load();
-      }
+      // [BULK-DISPATCH] 이미 발송된 건·결과 모름은 그 계약이 지금 **어느 상태인지 모른다** — 근로자가 이미
+      //   서명했을 수도 있다. `pending_worker` 로 추측해 쓰지 않고 서버를 다시 읽는다.
+      if (outcome.mayHaveApplied) { _hasChanges = true; await _load(); }
     } catch (e) {
       if (mounted) ToastHelper.showError(actionErrorMessage(e, fallback: '처리 중 오류가 발생했습니다'));
       debugPrint('❌ 계약서 일괄 발송 실패: $e');
@@ -427,8 +374,8 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
       context,
       title: '빈자리 다시 모집',
       message:
-          '${user?.name ?? '해당 근무자'}님의 오늘 근무가 노쇼로 기록됐어요. 이 자리를 비우고 다시 모집해요.\n'
-          '확정 기록은 그대로 남고, 이 근무가 차지하던 1자리를 모집 정원으로 돌려요.',
+          '${PersonName.worker(user?.name)}님의 오늘 근무가 노쇼로 기록됐어요. 이 자리를 비우고 다시 모집해요.\n'
+          '${AdminCopyText.reopenSeat}',
       confirmText: '다시 모집',
       cancelText: '취소',
       // [DU584b] confirmColor 지정 없음 = 셸 기본 brand(채움 · 머리 아이콘) — 판정170 §5 · O001 같은 행동 확인창과 같다. 제목 · 본문 · 확인 글 · 뒤 실행 그대로.
@@ -540,7 +487,7 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
     final sealReady = await BusinessPostingReadiness.employerSealReady(business.id);
     if (!mounted) return;
     if (sealReady == null) {
-      ToastHelper.showError('사업주 날인 상태를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
+      ToastHelper.showError(AdminCopyText.sealCheckFailed);
       setState(() => _isProcessing = false);
       return;
     }
@@ -552,8 +499,8 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
         context,
         title: '사업주 날인 미등록',
         message: up.isSubAdmin
-            ? '계약 발송에는 사업주 날인이 필요합니다.\n사업주에게 날인 등록을 요청해주세요.'
-            : '계약 발송에는 사업주 날인이 필요합니다.\n설정 > 사업주 날인에서 도장 또는 서명을 먼저 등록해주세요.',
+            ? AdminCopyText.sealRequiredStaff
+            : AdminCopyText.sealRequiredOwner,
         confirmText: up.isSubAdmin ? '확인' : '설정으로 이동',
         cancelText: '취소',
       );
@@ -786,12 +733,12 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
     }
     setState(() => _isProcessing = true);
     try {
-      final name = _userMap[app.uid]?.name ?? '근무자';
+      final name = PersonName.worker(_userMap[app.uid]?.name);
       final ok = await DialogHelper.showConfirm(
         context,
         title: '확정',
         message:
-            '$name을(를) 계약 대기 상태로 변경하시겠습니까?\n이후 계약서를 직접 작성·서명해야 합니다.\n'
+            '$name님을 확정할까요?\n'
             '확정하면 바로 계약서 작성으로 이어지고, 근무자가 동의해야 출근할 수 있어요.',
         confirmText: '확정',
       );
@@ -812,7 +759,7 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
       if (_canForSelectedBiz(Perm.manageContract)) {
         ToastHelper.showSuccess('확정되었습니다. 계약서를 작성해 주세요.');  // [4J.0C] CONTRACT_PENDING 결과 — WorkApplicants parity
       } else {
-        ToastHelper.showInfo("확정되었습니다. 계약서 발송 대기예요 — 계약 권한이 있는 관리자가 홈 '계약 미발송'에서 보낼 수 있어요.");
+        ToastHelper.showInfo(AdminCopyText.contractHandoffAfterConfirm);
       }
       // [CONTRACT-BEFORE-CHECKIN] 확정 → 바로 계약서 발송(2026-10-25 사용자 지시).
       //   새 발송 경로를 만들지 않고 기존 '계약서 작성' 흐름(템플릿 → 사업주 날인 → 미리보기 → 서명)을
@@ -861,7 +808,7 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
             final acked = await ApplicationPolicyAcknowledgeSheet.show(
               context,
               application: app,
-              workerName: _userMap[app.uid]?.name ?? '근무자',
+              workerName: PersonName.worker(_userMap[app.uid]?.name),
               currentBusinessRules: _businesses
                   .where((b) => b.id == app.businessId)
                   .firstOrNull
@@ -924,7 +871,7 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
     final toId = app.toId;
     final slotId = app.slotId;
     if (toId == null || slotId == null) return;
-    final workerName = user?.name ?? '지원자';
+    final workerName = PersonName.applicant(user?.name);
 
     setState(() => _isProcessing = true);
     List<WorkDetailData> wds;
@@ -993,7 +940,7 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
     if (_isProcessing || !mounted) return;
     setState(() => _isProcessing = true);
     try {
-      final userName = _userMap[app.uid]?.name ?? '지원자';
+      final userName = PersonName.applicant(_userMap[app.uid]?.name);
       final reason = await DialogHelper.showRejectReasonPicker(
         context,
         title: '지원 거절',
@@ -1068,7 +1015,7 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
       return to != null && !to.canApprovePending;
     }).toList();
     if (blockedApps.isNotEmpty) {
-      ToastHelper.showWarning('현재 상태의 공고(정원 초과·만료)에서는 확정할 수 없습니다. 공고 상태를 확인해 주세요.');
+      ToastHelper.showWarning('정원 초과·만료된 공고는 확정할 수 없어요.');
       return;
     }
 
@@ -1097,7 +1044,7 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
     }
     if (overflowLabels.isNotEmpty) {
       final names = overflowLabels.toSet().join(', ');
-      ToastHelper.showWarning('업무별 정원 초과: $names\n해당 업무의 선택 인원을 줄여주세요.');
+      ToastHelper.showWarning('업무별 정원 초과: $names\n선택 인원을 줄여 주세요.');
       return;
     }
 
@@ -1108,7 +1055,7 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
         context,
         title: '일괄 확정',
         message:
-            '선택한 $count명을 계약 대기 상태로 변경하시겠습니까?\n이후 각 지원자의 계약서를 직접 작성·서명해야 합니다.\n'
+            '선택한 $count명을 확정할까요?\n'
             '확정하면 바로 계약서 일괄 작성으로 이어지고, 근무자가 동의해야 출근할 수 있어요.',
         confirmText: '일괄 확정',
       );
@@ -1174,7 +1121,7 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
       }
       // 일괄도 같은 사실 — 계약 권한이 없으면 발송 대기·인계처
       if (successCount > 0 && !_canForSelectedBiz(Perm.manageContract)) {
-        ToastHelper.showInfo("계약서 발송 대기예요 — 계약 권한이 있는 관리자가 홈 '계약 미발송'에서 보낼 수 있어요.");
+        ToastHelper.showInfo(AdminCopyText.contractHandoff);
       }
       await _load();
       // [CONTRACT-BEFORE-CHECKIN] 일괄 확정 → 바로 기존 '계약서 일괄 작성'(모집 단위별)으로 잇는다.
@@ -1222,26 +1169,13 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
   ///   `appliedAt` 은 INSTANT 이므로 상대 계산은 timezone 과 무관하다.
   /// [INVITE-TIME-COPY] 초대로 들어온 사람은 **초대한 시각**을 쓴다 — 지원한 적이 없는데
   ///   `지원 N분 전` 이 붙었다(Pixel 5 10-23). 초대 시각 기록이 없으면 시간을 지어내지 않고 `초대` 만.
+  ///   [B2 · 판정 §1 행2] 경계는 공용 RelativeTimeText — 168시간 이상은 KST `M/D HH:mm`(업무별 지원 창과 같은 dateTime 역할).
   String _relationTimeAgo(ApplicationModel app) {
-    if (app.invitedAt != null) return _timeAgo(app.invitedAt!, label: '초대');
-    if (app.invitedBy != null) return '초대';
-    return _timeAgo(app.appliedAt);
-  }
-
-  String _timeAgo(DateTime dt, {String label = '지원'}) {
-    final diff = AppClock.now().difference(dt);
-    final String rel;
-    if (diff.isNegative) {
-      rel = '방금 전';
-    } else if (diff.inDays >= 1) {
-      rel = '${diff.inDays}일 전';
-    } else if (diff.inHours >= 1) {
-      rel = '${diff.inHours}시간 전';
-    } else if (diff.inMinutes >= 1) {
-      rel = '${diff.inMinutes}분 전';
-    } else {
-      rel = '방금 전';
+    final now = AppClock.now();
+    if (app.invitedAt != null) {
+      return RelativeTimeText.labeled('초대', app.invitedAt, now, withTime: true)!;
     }
-    return '$label $rel';
+    if (app.invitedBy != null) return '초대';
+    return RelativeTimeText.labeled('지원', app.appliedAt, now, withTime: true)!;
   }
 }

@@ -628,7 +628,7 @@ void main() {
             need(cardOf(4) != null && cardSays(4, '미이체 2 · 이전 조회') && cardSays(5, '미이체 확인 못함') && cardSays(6, '확인 못함') &&
                     !has('확인 중') && !has('미이체 확인 중'),
                 '정착 상태 문구(4월 이전 조회·5·6월 확인 못함)');
-            final banner = '4월·5월·6월 미이체를 확인하지 못했어요.';
+            final banner = '4월·5월·6월 미이체 확인 실패';
             need(has(banner), '미확인 배너 없음');
             List<Map<String, Object?>> sTexts() => [
                   nameInfo(),
@@ -825,7 +825,7 @@ void main() {
           } else {
             match('nobiz', '캡처 전');
             need(has('아직 급여를 관리할 사업장이 없어요') && has('준비 단계 보기'), '사업장0 안내 없음');
-            final nTexts = [nameInfo(), textInfo('D4 사업장0 부제', firstOf(rich((x) => x == '사업장을 등록하면 근무·급여 관리를 시작할 수 있어요.')))];
+            final nTexts = [nameInfo(), textInfo('D4 사업장0 부제', firstOf(rich((x) => x == '사업장을 등록해 시작하세요')))];
             wantFg(nTexts, {'D4 사업장0 부제': '#60646F'});
             wantName(false, '사업장0');
             states.add({'state': 'N', 'texts': nTexts});

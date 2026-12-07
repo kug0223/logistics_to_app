@@ -22,6 +22,7 @@ import {getSubAdminsWithPermission, requireAuth} from "../common/guard";
 import {srvBizClosedForNewCommitment} from "../common/business";
 import {onCall, srvAssertAccountNotFrozenInTx} from "../common/callable";
 import {SRV_RESIGN_DERIVED_RESET} from "../common/contract";
+import {SRV_TERMINATION_DERIVED_RESET} from "../termination_agg";
 import {DOC_MANUAL_REJECTED, DOC_REUPLOAD_REQUIRED} from "../common/documents";
 import {srvQueryAllDocs} from "../common/errors";
 import {db} from "../common/firebase";
@@ -29,7 +30,8 @@ import {srvLegalReadiness} from "../common/legal";
 import {NOTIF_JOB_COL, srvNotificationJobDoc} from "../common/notify";
 import {srvValidateMinimumWagePromise} from "../common/payroll";
 import {srvIsForeignIdentity} from "../common/tax_identity";
-import {srvKstDateNum, srvKstDayStartMs, kstDayKey, kstWall, kstYmdStartMs, parseStrictHhmmInput} from "../common/kst";
+import {srvKstDateNum, srvKstDayStartMs, kstDayKey, kstWall, kstYmdStartMs, parseStrictHhmmInput,
+  srvIsScheduledShiftEqual, SRV_SHIFT_TIME_INVALID} from "../common/kst";
 import {getWorkDetailCount, srvMatchWorkDetail} from "../common/to_counters";
 import {
   srvTaxIdentityOnboardingBlock,
@@ -138,6 +140,12 @@ export const callableApplyToTO = onCall(
     // [J08] 새 입력 엄격 HH:MM — 형식(두 자리)만 보던 것을 범위까지(시작 00:00–23:59 · 종료는 '24:00' 도 · 예전 형식 허용과 같다).
     if (parseStrictHhmmInput(startTime) === null || parseStrictHhmmInput(endTime, true) === null) {
       throw new HttpsError("invalid-argument", "startTime/endTime은 HH:MM 형식이어야 합니다.");
+    }
+    // [B5 · 12-07 invalid] 시작 == 종료 약속은 새로 만들지 않는다(출근이 같은 사유로 거절하는 약속 · 공용 판정).
+    if (srvIsScheduledShiftEqual(startTime, endTime)) {
+      throw new HttpsError("failed-precondition",
+        "이 업무의 시작·종료 시간이 같아 지원할 수 없습니다. 사업장에 근무 시간 확인을 요청해 주세요.",
+        {code: SRV_SHIFT_TIME_INVALID});
     }
     // [M-2 수정 2026-07-15] workDays 배열 요소 한글 요일 검증 (L-3 병합)
     const VALID_KO_WEEKDAYS = new Set(["일", "월", "화", "수", "목", "금", "토"]);
@@ -621,7 +629,7 @@ export const callableApplyToTO = onCall(
         if (exStatus === "INVITED") {
           throw new HttpsError(
             "already-exists",
-            "이미 초대를 받은 근무입니다. 내 지원 내역에서 초대를 확인해주세요.");
+            "이미 초대를 받은 근무입니다. 내 지원에서 초대를 확인해주세요.");
         }
         const activeStates = ["CONFIRMED", "CONTRACT_PENDING", "PENDING"];
         if (activeStates.includes(exStatus)) {
@@ -829,7 +837,7 @@ export const callableApplyToTO = onCall(
           if (exS === "INVITED") {
             throw new HttpsError(
               "already-exists",
-              "이미 초대를 받은 근무입니다. 내 지원 내역에서 초대를 확인해주세요.");
+              "이미 초대를 받은 근무입니다. 내 지원에서 초대를 확인해주세요.");
           }
           if (["CONFIRMED", "CONTRACT_PENDING", "PENDING"].includes(exS)) {
             throw new HttpsError("already-exists", "이미 지원한 업무입니다.");
@@ -1037,6 +1045,7 @@ export const callableApplyToTO = onCall(
           actualResignDate: null,
           terminationStatus: null, terminationRequestedAt: null,
           terminationEffectiveDate: null, terminationRejectReason: null,
+          ...SRV_TERMINATION_DERIVED_RESET, // [B6]
           // [APP-01] 재지원 시 멱등성 마커 초기화 — 2회차 취소 시 슬롯 카운터 감소 정상 동작 보장
           confirmedDecrementedAt: admin.firestore.FieldValue.delete(),
         };

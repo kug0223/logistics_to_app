@@ -41,6 +41,7 @@ import '../../widgets/dialogs/worker_detail_dialog.dart';
 import 'contract_dispatch_flow.dart';
 import '../common/notification_screen.dart';
 import '../../utils/action_guard.dart';
+import '../../presentation/person_name.dart';
 
 // ─── 우선순위 분류 ────────────────────────────────────────────────────────────
 
@@ -819,7 +820,7 @@ class _SupportReviewQueueScreenState extends State<SupportReviewQueueScreen>
     final app      = item.app;
     final user     = item.user;
     final biz      = item.business;
-    final userName = user?.displayName ?? user?.name ?? '지원자';
+    final userName = PersonName.applicant(user?.displayName);
     final workTime = _fmtWorkTime(app);
     final isLong   = app.isLongTermApplication;
     // [R1.2] 상세는 지원자 문서를 읽은 경우에만 연다. 조회 실패 상태에서

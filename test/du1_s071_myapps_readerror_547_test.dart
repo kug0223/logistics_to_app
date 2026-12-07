@@ -353,7 +353,7 @@ Future<void> _settle(WidgetTester t) async {
 const _failTitle = '지원 내역을 불러오지 못했어요';
 const _retryText = '다시 시도';
 const _emptyTitle = '아직 지원한 일자리가 없어요';
-const _filterEmpty = ['진행 중인 지원이 없어요', '확정된 일자리가 없어요', '종료된 지원 내역이 없어요', '받은 초대가 없어요', '일치하는 지원 내역이 없어요'];
+const _filterEmpty = ['진행 중인 지원이 없어요', '확정된 일자리가 없어요', '종료된 지원이 없어요', '받은 초대가 없어요', '맞는 지원이 없어요'];
 const _bizName = 'QA 사업장';
 const _chipAll = '전체';
 const _chipAll0 = '전체 0';

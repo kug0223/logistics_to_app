@@ -51,7 +51,7 @@ extension _AttStatusBatchTime on _AttendanceStatusDialogState {
         .toList();
 
     if (targets.isEmpty) {
-      ToastHelper.showWarning('시간 조정 가능한 인원이 없습니다\n(출근 처리된 인원만 조정 가능)');
+      ToastHelper.showWarning('시간을 조정할 인원이 없어요 · 출근 처리된 인원만 가능');
       return;
     }
 
@@ -92,8 +92,8 @@ extension _AttStatusBatchTime on _AttendanceStatusDialogState {
                   SizedBox(width: ResponsiveHelper.spacing(ctx, 8)),
                   Expanded(
                     child: Text(
-                      _adjustKeepWords('입력한 시간으로만 조정됩니다.\n비워두면 해당 시간은 변경되지 않습니다.'),
-                      semanticsLabel: '입력한 시간으로만 조정됩니다.\n비워두면 해당 시간은 변경되지 않습니다.',
+                      _adjustKeepWords('입력한 시간만 바뀌어요 · 빈칸은 그대로'),
+                      semanticsLabel: '입력한 시간만 바뀌어요 · 빈칸은 그대로',
                       style: ResponsiveHelper.tinyStyle(ctx, color: AppColors.textSecondary),
                     ),
                   ),
@@ -107,9 +107,9 @@ extension _AttStatusBatchTime on _AttendanceStatusDialogState {
                 SizedBox(height: ResponsiveHelper.spacing(ctx, 8)),
                 Text(
                   _adjustKeepWords('대상자마다 적용되는 근태 기준이 다릅니다.\n'
-                      '각 근무에 약속된 기준으로 처리됩니다.'),
+                      '근무별 약속 기준으로 처리돼요'),
                   semanticsLabel: '대상자마다 적용되는 근태 기준이 다릅니다.\n'
-                      '각 근무에 약속된 기준으로 처리됩니다.',
+                      '근무별 약속 기준으로 처리돼요',
                   style: ResponsiveHelper.tinyStyle(ctx,
                       color: AppColors.warningDark),
                 ),
@@ -407,7 +407,6 @@ extension _AttStatusBatchTime on _AttendanceStatusDialogState {
     try {
       // 로컬 검증 후 CF에 전달할 entries 빌드
       final entries = <Map<String, dynamic>>[];
-      final lateChanges = <({ApplicationModel app, String oldCheckIn, bool wasLate, bool isNowLate})>[];
       int skipCount = 0;
 
       for (final app in targets) {
@@ -461,24 +460,6 @@ extension _AttStatusBatchTime on _AttendanceStatusDialogState {
           entry['workHours'] = _calcWorkHoursCompat(effectiveCheckIn, effectiveCheckOut);
         }
         entries.add(entry);
-
-        // 지각 변동 사전 계산 (CF 성공 후 처리) — 반올림 적용 시 resolvedCheckIn 기준
-        if (newCheckIn != null) {
-          final expectedStartTime = WorkDetailHelper.effectiveStart(app, _workDetailTimeMap);
-          final oldCheckIn = attendance.checkIn;
-          final wasLate = oldCheckIn != null &&
-              AttendanceStatusHelper.isLate(
-                oldCheckIn, expectedStartTime,
-                isNextDay: AttendanceStatusHelper.isNextDayCheckIn(oldCheckIn, expectedStartTime),
-              );
-          final isNowLate = AttendanceStatusHelper.isLate(
-            effectiveCheckIn, expectedStartTime,
-            isNextDay: AttendanceStatusHelper.isNextDayCheckIn(effectiveCheckIn, expectedStartTime),
-          );
-          if (wasLate != isNowLate) {
-            lateChanges.add((app: app, oldCheckIn: oldCheckIn ?? '', wasLate: wasLate, isNowLate: isNowLate));
-          }
-        }
       }
 
       if (entries.isEmpty) {
@@ -496,7 +477,7 @@ extension _AttStatusBatchTime on _AttendanceStatusDialogState {
       final reason = await DialogHelper.showTextInput(
         context,
         title: '근태 수정 사유',
-        message: '왜 시간을 바꾸는지 적어주세요. 급여 확인에 사용됩니다.',
+        message: '바꾸는 이유를 적어 주세요(급여 확인에 쓰여요)',
         hintText: '예: 실제 업무 시작 시각 확인',
         maxLines: 2,
         maxLength: 200,
@@ -521,27 +502,10 @@ extension _AttStatusBatchTime on _AttendanceStatusDialogState {
       // 앱이 미리 거른 건(급여 확정/이체)과 서버가 건너뛴 건(급여 확정 · 근무일이 맞지 않는 시각 등 사유 여럿)을 나눈다.
       if (skipCount > 0) ToastHelper.showWarning('$skipCount명 처리 불가 (급여 확정/이체 완료)');
       if (skipped > 0) {
-        ToastHelper.showWarning('$skipped명은 처리하지 않았어요(급여 확정 · 근무일과 맞지 않는 시각 등) · 목록을 새로 고친 뒤 확인해 주세요');
+        ToastHelper.showWarning('$skipped명 제외(급여 확정 · 근무일과 맞지 않는 시각 등) · 새로고침해 확인해 주세요');
       }
 
-      // CF 성공 후 지각 신뢰도 연동
-      await Future.wait(lateChanges.map((change) async {
-        final attendanceId = _attendanceMap[change.app.id]?.id;
-        if (attendanceId == null) {
-          debugPrint('⚠️ callableReportLate 건너뜀: attendanceId 없음 (appId=${change.app.id})');
-          return;
-        }
-        try {
-          await ApiTransport.instance.callRaw(ApiFns.callableReportLate, {
-            'userId': change.app.uid,
-            'businessId': change.app.businessId,
-            'mode': change.wasLate && !change.isNowLate ? 'late_canceled' : 'late',
-            'attendanceId': attendanceId,
-          });
-        } catch (cfErr) {
-          debugPrint('⚠️ callableReportLate 실패 (무시): $cfErr');
-        }
-      }));
+      // [B4 판정 (b) · 12-07] 지각 횟수는 서버가 저장된 근태로 맞춘다(근태 쓰기 트리거) — 앱 후속 호출 0.
 
       _hasChanges = true;
       // [R8-P1C] 서버가 바꾼 것은 근태 문서뿐이다 (시간수정).

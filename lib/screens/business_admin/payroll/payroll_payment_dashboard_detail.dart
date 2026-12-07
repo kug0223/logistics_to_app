@@ -95,7 +95,7 @@ class _WorkerPayDetailScreenState extends State<_WorkerPayDetailScreen> {
     final note = await DialogHelper.showTextInput(
       context,
       title: '이체 완료 처리 취소', // [5C.2-P2] CANCEL 용어 통일
-      message: '이체 완료 처리 상태를 미이체로 되돌립니다.\n실제 은행 이체는 취소되지 않습니다.',
+      message: '미이체로 되돌려요.\n은행 이체는 취소되지 않아요.',
       hintText: '예) 잘못된 금액으로 이체, 계좌 오입력 등',
       maxLength: 200,
       maxLines: 2,
@@ -140,12 +140,7 @@ class _WorkerPayDetailScreenState extends State<_WorkerPayDetailScreen> {
 
   static const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
 
-  String _payTypeLabel(String? type) => switch (type) {
-    'monthly'               => '월급',
-    'weekly'                => '주급',
-    'same_day' || 'next_day' => '일급',
-    _                       => '',
-  };
+  String _payTypeLabel(String? type) => PayScheduleGroupText.of(type) ?? '';
 
   // 주급 주차 + 날짜 범위 계산
   // 예: records의 workDate 중 가장 이른 날의 월요일~일요일을 기준으로
@@ -249,10 +244,12 @@ class _WorkerPayDetailScreenState extends State<_WorkerPayDetailScreen> {
         // 지급 예정일 instant → KST 달력 월(경계 시각에 기기 월로 읽지 않는다)
         : (dueDate != null ? '${FormatHelper.toKstDate(dueDate).month}월' : '');
 
-    final totalNet    = records.fold(0, (a, r) => a + (r.wageDetail?.effectiveNetWage ?? 0));
+    // [B7] 확정 실수령 = AttendanceModel.settledNet 하나 · 금액 누락은 0 으로 숨기지 않고 '부분합 · 확인 필요 N건'.
+    final netSum      = SettledNetSum.of(records);
+    final totalNet    = netSum.known;
     final xferRecs    = records.where((r) => r.wageStatus == AttendanceModel.wageTransferred).toList();
     final pendRecs    = records.where((r) => r.wageStatus != AttendanceModel.wageTransferred).toList();
-    final transferred = xferRecs.fold(0, (a, r) => a + (r.wageDetail?.effectiveNetWage ?? 0));
+    final transferred = SettledNetSum.of(xferRecs).known;
     final pending     = totalNet - transferred;
     final isPartial   = xferRecs.isNotEmpty && pendRecs.isNotEmpty;
 
@@ -314,6 +311,11 @@ class _WorkerPayDetailScreenState extends State<_WorkerPayDetailScreen> {
                 isPartial ? '실수령 합계 (중간정산 포함)' : '실수령 합계',
                 style: ResponsiveHelper.smallStyle(context, color: AppColors.grey600),
               ),
+              if (netSum.missingNote != null)
+                Text(
+                  netSum.missingNote!,
+                  style: ResponsiveHelper.smallStyle(context, color: AppColors.warningDark, fontWeight: FontWeight.w600),
+                ),
               // 부분이체일 때만 이체/잔여 분리 표시
               if (isPartial) ...[
                 const SizedBox(height: 10),
@@ -415,7 +417,7 @@ class _WorkerPayDetailScreenState extends State<_WorkerPayDetailScreen> {
               // 기록 카드
               final r      = item as AttendanceModel;
               final wd     = r.wageDetail;
-              final net    = wd?.effectiveNetWage ?? 0;
+              final net    = r.settledNet; // [B7] null = 확정인데 금액 없음 → '확인 필요'
               final isXfer = r.wageStatus == AttendanceModel.wageTransferred;
               // workDate = KST 자정 instant — KST 달력으로 읽는다(UTC 기기에서 D-1 이던 것). 요일도 같은 날짜로.
               final d      = FormatHelper.toKstDate(r.workDate);
@@ -496,7 +498,7 @@ class _WorkerPayDetailScreenState extends State<_WorkerPayDetailScreen> {
                   final amountBlock = Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Text(net > 0 ? FormatHelper.formatWage(net) : '-',
+                        Text(net == null ? SettledNetSum.missingAmountLabel : FormatHelper.formatWage(net), // 알려진 0 = '0원'
                             style: ResponsiveHelper.subtitleStyle(ctx,
                                 fontWeight: FontWeight.w700,
                                 color: isXfer

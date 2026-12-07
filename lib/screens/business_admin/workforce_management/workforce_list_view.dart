@@ -38,6 +38,7 @@ import '../../../theme/app_colors.dart';
 import '../../../time/time.dart';
 import '../../../widgets/common/app_empty_state.dart';
 import '../../../api/api_code.dart';
+import '../../../presentation/admin_copy_text.dart';
 
 /// 성공 조회 후 0건의 세 가지 의미.
 ///
@@ -326,11 +327,11 @@ class _WorkforceListViewState extends State<WorkforceListView> {
       case TOGroupRefreshOutcome.failed:
         // 저장은 성공했다. 갱신만 실패한 것을 저장 실패로 말하지 않는다.
         //   목록을 비우지도 않는다 — 마지막 성공 데이터를 그대로 둔다.
-        ToastHelper.showWarning('저장했습니다. 목록 갱신은 실패해 이전 내용이 보일 수 있습니다');
+        ToastHelper.showWarning('저장됨 · 목록 새로고침 실패(이전 내용 표시 중)');
         break;
       case TOGroupRefreshOutcome.denied:
         // 권한 거절 — 다시 하면 된다고 약속하지 않는다. 목록은 그대로(failed 와 같은 행동).
-        ToastHelper.showWarning('저장했습니다. 현재 이 공고를 볼 수 없어 목록은 이전 내용 그대로예요');
+        ToastHelper.showWarning('저장됨 · 이 공고를 볼 수 없어 목록은 이전 그대로');
         break;
     }
   }
@@ -657,7 +658,7 @@ class _WorkforceListViewState extends State<WorkforceListView> {
     // 목록 조회가 실패해 items가 비어 있으면 '사업장 0개'처럼 보이므로 열지 않는다.
     // (새 사업장 query를 추가하지 않는다 — 목록이 복구되면 옵션도 복구된다)
     if (controller.loadError != null && controller.items.isEmpty) {
-      ToastHelper.showError('공고 목록을 불러온 뒤 필터를 사용할 수 있습니다');
+      ToastHelper.showError('공고 목록을 불러온 뒤 필터 사용 가능');
       return;
     }
     // key=businessId, value=businessName.
@@ -879,7 +880,7 @@ class _WorkforceListViewState extends State<WorkforceListView> {
       //   준비 화면에서 막힌다. 여기서는 준비를 이어가라고 말한다.
       _PostingEmptyKind.setupRequired => (
           '아직 공고를 등록할 수 없어요',
-          '사업장 등록부터 마치면 공고를 만들 수 있어요',
+          AdminCopyText.registerBusinessFirst,
         ),
       // 공고 탭의 권한 surface 와 같은 문장이다 — 같은 사실을 다르게 말하지 않는다.
       _PostingEmptyKind.noPermission => (
@@ -889,7 +890,7 @@ class _WorkforceListViewState extends State<WorkforceListView> {
       // 헤더 '+ 공고 등록'이 같은 화면에 이미 있다 — 본문에 중복 CTA를 두지 않는다.
       _PostingEmptyKind.root => (
           '등록된 공고가 없습니다',
-          '상단 + 버튼에서 새 공고를 등록할 수 있습니다',
+          '상단 + 버튼으로 등록',
         ),
       _PostingEmptyKind.filtered => (
           '조건에 맞는 공고가 없습니다',
@@ -901,11 +902,11 @@ class _WorkforceListViewState extends State<WorkforceListView> {
       _PostingEmptyKind.tab => _selectedTab == TOStatus.active
           ? (
               '진행중인 공고가 없습니다',
-              '마감된 공고는 마감됨 탭에서 확인할 수 있습니다',
+              '마감됨 탭에서 확인',
             )
           : (
               '마감된 공고가 없습니다',
-              '진행 중인 공고는 진행중 탭에서 확인할 수 있습니다',
+              '진행중 탭에서 확인',
             ),
     };
 
@@ -1067,8 +1068,8 @@ class _WorkforceListViewState extends State<WorkforceListView> {
   ///   미확인은 거부가 아니고, 서버 거절은 권한이 바뀌었을 수 있다는 뜻이다.
   static (String, String)? _permissionErrorCopy(Object? error) => switch (error) {
         PostingScopeUnresolved() => (
-            '공고 권한을 확인하지 못했습니다',
-            '권한이 없다는 뜻은 아닙니다. 다시 시도해 주세요',
+            '공고 권한 확인 실패',
+            '다시 시도해 주세요',
           ),
         FirebaseFunctionsException(code: ApiCode.permissionDenied) => (
             '공고 목록을 볼 권한이 확인되지 않았습니다',

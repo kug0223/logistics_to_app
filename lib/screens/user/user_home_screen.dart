@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
+import '../../presentation/worker_copy_text.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/fcm_service.dart';
@@ -30,6 +31,7 @@ import '../../presentation/status_presentation.dart' show StatusAudience;
 import '../../presentation/status_tables.dart';
 import '../../theme/app_colors.dart';
 import '../../time/time.dart';
+import '../../time/boundary_ticker.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/concept_tokens.dart';
 import '../../utils/dialog_helper.dart';
@@ -57,7 +59,7 @@ import 'my_applications_screen.dart';
 import 'user_tab_scope.dart';
 import '../../widgets/calendar/app_calendar.dart';
 import 'package:table_calendar/table_calendar.dart' show AvailableGestures;
-import '../../utils/calendar_helper.dart';
+import '../../utils/worker_earnings.dart';
 import 'income_detail_screen.dart';
 import '../../services/payroll_correction_service.dart';
 import '../../services/home_recommend_cache.dart';
@@ -70,6 +72,7 @@ import 'renewal_proposal_screen.dart';
 import 'home_recruitable_projection.dart';
 import 'home_recommend_overlap.dart';
 import 'user_home_reads.dart';
+import 'tab_revisit_watch.dart';
 
 part 'user_home_header.dart';
 part 'user_home_hero.dart';
@@ -109,7 +112,7 @@ class UserHomeScreen extends StatefulWidget {
 }
 
 class _UserHomeScreenState extends State<UserHomeScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, BoundaryTicker<UserHomeScreen> {
   late final UserHomeReads _reads = widget.reads ?? UserHomeReads.of();
   DateTime _now() => (widget.clock ?? AppClock.now)();
   List<ApplicationModel> _applications = [];
@@ -507,6 +510,41 @@ class _UserHomeScreenState extends State<UserHomeScreen>
             slotsByToId: _slotsByToId,
             commitmentsKnown: false,
           );
+    armBoundaryTicker(); // [B3] 오늘 근무의 다음 시작·종료(또는 자정)에 다시 나눈다
+  }
+
+  // ── [B3 · 12-07] 시간 경계 재그리기 — 공용 BoundaryTicker(+1초 · KST 자정 포함 · dispose 취소) ──
+  //   예전에는 Hero(출근까지·근무 중·퇴근 기록) 캐시와 7일 띠 시작일이 앱 복귀·FCM·당겨 새로고침 때만 바뀌어,
+  //   켜 둔 채 근무 시작·종료·자정을 지나면 낡은 상태가 남았다. 경계에서는 서버를 다시 읽지 않고 캐시만 다시 만든다.
+  @override
+  DateTime boundaryNow() => _now();
+
+  @override
+  DateTime? nextBoundaryAfter(DateTime now) {
+    final today = FormatHelper.toKstDate(now);
+    DateTime? best;
+    for (final a in _applications) {
+      if (!AppStatus.confirmedStatuses.contains(a.status) || !a.isWorkingOnDate(today)) continue;
+      final span = a.shiftSpanOn(now);
+      if (span == null) continue;
+      for (final t in [span.start, span.end]) {
+        if (t.isAfter(now) && (best == null || t.isBefore(best))) best = t;
+      }
+    }
+    return best;
+  }
+
+  @override
+  void onBoundary() => _zoneSetState(_rebuildCaches);
+
+  /// 자정: 띠가 '오늘부터'였으면 새 오늘부터(사용자가 옮긴 띠·고른 날짜는 그대로) · Hero·추천 날짜도 새 오늘로.
+  @override
+  void onDayChanged(DateTime previousDay) {
+    final today = FormatHelper.toKstDate(_now());
+    _zoneSetState(() {
+      if (_stripStart == previousDay) _stripStart = today;
+      _rebuildCaches();
+    });
   }
 
   /// [BL287-01] 선택일에 **확정 근무와 시간이 겹쳐서** 빠진 공고 수 — 확인된 사유일 때만 센다.
@@ -565,12 +603,40 @@ class _UserHomeScreenState extends State<UserHomeScreen>
   bool _homeLoadFailed = false;
   DateTime? _lastAutoRefreshAt;
 
+  // [12-07 P5 · DEVICE5 판정 §3] 일자리 탭에서 지원한 뒤 홈으로 돌아오면 추천·'검토 중'이 낡은 채 남았다.
+  //   일자리·내 지원 탭과 같은 공용 감시(TabRevisitWatch) — 다시 보일 때 내 지원 캐시 세대가 마지막 홈 읽기 뒤
+  //   바뀌었을 때만 홈을 다시 읽는다. 세대가 같으면 읽기 0 · 숨은 동안 network 0 · polling 없음.
+  late final TabRevisitWatch _appsRevisit = TabRevisitWatch(onRevisit: _onAppsRevisit);
+  int? _appsRevAtLoad;
+  // [12-07 P5 후속 · P6-1 같은 결] 세대는 계정마다 따로 센다 — 다른 계정에서 기록한 세대와 비교하지 않는다.
+  String? _appsRevUid;
+  // [12-07 P5-3] 읽는 중 세대가 바뀐 경우의 뒤이은 1회 재조회 표시 — 그 재조회는 다시 뒤이은 재조회를 걸지 않는다(연쇄 0).
+  bool _nextLoadIsFollowUp = false;
+
+  void _onAppsRevisit() {
+    // [12-07 P5-3] 읽는 중 재노출은 여기서 건너뛰고, 그 읽기가 끝날 때 세대를 다시 본다(_loadHomeData finally).
+    if (!mounted || _isLoadingHomeData) return;
+    final rev = _reads.applicationsRevision;
+    if (rev == null) return;
+    final uid = context.read<UserProvider>().currentUser?.uid;
+    if (uid == null) return;
+    if (uid != _appsRevUid || rev(uid) != _appsRevAtLoad) _loadHomeData();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _appsRevisit.updateFrom(context);
+  }
+
   @override
   void initState() {
     super.initState();
+    _appsRevisit.attach();
     // Hero 7일 스트립: 오늘부터 시작 (과거 없음)
     final now = _now();
     _stripStart = FormatHelper.toKstDate(now);
+    armBoundaryTicker(); // [B3] 데이터 전에도 KST 자정에 띠·오늘 판정을 넘긴다
     WidgetsBinding.instance.addObserver(this);
     _onFcmRefresh = () { if (mounted) _autoRefresh(); };
     FCMService().addUserDataRefreshListener(_onFcmRefresh);
@@ -633,6 +699,7 @@ class _UserHomeScreenState extends State<UserHomeScreen>
 
   @override
   void dispose() {
+    _appsRevisit.dispose();
     WidgetsBinding.instance.removeObserver(this);
     FCMService().removeUserDataRefreshListener(_onFcmRefresh);
     _revealTimer?.cancel();
@@ -733,6 +800,8 @@ class _UserHomeScreenState extends State<UserHomeScreen>
   }
 
   Future<void> _loadHomeData() async {
+    final isFollowUp = _nextLoadIsFollowUp;
+    _nextLoadIsFollowUp = false;
     if (_isLoadingHomeData) {
       return; // 동시 실행 방어
     }
@@ -743,6 +812,15 @@ class _UserHomeScreenState extends State<UserHomeScreen>
       return;
     }
     final seq = ++_homeLoadSeq;
+    // [12-07 P5] 읽기 **시작 전** 세대 — 읽는 중에 지원·취소가 생기면 다음 재노출 때 다시 읽는다.
+    // [12-07 P5-2] 지원 내역을 못 읽고 끝나면(실패·중단) 이전 값으로 되돌린다 — 실패한 갱신이 세대를 소비해
+    //   다음 재노출의 자동 재시도가 사라지지 않게(내 지원 화면 C5 와 같은 방식 · 성공 경로 변경 0).
+    final revBeforeLoad = _appsRevAtLoad;
+    final revUidBeforeLoad = _appsRevUid;
+    final revAtStart = _reads.applicationsRevision?.call(uid);
+    _appsRevAtLoad = revAtStart;
+    _appsRevUid = uid;
+    var appsOk = false;
     _wPerfBegin([
       'main', 'renewal', 'corrections',
       if (_wPerfFirst && _bundleLegal != null && !_bundleLegal!.isCompleted) 'legal',
@@ -1024,6 +1102,7 @@ class _UserHomeScreenState extends State<UserHomeScreen>
         _mainRoundDone = true;
         _mainRoundUid = uid;
       });
+      appsOk = true; // [12-07 P5-2] 이번 회차가 지원 내역을 실제로 반영했다 — 이때만 세대를 소비한 것으로 둔다
 
       // ── BusinessModel 캐시 로드 — 추천 카드에 사업장 이미지·혜택 표시용
       // _getRecommendedTos 점수 기준 상위 8개 TO의 businessId만 로드한다.
@@ -1068,6 +1147,7 @@ class _UserHomeScreenState extends State<UserHomeScreen>
       }
     } catch (e) {
       debugPrint('❌ 홈 데이터 로드 실패: $e');
+      appsOk = false; // [12-07 P5-2] 실패로 끝난 회차는 세대를 소비하지 않는다
       _wPerfDone('main', ok: false);
       if (mounted && !superseded()) { // [R6 닫기 · J17] 세션·회차가 바뀐 응답은 실패 표시·토스트 0
         // 실패를 화면 상태로 남긴다 — 토스트는 사라지고 숫자는 남는다.
@@ -1083,6 +1163,24 @@ class _UserHomeScreenState extends State<UserHomeScreen>
       }
     } finally {
       _isLoadingHomeData = false;
+      // 더 새 회차가 이미 출발했으면 세대 기록은 그 회차의 것이다 — 건드리지 않는다.
+      if (seq == _homeLoadSeq) {
+        if (!appsOk) {
+          // [12-07 P5-2] 실패·중단 — 시작 때 기록한 세대를 되돌린다(다음 재노출이 다시 읽는다 · 자동 재시도 루프 0).
+          _appsRevAtLoad = revBeforeLoad;
+          _appsRevUid = revUidBeforeLoad;
+        } else if (!isFollowUp && revAtStart != null && mounted && _appsRevisit.visible) {
+          // [12-07 P5-3] 읽는 중에 지원·취소(세대 변경)가 있었고 홈이 보이는 채다 — 끝난 뒤 한 번만 다시 읽는다.
+          //   숨어 있으면 읽지 않는다(다음 재노출이 세대 차이로 읽는다). 뒤이은 재조회는 또 뒤이은 재조회를 걸지 않는다.
+          final rev = _reads.applicationsRevision;
+          if (rev != null &&
+              context.read<UserProvider>().currentUser?.uid == uid &&
+              rev(uid) != revAtStart) {
+            _nextLoadIsFollowUp = true;
+            unawaited(_loadHomeData());
+          }
+        }
+      }
     }
   }
 

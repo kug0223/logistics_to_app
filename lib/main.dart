@@ -493,7 +493,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
           return const SplashLoadingScreen();
         }
 
-        if (_isOnboardingCompleted == false && PermissionFacts.roleOf(user) != AdminRole.superAdmin) {
+        if (_isOnboardingCompleted == false && AdminPermissions.of(context, listen: false).role != AdminRole.superAdmin) {
           debugPrint('📚 온보딩 미완료 → OnboardingScreen');
           return OnboardingScreen(
             role: user.roleString,

@@ -198,7 +198,7 @@ void main() {
     test('BR-71 실패 문구가 저장 성공을 먼저 말한다', () {
       final body = _sliceOf(list,
           'case TOGroupRefreshOutcome.failed:', 'break;');
-      expect(body.contains('저장했습니다.'), true);
+      expect(body.contains("'저장됨 · "), true);
       expect(body.contains('저장에 실패'), false);
       expect(body.contains('수정에 실패'), false);
     });

@@ -1,6 +1,5 @@
 // 지원명단 다이얼로그 — 선택 날짜의 지원자(PENDING) + 확정자(CONFIRMED)
 // 공고(TO) → 업무상세별로 묶어서 표시, work_applicants_dialog 카드 스타일 준용
-import 'dart:math' show min;
 
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -11,7 +10,7 @@ import '../../../models/core/application_model.dart';
 import '../../../models/core/attendance_model.dart';
 import '../../../models/core/business_model.dart';
 import '../../../models/core/employment_contract_model.dart';
-import '../../../presentation/presentation.dart' show StatusPresentations;
+import '../../../presentation/presentation.dart' show RelativeTimeText, StatusPresentations;
 import '../../../models/core/user_model.dart';
 import '../../../models/core/to_model.dart';
 import '../../../models/core/work_detail_data.dart';
@@ -62,9 +61,11 @@ import 'available_workers_bottom_sheet.dart';
 import 'invite_method_sheet.dart';
 import 'invite_worker_dialog.dart';
 import '../../../utils/server_reject_codes.dart';
+import '../../../services/contract_batch_dispatch.dart';
 import '../../../time/time.dart';
-import '../../../api/api_code.dart';
 import '../../../business_scope/admin_business_context.dart';
+import '../../../presentation/admin_copy_text.dart';
+import '../../../presentation/person_name.dart';
 
 part 'day_applicants_dialog_view.dart';
 part 'day_applicants_dialog_cards.dart';

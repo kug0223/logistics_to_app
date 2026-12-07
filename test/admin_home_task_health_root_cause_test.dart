@@ -347,8 +347,12 @@ void main() {
 
     test('04-d 범위 초과는 조용히 줄이지 않고 throw한다', () {
       // silent undercount 금지 — 그때는 available:false가 된다
-      expect(_codeOf(unclosedFn), contains('const CAP_DAYS = 3650;'));
-      expect(_codeOf(unclosedFn), contains('throw new Error('));
+      // [B1 · 2026-12-07 핀 갱신] 장기 펼치기·상한 throw 는 공용 long_term_workdays 로 옮겼다(뜻 같음).
+      expect(_codeOf(unclosedFn), contains('longTermWorkDayNumsThrough(d, yesterdayNum'));
+      final ltw = _codeOf(File('functions/src/long_term_workdays.ts').readAsStringSync());
+      expect(ltw, contains('export const LONG_TERM_UNCLOSED_CAP_DAYS = 3650;'));
+      expect(ltw, contains('if (safety >= LONG_TERM_UNCLOSED_CAP_DAYS) {'));
+      expect(ltw, contains('throw new Error('));
     });
   });
 

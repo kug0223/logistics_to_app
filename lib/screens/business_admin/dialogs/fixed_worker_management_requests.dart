@@ -16,7 +16,7 @@ extension _FwRequests on _FixedWorkerManagementDialogState {
     final articles = templatePick?.articles;
     // articles==null(사용자 취소)이면 Toast 후 리턴, unmount면 조용히 리턴.
     if (articles == null) {
-      if (mounted) ToastHelper.showSuccess('계약이 연장되었습니다 (계약서는 나중에 작성할 수 있습니다)');
+      if (mounted) ToastHelper.showSuccess('계약이 연장됐어요 · 계약서는 나중에 작성 가능');
       return;
     }
     if (!mounted || _showingStale) return;
@@ -94,6 +94,14 @@ extension _FwRequests on _FixedWorkerManagementDialogState {
     );
   }
 
+  /// [B1 · 개념 지도 판정 §2] 추가 근무 요청을 고를 수 있는 날 = 지금 근무일이 아닌 날(휴무 · 비근무 요일).
+  ///   판정은 LongTermDay.verdict 하나(서버 longTermEligibleOnDay 와 같은 사례 표) — 요일 미지정 계약은 명시 추가근무일 외 전부 비근무일.
+  ///   (예전: 요일 미지정이면 매일 근무로 보고 · 확정일 보정 없는 시작일 · 기기 시간대 요일.)
+  static bool _extraWorkSelectable(ApplicationModel app, DateTime day) {
+    final v = LongTermDay.verdict(app, day);
+    return v == LongTermDayReason.leave || v == LongTermDayReason.nonWorkday;
+  }
+
   /// 추가 근무 요청 다이얼로그
   Future<void> _showExtraWorkRequestDialog(ApplicationModel app) async {
     if (_showingStale) return;
@@ -102,8 +110,8 @@ extension _FwRequests on _FixedWorkerManagementDialogState {
       ToastHelper.showWarning('인력 관리 권한이 없습니다.');
       return;
     }
-    // 실제 근무 기간 (희망시작일/퇴사일 우선)
-    final effectiveStartDate = app.desiredStartDate ?? app.workDate;
+    // 실제 근무 기간 — [B1] 시작은 LongTermDay.effectiveStart(희망시작일 · 없으면 확정일 보정) · 종료는 퇴사일 우선
+    final effectiveStartDate = LongTermDay.effectiveStart(app);
     final effectiveEndDate = app.actualResignDate ?? app.workEndDate;
     
     if (effectiveEndDate == null) {
@@ -121,23 +129,8 @@ extension _FwRequests on _FixedWorkerManagementDialogState {
       DateTime checkDate = now.isAfter(workStart) ? today : workStart;
 
       while (!checkDate.isAfter(workEnd)) {
-        bool isOriginalWorkDay = false;
-        if (app.workDays != null && app.workDays!.isNotEmpty) {
-          isOriginalWorkDay = app.workDays!.contains(FormatHelper.weekday(checkDate));
-        } else {
-          isOriginalWorkDay = true;
-        }
-
-        if (!isOriginalWorkDay) {
-          final alreadyExtra = app.extraWorkDates?.any((d) =>
-              FormatHelper.toKstDate(d) == checkDate) ?? false;
-          if (!alreadyExtra) return checkDate;
-        } else if (app.leaveDates != null) {
-          final isLeaveDay = app.leaveDates!.any((d) =>
-              FormatHelper.toKstDate(d) == checkDate);
-          if (isLeaveDay) return checkDate;
-        }
-
+        // [B1] 지금 근무일이 아닌 날(휴무 · 비근무 요일)만 추가 근무 대상 — 판정은 LongTermDay.verdict 하나.
+        if (_extraWorkSelectable(app, checkDate)) return checkDate;
         checkDate = checkDate.add(const Duration(days: 1));
       }
 
@@ -165,25 +158,7 @@ extension _FwRequests on _FixedWorkerManagementDialogState {
         final workEnd = FormatHelper.toKstDate(effectiveEndDate);
         if (dateKey.isBefore(workStart) || dateKey.isAfter(workEnd)) return false;
 
-        bool isOriginalWorkDay = false;
-        if (app.workDays != null && app.workDays!.isNotEmpty) {
-          isOriginalWorkDay = app.workDays!.contains(FormatHelper.weekday(date));
-        } else {
-          isOriginalWorkDay = true;
-        }
-
-        if (isOriginalWorkDay) {
-          return app.leaveDates?.any((d) =>
-              FormatHelper.toKstDate(d) == dateKey) ?? false;
-        }
-
-        if (app.extraWorkDates != null) {
-          final alreadyExtra = app.extraWorkDates!.any((d) =>
-              FormatHelper.toKstDate(d) == dateKey);
-          if (alreadyExtra) return false;
-        }
-
-        return true;
+        return _extraWorkSelectable(app, dateKey);
       },
     );
 
@@ -216,8 +191,8 @@ extension _FwRequests on _FixedWorkerManagementDialogState {
       ToastHelper.showWarning('인력 관리 권한이 없습니다.');
       return;
     }
-    // 실제 근무 기간 (희망시작일/퇴사일 우선)
-    final effectiveStartDate = app.desiredStartDate ?? app.workDate;
+    // 실제 근무 기간 — [B1] 시작은 LongTermDay.effectiveStart(희망시작일 · 없으면 확정일 보정) · 종료는 퇴사일 우선
+    final effectiveStartDate = LongTermDay.effectiveStart(app);
     final effectiveEndDate = app.actualResignDate ?? app.workEndDate;
     
     if (effectiveEndDate == null) {
@@ -235,19 +210,8 @@ extension _FwRequests on _FixedWorkerManagementDialogState {
       DateTime checkDate = now.isAfter(workStart) ? today : workStart;
 
       while (!checkDate.isAfter(workEnd)) {
-        bool isWorkDay = false;
-        if (app.workDays != null && app.workDays!.isNotEmpty) {
-          isWorkDay = app.workDays!.contains(FormatHelper.weekday(checkDate));
-        } else {
-          isWorkDay = true;
-        }
-
-        if (isWorkDay) {
-          final isLeaveDay = app.leaveDates?.any((d) =>
-              FormatHelper.toKstDate(d) == checkDate) ?? false;
-          if (!isLeaveDay) return checkDate;
-        }
-
+        // [B1] 근무일(추가근무 포함 · 휴무 제외)만 미출근 대상 — LongTermDay.verdict 하나.
+        if (LongTermDay.isWorkDay(app, checkDate)) return checkDate;
         checkDate = checkDate.add(const Duration(days: 1));
       }
 
@@ -275,17 +239,7 @@ extension _FwRequests on _FixedWorkerManagementDialogState {
         final workEnd = FormatHelper.toKstDate(effectiveEndDate);
         if (dateKey.isBefore(workStart) || dateKey.isAfter(workEnd)) return false;
 
-        bool isWorkDay = false;
-        if (app.workDays != null && app.workDays!.isNotEmpty) {
-          isWorkDay = app.workDays!.contains(FormatHelper.weekday(date));
-        } else {
-          isWorkDay = true;
-        }
-
-        if (!isWorkDay) return false;
-
-        return !(app.leaveDates?.any((d) =>
-            FormatHelper.toKstDate(d) == dateKey) ?? false);
+        return LongTermDay.isWorkDay(app, dateKey);
       },
     );
 
@@ -323,7 +277,7 @@ extension _FwRequests on _FixedWorkerManagementDialogState {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => _TerminationRequestDialog(
-        workerName: item.user?.name ?? '이름 없음',
+        workerName: PersonName.worker(item.user?.name),
       ),
     );
 
@@ -359,6 +313,39 @@ extension _FwRequests on _FixedWorkerManagementDialogState {
         ToastHelper.showError(requestActionErrorMessage(e, action: '계약해지 요청'));
         if (requestActionNeedsReload(e)) _loadFixedWorkers();
       }
+    }
+  }
+
+  // [12-07 B4] 일괄 연장 건별 실행 — 본 파일 크기 상한(1500줄) 때문에 이 part 로 옮겼다(동작 동일).
+  /// 단일 연장 실행 (setLoading 미포함 — 일괄 처리에서 호출)
+  ///
+  ///   시작일을 `workEndDate + 1일` 로 고정하고 있었다. 이미 만료된
+  ///   근무자가 일괄 연장에 섞여 들어오면 그 하나가 과거 날짜로
+  ///   시작하는 계약이 된다 — 개별 연장과 같은 결함이 batch 에도
+  ///   있었다. 이제 같은 정책 helper 에서 기간을 받는다.
+  ///   [12-07 B4] 건별 결과는 [outcome] 에 '이름 · 사유'로 남긴다 — 예전엔 catch 가 false 만 돌려
+  ///   서버 거절 사유(서명 전·기간 등)가 'n명 연장 실패'로 사라졌다. 사유 = 개별 연장과 같은 공용 처리.
+  Future<void> _executeExtend(_FixedWorkerItem item, BatchOutcome outcome) async {
+    final app = item.application;
+    final name = PersonName.worker(item.user?.nameWithPersonNo);
+    if (app.workEndDate == null) {
+      outcome.fail(app.id, name: name, reason: '계약 종료일이 없어 연장을 제안하지 않았어요');
+      return;
+    }
+    try {
+      final period =
+          defaultRenewalPeriod(app, FormatHelper.toKstDate(AppClock.now()));
+      // 일괄 연장도 **제안**이다.
+      //   한 사람이 수락했다고 다른 사람까지 약속이 생기지 않는다.
+      await _firestoreService.createRenewalProposal(
+        oldApplicationId: app.id,
+        effectiveStart: period.start,
+        effectiveEnd: period.end,
+      );
+      outcome.done(app.id);
+    } catch (e) {
+      debugPrint('❌ 계약 연장 실패 (${app.uid}): $e');
+      outcome.failWith(app.id, name: name, error: e, fallback: '연장 제안을 보내지 못했어요');
     }
   }
 }

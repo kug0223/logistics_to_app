@@ -125,7 +125,7 @@ void main() {
     expect(src.contains("purpose: widget.isConfirmed ? null"), isFalse, reason: '목적 누락 회귀');
     expect(src.contains("_businessHistory?['error'] == 'denied'"), isTrue);
     expect(src.contains("_businessHistory?['error'] == 'failed'"), isTrue);
-    expect(src.contains("'근무 이력을 볼 권한이 없어요"), isTrue);
+    expect(src.contains("'근무 이력: 근무자 관리 권한 필요'"), isTrue);
     expect(src.contains("_businessHistory!['lastWork']"), isFalse, reason: '서비스는 lastWorkDate 를 돌려준다');
     expect(src.contains("_businessHistory!['avgRating']"), isFalse, reason: '서비스는 averageRating 을 돌려준다');
     expect(src.contains('if (!mounted) return;'), isTrue);

@@ -107,7 +107,9 @@ void main() {
       final block = src.substring(i, i + 200);
       expect(block.contains('_buildNoBusinessState()'), isTrue);
       // 이 분기가 CustomScrollView 보다 **앞**이어야 한다.
-      final scroll = src.indexOf('return CustomScrollView(');
+      // [P1 · 12-07] 운영 화면은 당겨서 새로 고침(RefreshIndicator) 안의 CustomScrollView 다 — 첫 등장 위치로 잰다.
+      final scroll = src.indexOf('CustomScrollView(');
+      expect(scroll, greaterThan(-1));
       expect(i, lessThan(scroll),
           reason: '칩 행이 먼저 그려지면 0이 먼저 보인다');
     });
@@ -167,7 +169,7 @@ void main() {
           reason: '누르면 준비 화면에서 막힌다');
       expect(block.contains('아직 공고를 등록할 수 없어요'), isTrue);
       // 기존 ROOT_EMPTY 문구는 사업장이 있을 때를 위해 남는다.
-      expect(view.contains('상단 + 버튼에서 새 공고를 등록할 수 있습니다'), isTrue);
+      expect(view.contains('상단 + 버튼으로 등록'), isTrue);
     });
 
     test('SETUP-03d 준비 CTA 는 Home 으로 간다', () {

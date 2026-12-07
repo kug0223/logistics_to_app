@@ -130,7 +130,7 @@ extension _WorkApplicantsActions on _WorkApplicantsDialogState {
       if (_canManageContract()) {
         ToastHelper.showSuccess('${_personLabelOf(user, '지원자')}님이 확정되었습니다. 계약서를 작성해 주세요.');
       } else {
-        ToastHelper.showInfo("${_personLabelOf(user, '지원자')}님 확정 — 계약서 발송 대기예요. 계약 권한이 있는 관리자가 홈 '계약 미발송'에서 보낼 수 있어요.");
+        ToastHelper.showInfo("${_personLabelOf(user, '지원자')}님 확정 · ${AdminCopyText.contractHandoff}");
       }
       await _loadApplicants();
       if (!mounted) return;
@@ -307,9 +307,7 @@ extension _WorkApplicantsActions on _WorkApplicantsDialogState {
       title: '근무 변경 제안',
       message: '$workerName님에게 ‘${target.workType}’ 업무로 변경을 제안합니다.\n'
           '${target.startTime}~${target.endTime}\n\n'
-          '제안을 보내도 지금 확정된 근무는 그대로 유지됩니다. '
-          '근로자가 수락한 순간에만 변경이 반영되고, '
-          '기존 조건을 유지하면 아무것도 바뀌지 않습니다.',
+          '근로자가 수락해야 바뀌어요. 그 전까지 지금 근무는 그대로예요.',
       confirmText: '제안 보내기',
       cancelText: '취소',
     );
@@ -325,7 +323,7 @@ extension _WorkApplicantsActions on _WorkApplicantsDialogState {
         compensationOption: picked.option,
       );
       if (pid == null || !mounted) return;
-      ToastHelper.showSuccess('변경 제안을 보냈습니다. 근로자 확인을 기다립니다.');
+      ToastHelper.showSuccess('변경 제안을 보냈어요');
       await _loadReassignProposals();
     } finally {
       if (mounted) setState(() => _isProcessing = false);

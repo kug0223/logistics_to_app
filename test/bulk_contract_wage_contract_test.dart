@@ -75,8 +75,11 @@ void main() {
     });
 
     test('동시 처리 폭이 제한돼 있다', () {
+      // [12-07 B4] 당일 명단·확정자 일괄작성의 발송 루프는 한 벌(ContractDispatch.runBatch)이다.
       final d = _flat(_codeOf(_src(_dialogPath)));
-      expect(d.contains('const batchSize = 5;'), true,
+      expect(d.contains('ContractDispatch.runBatch('), true);
+      final shared = _flat(_codeOf(_src('lib/services/contract_batch_dispatch.dart')));
+      expect(shared.contains('static const int batchSize = 5;'), true,
           reason: '무제한 병렬은 Storage·CF 부하를 튀긴다');
     });
 

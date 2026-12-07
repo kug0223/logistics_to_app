@@ -6,6 +6,7 @@ import '../../utils/contract_period.dart';
 import 'work_detail_data.dart';
 import '../../time/time.dart';
 import '../../presentation/status_tables.dart' show StatusPresentations;
+import '../../presentation/deadline_text.dart' show DeadlineText;
 
 /// 공고(TO) 모델 — slots 구조 기반
 ///
@@ -801,21 +802,11 @@ class TOModel {
   /// 공고 레벨 마감 시각 — 저장된 값만 반환 (contract TO: 지원 마감일)
   DateTime? get effectiveDeadline => applicationDeadline;
 
-  /// 마감 30분 이내 여부
-  bool get isDeadlineSoon {
-    final dl = effectiveDeadline;
-    if (dl == null) return false;
-    final diff = dl.difference(AppClock.now()).inMinutes;
-    return diff >= 0 && diff <= 30;
-  }
-
-  /// 마감 24시간 이내 여부 (유저 카드 "마감임박" 뱃지 기준)
-  bool get isDeadlineUrgent {
-    final dl = effectiveDeadline;
-    if (dl == null) return false;
-    final hours = dl.difference(AppClock.now()).inHours;
-    return hours >= 0 && hours <= 24;
-  }
+  /// [B2 · 판정 §1 행1] 공고 단위 지원 마감 임박 — [DeadlineText.isImminent](0 이상 · 24시간 이하 · Duration 비교).
+  ///   닫힘은 기존 공용 판정 [isClosed](+ 시작 가능 기간 끝)가 먼저다. 예전 30분(`isDeadlineSoon` · 상세 머리)과
+  ///   절삭 24시간(`isDeadlineUrgent` · 목록 카드) 두 사본을 이 하나로 합쳤다. [now] 는 호출부의 한 평가 시각.
+  bool isApplyDeadlineImminent(DateTime now) => DeadlineText.isImminent(
+      effectiveDeadline, now, closed: isClosed || isStartWindowExhausted);
 
   /// 마감시간 초과 여부 (구 isTimeExpired)
   bool get isTimeExpired => isDeadlinePassed;

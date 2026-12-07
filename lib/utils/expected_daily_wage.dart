@@ -1,6 +1,7 @@
 import '../models/core/attendance_model.dart';
 import '../models/core/work_detail_data.dart';
 import 'format_helper.dart';
+import '../time/kst.dart' show Kst;
 
 /// [F293-WAGE-01 · 판정293 §C] 시급 업무의 **하루 예상 금액** — 표시 전용 계산·서식의 유일한 자리.
 ///
@@ -62,11 +63,13 @@ class ExpectedDailyWage {
   }
 
   /// 예정 체류분. 종료 < 시작이면 다음날(+1,440). 종료 = 시작 · 형식 오류는 null(24시간으로 만들지 않는다).
+  ///   [B5 invalid] 같은 시각 판정·밤샘은 공용 예정 회차 규칙 [Kst.scheduledEndMinutes] — 읽기는 이 파일의 엄격 [parseHm] 그대로.
   static int? stayMinutesOf(String? start, String? end) {
     final s = parseHm(start);
     final e = parseHm(end);
-    if (s == null || e == null || s == e) return null;
-    return e > s ? e - s : e + 1440 - s;
+    if (s == null || e == null) return null;
+    final em = Kst.scheduledEndMinutes(s, e);
+    return em == null ? null : em - s;
   }
 
   /// 순근무분 — 휴게 null(모름) · 음수 · 체류 이상이면 null.

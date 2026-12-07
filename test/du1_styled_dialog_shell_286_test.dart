@@ -41,7 +41,7 @@ const List<_It> _items = [
   (id: 'insurance_rate_settings_screen_517', title: '연도 추가', sub: '보험료율을 새 연도로 추가합니다', close: false, btns: [('cancel', '취소'), ('primary', '추가')], disabled: false, src: 'lib/screens/super_admin/insurance_rate_settings_screen.dart:517'),
   (id: 'user_settings_screen_210', title: '회원탈퇴', sub: '이 작업은 되돌릴 수 없습니다', close: false, btns: [('cancel', '취소'), ('danger', '계속')], disabled: false, src: 'lib/screens/user/user_settings_screen.dart:210'),
   (id: 'user_settings_screen_775', title: '비밀번호 확인', sub: '탈퇴를 진행하려면 현재 비밀번호를 입력하세요', close: false, btns: [('cancel', '취소'), ('danger', '탈퇴')], disabled: false, src: 'lib/screens/user/user_settings_screen.dart:775'),
-  (id: 'admin_to_group_card_2712', title: '관리용 카드명 변경', sub: '공고 카드에 표시될 관리용 이름을 설정합니다', close: false, btns: [('cancel', '취소'), ('primary', '저장')], disabled: false, src: 'lib/widgets/admin/cards/admin_to_group_card.dart:2712'),
+  (id: 'admin_to_group_card_2712', title: '관리용 카드명 변경', sub: '공고 카드에 보일 이름', close: false, btns: [('cancel', '취소'), ('primary', '저장')], disabled: false, src: 'lib/widgets/admin/cards/admin_to_group_card.dart:2712'),
   (id: 'daum_address_search_mobile_33', title: '주소 검색', sub: '우편번호 또는 도로명 주소를 검색하세요', close: true, btns: [], disabled: false, src: 'lib/widgets/inputs/daum_address_search_mobile.dart:33'),
 ];
 

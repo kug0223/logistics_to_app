@@ -269,7 +269,10 @@ void main() {
     await _pumpIncome(t);
 
     final r6 = _rowTexts(t, '10/17(토)');
-    expect(r6, contains('12,000원'));
+    // [P3 핀 갱신] 확정 행 금액은 세전(wageDetail.totalAmount) — 이 표본은 세전이 없어(finalWage 만) 0원으로 꾸미지 않고
+    //   '세전 금액 확인 필요' + 보조 줄 '실수령 12,000원' 으로 말한다(판정 P3: finalWage 대체 금지).
+    expect(r6, contains('세전 금액 확인 필요'));
+    expect(r6, contains('실수령 12,000원'));
     expect(r6, contains('지급정보 확인 필요'),
         reason: '계좌 재확인이 필요한 확정 건을 목록만 지급 예정이라고 하면 안 된다');
     expect(r6, isNot(contains('지급 예정')));

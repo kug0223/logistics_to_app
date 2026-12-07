@@ -684,8 +684,10 @@ async function cell(id, name, fn) {
 // ── [P] 순수 원문 조각 하네스 ────────────────────────────────────────────────
 const P_FNS = ['srvParseTime', 'srvMinutesBetween', 'srvGetMinimumWage', 'srvLoadMinimumWage',
   'srvValidateMinimumWagePromise', 'srvMinWageFromCfg52', 'srvMinWageUnavailableError52',
-  'srvKstDateKey52', 'srvMinWageSlotViolations52', 'srvAssertAppPromiseMinWageInTx52'];
-const P_VALS = ['SRV_MINIMUM_WAGE_BY_YEAR'];
+  'srvKstDateKey52', 'srvMinWageSlotViolations52', 'srvAssertAppPromiseMinWageInTx52',
+  // [B5 invalid · 12-07] 새 확정 약속 관문이 먼저 부르는 시작 == 종료 판정(common/kst 공용).
+  'parseKstMinutes', 'srvIsScheduledShiftEqual', 'srvAssertAppPromiseShiftValid'];
+const P_VALS = ['SRV_MINIMUM_WAGE_BY_YEAR', 'SRV_SHIFT_TIME_INVALID'];
 const PSTORE = new Map();
 const PREADS = [];
 const pSnap = (p) => {

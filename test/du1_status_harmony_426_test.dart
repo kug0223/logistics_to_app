@@ -267,7 +267,7 @@ void main() {
             // 같은 화면 글자(위 → 아래). '근무일' · '임금' 은 정렬 칩과 표 머리에 겹치므로 겹치지 않는 '이름' 칩 · '출결 현황' 머리를 고른다.
             // 사업장 1곳이면 범위 줄에 이름이 붙는다(_bizNameForTitle :388–393 · TR-2b 기대와 같다).
             final scope = await colorOfText('범위 줄', (p) => p == '2026년 10월 · 평택 센터');
-            final total = await colorOfText('총 인건비', (p) => p == '총 인건비');
+            final total = await colorOfText('확정 급여(실수령)', (p) => p == '확정 급여(실수령)');
             final stat = await colorOfText('근태 칸 지각 비율', (p) => p.startsWith('지각 ') && p.endsWith('%'));
             final review = v.id == 'W';
             final rating = review ? await colorOfText('평점', (p) => p == '4.6') : 'na';

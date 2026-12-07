@@ -74,8 +74,8 @@ void main() {
       _same(night.end, _u(2026, 12, 3, 21), reason: '종료 ≤ 시작 → 다음 날 06:00');
       final full = Kst.shiftSpan(day, '09:00', '24:00')!;
       _same(full.end, _u(2026, 12, 3, 15), reason: '24:00 = 다음 날 자정');
-      final same = Kst.shiftSpan(day, '09:00', '09:00')!;
-      _same(same.end, _u(2026, 12, 4, 0), reason: '같으면 24시간 근무');
+      // [B5 invalid · 12-07] 같으면 유효하지 않은 회차(옛: 24시간 근무) — 판정 B3B5_time_boundary_audit_1 §2.
+      expect(Kst.shiftSpan(day, '09:00', '09:00'), isNull, reason: '같으면 invalid(24시간 아님)');
       expect(Kst.shiftSpan(day, null, '10:00'), isNull);
       expect(Kst.parseMinutes('24:00'), isNull);
       expect(Kst.parseMinutes('24:00', allow24: true), 1440);
@@ -229,8 +229,14 @@ void main() {
         for (final (s, e) in const [(540, 720), (1320, 360), (540, 1440), (0, 0)]) {
           final old = homeSpanFromMinutes(day, s, e);
           String hm(int m) => '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
-          final neu = Kst.shiftSpan(day, hm(s), hm(e))!;
-          _same(neu.start, old.start);
+          final neuOrNull = Kst.shiftSpan(day, hm(s), hm(e));
+          if (s == e) { // [B5 invalid] 같은 시각 — 둘 다 null
+            expect(old, isNull);
+            expect(neuOrNull, isNull);
+            continue;
+          }
+          final neu = neuOrNull!;
+          _same(neu.start, old!.start);
           _same(neu.end, old.end);
         }
       }

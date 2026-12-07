@@ -1,3 +1,4 @@
+import '../time/kst.dart';
 import 'format_helper.dart';
 
 /// [CONTRACT-PERIOD-RULE] 계약 기간 종료일 — **하나의 규칙**.
@@ -101,8 +102,8 @@ DateTime? contractPeriodEndKstDay(DateTime startKstDay, String? periodType) {
   final rawMonth = startKstDay.month + months;
   final targetYear = startKstDay.year + (rawMonth - 1) ~/ 12;
   final targetMonth = ((rawMonth - 1) % 12) + 1;
-  // 그 달의 말일. `DateTime.utc(y, m + 1, 0)` 은 m 월의 마지막 날이다.
-  final lastDayOfTarget = DateTime.utc(targetYear, targetMonth + 1, 0).day;
+  // 그 달의 말일(28–31).
+  final lastDayOfTarget = Kst.lastDayOfMonth(targetYear, targetMonth);
 
   if (startKstDay.day > lastDayOfTarget) {
     // ③ 최종 월에 해당일이 없다 → 그 월의 말일로 만료.

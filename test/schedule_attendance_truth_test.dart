@@ -428,7 +428,7 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
-    expect(findVisibleText('근무 정보를 불러오지 못했습니다'), findsOneWidget);
+    expect(findVisibleText('근무 정보를 불러오지 못했어요'), findsOneWidget);
     expect(findVisibleText('다시 시도'), findsOneWidget);
     expect(findVisibleText('오늘 확정된 근무가 없습니다'), findsNothing,
         reason: '못 읽은 것을 "근무 없음"으로 말하면 그날 출근을 놓친다');
@@ -438,7 +438,7 @@ void main() {
     await _pumpAttendance(tester, reads: _attReads(apps: const []));
 
     expect(findVisibleText('오늘 확정된 근무가 없습니다'), findsOneWidget);
-    expect(findVisibleText('근무 정보를 불러오지 못했습니다'), findsNothing);
+    expect(findVisibleText('근무 정보를 불러오지 못했어요'), findsNothing);
   });
 
   testWidgets('SAT-9 일정 조회 실패도 "일정 없음"이 아니다(기존 계약 회귀)',

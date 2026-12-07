@@ -12,7 +12,7 @@ void main() {
   test('CEO-1 배너·맥락 줄 같은 판정 · 배너가 보이면 맥락 줄 생략', () {
     final status = _read('lib/screens/user/my_applications_screen_status.dart');
     expect(status.contains('bool _showsContractEndedBanner(ApplicationModel app)'), isTrue);
-    final banner = status.indexOf("'계약 기간이 끝났어요 · 연장 여부를 사업장이 정하는 중이에요'");
+    final banner = status.indexOf("'계약 기간이 끝났어요 · 사업장이 연장 검토 중'");
     final gate = status.lastIndexOf('if (_showsContractEndedBanner(app))', banner);
     expect(gate, greaterThan(-1), reason: '배너는 공용 판정으로 연다');
 

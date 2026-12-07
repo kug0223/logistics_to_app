@@ -89,9 +89,9 @@ DateTime contractStartAt(DateTime workDate, String startTimeHHmm) {
 DateTime contractEndAt(
     DateTime workDate, String startTimeHHmm, String endTimeHHmm) {
   final start = contractStartAt(workDate, startTimeHHmm);
-  var end     = contractStartAt(workDate, endTimeHHmm);
-  if (end.isBefore(start)) end = end.add(const Duration(days: 1));
-  return end;
+  final end   = contractStartAt(workDate, endTimeHHmm);
+  // [B5] 밤샘 규칙은 공용 한 곳 — 이 계약은 같은 시각을 같은 날(0분)로 둔다(위 주석 · 결과 그대로).
+  return Kst.shiftEndAfter(start, end, overnightWhenEqual: false);
 }
 
 // ── 공개 API ──────────────────────────────────────────────────

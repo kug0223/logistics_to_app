@@ -409,8 +409,8 @@ extension _WorkApplicantsHeader on _WorkApplicantsDialogState {
           SizedBox(width: ResponsiveHelper.spacing(context, 8)),
           Expanded(
             child: Text(
-              '$shortage명이 더 필요해요. 장기 근무 초대는 근무 기간을 정해야 해서\n'
-              '공고 카드의 ⋮ 메뉴 > 근무 초대에서 보낼 수 있어요.',
+              '$shortage명 부족 · 장기 근무 초대는\n'
+              '공고 카드 ⋮ 메뉴 > 근무 초대에서 보내요.',
               style:
                   ResponsiveHelper.smallStyle(context, color: AppColors.grey600),
             ),
@@ -460,7 +460,7 @@ extension _WorkApplicantsHeader on _WorkApplicantsDialogState {
               //
               //   처리가 성공했다는 사실만 말한다. 숫자는 canonical 이
               //   도착한 뒤에 나온다.
-              '처리를 반영했어요. 모집 정원을 다시 확인하는 중이에요.',
+              '반영됐어요 · 모집 정원 다시 확인 중',
               style:
                   ResponsiveHelper.smallStyle(context, color: AppColors.grey600),
             ),
@@ -493,7 +493,7 @@ extension _WorkApplicantsHeader on _WorkApplicantsDialogState {
             child: Text(
               _capacityLoading
                   ? '모집 정원을 확인하는 중이에요.'
-                  : '모집 정원을 확인하지 못해 부족한 자리가 있는지 알 수 없어요.\n다시 시도해 주세요.',
+                  : '모집 정원 확인 실패 · 부족 인원을 알 수 없어요.\n다시 시도해 주세요.',
               style:
                   ResponsiveHelper.smallStyle(context, color: AppColors.grey600),
             ),
@@ -799,7 +799,7 @@ extension _WorkApplicantsHeader on _WorkApplicantsDialogState {
         icon: Icons.lock_outline,
         iconColor: AppColors.grey400,
         title: '지원자 정보를 볼 권한이 없습니다',
-        subtitle: 'TO 관리 권한이 있는 관리자에게 문의해주세요.',
+        subtitle: '공고 관리 권한 필요',
       ),
     );
   }

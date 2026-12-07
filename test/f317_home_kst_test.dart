@@ -70,7 +70,7 @@ void main() {
       _same(legacy.end, DateTime.utc(2026, 12, 3, 9, 0));
       expect(homeUnitSpan(day, _row('', '18:00')), isNull, reason: '시각 미상 = UNKNOWN(임의 채움 0)');
       // 징후 span 은 같은 helper(homeSpanFromMinutes) — 분 입력 그대로
-      final sig = homeSpanFromMinutes(day, homeParseMinutes('22:00')!, homeParseMinutes('06:00')!);
+      final sig = homeSpanFromMinutes(day, homeParseMinutes('22:00')!, homeParseMinutes('06:00')!)!;
       expect(sig.start, night.start);
       expect(sig.end, night.end);
     });

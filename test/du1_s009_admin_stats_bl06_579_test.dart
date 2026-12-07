@@ -512,7 +512,7 @@ String _pairOf(_DeltaObs? d) {
 
 typedef _SerObs = ({String fg, String bar, bool full, int brk, int lbrk, double cr});
 
-/// 계열 한 줄(업무별 인건비 · 신뢰점수 등급) — 이름 글 [name] 을 짓고(_bringBuilt) 그 줄(가장 가까운 Column)의 [pick] 글 하나를
+/// 계열 한 줄(업무별 확정 급여(실수령) · 신뢰점수 등급) — 이름 글 [name] 을 짓고(_bringBuilt) 그 줄(가장 가까운 Column)의 [pick] 글 하나를
 ///   ensureVisible 로 넣은 뒤 **같은 글**의 색 · 전문 · 낱말 안 끊김 · 대비(흰 카드)와 막대 색 · 이름 글 끊김을 잰다(점검표 A1 · A4).
 Future<_SerObs?> _serOf(WidgetTester t, Finder root, String name, bool Function(String s) pick) async {
   await _bringBuilt(t, root, name);
@@ -589,7 +589,7 @@ const _staleList = '최신 내역을 불러오지 못했어요. 아래 목록은
 
 AnnualStatsData? _dataOf(String id, {bool unavailable = false}) {
   switch (id) {
-    case 'NORMAL': // DU546 과 같다 — 전년 대비 4(총 인건비 · 급여 확정 근무 오름 · 출근율 내림 · 노쇼율 오름=줄어듦) · 지각/결근 2명 · 업무 3 · 등급 5
+    case 'NORMAL': // DU546 과 같다 — 전년 대비 4(확정 급여(실수령) · 급여 확정 근무 오름 · 출근율 내림 · 노쇼율 오름=줄어듦) · 지각/결근 2명 · 업무 3 · 등급 5
       return AnnualStatsData(
         year: _y, totalWage: 128400000, totalWorkCount: 1472, totalWorkerCount: 63, prevYearTotalWage: 98000000, prevYearTotalWorkCount: 1200,
         attendanceRecordCount: 1500, attendanceRate: 94.0, prevYearAttendanceRate: 95.0, rehireRate: 72.5, avgRating: 4.6,
@@ -787,9 +787,9 @@ void main() {
             final scr = find.byType(AdminStatsScreen);
             need('연간 화면 1', scr.evaluate().length == 1);
             await shot('1top', 'stats-normal-top');
-            // ① R4 전년 대비 칩 4 — 총 인건비(금액) · 급여 확정 근무(건수) · 출근율 · 노쇼율(비율). 위젯 값(위치 무관).
-            final hl = _txt(scr, '총 인건비', onstage: false);
-            need('총 인건비 1', hl.evaluate().length == 1);
+            // ① R4 전년 대비 칩 4 — 확정 급여(실수령)(금액) · 급여 확정 근무(건수) · 출근율 · 노쇼율(비율). 위젯 값(위치 무관).
+            final hl = _txt(scr, '확정 급여(실수령)', onstage: false);
+            need('확정 급여(실수령) 1', hl.evaluate().length == 1);
             final dW = _deltasIn(t, find.ancestor(of: hl, matching: find.byType(Column, skipOffstage: false)).first);
             final byLabel = <String, List<_DeltaObs>>{};
             final cf = _kind(scr, '_StatCell');
@@ -817,13 +817,13 @@ void main() {
                 'cr=${(r0?.cr ?? 0).toStringAsFixed(2)} ok45=${r0 != null && r0.cr >= 4.5}');
             _out('D579 $tok att dns n=${dN.length} up=${n0?.up ?? false} pair=$pN face=${n0?.face ?? '-'} fg=${n0?.fg ?? '-'} '
                 'cr=${(n0?.cr ?? 0).toStringAsFixed(2)} ok45=${n0 != null && n0.cr >= 4.5}');
-            need('전년 대비 칩 = 총 인건비 1 · 급여 확정 근무 1 · 출근율 1 · 노쇼율 1', dW.length == 1 && dC.length == 1 && dR.length == 1 && dN.length == 1,
+            need('전년 대비 칩 = 확정 급여(실수령) 1 · 급여 확정 근무 1 · 출근율 1 · 노쇼율 1', dW.length == 1 && dC.length == 1 && dR.length == 1 && dN.length == 1,
                 '${dW.length}/${dC.length}/${dR.length}/${dN.length} 칸 $nCell');
             if (!_before) {
               chk('strict R4 금액 · 건수 칩 = 중립 짝(grey200 · textSecondary) · 비율 칩 = 의미색 짝 그대로(출근율 내림 error · 노쇼율 오름 success)',
                   pW == 'neutral' && pC == 'neutral' && pR == 'error' && pN == 'success', '$pW/$pC/$pR/$pN');
             }
-            // ② R2 업무별 인건비 — 금액 글 · 막대(계열색 그대로).
+            // ② R2 업무별 확정 급여(실수령) — 금액 글 · 막대(계열색 그대로).
             final wt = <_SerObs>[];
             for (final n in _wtNames) {
               final o = await _serOf(t, scr, n, (s) => s != n);
@@ -838,8 +838,8 @@ void main() {
             _out('D579 $tok att wage n=${wt.length} prim=$wtPrim bars=$wtBars barkeep=$wtKeep full=$wtFull brk=$wtBrk '
                 'cr=${wtCr.toStringAsFixed(2)} ok45=${wtCr >= 4.5}');
             if (!_before) chk('strict R2 금액 글 textPrimary · 막대 계열 그대로 · 전문 · 끊김 0', wtPrim && wtKeep && wtFull && wtBrk == 0, '$wtBars $wtFull $wtBrk');
-            await _bringBuilt(t, scr, '업무별 인건비');
-            await t.ensureVisible(_txt(scr, '업무별 인건비', onstage: false));
+            await _bringBuilt(t, scr, '업무별 확정 급여(실수령)');
+            await t.ensureVisible(_txt(scr, '업무별 확정 급여(실수령)', onstage: false));
             await t.pump(const Duration(milliseconds: 50));
             await shot('2wage', 'stats-normal-wage');
             // ③ BL-20 신뢰점수 머리(제목 · 평균) — 전문 · 끊김 · 카드 안.

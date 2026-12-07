@@ -279,7 +279,7 @@ extension _ApplyWorkCalendar on _ApplyWorkDialogState {
                 SizedBox(width: ResponsiveHelper.spacing(context, 8)),
                 Expanded(
                   child: Text(
-                    TextLayout.keepWords('같은 시간대에 여러 업무 지원 가능! \n확정 시 겹치는 지원은 자동 취소돼요.'),
+                    TextLayout.keepWords('같은 시간대 여러 업무에 지원할 수 있어요.\n확정되면 겹치는 지원은 자동 취소돼요.'),
                     style: ResponsiveHelper.smallStyle(context, color: AppColors.infoDeep),
                   ),
                 ),

@@ -197,7 +197,7 @@ void main() {
     testWidgets('CARD-UI-04 설명문이 비활성 톤이 아니다', (tester) async {
       await _pump(tester, reads: _reads());
       final t = tester.widget<Text>(
-          findVisibleText('한 번 만들면 이후 계약에도 계속 사용할 수 있어요'));
+          findVisibleText('한 번 만들면 계속 써요'));
       expect(t.style?.color, AppColors.textSecondary);
       expect(t.style?.color, isNot(AppColors.grey400),
           reason: 'grey400 은 이 화면에서 꺼진 항목의 톤이다');

@@ -262,7 +262,7 @@ extension _HomeTasks on _BusinessAdminHomeScreenState {
       final vNow = board.vNow;
       add(
         icon: Icons.person_search_outlined, label: '진행 중 배정 공백',
-        desc: '시작 후 충원 가능 여부는 현황에서 확인해 주세요',
+        desc: '충원 여부는 현황에서',
         count: vNow, pill: '$vNow자리',
         available: _todayUnitsFailedBiz == 0,
         onTap: () => _safeNavigate(() => _requireApprovedBusiness(context, () async {
@@ -279,7 +279,7 @@ extension _HomeTasks on _BusinessAdminHomeScreenState {
       final k = _todayNeedsAttention;
       add(
         icon: Icons.schedule_outlined, label: '근태 확인',
-        desc: '출퇴근 기록을 확인해 주세요',
+        desc: '출퇴근 기록 확인',
         subs: [if (k != null && k > 0) _TaskSub('오늘 $k건')],
         count: k ?? 0,
         available: !_attendanceLoading && k != null,
@@ -300,12 +300,12 @@ extension _HomeTasks on _BusinessAdminHomeScreenState {
         final first = fill.first;
         final md = '${first.date.month}/${first.date.day}';
         desc = first.earliest != null
-            ? '오늘부터 앞으로 7일 · 가장 빠른 시작 $md ${first.earliest}'
-            : '오늘부터 앞으로 7일 · 가장 빠른 날 $md';
+            ? '오늘부터 7일 · 가장 빠른 $md ${first.earliest}'
+            : '오늘부터 7일 · 가장 빠른 날 $md';
       }
       add(
         icon: Icons.group_add_outlined, label: '시작 전 충원 확인',
-        desc: desc ?? '오늘부터 앞으로 7일',
+        desc: desc ?? '오늘부터 7일',
         subs: [
           if (sr != null && sr.partial) const _TaskSub('일부 사업장은 확인하지 못했어요', tone: _SubTone.warning),
         ],
@@ -346,7 +346,7 @@ extension _HomeTasks on _BusinessAdminHomeScreenState {
       final approvalN = approval?.count ?? 0;
       add(
         icon: Icons.assignment_late_outlined, label: '지원 검토',
-        desc: '대기 중인 지원을 확인해 주세요',
+        desc: '대기 중인 지원',
         subs: [
           if ((approval?.overdueCount ?? 0) > 0) _TaskSub('긴급 ${approval!.overdueCount}건', tone: _SubTone.urgent),
         ],
@@ -393,7 +393,7 @@ extension _HomeTasks on _BusinessAdminHomeScreenState {
       final blocked = sum?.blocked ?? const <TOGroupItem>[];
       add(
         icon: Icons.schedule_send_outlined, label: '예약 공개 확인',
-        desc: '서버에 기록된 공개 중단 사유를 확인해 주세요',
+        desc: '공개 중단 사유 확인',
         count: blocked.length,
         available: sum != null && _postingController.loadError == null,
         onTap: () => _safeNavigate(() async {
@@ -404,7 +404,7 @@ extension _HomeTasks on _BusinessAdminHomeScreenState {
             final id = await HomeTargetPickSheet.show(
               context,
               title: '예약 공개 확인',
-              subtitle: '공고를 고르면 수정 화면에서 중단 사유를 볼 수 있어요',
+              subtitle: '공고를 고르면 수정 화면에서 사유 확인',
               items: [
                 for (final g in list)
                   HomeTargetPickItem(
@@ -573,7 +573,7 @@ extension _HomeTasks on _BusinessAdminHomeScreenState {
       add(
         icon: Icons.edit_calendar_outlined, label: '급여 변경 요청',
         // 지급방식(주기) 변경 — 지급액 변경이라고 쓰지 않는다.
-        desc: '지급방식 변경 요청을 확인해 주세요',
+        desc: '지급방식 변경 요청',
         count: wageChange?.count ?? 0,
         available: wageChange?.available ?? false,
         onTap: () => _safeNavigate(() => _requireApprovedBusiness(context, () async {
@@ -662,7 +662,7 @@ extension _HomeTasks on _BusinessAdminHomeScreenState {
         //   결정이 필요한 **장기 지원서(관계)**를 센다. 한 사람이 같은 사업장에서
         //   두 관계를 가지면 결정도 두 건이다.
         // 주 알약 N(같은 집합)과 `만료 후 미결정 M건` 보조줄(expired>0)로 숫자와 사유를 나눈다.
-        desc: '연장·종료를 정할 계약을 확인해 주세요',
+        desc: '연장·종료 결정 필요',
         subs: [
           if (expiredCount > 0) _TaskSub('만료 후 미결정 $expiredCount건', tone: _SubTone.urgent),
         ],

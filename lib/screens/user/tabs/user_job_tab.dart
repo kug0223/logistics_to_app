@@ -699,7 +699,7 @@ class _UserJobTabState extends State<UserJobTab>
       debugPrint('❌ 지원 내역 새로고침 실패: $e');
       if (!mounted) return;
       final err = ApiError.from(e);
-      if (!err.isSessionChanged) ToastHelper.showWarning(ApiErrorCopy.title(err, subject: '내 지원 내역'));
+      if (!err.isSessionChanged) ToastHelper.showWarning(ApiErrorCopy.title(err, subject: '내 지원'));
     }
   }
 

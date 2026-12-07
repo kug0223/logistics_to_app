@@ -43,6 +43,10 @@ class WageDetailModel {
   final int deductionAmount;       // 추가공제 (안전화·식비 등 수동 차감)
   final int weeklyHolidayAmount;   // 주휴수당 (주 15h 이상 개근 시)
   final int totalAmount;           // 세전 총액 (기본+연장+야간+추가수당+주휴-수동공제)
+  /// [P3 · 판정 §4.5] 원천 문서에 세전 총액(`totalAmount`)이 숫자로 **있었는가**.
+  ///   fromMap 은 누락을 0 으로 채우므로, 세전 누락과 정상 0원을 이 값으로 가른다(누락 = false).
+  ///   앱에서 만든 값은 기본 true. 근로자 월 수입 세전 합계(WorkerEarnings)만 읽는다.
+  final bool totalAmountKnown;
 
   // ── 세금·보험 공제 ──
   /// 공제 방식 — InsuranceRateModel 상수값
@@ -119,6 +123,7 @@ class WageDetailModel {
     this.deductionAmount = 0,
     this.weeklyHolidayAmount = 0,
     this.totalAmount = 0,
+    this.totalAmountKnown = true,
     this.nightAllowanceApplied = false,
     this.nightIncluded,
     this.memo,
@@ -169,6 +174,7 @@ class WageDetailModel {
       deductionAmount: (map['deductionAmount'] as num?)?.toInt() ?? 0,
       weeklyHolidayAmount: (map['weeklyHolidayAmount'] as num?)?.toInt() ?? 0,
       totalAmount: (map['totalAmount'] as num?)?.toInt() ?? 0,
+      totalAmountKnown: map['totalAmount'] is num && (map['totalAmount'] as num).isFinite,
       nightAllowanceApplied: map['nightAllowanceApplied'] ?? false,
       nightIncluded: map['nightIncluded'] as bool?,
       memo: map['memo'],
@@ -325,6 +331,7 @@ class WageDetailModel {
       deductionAmount: deductionAmount ?? this.deductionAmount,
       weeklyHolidayAmount: weeklyHolidayAmount ?? this.weeklyHolidayAmount,
       totalAmount: totalAmount ?? this.totalAmount,
+      totalAmountKnown: totalAmount != null ? true : totalAmountKnown,
       nightAllowanceApplied: nightAllowanceApplied ?? this.nightAllowanceApplied,
       nightIncluded: nightIncluded ?? this.nightIncluded,
       memo: memo ?? this.memo,
@@ -377,6 +384,7 @@ class WageDetailModel {
       deductionAmount: deductionAmount,
       weeklyHolidayAmount: weeklyHolidayAmount,
       totalAmount: totalAmount,
+      totalAmountKnown: totalAmountKnown,
       nightAllowanceApplied: nightAllowanceApplied,
       nightIncluded: nightIncluded,
       memo: memo,

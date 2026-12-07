@@ -2,6 +2,7 @@
 import {Timestamp} from "firebase-admin/firestore";
 import * as admin from "firebase-admin";
 import {kstDateNum} from "../commitment_dates";
+import {kstMidnightMsOfDayNum, longTermWorkDayNumsThrough} from "../long_term_workdays";
 import {srvNeedsContractIssue} from "../application/queries";
 import {
   srvHomeDateLabel,
@@ -9,7 +10,7 @@ import {
 } from "../attendance/staffing";
 import {db} from "../common/firebase";
 import {CONTRACT_SEAT_STATUSES} from "../common/statuses";
-import {srvKstDateNum, kstDayStartMs, kstWall} from "../common/kst";
+import {srvKstDateNum, kstDayStartMs} from "../common/kst";
 import {srvOldAppsWithActiveProposal} from "../notification/scheduler_contract";
 import {srvPayableForTransfer} from "../wage/payroll";
 
@@ -101,6 +102,15 @@ async function srvHomeUnsentContract(bizId: string): Promise<{count: number}> {
 
 // ─── Section 헬퍼: Unpaid Wage (급여 미이체) ─────────────────────────────────
 
+/**
+ * [B7 · 2026-12-07] 중간정산 잠금인가 — 비어 있지 않은 문자열 id 일 때만(앱 `activeInterimSettlementId?.isNotEmpty == true` 와 같다).
+ * @param {unknown} v attendance.activeInterimSettlementId
+ * @return {boolean} 잠금이면 true
+ */
+function srvInterimSettlementLocked(v: unknown): boolean {
+  return typeof v === "string" && v.length > 0;
+}
+
 async function srvHomeUnpaidWage(
   bizId: string,
   todayMs: number
@@ -113,7 +123,8 @@ async function srvHomeUnpaidWage(
     .where("businessId", "==", bizId)
     .where("wageStatus", "==", "confirmed")
     // [AH-V2-05B.2] status/finalWage는 terminal non-payable 판별용 — 추가 쿼리 없음
-    .select("userId", "paymentDueDate", "wageStatus", "status", "finalWage")
+    // [B7 · 개념 지도 판정 §2] activeInterimSettlementId — 중간정산 잠금 제외용
+    .select("userId", "paymentDueDate", "wageStatus", "status", "finalWage", "activeInterimSettlementId")
     .get();
 
   const groups = new Map<string, number>(); // groupKey → dueDate millis
@@ -133,6 +144,10 @@ async function srvHomeUnpaidWage(
       d["status"] as string | undefined,
       d["finalWage"] as number | undefined
     )) continue;
+    // [B7 · 개념 지도 판정 §2] 승인된 중간정산이 잠근 근무일은 그 정산으로 지급한다 — **지급일 유무 분기 전에** 뺀다.
+    //   클라 이체 목록(payroll_payment_dashboard_actions `activeInterimSettlementId?.isNotEmpty`)·서버 이체
+    //   (settlementLocked)와 같은 대상 계약. 확정 상태·역사 금액 합은 바꾸지 않는다(이 집계의 지급 대상에서만 제외).
+    if (srvInterimSettlementLocked(d["activeInterimSettlementId"])) continue;
     // [HOME-WAGE-01] top-level 필드에서 직접 읽기 (wageDetail 내부 아님)
     const pdTs = d["paymentDueDate"] as admin.firestore.Timestamp | undefined;
     if (!pdTs) {
@@ -160,40 +175,8 @@ async function srvHomeUnpaidWage(
 
 // ─── Section 헬퍼: Unclosed (마감 미처리) ────────────────────────────────────
 
-/**
- * [R7-PRE0] 장기 지원서의 실효 시작일.
- *
- * 클라이언트 canonical 규칙과 같아야 한다 — ApplicationModel.effectiveStart,
- * 당일명단 _getConfirmedWorkersForDate, calendar_helper 가 모두 이 규칙을 쓴다:
- *   desiredStartDate 가 있으면 그것.
- *   없고 확정일(confirmedAt)이 workDate 보다 늦으면 **확정일**.
- *
- * 여기에만 이 보정이 없었다. custom 기간 장기 지원은 desiredStartDate 를
- * 저장하지 않고 workDate 에 공고 rangeStart 를 넣는다
- * (lib/widgets/dialogs/apply/longterm_apply_sheet.dart 의 _isCustom 분기).
- * 공고를 연 뒤 며칠 지나 확정하는 것이 보통이므로, 보정이 없으면 확정 이전
- * 날짜들이 모두 '마감 필요'로 잡힌다. 그 날들의 당일명단에는 아무도 없다 —
- * 관리자가 열어도 할 일이 없는 Task 가 Home 에 쌓인다.
- *
- * @param {Record<string, unknown>} d applications 문서 데이터
- * @return {admin.firestore.Timestamp | undefined} 실효 시작일
- */
-function srvLongTermEffectiveStart(
-  d: Record<string, unknown>
-): admin.firestore.Timestamp | undefined {
-  type Ts = admin.firestore.Timestamp | undefined;
-  const desired = d["desiredStartDate"] as Ts;
-  if (desired) return desired;
-  const workDate = d["workDate"] as Ts;
-  const confirmedAt = d["confirmedAt"] as Ts;
-  if (!workDate) return confirmedAt;
-  if (!confirmedAt) return workDate;
-  // [R7-APPLICATION-LIFECYCLE.1C.1] KST 달력일 비교는 canonical 자(尺) 하나로.
-  //   예전에는 이 함수 안에 `+9h` + `Date.UTC(...)` 를 또 적고 있었다 —
-  //   같은 약속의 시작일을 네 번째로 계산하는 사본이었다.
-  return kstDateNum(confirmedAt.toDate()) > kstDateNum(workDate.toDate()) ?
-    confirmedAt : workDate;
-}
+// [B1 · 2026-12-07] 예전 srvLongTermEffectiveStart([R7-PRE0] 확정일 보정)는 commitment_dates.longTermEffectiveStartNum 과
+//   같은 규칙의 사본이었다 — 이제 long_term_workdays 가 canonical 함수를 직접 쓴다(확정 이전 날짜는 여전히 근무일 아님).
 
 // [L10 · 판정289] srvHomeUnclosed 의 attendance getAll 청크 동시 상한.
 const SRV_UNCLOSED_GETALL_PARALLEL = 4;
@@ -203,8 +186,7 @@ async function srvHomeUnclosed(
 ): Promise<{count: number; oldestDate: string | null}> {
   const DAY_MS = 24 * 60 * 60 * 1000;
   const todayMs = todayKSTMidnight.getTime();
-  const yesterdayMidnight = new Date(todayMs - DAY_MS);
-  const KR_DAYS = ["일", "월", "화", "수", "목", "금", "토"];
+  const yesterdayNum = kstDateNum(new Date(todayMs - DAY_MS)); // 장기 펼치기 상한(어제 KST)
 
   // 1. 활성 지원서 조회 (CONFIRMED + CONTRACT_PENDING)
   const appSnap = await db.collection("applications")
@@ -233,56 +215,13 @@ async function srvHomeUnclosed(
       if (!docDateMap.has(docId)) docDateMap.set(docId, midnight);
     } else {
       // 장기: 날짜 범위 펼치기
-      // [R7-PRE0] 확정 이전 날짜는 그 사람의 근무일이 아니다 — 클라이언트와 같은 보정.
-      const startTs = srvLongTermEffectiveStart(d);
-      const endTs   = (d["actualResignDate"] ?? d["workEndDate"]) as admin.firestore.Timestamp | undefined;
-      // [PHASE-2B.1] open-ended(endTs==null) → yesterdayMidnight까지 확장
-      // (getUnclosedDaysCount Flutter 동일 semantics: endOnly==null → yesterdayOnly까지 loop)
-      // endTs == null AND isTerminationApproved 근로자는 applications 쿼리에서 제외됨
-      // (status가 RESIGNED 등으로 전환되어 CONFIRMED/CONTRACT_PENDING 아님)
-      if (!startTs) continue;
-
-      let current = new Date(kstDayStartMs(startTs));
-      const actualEndMs = endTs
-        ? Math.min(endTs.toMillis(), yesterdayMidnight.getTime())
-        : yesterdayMidnight.getTime(); // open-ended: 어제까지
-      if (current.getTime() > actualEndMs) continue;
-
-      const workDays   = (d["workDays"]       as string[] | undefined) ?? [];
-      const leaveDates = (d["leaveDates"]     as admin.firestore.Timestamp[] | undefined) ?? [];
-      const extraDates = (d["extraWorkDates"] as admin.firestore.Timestamp[] | undefined) ?? [];
-
-      // Safety cap: 3650일(≈10년) — 이 이상이면 데이터 신뢰 불가
-      // cap 도달 시 throw → available:false 반환 (silent undercount 금지)
-      const CAP_DAYS = 3650;
-      let safety = 0;
-      while (current.getTime() <= actualEndMs) {
-        if (safety >= CAP_DAYS) {
-          // 신뢰 불가 → caller에서 available:false 처리
-          throw new Error(
-            `[unclosed] ${bizId}/${appId} 날짜 범위가 ${CAP_DAYS}일을 초과합니다. ` +
-            `startDate=${startTs.toDate().toISOString()} actualEnd=${new Date(actualEndMs).toISOString()}`
-          );
-        }
-        safety++;
-        const nextDay = new Date(current.getTime() + DAY_MS);
-        const weekday = KR_DAYS[kstWall(current).weekday];
-        const curMs   = current.getTime();
-        const nextMs  = nextDay.getTime();
-
-        const isWorkDay = workDays.includes(weekday);
-        const isExtra   = extraDates.some((ts) => {
-          const m = ts.toMillis(); return m >= curMs && m < nextMs;
-        });
-        const isLeave   = leaveDates.some((ts) => {
-          const m = ts.toMillis(); return m >= curMs && m < nextMs;
-        });
-
-        if (!isLeave && (isWorkDay || isExtra)) {
-          const docId = `${appId}_${srvHomeDateStr(current)}`;
-          if (!docDateMap.has(docId)) docDateMap.set(docId, new Date(current));
-        }
-        current = nextDay;
+      // [B1 · 개념 지도 판정 §2] 근무일 판정은 commitment_dates.longTermEligibleOnDay 하나(long_term_workdays).
+      //   유효 시작(확정일 보정 포함) → 종료일 범위 → 명시 추가근무 → 휴무 → 요일 · 종료일 없음(NO_END)·빈 요일은 근무일 아님.
+      //   예전 사본은 휴무를 추가근무보다 먼저 봤고 종료일이 없으면 어제까지 펼쳤다(서버 근무일 판정과 어긋남).
+      for (const dayNum of longTermWorkDayNumsThrough(d, yesterdayNum, `[unclosed] ${bizId}/${appId}`)) {
+        const midnight = new Date(kstMidnightMsOfDayNum(dayNum));
+        const docId = `${appId}_${srvHomeDateStr(midnight)}`;
+        if (!docDateMap.has(docId)) docDateMap.set(docId, midnight);
       }
     }
   }
@@ -346,8 +285,8 @@ async function srvHomeUnclosed(
 // close condition (srvHomeUnclosed L24996과 동일):
 //   wageStatus === "confirmed" || wageStatus === "transferred" || status === "NO_SHOW"
 //
-// open-ended 장기(endTs 없음) → yesterdayMidnight까지 확장 (srvHomeUnclosed 동일 semantics).
-// [PHASE-2B.1] 기존 skip → 확장으로 변경. getUnclosedDaysCount Flutter canonical과 parity 확보.
+// 장기 근무일 = long_term_workdays(commitment_dates.longTermEligibleOnDay) — 종료일 없음(NO_END)은 펼치지 않는다
+// ([B1 · 2026-12-07] 예전 [PHASE-2B.1] 어제까지 확장은 서버 근무일 판정과 어긋나 걷어냈다).
 // safety cap 3650일 → throw → caller available:false 처리.
 
 interface UnclosedQueueRow {
@@ -366,8 +305,7 @@ async function srvUnclosedQueueForBiz(
   bizName:          string,
 ): Promise<UnclosedQueueRow[]> {
   const DAY_MS = 24 * 60 * 60 * 1000;
-  const yesterdayMidnight = new Date(todayMs - DAY_MS);
-  const KR_DAYS = ["일", "월", "화", "수", "목", "금", "토"];
+  const yesterdayNum = kstDateNum(new Date(todayMs - DAY_MS)); // 장기 펼치기 상한(어제 KST)
 
   // 활성 지원서 조회 — srvHomeUnclosed와 동일 쿼리
   const appSnap = await db.collection("applications")
@@ -396,51 +334,12 @@ async function srvUnclosedQueueForBiz(
       dateToAppIds.get(dateStr)!.add(appId);
 
     } else {
-      // 장기 날짜 펼치기 — srvHomeUnclosed와 동일 로직 (PHASE-2B.1 open-ended 수정 포함)
-      // [R7-PRE0] 실효 시작일 보정도 같다 — 두 집계가 갈라지면 Home 과 Queue 가 다른 수를 말한다.
-      const startTs = srvLongTermEffectiveStart(d);
-      const endTs   = (d["actualResignDate"] ?? d["workEndDate"]) as admin.firestore.Timestamp | undefined;
-      // [PHASE-2B.1] open-ended(endTs==null) → yesterdayMidnight까지 확장
-      if (!startTs) continue;
-
-      let current = new Date(kstDayStartMs(startTs));
-      const actualEndMs = endTs
-        ? Math.min(endTs.toMillis(), yesterdayMidnight.getTime())
-        : yesterdayMidnight.getTime(); // open-ended: 어제까지
-      if (current.getTime() > actualEndMs) continue;
-
-      const workDays   = (d["workDays"]       as string[] | undefined) ?? [];
-      const leaveDates = (d["leaveDates"]     as admin.firestore.Timestamp[] | undefined) ?? [];
-      const extraDates = (d["extraWorkDates"] as admin.firestore.Timestamp[] | undefined) ?? [];
-
-      const CAP_DAYS = 3650;
-      let safety = 0;
-      while (current.getTime() <= actualEndMs) {
-        if (safety >= CAP_DAYS) {
-          throw new Error(
-            `[unclosedQueue] ${bizId}/${appId} 날짜 범위 ${CAP_DAYS}일 초과 — available:false`
-          );
-        }
-        safety++;
-        const nextDay = new Date(current.getTime() + DAY_MS);
-        const weekday = KR_DAYS[kstWall(current).weekday];
-        const curMs   = current.getTime();
-        const nextMs  = nextDay.getTime();
-
-        const isWorkDay = workDays.includes(weekday);
-        const isExtra   = extraDates.some((ts) => {
-          const m = ts.toMillis(); return m >= curMs && m < nextMs;
-        });
-        const isLeave   = leaveDates.some((ts) => {
-          const m = ts.toMillis(); return m >= curMs && m < nextMs;
-        });
-
-        if (!isLeave && (isWorkDay || isExtra)) {
-          const dateStr = srvHomeDateStr(current);
-          if (!dateToAppIds.has(dateStr)) dateToAppIds.set(dateStr, new Set());
-          dateToAppIds.get(dateStr)!.add(appId);
-        }
-        current = nextDay;
+      // 장기 날짜 펼치기 — srvHomeUnclosed와 같은 공용 판정(long_term_workdays) · 두 집계가 갈라지면 Home 과 Queue 가 다른 수를 말한다.
+      // [B1 · 개념 지도 판정 §2] 추가근무 → 휴무 → 요일 · NO_END/빈 요일 = 근무일 아님.
+      for (const dayNum of longTermWorkDayNumsThrough(d, yesterdayNum, `[unclosedQueue] ${bizId}/${appId}`)) {
+        const dateStr = srvHomeDateStr(new Date(kstMidnightMsOfDayNum(dayNum)));
+        if (!dateToAppIds.has(dateStr)) dateToAppIds.set(dateStr, new Set());
+        dateToAppIds.get(dateStr)!.add(appId);
       }
     }
   }

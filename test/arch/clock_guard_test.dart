@@ -102,6 +102,63 @@ class C {
       fixHint: 'AppClock.now() · Kst(lib/time/time.dart)를 쓰세요 (경과 측정·로그·고유값이면 `// clock-ok: <사유>`)',
     );
 
+    // ── [SAME 12-07] clock_component — 기기 local 성분 읽기(판정 대기 목록 · 정확 개수) ──
+    test('ARCH-6a clock_component 검출기 — 양성·음성', () {
+      const pos = r'''
+class S {
+  int _y = AppClock.now().year;
+  DateTime _built = AppClock.now();
+  void a() {
+    final now = AppClock.now();
+    f(year: now.year, month: now.month);
+    if (now.day < 5) {}
+    final m = _built.month;
+    final b = _built;
+    if (b.year == 1) {}
+  }
+}
+''';
+      expect(clockComponentLines('lib/screens/x.dart', pos), [2, 6, 7, 8, 10]);
+      const neg = r'''
+// AppClock.now().year — 주석
+class S {
+  void a() {
+    final t = 'AppClock.now().month';
+    final today = Kst.today();
+    f(year: today.year, month: today.month);
+    final now = AppClock.now();
+    final k = Kst.dayOf(now);
+    if (k.year == 1) {}
+    final ms = now.millisecondsSinceEpoch;
+  }
+  void b() {
+    final now = Kst.today();
+    if (now.year == 1) {}
+  }
+}
+''';
+      expect(clockComponentLines('lib/screens/x.dart', neg), isEmpty,
+          reason: 'Kst 근무일 키 성분 · 다시 선언된 같은 이름 · 주석·문자열은 세지 않는다');
+      expect(clockComponentLines('lib/time/kst.dart', pos), isEmpty, reason: '판정의 집 제외');
+    });
+
+    test('ARCH-6 clock_component 현재 지점 == baselines/clock_component.pending.txt(정확 · 새 지점 0 · 줄면 목록도 줄임)', () {
+      final now = <String, int>{};
+      for (final e in Directory('lib').listSync(recursive: true)) {
+        if (e is! File || !e.path.endsWith('.dart')) continue;
+        final path = e.path.replaceAll(r'\', '/');
+        clockComponentCounts(path, e.readAsStringSync()).forEach((r, n) => now['$r|$path'] = n);
+      }
+      final dups = <String>[];
+      final listed = readCountFile('$archBaselineDir/clock_component.pending.txt', dups: dups);
+      expect(dups, isEmpty, reason: dups.join('\n'));
+      expect(listed, isNotEmpty, reason: '목록 파일이 없거나 비었다');
+      final r = compareExact(listed, now);
+      expect(r.added, isEmpty,
+          reason: '새 기기 local 성분 읽기 — Kst.today() 성분 · Kst.isInMonth · Kst.monthKey 를 쓰세요:\n${r.added.join('\n')}');
+      expect(r.stale, isEmpty, reason: '줄었거나 해결된 지점이 목록에 남아 있다 — 목록을 현재 값으로 줄이세요:\n${r.stale.join('\n')}');
+    });
+
     test('ARCH-2 판정의 집이 있고 앱 시작점에서 닿는다', () {
       expect(File('lib/time/app_clock.dart').existsSync(), isTrue);
       expect(File('lib/time/kst.dart').existsSync(), isTrue);

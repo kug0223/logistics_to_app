@@ -255,7 +255,7 @@ void main() {
 
     testWidgets('PC-02 확인 대기 → 안내 + `수락하기` 비활성', (t) async {
       await _pump(t, _invite(InviteAcceptReadiness.reviewPending, consented: true));
-      expect(_texts(t), contains('사업장이 서류를 확인하고 있어요. 확인이 끝나면 수락할 수 있어요.'));
+      expect(_texts(t), contains('사업장 서류 확인 중 · 끝나면 수락 가능'));
       expect(_onTapOf(t, '수락하기'), isNull);
     });
 
@@ -280,7 +280,7 @@ void main() {
           reason: '[INVITE-PARITY] 확인되지 않은 상태로 수락하게 두지 않는다');
       expect(_onTapOf(t, '다시 확인'), isNotNull);
       expect(_texts(t),
-          contains('지금은 수락 가능 여부를 확인할 수 없어요. 잠시 후 다시 확인해 주세요.'));
+          contains('수락 가능 여부를 알 수 없어요 · 잠시 후 다시 확인'));
       expect(_texts(t).any((s) => s.startsWith('사업장이 서류를')), isFalse,
           reason: '모르는 것을 확인 대기라고 말하지 않는다');
     });
@@ -418,7 +418,7 @@ void main() {
         (t) async {
       await _pump(t, _invite(InviteAcceptReadiness.unavailable));
       final texts = _texts(t);
-      expect(texts, contains('수락할 수 있는지 확인하지 못했어요. 다시 확인해 주세요.'));
+      expect(texts, contains('수락 가능 여부 확인 실패 · 다시 확인해 주세요'));
       expect(_onTapOf(t, '다시 확인'), isNotNull);
       expect(_onTapOf(t, '수락하기'), isNull,
           reason: '[INVITE-PARITY] 조회 실패는 수락 가능이 아니다');
@@ -446,9 +446,9 @@ void main() {
       final a = _texts(t);
       await _pump(t, failed);
       final b = _texts(t);
-      expect(a, contains('지금은 수락 가능 여부를 확인할 수 없어요. 잠시 후 다시 확인해 주세요.'));
-      expect(b, contains('수락할 수 있는지 확인하지 못했어요. 다시 확인해 주세요.'));
-      expect(a.contains('수락할 수 있는지 확인하지 못했어요. 다시 확인해 주세요.'), isFalse);
+      expect(a, contains('수락 가능 여부를 알 수 없어요 · 잠시 후 다시 확인'));
+      expect(b, contains('수락 가능 여부 확인 실패 · 다시 확인해 주세요'));
+      expect(a.contains('수락 가능 여부 확인 실패 · 다시 확인해 주세요'), isFalse);
     });
 
     testWidgets('PC-21 `다시 확인` 은 목록을 다시 읽는다', (t) async {

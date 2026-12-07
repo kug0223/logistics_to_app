@@ -11,6 +11,7 @@ import '../models/core/to_model.dart';
 import '../models/core/slot_model.dart';
 import '../models/core/work_detail_data.dart';
 import '../models/core/application_model.dart';
+import '../models/core/long_term_day.dart';
 import '../models/ui/admin_to_list_ui_models.dart';
 import '../models/ui/day_staffing_row.dart';
 import '../models/core/business_model.dart';
@@ -63,22 +64,7 @@ part 'firestore/admin_home_bundle_firestore.dart'; //
 part 'firestore/contract_lifecycle_firestore.dart';
 part 'firestore/to_cascade_firestore.dart'; // [H-M7 · 12-05] 공고 cascade 상태 갱신(파일 크기 상한 · 같은 라이브러리)
 
-/// 배치 처리 결과
-/// failedIds로 부분 실패 시 재처리 대상 applicationId 특정 가능
-class BatchResult {
-  final int success;
-  final int failed;
-  // 실패한 applicationId 목록 — 부분 실패 시 재처리 대상 특정에 사용
-  final List<String> failedIds;
-
-  BatchResult({
-    required this.success,
-    required this.failed,
-    List<String>? failedIds,
-  }) : failedIds = failedIds ?? [];
-
-  int get total => success + failed;
-}
+// [12-07 B4] BatchResult 삭제 — 쓰던 batchConfirmApplications(호출 0)와 함께. 일괄 결과는 utils/batch_outcome.dart.
 
 // ═══════════════════════════════════════════════════════════════════════════
 // 동시성 설계 요약 (동시성 감사 2026-06-16 기준)

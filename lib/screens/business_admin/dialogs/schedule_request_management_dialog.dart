@@ -102,7 +102,7 @@ class _ScheduleRequestManagementDialogState
       final user = userMap[request.applicantUid];
       return _RequestWithUser(
         request: request,
-        userName: user?.name ?? '이름 없음',
+        userName: PersonName.worker(user?.name),
         userPhone: user?.effectivePhone ?? '전화번호 없음',
       );
     }).toList();

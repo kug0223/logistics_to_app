@@ -39,13 +39,14 @@ class AttendanceReviewHelper {
     return Kst.atMinutes(workDate, mins); // [R6 J27 D5] 근무일 KST 자정 + HH:mm(instant) — 기기 시간대 무관
   }
 
-  /// 퇴근 예정 시각 — 종료가 시작보다 이르면 익일로 넘긴다 (야간 시프트).
+  /// 퇴근 예정 시각 — 종료가 시작보다 이르면 익일로 넘긴다 (야간 시프트 · [B5] 공용 예정 회차 규칙).
+  ///   시작을 못 읽으면 종료를 그 날 그대로 쓴다(옛 동작). 시작 == 종료(유효하지 않은 회차)는 null —
+  ///   호출부([requiresReviewNow])가 '근무시간 확인 필요'로 따로 다룬다.
   static DateTime? _endAt(DateTime workDate, String start, String end) {
     final s = _at(workDate, start);
     final e = _at(workDate, end);
     if (e == null) return null;
-    if (s != null && !e.isAfter(s)) return e.add(const Duration(days: 1));
-    return e;
+    return s == null ? e : Kst.scheduledSpanAt(s, e)?.end;
   }
 
   /// 이미 처리가 끝나 더 볼 것이 없는 근태인지.
@@ -89,6 +90,9 @@ class AttendanceReviewHelper {
 
     // 출근했고 퇴근 기록 없음 — 퇴근 예정 시각이 지나야 처리 대상 (근무 중은 정상)
     if (att!.checkOutAt == null) {
+      // [B5 invalid] 예정 시작 == 종료 — 종료를 시간으로 정할 수 없다. '퇴근 미확인'으로 단정하지 않고
+      //   근무시간 확인이 필요한 근태로 처리할 일에 올린다(출근 사실은 있으므로).
+      if (Kst.isScheduledShiftInvalid(scheduledStart, scheduledEnd)) return true;
       final endAt = _endAt(workDate, scheduledStart, scheduledEnd);
       if (endAt == null) return false;
       return !now.isBefore(endAt);

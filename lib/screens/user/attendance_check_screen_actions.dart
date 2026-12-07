@@ -71,7 +71,7 @@ extension _AttendanceCheckActions on _AttendanceCheckScreenState {
           await DialogHelper.showError(
             context,
             title: '수동 출근 방식',
-            message: '이 사업장은 관리자가 직접 출퇴근을 처리합니다.\n관리자에게 문의해주세요.',
+            message: '관리자가 출퇴근을 처리하는 사업장이에요.',
           );
         }
         return;
@@ -190,9 +190,10 @@ extension _AttendanceCheckActions on _AttendanceCheckScreenState {
     }
 
     if (original == null || rounded == null || rounded.isEmpty) return;
+    // [B9] 같은 비교 한 곳 — AttendancePunchText.differs(HH:mm · 초 무시).
+    if (!AttendancePunchText.differs(finalHm: rounded, originalHm: original)) return;
     final originalTrimmed = Kst.trimToHm(original);
     final roundedTrimmed  = Kst.trimToHm(rounded);
-    if (originalTrimmed == roundedTrimmed) return;
 
     final label = isCheckIn ? '출근' : '퇴근';
     ToastHelper.showInfo('$label 시간 $originalTrimmed → $roundedTrimmed 으로 처리됐어요');
@@ -306,7 +307,7 @@ extension _AttendanceCheckActions on _AttendanceCheckScreenState {
         await DialogHelper.showError(
           context,
           title: '사업장 위치 미설정',
-          message: '사업장의 GPS 위치가 등록되어 있지 않습니다.\n관리자에게 사업장 위치 등록을 요청하세요.',
+          message: '사업장 위치가 등록되지 않았어요.\n관리자에게 문의해 주세요.',
         );
       }
       return null;
@@ -355,7 +356,7 @@ extension _AttendanceCheckActions on _AttendanceCheckScreenState {
         await DialogHelper.showError(
           context,
           title: '비콘 설정 오류',
-          message: '사업장에 비콘 UUID가 등록되어 있지 않습니다.\n관리자에게 문의하세요.',
+          message: '사업장 비콘이 등록되지 않았어요.\n관리자에게 문의해 주세요.',
         );
       }
       return (false, null, null);
@@ -473,7 +474,7 @@ extension _AttendanceCheckActions on _AttendanceCheckScreenState {
           await DialogHelper.showError(
             context,
             title: '수동 출퇴근 방식',
-            message: '이 사업장은 관리자가 직접 출퇴근을 처리합니다.\n관리자에게 문의해주세요.',
+            message: '관리자가 출퇴근을 처리하는 사업장이에요.',
           );
         }
         return;
@@ -554,10 +555,8 @@ extension _AttendanceCheckActions on _AttendanceCheckScreenState {
           await DialogHelper.showAlert(
             context,
             title: '퇴근 시각은 기록됐어요',
-            message: '퇴근하신 시각은 그대로 저장됐습니다.\n\n'
-                '다만 이 사업장의 근태 계산 기준으로는 인정 근무시간이 '
-                '0분으로 계산돼, 관리자 확인이 필요합니다.\n'
-                '관리자가 근태를 확인하면 급여가 계산됩니다.',
+            message: '인정 근무시간이 0분이라 관리자 확인이 필요해요.\n'
+                '관리자가 확인하면 급여가 계산돼요.',
             icon: Icons.schedule,
             iconColor: AppColors.warning,
           );
@@ -695,8 +694,8 @@ extension _AttendanceCheckActions on _AttendanceCheckScreenState {
     final go = await DialogHelper.showConfirm(
       context,
       title: '이미 출근 확인한 근무예요',
-      message: TextLayout.keepWords('출근 확인 응답은 바꿀 수 없어요. 근무할 수 없게 됐다면 확정을 취소해 주세요.\n'
-          '확정 취소는 방금 본 안내와 같은 기준으로 처리돼요.'),
+      message: TextLayout.keepWords('출근 확인 응답은 바꿀 수 없어요. 못 오게 됐다면 확정을 취소해 주세요.\n'
+          '취소 기준은 방금 본 안내와 같아요.'),
       confirmText: '확정 취소하기',
       cancelText: '닫기',
     );

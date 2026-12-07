@@ -241,7 +241,7 @@ const _kNoCheckIn = '출근 기록이 없어요';
 const _kWorking = '근무 중이에요';
 // [DEVICE-MISMATCH-FIX] 홈·수입의 `정산 중`과 같은 이름으로 바뀌었다.
 const _kEnded = '근무가 끝났어요 · 정산 중';
-const _kMissed = '근무 시간이 지났어요 · 출근 기록이 없어요';
+const _kMissed = '근무 시간 지남 · 출근 기록 없음';
 const _kContractPreparing = '관리자가 계약서를 준비 중이에요';
 const _kUnknown = '근무 상태를 확인하지 못했어요';
 const _kTodayPlanned = '오늘 근무 예정이에요';

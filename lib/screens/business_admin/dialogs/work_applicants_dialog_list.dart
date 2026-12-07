@@ -43,7 +43,7 @@ extension _WorkApplicantsList on _WorkApplicantsDialogState {
           SizedBox(width: ResponsiveHelper.spacing(context, 8)),
           Expanded(
             child: Text(
-              '최신 정보를 불러오지 못했어요. 아래는 이전에 받은 내용입니다.',
+              WorkerCopyText.staleShown,
               style: ResponsiveHelper.smallStyle(context,
                   color: AppColors.warningDark),
             ),
@@ -394,7 +394,7 @@ extension _WorkApplicantsList on _WorkApplicantsDialogState {
     final user = item['user'] as UserModel?;
     return InviteRosterRow(
       application: app,
-      name: user?.displayName ?? app.applicantName ?? '근무자',
+      name: PersonName.worker(user?.displayName ?? app.applicantName),
       capacity: capacity,
       onTap: user == null ? null : () => _showInvitedWorkerDetail(app, user),
     );

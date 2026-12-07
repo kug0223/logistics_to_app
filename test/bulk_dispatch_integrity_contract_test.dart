@@ -62,9 +62,9 @@ enum _Kind { allSent, someAlready, needsCheck, hasFailed }
   final unknown = results.where((r) => r == 'unknown').length;
   final failed = total - sent - already - unknown;
   final skippedMsg =
-      skipped > 0 ? '\n$skipped건은 지원자 정보를 불러오지 못해 시도하지 못했습니다.' : '';
+      skipped > 0 ? '\n$skipped건 미시도(지원자 정보 불러오기 실패)' : '';
   final unknownMsg = unknown > 0
-      ? '\n$unknown건은 처리 여부를 확인하지 못했습니다. 목록에서 계약 상태를 확인해주세요.'
+      ? '\n$unknown건 처리 여부 확인 실패 · 목록에서 계약 상태 확인'
       : '';
   if (failed > 0) {
     return (
@@ -117,6 +117,10 @@ void main() {
   final work = _codeOf(workRaw);
   final day = _codeOf(dayRaw);
   final svc = _codeOf(_read('lib/services/contract_service.dart'));
+  // [12-07 B4] 확정자 일괄작성(두 번째 경로)과 당일 명단의 발송 루프는 한 벌(ContractDispatch.runBatch)이 됐다.
+  //   3분기·5건 병렬·서명 뒤 성공·이미 발송됨 재조회는 이 파일과 두 호출부에서 본다.
+  final dispatch = _codeOf(_read('lib/services/contract_batch_dispatch.dart'));
+  final dayBatch = _slice(day, 'Future<void> _batchCreateContracts(', 'Future<bool?> _showBatchContractPreview');
 
   // 첫 경로 = 대기자 확정 + 계약 발송. 두 번째 경로 = 확정자 계약서 일괄작성.
   //   `_codeOf` 가 주석을 지우므로 구간 표지도 **코드**여야 한다.
@@ -171,7 +175,7 @@ void main() {
       final r = _summarize(['sent', 'sent'], skipped: 1);
       expect(r.kind, _Kind.needsCheck);
       expect(r.msg, contains('2건 계약서 발송 완료'));
-      expect(r.msg, contains('1건은 지원자 정보를 불러오지 못해 시도하지 못했습니다'));
+      expect(r.msg, contains('1건 미시도(지원자 정보 불러오기 실패)'));
     });
 
     test('BDI-08 "처리 여부 확인 필요"는 실패가 아니다', () {
@@ -181,7 +185,7 @@ void main() {
       expect(r.kind, _Kind.needsCheck);
       expect(r.unknown, 1);
       expect(r.failed, 0, reason: '모르는 것을 실패로 세지 않는다');
-      expect(r.msg, contains('1건은 처리 여부를 확인하지 못했습니다'));
+      expect(r.msg, contains('1건 처리 여부 확인 실패'));
     });
 
     test('BDI-09 네 결과가 한 번에 나와도 각각 센다', () {
@@ -190,15 +194,15 @@ void main() {
       expect([r.sent, r.already, r.unknown, r.failed], [1, 1, 1, 1]);
       expect(r.msg, contains('1/4건'));
       expect(r.msg, contains('실패한 1건'));
-      expect(r.msg, contains('1건은 처리 여부를'));
-      expect(r.msg, contains('1건은 지원자 정보를'));
+      expect(r.msg, contains('1건 처리 여부 확인 실패'));
+      expect(r.msg, contains('1건 미시도(지원자 정보'));
     });
 
     test('BDI-07 실패와 미시도를 함께 말한다', () {
       final r = _summarize(['sent', 'failed'], skipped: 2);
       expect(r.kind, _Kind.hasFailed);
       expect(r.msg, contains('실패한 1건'));
-      expect(r.msg, contains('2건은 지원자 정보를'));
+      expect(r.msg, contains('2건 미시도(지원자 정보'));
     });
   });
 
@@ -246,7 +250,7 @@ void main() {
       expect(_flat(path1Tail), contains("results.where((r) => r == 'unknown')"));
       expect(_flat(path1Tail),
           contains('toProcess.length - successCount - alreadyCount - unknownCount'));
-      expect(_flat(path1Tail), contains('처리 여부를 확인하지 못했습니다'));
+      expect(_flat(path1Tail), contains('처리 여부 확인 실패'));
       // 모르는 상태는 재조회로 메운다 — 첫 경로는 항상 목록을 다시 읽는다.
       expect(_flat(path1Tail), contains('await _loadApplicants();'));
     });
@@ -266,19 +270,20 @@ void main() {
     });
 
     test('BDI-14 두 번째 경로(확정자 일괄작성)도 3분기다', () {
-      expect(_flat(path2), contains('Future<String> processOne'));
-      expect(_flat(path2), contains("e.code == ApiCode.alreadyExists"));
-      expect(_flat(path2), contains("return 'already';"));
-      expect(_flat(path2), contains("results[j] == 'sent'"));
-      expect(_flat(path2), contains("results[j] == 'already'"));
+      // [12-07 B4] 루프는 공용 ContractDispatch.runBatch — 3분기는 그 안에서 고정한다.
+      expect(_flat(path2), contains('ContractDispatch.runBatch('));
+      expect(_flat(dispatch), contains('Future<void> processOne(ContractDispatchTarget t) async'));
+      expect(_flat(dispatch), contains('e.code == ApiCode.alreadyExists'));
+      expect(_flat(dispatch), contains('outcome.already(app.id);'));
+      expect(_flat(dispatch), contains('outcome.done(app.id);'));
+      expect(_flat(dispatch), contains('outcome.failWith('));
     });
 
     test('BDI-15 당일 명단 경로의 기존 3분기는 유지된다', () {
-      final dayPath = _slice(day, 'Future<String> processOne(ApplicationModel app) async {',
-          'Future<bool?> _showBatchContractPreview');
-      expect(_flat(dayPath), contains("e.code == ApiCode.alreadyExists"));
-      expect(_flat(dayPath), contains("return 'already';"));
-      expect(_flat(dayPath), contains('final failedCount = toProcess.length'));
+      // [12-07 B4] 당일 명단도 같은 한 벌을 쓴다 — 분모는 처리 대상 수(toProcess.length).
+      expect(_flat(dayBatch), contains('ContractDispatch.runBatch('));
+      expect(_flat(dayBatch), contains('ContractDispatch.showResult(context, outcome, toProcess.length)'));
+      expect(dayBatch.contains('Future<String> processOne'), isFalse, reason: '루프가 다시 복제됐다');
     });
   });
 
@@ -292,18 +297,25 @@ void main() {
 
     test('BDI-21 두 경로 모두 failedCount 를 계산해 보여 준다', () {
       expect(_flat(path1Tail), contains('final failedCount = toProcess.length'));
-      expect(_flat(path2), contains('final failedCount = toProcess.length'));
+      // [12-07 B4] 두 번째 경로·당일 명단 = 공용 요약(실패 수 + 분자/분모 · 단위 건).
+      expect(_flat(path2), contains('ContractDispatch.showResult(context, outcome, toProcess.length)'));
+      expect(_flat(dispatch), contains('final failed = o.failCount;'));
+      expect(_flat(dispatch), contains(r"'$sent/$total건 계약서 발송 완료. 실패한 $failed건은"));
     });
 
     test('BDI-22 "이미 발송됨"의 계약 상태를 추측해 쓰지 않는다', () {
-      // 두 번째 경로: 성공한 건만 pending_worker 로 적고, already 는 재조회한다.
-      final tail = _slice(path2, 'if (successCount > 0)', '} catch (e)');
+      // 두 번째 경로: 성공한 건만 pending_worker 로 적고, already(·결과 모름)는 재조회한다.
+      final tail = _slice(path2, 'if (outcome.doneCount > 0)', '} catch (e)');
       // [REISSUE-RECOVERY] 계약 상태는 `ContractStatusBatch` 가 됐다 —
       //   낙관적 반영은 `withStatus` 로 한다(unresolved 도 같이 지워진다).
-      expect(_flat(tail), contains("withStatus(app.id, 'pending_worker')"));
-      final alreadyBranch = _slice(tail, 'if (alreadyCount > 0)', '}');
+      expect(_flat(tail), contains("withStatus(id, 'pending_worker')"));
+      expect(_flat(tail), contains('for (final id in outcome.doneIds)'));
+      final alreadyBranch = _slice(tail, 'if (outcome.mayHaveApplied)', '}');
       expect(_flat(alreadyBranch), contains('_loadApplicants()'),
           reason: '근로자가 이미 서명했을 수 있다 — 서버에서 다시 읽는다');
+      // 이미 발송됨은 다시 읽기 신호를 세운다(BatchOutcome.already).
+      final outcomeSrc = _codeOf(_read('lib/utils/batch_outcome.dart'));
+      expect(_flat(_slice(outcomeSrc, 'void already(String id) {', '}')), contains('mayHaveApplied = true;'));
     });
 
     test('BDI-24 미리보기가 약속하는 건수 = 실제로 시도하는 건수', () {
@@ -340,12 +352,11 @@ void main() {
     });
 
     test('BDI-23 당일 명단도 already 를 pending_worker 로 적지 않는다', () {
-      final dayTail = _slice(day, 'if (successCount > 0) {', 'Future<bool?> _showBatchContractPreview');
-      expect(_flat(dayTail), contains('if (alreadyCount > 0) { _hasChanges = true; await _load(); }'),
+      expect(_flat(dayBatch), contains('if (outcome.mayHaveApplied) { _hasChanges = true; await _load(); }'),
           reason: '모르는 상태는 재조회로 메운다');
-      // successApps 에 already 건을 섞어 넣지 않는다.
-      final loop = _slice(day, "results[j] == 'already'", 'final failedCount');
-      expect(loop.contains('successApps.add'), isFalse);
+      // 이미 발송된 건은 성공 목록(doneIds)에 섞이지 않는다.
+      final already = _slice(dispatch, 'if (e.code == ApiCode.alreadyExists) {', 'return;');
+      expect(already.contains('outcome.done('), isFalse);
     });
   });
 
@@ -358,9 +369,9 @@ void main() {
     });
 
     test('BDI-31 미리보기가 한 근무일 = 계약서 1장임을 말한다', () {
-      final banner = _slice(work, '아래 조건으로 선택한', '이름·생년월일');
-      expect(banner, contains(r'$count건의 근무'));
-      expect(_flat(work), contains('근무일마다 계약서가 1장씩 따로 만들어집니다.'),
+      final banner = _slice(work, '선택한 근무', '이름·생년월일');
+      expect(banner, contains(r'근무 $count건'));
+      expect(_flat(work), contains('근무일마다 1장씩 따로 만들어져요.'),
           reason: '관리자가 "3일 = 계약 1장"으로 오해하지 않게 한다');
       expect(_flat(work), contains(r"Text('$count건 발송')"));
       expect(work.contains(r'$count명에게 계약서가 발송됩니다'), isFalse);
@@ -384,13 +395,14 @@ void main() {
     });
 
     test('BDI-41 일괄 루프는 건별로 findOrCreate → 서명이다', () {
-      for (final p in [path1, path2]) {
+      for (final p in [path1, dispatch]) {
         expect(_flat(p), contains('findOrCreateContract('));
         expect(_flat(p), contains('saveEmployerSignature('));
       }
       // 메모리에서 날짜를 묶는 그룹핑을 넣지 않았다.
       expect(work.contains('_addSlot'), isFalse);
       expect(work.contains('groupBy'), isFalse);
+      expect(dispatch.contains('groupBy'), isFalse);
     });
 
     test('BDI-42 ContractSlot 스키마는 6필드 그대로다', () {
@@ -405,15 +417,15 @@ void main() {
 
     test('BDI-43 동시성 정책 [C01] 은 그대로다 (배치 5건 병렬)', () {
       expect(_flat(path1Tail), contains('const batchSize = 5;'));
-      expect(_flat(path2), contains('const batchSize = 5;'));
-      expect(_flat(day), contains('const batchSize = 5;'));
+      expect(_flat(dispatch), contains('static const int batchSize = 5;'));
+      expect(_flat(dispatch), contains('await Future.wait(batch.map(processOne));'));
     });
   });
 
   group('BDI-6 — 발송 성공의 근거는 알림 수가 아니다', () {
     test('BDI-50 집계는 processOne 결과만 센다', () {
       // 알림·FCM 결과를 세는 코드가 집계에 들어오면 안 된다.
-      for (final p in [path1Tail, path2]) {
+      for (final p in [path1Tail, dispatch]) {
         expect(_flat(p), contains('await Future.wait(batch.map(processOne))'));
         expect(p.contains('notification'), isFalse);
         expect(p.contains('fcm'), isFalse);
@@ -421,10 +433,10 @@ void main() {
     });
 
     test('BDI-51 성공 판단은 서명 저장까지 끝난 뒤다', () {
-      // saveEmployerSignature 가 'sent' 보다 **앞**에 있어야 한다.
-      for (final p in [path1, path2]) {
+      // saveEmployerSignature 가 성공 기록보다 **앞**에 있어야 한다.
+      for (final (p, sentMark) in [(path1, "return 'sent';"), (dispatch, 'outcome.done(app.id);')]) {
         final sign = p.indexOf('saveEmployerSignature(');
-        final sent = p.indexOf("return 'sent';");
+        final sent = p.indexOf(sentMark);
         expect(sign, greaterThan(-1));
         expect(sent, greaterThan(sign),
             reason: '서명 저장 전에 성공으로 세면 발송되지 않은 계약을 성공이라 말한다');

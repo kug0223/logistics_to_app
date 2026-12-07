@@ -299,7 +299,7 @@ void main() {
     test('04-f 클라이언트 가드도 같은 capability 다', () {
       final d = _codeOf(_src(_fixedWorkerPath));
       expect(d.contains('if (!_canManageContract()) {'), true);
-      expect(d.contains('계약 연장 권한이 없습니다.'), true);
+      expect(d.contains('계약 연장: 계약서 관리 권한 필요'), true);
     });
 
     test('04-g 클라이언트 시작일은 정책 helper 가 정한다', () {

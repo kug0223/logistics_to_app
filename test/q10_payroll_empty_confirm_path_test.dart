@@ -13,7 +13,7 @@ void main() {
   test('PEC-01 공용 문장·버튼', () {
     final s = File(dash).readAsStringSync();
     expect(s.contains("import '../unclosed_action_queue_screen.dart';"), isTrue);
-    expect(s.contains('const String kPayrollEmptyConfirmHint = "아직 확정하지 않은 근무 급여는 \'마감 필요\'에서 확정해요";'), isTrue);
+    expect(s.contains('const String kPayrollEmptyConfirmHint = "미확정 급여는 \'마감 필요\'에서 확정해요";'), isTrue);
     final i = s.indexOf('Widget payrollOpenUnclosedQueueAction(');
     final seg = s.substring(i, s.indexOf('    );', i));
     expect(seg.contains('Navigator.push<bool>(context, UnclosedActionQueueScreen.route())'), isTrue);
@@ -27,10 +27,8 @@ void main() {
 
   test('PEC-02 빈 상태 두 곳', () {
     final s = File(tabs).readAsStringSync();
-    expect(RegExp(r'\$kPayrollEmptyConfirmHint').allMatches(s).length, 2);
+    expect('subtitle: kPayrollEmptyConfirmHint,'.allMatches(s).length, 2);
     expect('payrollOpenUnclosedQueueAction(context'.allMatches(s).length, 2);
-    expect(s.contains("subtitle: '확정된 미이체 건이 없거나 모두 처리되었습니다\\n\$kPayrollEmptyConfirmHint',"), isTrue);
-    expect(s.contains("subtitle: '미이체 건이 없거나 모두 처리되었습니다\\n\$kPayrollEmptyConfirmHint',"), isTrue);
   });
 
   test('PEC-03 큐 화면 권한 가드 유지', () {

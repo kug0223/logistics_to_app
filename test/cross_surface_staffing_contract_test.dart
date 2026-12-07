@@ -399,7 +399,9 @@ void main() {
     test('10-d 정원을 아는지 여부는 identity hit 으로 판정한다', () {
       expect(jp.contains('widget.workDetailStats != null'), isFalse,
           reason: 'map 존재는 이 업무를 안다는 뜻이 아니다');
-      expect(jp.contains('final hasWorkStats = reading.isKnown;'), isTrue);
+      // [B2 · 12-07] 잔여 1명 → '마감임박' 갈래가 없어져 hasWorkStats 지역변수가 사라졌다. 아는지 여부는 그대로
+      //   공통 판독(reading)의 identity hit 이 정한다 — 모르면 잔여가 null(아래 work_capacity_reading 단언).
+      expect(jp.contains('final workAvailable = reading.remaining;'), isTrue);
       final r =
           _codeOf(_src('lib/models/ui/work_capacity_reading.dart'));
       expect(r.contains('final s = work.lookupByIdentity(stats);'), isTrue);

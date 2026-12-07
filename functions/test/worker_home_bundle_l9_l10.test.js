@@ -25,6 +25,8 @@ let NOW = kstMid(2026, 11, 26) + 10 * H;
 class FakeDate extends RealDate {
   constructor(...a) { if (a.length === 0) super(NOW); else super(...a); }
   static now() { return NOW; }
+  // [B1 · 2026-12-07] 폐포에 주입된 순수 모듈(commitment_dates)의 `instanceof Date` 가 가짜 저장소의 실제 Date 도 받게 한다.
+  static [Symbol.hasInstance](x) { return x instanceof RealDate; }
 }
 class HttpsError extends Error {
   constructor(code, message, details) { super(message); this.code = code; this.details = details; }
@@ -301,12 +303,15 @@ if (NEG) {
         assert.ok(ms(d.confirmedAt) < ms(d.workDate), 'fixture: 확정이 시작 전 → 실효 시작 = workDate');
         const start = ms(d.workDate);
         const endRaw = ms(d.actualResignDate) ?? ms(d.workEndDate);
-        const end = endRaw == null ? todayMs - DAY : Math.min(endRaw, todayMs - DAY);
+        // [B1 · 2026-12-07] 서버 근무일 판정(longTermEligibleOnDay)과 같다 — 종료일 없음(NO_END)은 펼치지 않는다.
+        if (endRaw == null) continue;
+        const end = Math.min(endRaw, todayMs - DAY);
         let cur = RealDate.UTC(...dayKey(start).split('-').map((x, i) => (i === 1 ? Number(x) - 1 : Number(x)))) - KST;
         for (; cur <= end; cur += DAY) {
           const wd = KRD[new RealDate(cur + KST).getUTCDay()];
           const inDay = (arr) => (arr || []).some((t) => ms(t) >= cur && ms(t) < cur + DAY);
-          if (!inDay(d.leaveDates) && ((d.workDays || []).includes(wd) || inDay(d.extraWorkDates))) {
+          // [B1] 명시 추가근무 → 휴무 → 요일 순(추가근무가 휴무보다 먼저).
+          if (inDay(d.extraWorkDates) || (!inDay(d.leaveDates) && (d.workDays || []).includes(wd))) {
             const k = dayKey(cur); want.set(`${id}_${k.replace(/-/g, '')}`, k);
           }
         }
@@ -343,7 +348,7 @@ if (NEG) {
   test('L10-03 3650일 초과는 잘라 성공하지 않고 오류 · 0건/빈 결과는 그대로', async () => {
     F.reset(); GA.calls = 0; GA.max = 0; GA.failAt = null;
     F.put('applications/Z', {businessId: 'bZ', status: 'CONFIRMED', type: 'long_term', workDate: new Ts(kstMid(2010, 1, 1)),
-      confirmedAt: new Ts(kstMid(2009, 12, 1)), workDays: ['월']});
+      confirmedAt: new Ts(kstMid(2009, 12, 1)), workEndDate: new Ts(kstMid(2030, 1, 1)), workDays: ['월']}); // [B1] NO_END 는 펼치지 않으므로 종료일을 준다
     await assert.rejects(X.srvHomeUnclosed('bZ', new RealDate(L10_TODAY)), /3650일을 초과/);
     assert.strictEqual(GA.calls, 0);
     assert.deepStrictEqual(await X.srvHomeUnclosed('bNone', new RealDate(L10_TODAY)), {count: 0, oldestDate: null});

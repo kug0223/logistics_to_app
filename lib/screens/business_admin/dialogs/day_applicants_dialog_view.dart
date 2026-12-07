@@ -814,7 +814,7 @@ extension _DayApplicantsView on _DayApplicantsDialogState {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '공개 지원은 마감됐어요 · 근무 시작 전까지 근무 초대는 가능해요',
+            '공개 지원 마감 · 근무 시작 전까지 초대 가능',
             style: ResponsiveHelper.smallStyle(context, color: AppColors.grey600),
           ),
           const SizedBox(height: 4),

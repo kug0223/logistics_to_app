@@ -2,6 +2,7 @@ import '../../utils/server_reject_codes.dart' show actionErrorMessage, adminActi
 import 'package:flutter/material.dart';
 import 'my_applications_reads.dart';
 import 'tab_revisit_watch.dart';
+import '../../presentation/worker_copy_text.dart';
 import 'dart:async' show unawaited;
 import 'package:provider/provider.dart';
 
@@ -43,6 +44,7 @@ import '../../utils/toast_helper.dart';
 import '../../utils/dialog_helper.dart';
 import '../../utils/action_guard.dart';
 import '../../widgets/dialogs/apply/document_access_consent.dart';
+import '../../widgets/dialogs/apply/confirm_cancel_dialog.dart' show ConfirmCancelDialog, ConfirmCancelResult; // [12-07 P7]
 import 'apply_prerequisites_screen.dart';
 import '../../utils/period_revision_disclosure.dart';
 import '../../widgets/user/period_revision_notice_card.dart';
@@ -57,6 +59,7 @@ import '../../services/confirmed_reassignment_service.dart';
 import '../../widgets/dialogs/confirmed_reassignment_sheet.dart';
 import '../../time/time.dart';
 import '../../presentation/presentation.dart';
+import '../../presentation/dday_text.dart';
 import '../../api/alfit_api.dart';
 import 'user_tab_scope.dart';
 import '../../utils/resign_auto_approval.dart';
@@ -652,7 +655,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
     if (to == null || to.isSoftDeleted) {
       if (app.status != 'INVITED') {
         // 공고를 못 읽는 이유는 삭제만이 아니다(비공개·권한·연결) — 약속은 목록 카드에 남아 있다.
-        ToastHelper.showWarning('공고 상세를 열 수 없어요 · 목록에서 내 근무 약속을 확인해 주세요');
+        ToastHelper.showWarning('공고 상세를 열 수 없어요');
         return;
       }
       await Navigator.push(
@@ -962,7 +965,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
   // ── [DEVICE-MISMATCH-FIX] 근태 결말이 지원서 상태보다 먼저다 ────────────
   // 문맥 행 상태 문장 = 판단 본문 16/1.5/400 · 의미색 그대로 · 중립 textPrimary(R-6) · 낱말 사이에서만 줄바꿈(KeepWordsText — data 원문 그대로).
   static final _missedShiftText = KeepWordsText(
-    '근무 시간이 지났어요 · 출근 기록이 없어요',
+    WorkerCopyText.shiftEndedNoCheckIn,
     style: AppTextStyles.roleBody(color: AppColors.warningDark),
   );
   // [DU544] 행동 없는 상태 문장에는 상태 색을 주지 않는다 — 상태 색은 위 배지 하나가 말한다.
@@ -1035,7 +1038,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
     }
     if (att.isNoShowReview) {
       // [P2-귀책] 출근 관문이 사업주 쪽 이유로 막혔을 수 있는 근무 — 벌점 없음 · 사업장 정리 대기.
-      return KeepWordsText('${_dayFactPrefix(app, att)}사업장이 출근 여부를 확인하고 있어요 · 노쇼로 처리되지 않았어요',
+      return KeepWordsText('${_dayFactPrefix(app, att)}사업장이 출근 확인 중 · 노쇼 아님',
           style: AppTextStyles.roleBody(color: AppColors.textSecondary));
     }
     if (att.isAbsent) {
@@ -1170,7 +1173,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
       appBar: isEmbedded
           ? null
           : AppBar(
-              title: const Text('내 지원 내역'),
+              title: const Text('내 지원'),
               backgroundColor: AppColors.surface,
               foregroundColor: AppColors.textPrimary,
               // foregroundColor 만으로는 테마의 흰

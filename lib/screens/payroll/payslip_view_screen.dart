@@ -28,6 +28,7 @@ import '../../utils/toast_helper.dart';
 import '../../widgets/common/loading_widget.dart';
 import 'payslip_pdf_builder.dart';
 import '../../utils/pdf_font_cache.dart';
+import '../../presentation/person_name.dart';
 
 class PayslipViewScreen extends StatefulWidget {
   final AttendanceModel attendance;
@@ -61,7 +62,7 @@ class _PayslipViewScreenState extends State<PayslipViewScreen> {
 
   /// officialName 우선 (외국인=legalName, 내국인=name)
   String get _workerName =>
-      widget.worker?.officialName ?? widget.workerNameOverride ?? '근무자';
+      PersonName.worker(widget.worker?.officialName ?? widget.workerNameOverride);
 
   /// PDF bytes lazy getter — _dataFuture 완료 후 최초 접근 시만 PayslipPdfBuilder.build() 실행
   Future<Uint8List> get _pdfBytes {

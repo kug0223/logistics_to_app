@@ -23,7 +23,7 @@ void main() {
   });
 
   test('CGC-02 문구', () {
-    expect('근무가 가까우면 근무 상세에서 사업장 연락처를 확인해 주세요.'.allMatches(v).length, 2);
+    expect('사업장 연락처는 근무 상세에서 확인해 주세요.'.allMatches(v).length, 2);
     expect(v.contains('사업장 관리자에게 문의해 주세요'), isFalse);
   });
 

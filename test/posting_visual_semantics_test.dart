@@ -286,7 +286,8 @@ void main() {
           _codeOf(_bodyOf(_src(_cardPath), 'Widget _buildUrgentBadge('));
       expect(body.contains('AppColors.warningBg'), true);
       expect(body.contains('AppColors.warningDark'), true);
-      expect(body.contains("'마감임박'"), true);
+      // [B2 · 12-07] 문구는 공용 DeadlineText.imminentLabel('마감임박') 하나에서 온다(리터럴 사본 금지 · time_text_guard).
+      expect(body.contains('DeadlineText.imminentLabel'), true);
     });
   });
 

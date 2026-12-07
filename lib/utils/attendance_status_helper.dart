@@ -20,11 +20,10 @@ class AttendanceStatusHelper {
   }
 
   /// 두 시간 사이 분 수 계산 (자정 넘김 자동 처리)
+  ///   [B5] **일반 차이**(실제 출퇴근 'HH:mm' 사이) — 같은 시각 = 0분(24시간으로 잘못 계산 방지). 예정 회차 규칙이 아니다.
   static int minutesBetween(String start, String end) {
     final s = timeToMinutes(start);
-    var e = timeToMinutes(end);
-    if (e < s) e += 1440; // 자정 넘김 (e == s는 0분 근무 — 24시간으로 잘못 계산 방지)
-    return e - s;
+    return Kst.shiftEndMinutes(s, timeToMinutes(end), overnightWhenEqual: false) - s;
   }
 
   // ── 야간 시프트 익일 출근 판단 ───────────────────────────────

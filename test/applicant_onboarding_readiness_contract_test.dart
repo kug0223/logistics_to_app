@@ -230,7 +230,7 @@ void main() {
           'class _ApplyPrerequisitesScreenState', 'bool meetsApplyPrerequisites('));
       expect(state, contains('_accountReady'));
       expect(state, contains('_bankbookReady'));
-      expect(state, contains("'계좌 정보 등록'"));
+      expect(state, contains("'계좌 등록'"));
       expect(state, contains("'통장사본 등록'"));
     });
 

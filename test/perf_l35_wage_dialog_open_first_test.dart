@@ -95,12 +95,12 @@ void main() {
     expect(_payslip(t).onPressed, isNotNull);
   });
 
-  testWidgets('L35-2 이름 읽기 실패 — 다이얼로그는 그대로 · 예전 기본 표기(이름 없음) · 버튼 활성', (t) async {
+  testWidgets('L35-2 이름 읽기 실패 — 다이얼로그는 그대로 · 기본 표기(근무자 · B9 PersonName) · 버튼 활성', (t) async {
     final u = Completer<UserModel?>();
     await _pump(t, user: u.future, biz: Future<String?>.value(null));
     u.completeError(StateError('offline'));
     await t.pump(const Duration(milliseconds: 50));
-    expect(_all(t), contains('이름 없음'));
+    expect(_all(t), contains('근무자'));
     expect(_payslip(t).onPressed, isNotNull);
   });
 

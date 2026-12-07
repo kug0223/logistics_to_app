@@ -820,7 +820,7 @@ extension _AttStatusActions on _AttendanceStatusDialogState {
         .toList();
 
     if (resetTargets.isEmpty) {
-      ToastHelper.showWarning('선택한 인원 모두 급여가 계산됐거나 확정/이체 완료 상태라 리셋할 수 없습니다.');
+      ToastHelper.showWarning('급여가 계산·확정·이체된 인원은 리셋할 수 없어요');
       return;
     }
 

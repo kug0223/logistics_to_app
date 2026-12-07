@@ -97,7 +97,7 @@ void main() {
       expect(flat.contains('if (_homeLoadFailed) ...[ _staleNotice(s),'), true,
           reason: '직전 데이터가 있으면 지우지 말고 stale임을 알린다');
       // [F2 · 문구 교정(DU306 §12.2): '이전에 받은 내용을 보여주는 중이에요' → 현 원문(user_home_hero.dart _staleNotice)]
-      expect(code.contains('최신 정보를 불러오지 못해 이전 내용을 보여드려요'), true);
+      expect(code.contains('WorkerCopyText.staleShown'), true);
     });
 
     test('두 오류 표면 모두 다시 시도 경로를 준다', () {

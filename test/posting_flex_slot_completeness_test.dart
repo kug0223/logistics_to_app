@@ -315,7 +315,7 @@ void main() {
     test('08-d true empty 문구는 그대로다', () {
       final body = _flat(_codeOf(
           _bodyOf(_src(_jobPostingPath), 'Widget _buildNoSlotsMessage(')));
-      expect(body.contains("'현재 선택 가능한 근무 날짜가 없습니다.'"), true);
+      expect(body.contains("'선택할 수 있는 날짜가 없어요'"), true);
       expect(body.contains('Icons.event_busy_outlined'), true);
       // 두 화면이 서로 다른 것을 말한다
       final err = _flat(_codeOf(_bodyOf(

@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart' show FieldValue;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../models/core/application_model.dart';
+import '../../../models/core/long_term_day.dart';
 import '../../../models/core/business_model.dart';
 import '../../../models/core/notification_model.dart';
 import '../../../models/core/schedule_change_request_model.dart';
@@ -17,11 +18,14 @@ import '../../../providers/user_provider.dart';
 import '../../../permissions/admin_permissions.dart';
 import '../../../utils/toast_helper.dart';
 import '../../../utils/request_relation_error.dart';
+import '../../../utils/batch_outcome.dart';
 import '../../../utils/responsive_helper.dart';
 import '../../../utils/format_helper.dart';
 import '../../../utils/renewal_decision_state.dart';
 import '../../../utils/renewal_effective_date.dart';
 import '../../../utils/resign_auto_approval.dart';
+import '../../../utils/termination_auto_approval.dart';
+import '../../../presentation/dday_text.dart';
 import '../../../utils/dialog_helper.dart';
 import '../../../utils/loading_state_mixin.dart';
 import '../../../utils/text_layout.dart';
@@ -40,6 +44,8 @@ import '../../../widgets/common/adaptive_action_row.dart';
 import '../../contract/contract_sign_screen.dart';
 import '../../../utils/server_reject_codes.dart';
 import '../../../business_scope/admin_business_context.dart';
+import '../../../presentation/worker_copy_text.dart';
+import '../../../presentation/person_name.dart';
 
 part 'fixed_worker_management_date_mode.dart';
 part 'fixed_worker_management_cards.dart';
@@ -699,31 +705,6 @@ class _FixedWorkerManagementDialogState extends State<FixedWorkerManagementDialo
     );
   }
 
-  /// 단일 연장 실행 (setLoading 미포함 — 일괄 처리에서 호출)
-  ///
-  ///   시작일을 `workEndDate + 1일` 로 고정하고 있었다. 이미 만료된
-  ///   근무자가 일괄 연장에 섞여 들어오면 그 하나가 과거 날짜로
-  ///   시작하는 계약이 된다 — 개별 연장과 같은 결함이 batch 에도
-  ///   있었다. 이제 같은 정책 helper 에서 기간을 받는다.
-  Future<bool> _executeExtend(ApplicationModel app) async {
-    if (app.workEndDate == null) return false;
-    try {
-      final period =
-          defaultRenewalPeriod(app, FormatHelper.toKstDate(AppClock.now()));
-      // 일괄 연장도 **제안**이다.
-      //   한 사람이 수락했다고 다른 사람까지 약속이 생기지 않는다.
-      await _firestoreService.createRenewalProposal(
-        oldApplicationId: app.id,
-        effectiveStart: period.start,
-        effectiveEnd: period.end,
-      );
-      return true;
-    } catch (e) {
-      debugPrint('❌ 계약 연장 실패 (${app.uid}): $e');
-      return false;
-    }
-  }
-
   /// 계약 연장은 canManageContract 액션 —
   /// callableCreateRenewalProposal이 서버에서 동일 권한을 강제한다.
   /// BUSINESS_ADMIN은 UserProvider.can()이 항상 true.
@@ -741,14 +722,14 @@ class _FixedWorkerManagementDialogState extends State<FixedWorkerManagementDialo
     // 개별 연장과 동일 기준 — 서버 거부 전 사전 차단
     if (!_canManageContract()) {
       ToastHelper.showWarning(
-          '계약 연장 권한이 없습니다.\n계약 관리 권한이 있는 관리자에게 요청해주세요.');
+          '계약 연장: 계약서 관리 권한 필요');
       return;
     }
     final expiring = _expiringWorkers;
     if (expiring.isEmpty) return;
     // [12-06 감사2 C5] 제안은 서명이 끝난 근무자에게만(서명 대기도 결정 대상) — 서버가 거절할 사람은 빼고 몇 명 빠졌는지 말한다.
     final excludedCount = expiring.length - (expiring..removeWhere((i) => renewalOfferBlockReason(i.application) != null)).length;
-    if (expiring.isEmpty) return ToastHelper.showWarning('지금 연장을 제안할 수 있는 근무자가 없어요 · 계약서 서명이 끝난 뒤 제안할 수 있어요');
+    if (expiring.isEmpty) return ToastHelper.showWarning('연장 제안할 근무자가 없어요 · 계약서 서명 뒤 가능');
 
     //   "동일 기간"이라고만 말하면 안 된다. 이미 만료된 근무자는 오늘부터
     //   시작하고 아직 만료 전인 근무자는 종료일 다음 날부터 시작한다.
@@ -760,12 +741,12 @@ class _FixedWorkerManagementDialogState extends State<FixedWorkerManagementDialo
     final confirm = await DialogHelper.showConfirm(
       context,
       title: '계약 일괄 연장',
-      message: '${expiring.length}명의 계약을 기존 계약기간만큼 연장합니다.\n\n'
-          '${lateCount > 0 ? '· 기간이 이미 종료된 $lateCount명은 오늘부터 시작합니다.\n'
-              '· 나머지는 기존 종료일 다음 날부터 시작합니다.\n\n' : ''}'
-          '${excludedCount > 0 ? '· 계약서 서명 전 등 지금 제안할 수 없는 $excludedCount명은 제외합니다.\n\n' : ''}'
-          '각 근무자에게 연장 알림이 발송됩니다.\n'
-          '(계약서는 각 근무자 카드에서 개별 작성 가능)',
+      message: '${expiring.length}명 계약을 기존 기간만큼 연장해요.\n\n'
+          '${lateCount > 0 ? '· 이미 끝난 $lateCount명은 오늘부터 시작\n'
+              '· 나머지는 기존 종료일 다음 날부터 시작\n\n' : ''}'
+          '${excludedCount > 0 ? '· 서명 전 등 지금 제안할 수 없는 $excludedCount명 제외\n\n' : ''}'
+          '근무자에게 연장 알림이 가요.\n'
+          '(계약서는 근무자 카드에서 따로 작성)',
       confirmText: '일괄 연장',
       // 연장 = 일반 진행 → 버튼 brand(기본값). 의미색은 머리 아이콘(success)에만.
       icon: Icons.autorenew,
@@ -774,28 +755,32 @@ class _FixedWorkerManagementDialogState extends State<FixedWorkerManagementDialo
     if (confirm != true || !mounted || _showingStale) return;
 
     setLoading(true);
-    int successCount = 0;
+    final outcome = BatchOutcome();
     try {
       const batchSize = 5;
       for (var i = 0; i < expiring.length; i += batchSize) {
         final batch = expiring.sublist(i, min(i + batchSize, expiring.length));
-        final results = await Future.wait(batch.map((item) => _executeExtend(item.application)));
-        successCount += results.where((r) => r).length;
+        await Future.wait(batch.map((item) => _executeExtend(item, outcome)));
       }
     } finally {
       // mounted 체크 — 배치 처리 도중 다이얼로그 닫힘 시 setState 크래시 방지
       if (mounted) setLoading(false);
     }
     if (!mounted) return;
-    if (successCount == expiring.length) {
+    final successCount = outcome.doneCount;
+    if (!outcome.hasFailures) {
       ToastHelper.showSuccess('$successCount명 계약 연장 완료');
     } else {
       ToastHelper.showError(
-        '${expiring.length - successCount}명 연장 실패 ($successCount명 성공)',
+        '${outcome.failCount}명 연장 실패 ($successCount명 성공)',
       );
     }
     _loadFixedWorkers();
     widget.onChanged();
+    if (outcome.hasFailures && mounted) {
+      await DialogHelper.showBatchFailures(context,
+          title: successCount > 0 ? '일부 연장 실패' : '연장 실패', failedLines: outcome.failedLines);
+    }
   }
 
   /// 관리자는 이미 제안을 보냈다.
@@ -803,7 +788,7 @@ class _FixedWorkerManagementDialogState extends State<FixedWorkerManagementDialo
   ///   할 일이 아니라 **상태**다. 정보로만 말한다.
   Widget _buildWaitingProposalBanner(BuildContext context) {
     // 낱말 사이에서만 줄을 바꾼다(W 마지막 '다' 홀로 줄 · 세 보기 낱말 안 끊김) — 읽는 이름은 원문. 글 · 크기 · 문장 · 말줄임 그대로.
-    const label = '연장 응답 대기 — 근무자가 제안을 확인하고 있습니다';
+    const label = '연장 응답 대기';
     return Container(
       margin: EdgeInsets.only(bottom: ResponsiveHelper.spacing(context, 10)),
       padding: EdgeInsets.symmetric(
@@ -901,7 +886,7 @@ class _FixedWorkerManagementDialogState extends State<FixedWorkerManagementDialo
       // 확인 다이얼로그를 띄우기 전에 차단해 불필요한 진행을 막는다.
       if (!_canManageContract()) {
         ToastHelper.showWarning(
-            '계약 연장 권한이 없습니다.\n계약 관리 권한이 있는 관리자에게 요청해주세요.');
+            '계약 연장: 계약서 관리 권한 필요');
         return;
       }
       // [12-06 감사2 C5] 서버가 거절할 제안(서명 대기·퇴사/해지 승인 등)은 보내지 않고 이유를 말한다.
@@ -1015,7 +1000,7 @@ class _FixedWorkerManagementDialogState extends State<FixedWorkerManagementDialo
     }
     if (!_canManageContract()) {
       ToastHelper.showWarning(
-          '계약 연장 권한이 없습니다.\n계약 관리 권한이 있는 관리자에게 요청해주세요.');
+          '계약 연장: 계약서 관리 권한 필요');
       return;
     }
     if (!mounted || isLoading || _showingStale) return;
@@ -1027,7 +1012,7 @@ class _FixedWorkerManagementDialogState extends State<FixedWorkerManagementDialo
         effectiveEnd: effectiveEnd,
       );
       if (!mounted) return;
-      ToastHelper.showSuccess('연장 제안을 보냈습니다. 근무자의 응답을 기다립니다');
+      ToastHelper.showSuccess('연장 제안을 보냈어요');
       _loadFixedWorkers();
       widget.onChanged();
     } catch (e) {
@@ -1127,7 +1112,7 @@ class _FixedWorkerManagementDialogState extends State<FixedWorkerManagementDialo
     final app = item.application;
     final user = item.user;
     // 동명이인이 있으면 이름만으로는 어느 근무자인지 알 수 없다.
-    final name = user?.nameWithPersonNo ?? '이름 없음';
+    final name = PersonName.worker(user?.nameWithPersonNo);
 
     DialogHelper.showSheet(
       context,
@@ -1195,8 +1180,8 @@ class _FixedWorkerManagementDialogState extends State<FixedWorkerManagementDialo
                 _buildActionItem(
                   context,
                   icon: Icons.person_outline,
-                  title: '상세 정보 보기',
-                  subtitle: '근무자의 상세 정보 확인',
+                  title: '상세 보기',
+                  subtitle: '근무자 정보',
                   color: AppColors.textSecondary,
                   onTap: () {
                     Navigator.pop(context);

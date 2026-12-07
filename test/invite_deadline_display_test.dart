@@ -367,7 +367,7 @@ void main() {
         readAppSource('lib/screens/user/user_home_screen.dart');
 
     test('IDL-16 두 경계를 함께 말한다', () {
-      expect(src.contains('초대 후 24시간과 근무 시작 중 빠른 때까지 수락할 수 있어요'),
+      expect(src.contains('초대 후 24시간·근무 시작 중 빠른 때까지 수락'),
           isTrue);
     });
 

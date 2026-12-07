@@ -2,6 +2,40 @@ part of 'my_applications_screen.dart';
 
 // 내 지원 화면 — 카드 맥락 행·초대 준비 줄·초대 주요 행동 버튼. my_applications_screen.dart 에서 나눔(동작 동일).
 extension _MyApplicationsContext on _MyApplicationsScreenState {
+  /// [12-07 P7] 카드 맥락 행의 중립 행동 버튼 — 대기 '취소'와 같은 모양(받는 자리 48 · 처리 중 표시 · 빨강은 확인창에서만).
+  Widget _rowNeutralAction({
+    required String label,
+    required String busyLabel,
+    required bool busy,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: busy ? null : onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+        decoration: BoxDecoration(
+          color: AppColors.grey100,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Center(
+          widthFactor: 1,
+          child: busy
+              ? Row(mainAxisSize: MainAxisSize.min, children: [
+                  const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.grey400),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(busyLabel, style: AppTextStyles.roleAction(color: AppColors.grey400)),
+                ])
+              : Text(label, style: AppTextStyles.roleAction(color: AppColors.textSecondary)),
+        ),
+      ),
+    );
+  }
+
   Widget _buildContextRow(
     ApplicationModel app,
     EmploymentContractModel? contract, {
@@ -94,11 +128,31 @@ extension _MyApplicationsContext on _MyApplicationsScreenState {
               action  = null;
           }
         }
-        return _contextTextRow(
+        final contractRow = _contextTextRow(
           text: ctxText,
           // [DU544] 누를 수 있을 때(서명 · 다시 시도)만 brand — 기다리는 문장은 중립.
           color: action != null ? AppColors.brand : AppColors.textPrimary,
           action: action,
+        );
+        // [12-07 P7-1 · P5P6P7 감사 §3] KST 앞날 단기 CONTRACT_PENDING 도 확정계열이다(서버 CONFIRMED_STATUSES) —
+        //   CONFIRMED 앞날과 같은 중립 '확정 취소' 진입을 계약 안내(서명 · 다시 시도 · 서명 대기) 옆에 둔다.
+        //   계약 조회 성공·서명은 선행조건이 아니다(못 읽어도 열림). 확인창·callable·서버 판정(실근무·노쇼·권한) 그대로.
+        //   오늘·지난 근무와 장기 근무(퇴사 절차)는 열지 않는다.
+        if (app.isLongTermApplication ||
+            !FormatHelper.toKstDate(app.workDate).isAfter(FormatHelper.toKstDate(now))) {
+          return contractRow;
+        }
+        return AdaptiveActionRow(
+          minRowWidth: 260,
+          leading: contractRow,
+          actions: [
+            _rowNeutralAction(
+              label: '확정 취소',
+              busyLabel: '취소 중',
+              busy: _cancellingIds.contains(app.id),
+              onTap: () => _cancelConfirmedApplication(app),
+            ),
+          ],
         );
 
       // ── 확정 ─────────────────────────────────────────────────────────────────
@@ -240,9 +294,24 @@ extension _MyApplicationsContext on _MyApplicationsScreenState {
           if (app.isLongTermApplication && FormatHelper.toKstDate(workDate).isBefore(today)) {
             return KeepWordsText('시작일 $dateStr', style: AppTextStyles.roleBody());
           }
-          return KeepWordsText(
+          final planned = KeepWordsText(
             '$dateStr 출근 예정이에요',
             style: AppTextStyles.roleBody(),
+          );
+          // [12-07 P7 · DEVICE5 판정 §3] 앞날 단기 확정 근무 — 본인 확정 취소 진입(기존 확인창 · 기존 callable 그대로).
+          //   노쇼·실근무 판정은 서버가 한다. 장기 근무는 퇴사 절차라 여기서 열지 않는다.
+          if (app.isLongTermApplication) return planned;
+          return AdaptiveActionRow(
+            minRowWidth: 260,
+            leading: planned,
+            actions: [
+              _rowNeutralAction(
+                label: '확정 취소',
+                busyLabel: '취소 중',
+                busy: _cancellingIds.contains(app.id),
+                onTap: () => _cancelConfirmedApplication(app),
+              ),
+            ],
           );
         }
 
@@ -470,7 +539,7 @@ extension _MyApplicationsContext on _MyApplicationsScreenState {
             if (acceptable && app.publicIntakeClosed) ...[
               const SizedBox(height: 2),
               KeepWordsText(
-                '공개 모집은 마감됐지만, 받은 초대는 기한까지 수락할 수 있어요',
+                '모집 마감 · 초대는 기한까지 수락 가능',
                 style: AppTextStyles.roleBody(),
               ),
             ],
@@ -552,19 +621,19 @@ extension _MyApplicationsContext on _MyApplicationsScreenState {
         text = '사업장이 서류를 확인해야 수락할 수 있어요. 먼저 서류 열람에 동의해 주세요.';
         break;
       case InviteAcceptReadiness.reviewPending:
-        text = '사업장이 서류를 확인하고 있어요. 확인이 끝나면 수락할 수 있어요.';
+        text = '사업장 서류 확인 중 · 끝나면 수락 가능';
         break;
       case InviteAcceptReadiness.documentRequired:
         text = '신분증을 등록해야 수락할 수 있어요.';
         break;
       case InviteAcceptReadiness.unavailable:
         // 서버가 확인하려다 못 했다 — READY 가 아니다. 다시 확인하게 한다.
-        text = '수락할 수 있는지 확인하지 못했어요. 다시 확인해 주세요.';
+        text = '수락 가능 여부 확인 실패 · 다시 확인해 주세요';
         break;
       case InviteAcceptReadiness.unknown:
         // [INVITE-PARITY] 서버가 이 값을 아예 주지 않았다(구버전 서버). 조회
         //   실패와 다른 이유다 — 근로자가 할 수 있는 일은 같다(다시 확인).
-        text = '지금은 수락 가능 여부를 확인할 수 없어요. 잠시 후 다시 확인해 주세요.';
+        text = '수락 가능 여부를 알 수 없어요 · 잠시 후 다시 확인';
         break;
       case InviteAcceptReadiness.ready:
         text = null;

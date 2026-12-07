@@ -902,7 +902,7 @@ void main() {
           ),
         ));
 
-    expect(findVisibleTextContaining('사업장 1곳의 정보를 불러오지 못해'), findsWidgets);
+    expect(findVisibleTextContaining('일부만 불러왔어요 · 사업장 1곳 제외'), findsWidgets);
     // partial 에서는 `전체 N개 사업장 합계`를 주장하지 않는다
     expect(findVisibleTextContaining('전체 2개 사업장 합계'), findsNothing);
   });

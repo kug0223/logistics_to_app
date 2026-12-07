@@ -527,7 +527,7 @@ void main() {
     await _mount(t, _reads(calls, apps: _Plan(many, ms: 100), atts: const _Plan([], ms: 100), idReqs: const _Plan([], ms: 100)));
     await pumpAndRecord(t, const [], fromMs: 0, ms: 1200);
     expect(findVisibleText('오늘 확정된 근무가 없어요'), findsNothing);
-    expect(findVisibleText('오늘 일정을 모두 확인하지 못했어요. 내 일정에서 확인해 주세요'), findsOneWidget);
+    expect(findVisibleText('오늘 일정을 모두 불러오지 못했어요 · 내 일정에서 확인'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 

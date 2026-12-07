@@ -247,7 +247,7 @@ class _SubWageRevokedP extends UserProvider with PermFactsDouble {
       businessId == _biz ? perms({'canManageTo': true, 'canManageWorkers': true}) : null;
 }
 
-const _unknownBannerText = '송금 대상을 끝까지 확인하지 못했어요 · 눌러서 다시 시도';
+const _unknownBannerText = '송금 대상 확인 실패 · 눌러서 다시 시도';
 
 /// 급여 권한이 있는 관리자 — 개요 화면이 실제 판정 경로를 지나게 한다.
 class _WageAdmin extends UserProvider {
@@ -526,7 +526,7 @@ void main() {
       final guide = findVisibleTextContaining('읽을 수 없는 급여 기록 1건');
       expect(guide, findsOneWidget);
       final text = (guide.evaluate().single.widget as Text).data!;
-      expect(text, contains('다시 시도해도 같으면 확인이 필요합니다'));
+      expect(text, contains('계속되면 확인이 필요해요'));
       final ref = RegExp(r'참조 ([0-9a-f]{6})').firstMatch(text)!.group(1)!;
       expect(_cardUids(), isEmpty, reason: '나머지 2건으로 숫자를 만들지 않는다');
       final diag = logs.where((l) => l.startsWith('[PAYROLL-INCOMPLETE]')).toList();
@@ -551,7 +551,7 @@ void main() {
       await t.tap(find.byIcon(Icons.refresh_rounded).first);
       await settle(t);
       expect(find.byKey(const ValueKey('payroll-stale-notice')), findsOneWidget);
-      expect(findVisibleText('새로고침에 실패해 이전 조회 결과를 보여주고 있어요'), findsOneWidget);
+      expect(findVisibleText('새로고침 실패 · 이전 조회 결과 표시 중'), findsOneWidget);
       expect(findVisibleText('10월 20일까지 지급 예정 미이체 · 이전 조회'), findsOneWidget);
       expect(_cardUids(), {'U1', 'U2'}, reason: '이전 목록은 보인다');
       expect(findVisibleText('이체처리'), findsNothing, reason: '이전 결과로 이체하지 않는다');
@@ -581,7 +581,7 @@ void main() {
       capped = true;
       await t.tap(find.byIcon(Icons.refresh_rounded).first);
       await settle(t);
-      expect(findVisibleText('새로고침을 끝까지 하지 못해 이전 조회 결과를 보여주고 있어요'), findsOneWidget);
+      expect(findVisibleText('일부만 불러왔어요 · 이전 조회 결과 표시 중'), findsOneWidget);
       expect(_cardUids(), {'U1', 'U2'}, reason: '잘린 새 결과(U0~U2)를 앉히지 않았다');
       expect(findVisibleText('이체처리'), findsNothing);
       expect(findVisibleText('통장사본 보기'), findsNothing);
@@ -949,7 +949,7 @@ void main() {
       await mountMonth(t, wholeMonth: true);
       expect(_cardUids(), monthPayable);
       expect(findVisibleTextContaining('2026년 10월 근무 · 미이체 전체'), findsOneWidget);
-      expect(findVisibleTextContaining('이체할 내역이 없습니다'), findsNothing);
+      expect(findVisibleTextContaining('이체할 급여 없음'), findsNothing);
     });
 
     test('PB-M3 월 상세 `지급 현황` 버튼만 월 범위로 연다', () {

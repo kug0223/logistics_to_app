@@ -1,0 +1,20 @@
+# [SAME 12-07] 기기 local 성분 읽기 판정 대기 목록 — 규칙|파일|개수(줄) · test/arch/clock_guard_test.dart ARCH-6 이 **정확히** 대조한다.
+# 규칙 clock_component = `AppClock.now().year|.month|.day` · 지금 시각을 담은 변수(필드 포함)의 성분 읽기(tools/arch/clock_scan.dart clockComponentLines).
+# 새 지점(새 파일 · 개수 증가) = 실패 → Kst.today() 성분 · Kst.isInMonth · Kst.monthKey 를 쓴다. 판정 적용으로 줄면 이 줄을 줄이거나 지운다.
+# 근거 SCAN_date_range_permission_1.md: DR-2 이번 달 판정(payroll_overview · business_admin_home_top · admin_stats_screen · notification_screen_tap)
+#   · DR-3 기본 연도(admin_review_list 91·115 · payroll_overview 58·499 · minimum_wage_settings 53 · insurance_rate_service 103)
+#   · DR-1 worker_detail_dialog(+_actions) 리뷰 연·월 · 그 밖 기존 지점(나이 계산 user_model·day_applicants·admin_review_list 931 ·
+#     공고 날짜 표시 연도 to_date_selector · 내 정보 미지급/중간정산 연·월 settings_screen_account) — 모두 판정 대기(결과가 바뀌는 변경).
+clock_component|lib/models/core/user_model.dart|3
+clock_component|lib/screens/business_admin/admin_review_list_screen.dart|3
+clock_component|lib/screens/business_admin/admin_stats_screen.dart|3
+clock_component|lib/screens/business_admin/business_admin_home_top.dart|2
+clock_component|lib/screens/business_admin/dialogs/day_applicants_dialog_actions.dart|4
+clock_component|lib/screens/business_admin/payroll/payroll_overview_screen.dart|8
+clock_component|lib/screens/business_admin/to_management/widgets/to_date_selector.dart|3
+clock_component|lib/screens/common/notification_screen_tap.dart|2
+clock_component|lib/screens/common/settings_screen_account.dart|4
+clock_component|lib/screens/super_admin/minimum_wage_settings_screen.dart|1
+clock_component|lib/services/insurance_rate_service.dart|1
+clock_component|lib/widgets/dialogs/worker_detail_dialog.dart|4
+clock_component|lib/widgets/dialogs/worker_detail_dialog_actions.dart|4

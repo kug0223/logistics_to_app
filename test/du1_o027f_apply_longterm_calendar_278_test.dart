@@ -467,7 +467,7 @@ void main() {
             add('범례 선택됨', one('선택됨'), kind: 'detail');
             add('범례 가능', one('선택가능'), kind: 'detail');
             add('범례 불가', one('선택불가'), kind: 'detail');
-            add('일괄 안내', nth(rich((p) => p.contains('일괄 지원됩니다')), 0), kind: 'pair:#0D47A1/#E3F2FD');
+            add('일괄 안내', nth(rich((p) => p.contains('일괄 지원돼요')), 0), kind: 'pair:#0D47A1/#E3F2FD');
             add('여러 업무 안내', nth(rich((p) => p.startsWith('같은 시간대에')), 0), kind: 'pair:#0D47A1/#E3F2FD');
             if (sc == 'ltconf') {
               add('경고 제목', one('기간 내 확정된 근무가 있습니다'), kind: 'pair:#946200/#FFF5D6');

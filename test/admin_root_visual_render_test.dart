@@ -63,21 +63,21 @@ String? _overflow(WidgetTester tester) {
 const _payrollEmpty = AppEmptyState(
   icon: Icons.storefront_outlined,
   title: '아직 급여를 관리할 사업장이 없어요',
-  subtitle: '사업장을 등록하면 근무·급여 관리를 시작할 수 있어요.',
+  subtitle: '사업장을 등록해 시작하세요',
   action: _SetupCta(),
 );
 
 const _workforceEmpty = AppEmptyState(
   icon: Icons.storefront_outlined,
   title: '아직 근무를 관리할 사업장이 없어요',
-  subtitle: '사업장을 등록하면 확정 인력과 출퇴근을 여기서 관리해요.',
+  subtitle: '사업장을 등록해 시작하세요',
   action: _SetupCta(),
 );
 
 const _postingEmpty = AppEmptyState(
   icon: Icons.storefront_outlined,
   title: '아직 공고를 등록할 수 없어요',
-  subtitle: '사업장 등록부터 마치면 공고를 만들 수 있어요',
+  subtitle: '사업장을 등록해 시작하세요',
   action: _SetupCta(),
 );
 
@@ -175,7 +175,7 @@ void main() {
         child: const Scaffold(body: _payrollEmpty),
       );
       expect(findVisibleText('아직 급여를 관리할 사업장이 없어요'), findsOneWidget);
-      expect(findVisibleText('사업장을 등록하면 근무·급여 관리를 시작할 수 있어요.'), findsOneWidget);
+      expect(findVisibleText('사업장을 등록해 시작하세요'), findsOneWidget);
       expect(findVisibleText('준비 단계 보기'), findsOneWidget);
     });
 

@@ -475,7 +475,12 @@ const _emptyText = '고정근무자가 없습니다';
 const _failText = '고정근무자 목록을 불러오지 못했어요';
 const _termWho = '정해지';
 const _termState = '계약해지 요청중';
-const _termDet = '2일 후 자동 해지';
+// [B6 · 2026-12-07] 해지 배너 = TerminationAutoApproval(서버 경계 ceilKSTMidnight(r+72h)) — 요청 = 어제 KST 0시 → 내일모레 0시(D-2).
+final String _termDet = () {
+  final k = DateTime.now().toUtc().add(const Duration(hours: 9));
+  final d = DateTime.utc(k.year, k.month, k.day + 2);
+  return '자동 승인 D-2 · ${d.month}/${d.day} 0시';
+}();
 const _termWords = '계약해지요청중2일후자동해지';
 const _resWho = '한퇴사';
 const _resState = '퇴사 요청중';

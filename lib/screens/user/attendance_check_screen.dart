@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../presentation/worker_copy_text.dart';
+import '../../presentation/attendance_punch_text.dart';
 import '../../presentation/money_format.dart';
 import '../../presentation/status_tables.dart' show StatusPresentations;
 import '../../models/core/application_model.dart';
@@ -35,6 +37,7 @@ import '../../screens/contract/contract_sign_screen.dart';
 import '../../utils/text_layout.dart';
 import 'user_tab_scope.dart';
 import '../../time/time.dart';
+import '../../time/boundary_ticker.dart';
 import '../../api/api_result.dart';
 import '../../widgets/common/api_error_view.dart' show ApiErrorCopy;
 
@@ -88,18 +91,18 @@ class AttendanceCheckScreen extends StatefulWidget {
   static String fixFailureMessageFor(LocationFixFailure? failure) {
     switch (failure) {
       case LocationFixFailure.timeout:
-        return 'GPS 위치를 10초 안에 찾지 못했습니다.\n'
-            '창가나 바깥으로 이동해 다시 시도해주세요.';
+        return 'GPS 위치를 10초 안에 찾지 못했어요.\n'
+            '창가나 바깥에서 다시 시도해 주세요.';
       case LocationFixFailure.mocked:
-        return '가짜 위치(모의 위치) 앱이 켜져 있어\n'
-            '출퇴근 위치로 쓸 수 없습니다. 앱을 끄고 다시 시도해주세요.';
+        return '가짜 위치 앱이 켜져 있어요.\n'
+            '앱을 끄고 다시 시도해 주세요.';
       case LocationFixFailure.permission:
-        return '위치 권한이 없거나 위치 서비스가 꺼져 있습니다.\n'
-            '설정에서 위치를 켜고 다시 시도해주세요.';
+        return '위치 권한이나 위치 서비스가 꺼져 있어요.\n'
+            '설정에서 켜고 다시 시도해 주세요.';
       case LocationFixFailure.unavailable:
       case null:
-        return 'GPS 위치를 가져올 수 없습니다.\n'
-            '위치 서비스 상태를 확인하고 다시 시도해주세요.';
+        return '위치를 가져오지 못했어요.\n'
+            '위치 서비스를 확인하고 다시 시도해 주세요.';
     }
   }
 
@@ -125,7 +128,8 @@ class AttendanceCheckScreen extends StatefulWidget {
   State<AttendanceCheckScreen> createState() => _AttendanceCheckScreenState();
 }
 
-class _AttendanceCheckScreenState extends State<AttendanceCheckScreen> {
+class _AttendanceCheckScreenState extends State<AttendanceCheckScreen>
+    with BoundaryTicker<AttendanceCheckScreen> {
   // part 파일의 extension 이 setState 를 부를 수 있게 한다(동작 그대로 · protected 경고 회피).
   @override
   void setState(VoidCallback fn) => super.setState(fn);
@@ -252,43 +256,22 @@ class _AttendanceCheckScreenState extends State<AttendanceCheckScreen> {
     setState(() => _stage = stage);
   }
 
-  /// [SIM-CHECKIN-EARLY] 아직 열리지 않은 출근 버튼을 그 시각에 다시 그린다.
-  Timer? _opensAtTimer;
-
-  /// [DEVICE-MISMATCH-FIX] 화면을 연 채 근무 종료 시각이 지나면 버튼을 닫으러
-  ///   그 시각에 한 번 다시 그린다.
-  Timer? _shiftEndTimer;
-
   @override
   void dispose() {
-    _opensAtTimer?.cancel();
-    _shiftEndTimer?.cancel();
     _lifecycle?.dispose();
     super.dispose();
   }
 
-  void _scheduleShiftEndRebuild(DateTime endsAt) {
-    if (_shiftEndTimer?.isActive ?? false) return;
-    final wait = endsAt.difference(_now());
-    if (wait.isNegative) return;
-    _shiftEndTimer = Timer(wait + const Duration(milliseconds: 50), () {
-      _shiftEndTimer = null;
-      if (mounted) setState(() {});
-    });
-  }
+  // [B3 · 12-07] 시각 경계 재그리기 = 공용 [BoundaryTicker](경계 +1초 · KST 자정 포함 · 재무장 · dispose 취소).
+  //   예전에는 출근 열림 · 근무 종료 타이머 2개를 손으로 짰다(+50ms · 이미 걸려 있으면 더 이른 시각도 무시 · 자정 없음).
+  @override
+  DateTime boundaryNow() => _now();
 
-  /// 가장 먼저 열릴 시각에 한 번 다시 그린다 — 주기 polling 은 두지 않는다.
-  void _scheduleOpensAtRebuild(DateTime opensAt) {
-    if (_opensAtTimer?.isActive ?? false) return;
-    final wait = opensAt.difference(_now());
-    _opensAtTimer = Timer(
-      wait.isNegative ? Duration.zero : wait + const Duration(milliseconds: 50),
-      () {
-        _opensAtTimer = null;
-        if (mounted) setState(() {});
-      },
-    );
-  }
+  /// [DEVICE-MISMATCH-FIX] 화면을 연 채 근무 종료 시각이 지나면 버튼을 닫으러 그 시각에 한 번 다시 그린다.
+  void _scheduleShiftEndRebuild(DateTime endsAt) => requestBoundaryAt(endsAt);
+
+  /// [SIM-CHECKIN-EARLY] 아직 열리지 않은 출근 버튼을 열릴 시각에 다시 그린다 — 주기 polling 은 두지 않는다.
+  void _scheduleOpensAtRebuild(DateTime opensAt) => requestBoundaryAt(opensAt);
 
   @override
   void initState() {
@@ -301,6 +284,7 @@ class _AttendanceCheckScreenState extends State<AttendanceCheckScreen> {
       if (!mounted) return;
       _loadTodayWorks();
     });
+    armBoundaryTicker(); // KST 자정에도 다시 그린다(오늘 판정 · 버튼 열림/닫힘)
   }
 
   /// 오늘 확정된 근무 조회

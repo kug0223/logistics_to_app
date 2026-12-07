@@ -361,7 +361,7 @@ void main() {
     expect(find.textContaining('근태 보기'), findsNWidgets(2));
     expect(find.textContaining('근태 확인 ›'), findsNothing);
     expect(find.text('노쇼'), findsOneWidget);
-    expect(find.text('결근'), findsOneWidget);
+    expect(find.text('결근 내역'), findsOneWidget);
   });
 
   testWidgets('SA-10 급여 확정된 근무는 목록에서 확정 표시 — 정정 차단은 기존 근태 화면 몫', (tester) async {

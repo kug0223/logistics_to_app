@@ -333,8 +333,7 @@ extension _MyApplicationsActions on _MyApplicationsScreenState {
             const SizedBox(height: 12),
             // [R5.3D.1] 이력은 남는다 — 사라지는 것은 불이익이다.
             const KeepWordsText(
-              "수락하면 제안받은 업무로 확정되고, 기존 지원은 '다른 업무로 확정됨'으로 정리돼요.\n"
-              '이 정리는 노쇼로 기록되지 않아요.',
+              '수락하면 제안 업무로 확정돼요. 기존 지원은 정리돼요(노쇼 아님).',
               style: TextStyle(fontSize: 13),
             ),
           ] else ...[
@@ -342,7 +341,7 @@ extension _MyApplicationsActions on _MyApplicationsScreenState {
             //   어느 근무인지가 없어 아래 긴 고지 속에서 찾아야 했다(Pixel 5 10-23).
             _inviteAcceptSummary(offerApp),
             const SizedBox(height: 8),
-            const Text('이 근무 초대를 수락할까요?\n확정된 다른 근무와 시간이 겹치면 수락할 수 없어요. 수락이 완료되면 근무가 확정돼요.',
+            const Text('수락하면 근무가 확정돼요.',
                 style: TextStyle(fontSize: 13, height: 1.45)),
           ],
           // 수락 전에 **이 약속에 고정된**
@@ -470,6 +469,51 @@ extension _MyApplicationsActions on _MyApplicationsScreenState {
     } finally {
       if (mounted && _cancellingIds.contains(applicationId)) {
         setState(() => _cancellingIds.remove(applicationId));
+      }
+    }
+  }
+
+  /// [12-07 P7 · DEVICE5 판정 §3] 앞날 확정 근무 본인 취소 — 일자리 상세(ApplyWorkDialog 확정취소)·출근 확인과
+  ///   **같은 확인창**(ConfirmCancelDialog)·**같은 서버 호출**(callableCancelConfirmedApplication).
+  ///   새 정책 0 — 노쇼 벌점·실근무 차단·본인 여부는 서버 판정 그대로이고, 안내도 서버 결과로만 한다.
+  Future<void> _cancelConfirmedApplication(ApplicationModel app) async {
+    if (_cancellingIds.contains(app.id)) return;
+    final user = Provider.of<UserProvider>(context, listen: false).currentUser;
+    if (user == null) { ToastHelper.showError('로그인이 필요합니다.'); return; }
+
+    setState(() => _cancellingIds.add(app.id));
+    try {
+      final choice = await ConfirmCancelDialog.show(
+        context: context,
+        workDate: app.workDate,
+        workType: app.selectedWorkType,
+        timeRange: '${app.startTime} ~ ${app.endTime}',
+        businessName: app.businessName,
+        currentNoShowCount: user.recentNoShowCount,
+        scheduledStartTime: app.startTime,
+        now: _now(),
+      );
+      if (choice != ConfirmCancelResult.proceed || !mounted) return;
+
+      final r = await _firestoreService.cancelConfirmedApplicationWithResult(app.id);
+      if (!mounted) return;
+      // 어느 경우든(성공·거절·결과 모름) 실제 상태를 다시 읽고, 안내는 한 번.
+      await _loadApplications();
+      if (!mounted) return;
+      if (r.success) {
+        if (r.noShowApplied == true) {
+          ToastHelper.showWarning('확정이 취소되었습니다. 노쇼 1회가 기록되었습니다.');
+        } else {
+          ToastHelper.showSuccess('확정이 취소되었습니다');
+        }
+      } else if (r.outcomeUnknown) {
+        ToastHelper.showWarning(r.adminToast);
+      } else {
+        ToastHelper.showError(r.message);
+      }
+    } finally {
+      if (mounted && _cancellingIds.contains(app.id)) {
+        setState(() => _cancellingIds.remove(app.id));
       }
     }
   }

@@ -7,9 +7,18 @@
 //
 //   줄 선택 규칙은 Dart 로 재구현해 경계를 직접 고정하고(순수 함수),
 //   화면 배선은 소스 문자열로 고정한다. 둘 다 없으면 한쪽만 고쳐도 통과한다.
+//
+//   [P3 · 2026-12-07 핀 갱신] 줄 선택은 이제 공용 회차 계산(WorkerEarnings.listed)이다 — 시험 안 재구현 대신
+//     실제 함수를 부른다. 바뀐 핀: (1) 장기 지원서의 여러 근무일은 날짜마다 한 줄(판정 §3·§4.7 · 예전 '달에 한 줄'
+//     은 기각된 구조), (2) 실제 근무 판정은 상태 집합(present/late/early_leave)이 아니라 출근 기록 + 노쇼·결근·출근 확인
+//     필요 제외(요약 '정산 중' 과 같은 집합 — 줄과 소계가 같은 회차를 쓴다). 지키는 두 문장은 그대로다.
 
 import 'dart:io';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ALfit/models/core/application_model.dart';
+import 'package:ALfit/models/core/attendance_model.dart';
+import 'package:ALfit/utils/worker_earnings.dart';
 import 'support/server_source.dart';
 
 String _codeOf(String src) => src
@@ -25,17 +34,18 @@ String _fnOf(String src, String name, int chars) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// 줄 선택 — 화면 _incomeRows 와 같은 규칙
+// 줄 선택 — 화면 _incomeRows 가 쓰는 공용 회차 목록(WorkerEarnings.listed)
 // ─────────────────────────────────────────────────────────────
 
-/// 서버 ACTUAL_WORK_STATUSES 와 같은 집합.
+/// 서버 ACTUAL_WORK_STATUSES 와 같은 집합(시험 입력에서 출근 기록을 붙이는 상태).
 const actualWorkStatuses = {'present', 'late', 'early_leave'};
 
 class App {
-  const App(this.id, this.status, this.month);
+  const App(this.id, this.status, this.month, {this.longTerm = false});
   final String id;
   final String status;
   final int month;
+  final bool longTerm;
 }
 
 class Att {
@@ -64,38 +74,50 @@ class Row {
   String toString() => '$key(app=$hasApp,hist=$historical)';
 }
 
-const confirmedStatuses = {'CONFIRMED', 'CONTRACT_PENDING'};
-const pendingStatus = 'PENDING';
+DateTime _kst(int m, int d, [int h = 0]) => DateTime.utc(2026, m, d, h).subtract(const Duration(hours: 9));
 
-/// 화면이 그리는 줄 집합. 지원서 상태는 **앞으로의 약속**에만 쓰인다.
+ApplicationModel _model(App a) => ApplicationModel.fromMap({
+      'uid': 'w1',
+      'businessId': 'b1',
+      'businessName': 'QA',
+      'status': a.status,
+      'type': a.longTerm ? AppType.longTerm : AppType.shortTerm,
+      'workDate': Timestamp.fromDate(_kst(a.month, 1)),
+      'appliedAt': Timestamp.fromDate(_kst(a.month, 1)),
+      'startTime': '09:00',
+      'endTime': '10:00',
+      'wage': 10000,
+      'wageType': 'daily',
+      if (a.longTerm) 'workDays': const ['월', '화', '수', '목', '금', '토', '일'],
+      if (a.longTerm) 'workEndDate': Timestamp.fromDate(_kst(12, 31)),
+      'selectedWorkType': '분류',
+    }, a.id);
+
+AttendanceModel _attModel(Att t, int i) => AttendanceModel.fromMap({
+      'applicationId': t.applicationId,
+      'userId': 'w1',
+      'businessId': 'b1',
+      'businessName': 'QA',
+      'workDate': Timestamp.fromDate(_kst(t.month, t.day)),
+      if (actualWorkStatuses.contains(t.status)) 'checkIn': Timestamp.fromDate(_kst(t.month, t.day, 9)),
+      'status': t.status,
+      'wageStatus': 'pending',
+      'createdAt': Timestamp.fromDate(_kst(t.month, t.day)),
+    }, 'att$i');
+
+/// 화면이 그리는 수입 줄 — 공용 회차 목록(검토 중 지원 줄은 이 계약 밖). 지원서 상태는 **앞으로의 약속**에만 쓰인다.
+///   historical = 그 줄이 실제 근태에서 왔다(약속에서 온 줄이 아니다).
 List<Row> incomeRows(List<App> apps, List<Att> atts, int month) {
-  final rows = <Row>[];
-  final seen = <String>{};
-
-  // 1) 지금 유효한 약속
-  for (final a in apps) {
-    if (a.month != month) continue;
-    if (!confirmedStatuses.contains(a.status) && a.status != pendingStatus) {
-      continue;
-    }
-    rows.add(Row(a.id, true, false));
-    seen.add(a.id);
-  }
-
-  // 2) 실제로 일한 기록 — 지원서 상태와 무관
-  final byApp = <String, Att>{};
-  for (final t in atts) {
-    if (t.month != month) continue;
-    if (!actualWorkStatuses.contains(t.status)) continue;
-    if (seen.contains(t.applicationId)) continue;
-    final prev = byApp[t.applicationId];
-    if (prev == null || t.day < prev.day) byApp[t.applicationId] = t;
-  }
-  for (final e in byApp.entries) {
-    final hasApp = apps.any((a) => a.id == e.key);
-    rows.add(Row(e.key, hasApp, true));
-  }
-  return rows;
+  final e = WorkerEarnings.compute(
+    year: 2026,
+    month: month,
+    now: _kst(12, 31, 23),
+    applications: apps.map(_model).toList(),
+    attendances: [for (var i = 0; i < atts.length; i++) _attModel(atts[i], i)],
+  );
+  return [
+    for (final o in e.listed) Row(o.app?.id ?? o.att!.applicationId, o.app != null, !o.fromPromise),
+  ];
 }
 
 void main() {
@@ -113,7 +135,7 @@ void main() {
     test('1 실근무 + 유효 지원서 → 줄이 보인다', () {
       final r = incomeRows(
         const [App('a1', 'CONFIRMED', 9)],
-        const [Att('a1', 'present', 9, 3)],
+        const [Att('a1', 'present', 9, 1)],
         9,
       );
       expect(r, [const Row('a1', true, false)]);
@@ -184,16 +206,16 @@ void main() {
         const [Att('a1', 'present', 9, 3), Att('a1', 'present', 9, 4)],
         9,
       );
-      expect(r.length, 1, reason: '장기 달-한-줄 구조를 바꾸지 않는다');
+      expect(r.length, 1, reason: '단기 약속은 회차 하나 — 같은 지원서의 근태는 그 회차에 붙는다');
     });
 
-    test('같은 지원서의 여러 근무일도 한 줄로 묶인다', () {
+    test('[P3 핀 갱신] 장기 지원서의 여러 근무일은 날짜마다 한 줄(지원서가 끝나도 남는다)', () {
       final r = incomeRows(
-        const [App('a1', 'CANCELED', 9)],
+        const [App('a1', 'CANCELED', 6, longTerm: true)],
         const [Att('a1', 'present', 9, 20), Att('a1', 'present', 9, 5)],
         9,
       );
-      expect(r.length, 1, reason: '날짜별로 펼치는 것은 이번 범위가 아니다');
+      expect(r.length, 2, reason: '판정 §3: 지원서당 한 줄 + 첫 근태는 기각된 구조');
     });
 
     test('다른 달 근무는 이 달 줄이 아니다', () {
@@ -209,14 +231,29 @@ void main() {
   // ───────────────────────────────────────────────────────────
   group('P2-2x 월 합계 (§7)', () {
     test('7 합계는 근태에서 나오므로 종료 전후가 같다', () {
-      // getConfirmedIncome 은 attendance 만 본다 — 지원서 상태를 보지 않는다.
-      final helper = _codeOf(
-          readRepoSource('lib/utils/calendar_helper.dart'));
-      final f = _fnOf(helper, 'static int getConfirmedIncome(', 700);
-      expect(f.contains('attendances.where'), isTrue);
-      expect(f.contains('app.status'), isFalse,
-          reason: '합계가 지원서 상태를 보면 종료로 금액이 사라진다');
-      expect(f.contains("att.wageStatus == 'confirmed'"), isTrue);
+      // [P3 핀 갱신] 공용 계산의 근태 회차 판정은 지원서 상태를 보지 않는다(예정만 유효 약속을 요구).
+      AttendanceModel confirmed(String appId) => AttendanceModel.fromMap({
+            'applicationId': appId,
+            'userId': 'w1',
+            'businessId': 'b1',
+            'businessName': 'QA',
+            'workDate': Timestamp.fromDate(_kst(9, 3)),
+            'checkIn': Timestamp.fromDate(_kst(9, 3, 9)),
+            'status': 'present',
+            'wageStatus': 'confirmed',
+            'finalWage': 10000,
+            'wageDetail': {'wageType': 'daily', 'baseWage': 10000, 'totalAmount': 10000, 'netWage': 10000},
+            'createdAt': Timestamp.fromDate(_kst(9, 3)),
+          }, 'c1');
+      int confirmedOf(String status) => WorkerEarnings.compute(
+            year: 2026,
+            month: 9,
+            now: _kst(9, 30),
+            applications: [_model(App('a1', status, 9))],
+            attendances: [confirmed('a1')],
+          ).of(EarningsBucket.confirmed).known;
+      expect(confirmedOf('CONFIRMED'), 10000);
+      expect(confirmedOf('CANCELED'), 10000, reason: '합계가 지원서 상태를 보면 종료로 금액이 사라진다');
     });
 
     test('7b 줄 합계 == 월 합계 라는 불변식을 만들지 않는다', () {
@@ -240,11 +277,15 @@ void main() {
 
     test('6b 금액·상태는 근태 스냅샷에서 온다', () {
       final f = _fnOf(screen, 'Widget _buildWorkRecord(', 2600);
-      // [HB3-VISIBILITY 2026-11-25] 금액은 여전히 근태 스냅샷(finalWage)이지만,
-      //   근무자에게는 확정·이체 완료일 때만 보이는 displayWage 로 읽는다(마감 취소 건 숨김).
-      expect(f.contains('att.displayWage'), isTrue);
-      expect(f.contains('att.finalWage'), isFalse,
+      // [HB3-VISIBILITY 2026-11-25] 근무자에게는 확정·이체 완료일 때만 보이는 공개 값으로 읽는다(마감 취소 건 숨김).
+      // [P3 핀 갱신] 줄 금액은 공용 회차의 세전(gross) — 공용 계산이 displayWageDetail(세전) · displayWage(실수령)만 읽는다.
+      expect(f.contains('occ.gross'), isTrue);
+      expect(screen.contains('finalWage'), isFalse,
           reason: '확정 조건 없이 finalWage 를 직접 그리면 마감 취소된 금액이 보인다');
+      final shared = _codeOf(readRepoSource('lib/utils/worker_earnings.dart'));
+      expect(shared.contains('att.displayWageDetail'), isTrue);
+      expect(shared.contains('att.displayWage'), isTrue);
+      expect(shared.contains('att.wageDetail'), isFalse, reason: '공개 gate 를 거치지 않은 내역을 읽지 않는다');
       final model = _codeOf(
           readRepoSource('lib/models/core/attendance_model.dart'));
       expect(
@@ -319,21 +360,16 @@ void main() {
 
   // ───────────────────────────────────────────────────────────
   group('P2-5x 화면 배선', () {
-    test('줄 선택이 근태 기반이다', () {
+    test('줄 선택이 근태 기반이다(공용 회차 목록)', () {
       expect(screen.contains('List<_IncomeRow> get _incomeRows'), isTrue);
       final f = _fnOf(screen, 'List<_IncomeRow> get _incomeRows', 1800);
-      expect(f.contains('_workedThisMonth'), isTrue);
-      expect(f.contains('seenAppIds'), isTrue);
+      expect(f.contains('_earnings.listed'), isTrue);
     });
 
-    test('실근무 판정이 서버 canonical 집합과 같다', () {
-      final f = _fnOf(screen, 'static bool _isActualWork(', 400);
-      expect(f.contains('statusPresent'), isTrue);
-      expect(f.contains('statusLate'), isTrue);
-      expect(f.contains('statusEarlyLeave'), isTrue);
-      expect(f.contains('statusNoShow'), isFalse);
-      expect(f.contains('statusAbsent'), isFalse);
-      // 서버 쪽 canonical 상수도 같은 세 값이다.
+    test('[P3 핀 갱신] 실근무 줄 = 출근 기록 · 노쇼/결근은 일반 근무 줄이 아니다', () {
+      // 예전 화면 전용 _isActualWork(상태 3종)는 공용 계산의 출근 기록 + isNonEarning 판정으로 옮겼다(요약 '정산 중' 과 같은 집합).
+      expect(screen.contains('_isActualWork'), isFalse);
+      // 서버 쪽 canonical 상수는 그대로다(시험 입력이 이 세 상태에 출근 기록을 붙인다).
       expect(
         cf.contains(
             'const ACTUAL_WORK_STATUSES = ["present", "late", "early_leave"];'),
@@ -347,7 +383,7 @@ void main() {
     });
 
     test('지원서 없는 줄은 상세를 열지 않고 이름을 지어내지 않는다', () {
-      final f = _fnOf(screen, 'Widget _buildWorkRecord(', 3600);
+      final f = _fnOf(screen, 'Widget _buildWorkRecord(', 4800);
       expect(f.contains('onTap: app == null'), isTrue);
       expect(f.contains("'사업장 정보 없음'"), isTrue);
       expect(f.contains("'근무 기록 · 상세 확인 필요'"), isTrue);

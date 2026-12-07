@@ -285,8 +285,7 @@ class _StatsAttendanceListScreenState extends State<StatsAttendanceListScreen> {
     final times = inT == null && outT == null
         ? '출퇴근 기록 없음'
         : '출근 ${inT ?? '기록 없음'} · 퇴근 ${outT ?? '기록 없음'}';
-    final settled = r.wageStatus == AttendanceModel.wageConfirmed ||
-        r.wageStatus == AttendanceModel.wageTransferred;
+    final settled = r.isWageSettled; // [B7] 확정 판정 getter 하나
     final person = [
       info?.name ?? '이름 확인 불가',
       if (info?.personNo != null) info!.personNo!,

@@ -119,7 +119,7 @@ extension _DayApplicantsCards on _DayApplicantsDialogState {
                     children: [
                       Flexible(
                         child: Text(
-                          user?.name ?? '근무자',
+                          PersonName.worker(user?.name),
                           style: ResponsiveHelper.bodyStyle(context)
                               .copyWith(fontWeight: FontWeight.w600),
                           overflow: TextOverflow.ellipsis,
@@ -735,7 +735,7 @@ extension _DayApplicantsCards on _DayApplicantsDialogState {
           SizedBox(width: ResponsiveHelper.spacing(context, 8)),
           Expanded(
             child: Text(
-              '장기 공고 충원은 공고 목록의 ⋮ 메뉴에서 보낼 수 있어요.',
+              '장기 공고 초대는 공고 목록 ⋮ 메뉴에서 보내요.',
               style:
                   ResponsiveHelper.smallStyle(context, color: AppColors.grey600),
             ),
@@ -769,9 +769,9 @@ extension _DayApplicantsCards on _DayApplicantsDialogState {
             child: Text.rich(
               TextSpan(
                 text: TextLayout.keepWords(
-                    '모집 정원을 확인하지 못해 부족한 자리가 있는지 알 수 없어요.\n다시 여세요.'),
+                    '모집 정원 확인 실패 · 부족 인원을 알 수 없어요.\n다시 열어 주세요.'),
                 semanticsLabel:
-                    '모집 정원을 확인하지 못해 부족한 자리가 있는지 알 수 없어요.\n다시 여세요.',
+                    '모집 정원 확인 실패 · 부족 인원을 알 수 없어요.\n다시 열어 주세요.',
               ),
               style: ResponsiveHelper.smallStyle(context, color: AppColors.grey600),
             ),
@@ -896,7 +896,7 @@ extension _DayApplicantsCards on _DayApplicantsDialogState {
   }) {
     final (label, color) = _inviteStateLabel(app, capacity: capacity);
     final user = _userMap[app.uid];
-    final name = user?.displayName ?? user?.name ?? app.applicantName ?? '근무자';
+    final name = PersonName.worker(user?.displayName ?? app.applicantName);
     final sentAt = app.invitedAt;
     // [INVITE-PREACCEPT] 대기 중인 초대는 눌러서 근로자 상세를 연다 —
     //   거기의 `서류 확인` 영역이 동의 여부·현재 문서 버전·검토를 서버

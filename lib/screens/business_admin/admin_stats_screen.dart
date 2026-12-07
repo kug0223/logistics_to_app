@@ -588,7 +588,7 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
         if (hasAnyData)
           Center(
             child: Text(
-              '막대를 탭하면 해당 월 상세 보기',
+              '막대를 누르면 월 상세',
               style: ResponsiveHelper.tinyStyle(context,
                   color: AppColors.textTertiary), // [DU329] 보조 안내
             ),
@@ -655,7 +655,7 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
                 spacing: ResponsiveHelper.spacing(context, 8),
                 runSpacing: ResponsiveHelper.spacing(context, 2),
                 children: [
-                  Text('총 인건비',
+                  Text('확정 급여(실수령)', // [B7 · 개념 지도 판정 §1] 실수령 합 — 세전/사업주 부담 '인건비'가 아니다
                       style: ResponsiveHelper.smallStyle(context,
                           color: AppColors.textSecondary)), // [DU329] 지표 제목
                   Wrap(
@@ -906,7 +906,7 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
             runSpacing: ResponsiveHelper.spacing(context, 4),
             children: [
               Text(
-                '월별 인건비',
+                '월별 확정 급여(실수령)',
                 style: ResponsiveHelper.bodyStyle(context)
                     .copyWith(fontWeight: FontWeight.bold),
               ),
@@ -1082,7 +1082,7 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('업무별 인건비',
+          Text('업무별 확정 급여(실수령)',
               style: ResponsiveHelper.bodyStyle(context).copyWith(fontWeight: FontWeight.bold)),
           SizedBox(height: ResponsiveHelper.spacing(context, 14)),
           ...filtered.asMap().entries.map((entry) {

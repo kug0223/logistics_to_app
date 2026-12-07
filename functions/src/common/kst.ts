@@ -266,7 +266,28 @@ function kstAtMs(day: SrvInstant | string, hhmm: unknown): number | null {
 }
 
 /**
- * 근무 회차 [시작, 종료) 시각(ms). 종료가 시작과 같거나 이르면 다음 날(야간) · 종료 '24:00' 허용. 모르면 null.
+ * [B5 · 12-07 invalid] 예정 회차의 시작·종료를 읽은 뒤 **같은 분**인가(= 유효하지 않은 회차).
+ *   24시간·0분 근무로 해석하지 않는다. 새 입력(공고·슬롯)·새 약속(지원·초대·승인·확정·초대 수락·연장)은 이 판정으로
+ *   거절하고(코드 SHIFT_TIME_INVALID), 저장된 약속은 출근(checkin srvCommittedShiftEndMs)이 이미 같은 사유로 거절한다.
+ *   못 읽는 값은 false — 형식 판정은 호출부의 기존 경계. 종료 '24:00'(1440)은 시작 '00:00'(0)과 다르다(별도 계약 보존).
+ *   예정 퇴근→실제 퇴근 일반 차이(srvMinutesBetween · 같은 시각 = 0분)와 실제 펀치 규칙은 이 판정의 대상이 아니다.
+ *   앱 Kst.isScheduledShiftInvalid 와 같은 뜻.
+ * @param {unknown} start 'HH:MM'
+ * @param {unknown} end 'HH:MM'(종료 '24:00' 허용)
+ * @return {boolean} 같은 분이면 true
+ */
+function srvIsScheduledShiftEqual(start: unknown, end: unknown): boolean {
+  const s = parseKstMinutes(start);
+  const e = parseKstMinutes(end, true);
+  return s !== null && e !== null && s === e;
+}
+
+/** [B5 invalid] 거절 사유 코드 — 출근 거절(checkin SHIFT_TIME_INVALID)과 같은 코드를 쓴다. */
+const SRV_SHIFT_TIME_INVALID = "SHIFT_TIME_INVALID";
+
+/**
+ * 근무 회차(예정) [시작, 종료) 시각(ms). 종료가 시작보다 이르면 다음 날(야간) · 종료 '24:00' 허용.
+ *   모르거나 시작 == 종료(유효하지 않은 회차 · srvIsScheduledShiftEqual)면 null.
  * @param {SrvInstant | string} day 시각 또는 'YYYY-MM-DD'
  * @param {unknown} start 'HH:MM'
  * @param {unknown} end 'HH:MM'
@@ -278,8 +299,8 @@ function kstShiftSpanMs(
   const d = srvKstDayStartOf(day);
   const s = parseKstMinutes(start);
   const e = parseKstMinutes(end, true);
-  if (d === null || s === null || e === null) return null;
-  return {startMs: d + s * 60000, endMs: d + (e <= s ? e + 1440 : e) * 60000};
+  if (d === null || s === null || e === null || e === s) return null;
+  return {startMs: d + s * 60000, endMs: d + (e < s ? e + 1440 : e) * 60000};
 }
 
 /**
@@ -510,6 +531,8 @@ export {
   parseStrictHhmmInput,
   kstAtMs,
   kstShiftSpanMs,
+  srvIsScheduledShiftEqual,
+  SRV_SHIFT_TIME_INVALID,
   srvLegalTimeMs,
   SRV_KST_MS,
   srvKstDateNum,

@@ -165,7 +165,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final user = context.read<UserProvider>().currentUser;
 
     // BUSINESS_ADMIN·SUB_ADMIN 외에는 즉시 로딩 해제
-    if (user == null || (PermissionFacts.roleOf(user) != AdminRole.owner && !user.isSubAdmin)) {
+    if (user == null || (!AdminPermissions.of(context, listen: false).isOwner && !user.isSubAdmin)) {
       if (mounted) setState(() => _isSealLoading = false);
       return;
     }
@@ -333,12 +333,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final userProvider = context.read<UserProvider>();
         final theme = Theme.of(context);
         // [R2-T2] 역할 판정 장치(A5) — 이 화면이 보는 사용자 값 그대로(UserRole 하나 = 역할 하나).
-        final role = PermissionFacts.roleOf(user);
-        final isOwner = role == AdminRole.owner;
-        final isSuper = role == AdminRole.superAdmin;
         // [R6 J20] 권한 질문은 AdminPermissions 한 곳(옛 UserProvider.checkCurrentBusiness/checkForBusiness 대신) —
         //   '지금 보는 사업장'(서브관리자 = 선택 사업장) 기준 · 권한 값이 바뀌면 다시 그린다(listen).
         final perms = AdminPermissions.of(context);
+        final isOwner = perms.isOwner;
+        final isSuper = perms.role == AdminRole.superAdmin;
         final isSubAdminInAdminMode =
             (user?.isSubAdmin ?? false) && data.isAdminMode;
         final isSubAdminInUserMode =
@@ -968,9 +967,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            PermissionFacts.roleOf(user) == AdminRole.superAdmin
+                            AdminPermissions.of(context, listen: false).role == AdminRole.superAdmin
                                 ? Icons.verified_user
-                                : PermissionFacts.roleOf(user) == AdminRole.owner
+                                : AdminPermissions.of(context, listen: false).isOwner
                                     ? Icons.admin_panel_settings
                                     : Icons.person,
                             size: ResponsiveHelper.iconSize(context, 12),

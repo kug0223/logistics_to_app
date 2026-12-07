@@ -36,9 +36,9 @@ class _HelpScreenState extends State<HelpScreen> {
   void initState() {
     super.initState();
     final userProvider = context.read<UserProvider>();
-    final role = PermissionFacts.roleOf(userProvider.currentUser);
-    _isAdmin = role == AdminRole.owner ||
-        role == AdminRole.superAdmin ||
+    final perms = AdminPermissions.of(context, listen: false);
+    _isAdmin = perms.isOwner ||
+        perms.role == AdminRole.superAdmin ||
         (userProvider.isSubAdmin && userProvider.isAdminMode);
     _loadFaqs();
   }

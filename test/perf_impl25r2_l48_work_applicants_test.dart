@@ -242,7 +242,7 @@ void main() {
     unawaited(reload());
     await _settle(t);
     expect(_texts(t), contains('근로자 u3'));
-    expect(findVisibleTextContaining('최신 정보를 불러오지 못했어요'), findsOneWidget);
+    expect(findVisibleTextContaining('새로고침 실패 · 이전 정보 표시 중'), findsOneWidget);
     expect(find.byKey(_progress), findsNothing);
     expect(_spinnerShown(t), isFalse);
   });
@@ -256,10 +256,10 @@ void main() {
     r.failNext = true; // 새 읽기: 실패
     unawaited(reload());
     await _settle(t);
-    expect(findVisibleTextContaining('최신 정보를 불러오지 못했어요'), findsOneWidget);
+    expect(findVisibleTextContaining('새로고침 실패 · 이전 정보 표시 중'), findsOneWidget);
     r.gates.single.complete(); // 옛 읽기의 성공이 이제 도착
     await _settle(t);
-    expect(findVisibleTextContaining('최신 정보를 불러오지 못했어요'), findsOneWidget,
+    expect(findVisibleTextContaining('새로고침 실패 · 이전 정보 표시 중'), findsOneWidget,
         reason: '늦게 끝난 옛 읽기의 성공이 마지막 읽기의 실패를 지웠다 — 낡은 명단을 최신처럼 말한다');
     expect(find.byKey(_progress), findsNothing);
   });

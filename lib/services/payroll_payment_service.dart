@@ -366,10 +366,13 @@ class PayrollPaymentService {
     String? wageStatus,
     int pageSize = 200,
     DocumentSnapshot? cursor,  // CF 이전 후 미사용 (하위 호환 유지)
+    // [W1 12-07] 읽을 반열린 시각 구간 `[start, end)` — 없으면 달력 월. 주급 보기는 달을 걸치는 주차까지
+    //   읽으려고 `PayslipPeriodHelper.weeklyFetchRangeOf` 를 넘긴다(최대 37일 · 서버 상한 2년 안).
+    ({DateTime start, DateTime end})? range,
   }) async {
     try {
       // [R6 J27 D4] KST 달 반열린 구간 [1일 00:00, 다음 달 1일 00:00) — 기기 시간대 무관.
-      final monthRange = Kst.monthRangeOf(year, month);
+      final monthRange = range ?? Kst.monthRangeOf(year, month);
       final monthStart = monthRange.start;
       final monthEnd   = monthRange.end;
 
@@ -879,8 +882,8 @@ const Set<String> interimProcessStaleSnapshotCodes = {'stalePaymentSnapshot', 's
 const Set<String> interimProcessAccountBlockCodes = {'reviewRequired', 'legacyNoSnapshot', 'noAccountSnapshot'};
 
 const String interimProcessStaleSnapshotMessage =
-    '근로자가 승인 뒤 급여계좌를 변경해 이 중간정산을 처리할 수 없습니다.\n'
-    "'승인 취소' 후 지급 계좌를 최신으로 갱신하고 다시 승인해주세요. 급여 금액은 그대로 유지됩니다.";
+    '승인 뒤 근로자 급여계좌가 바뀌어 처리할 수 없어요.\n'
+    "'승인 취소' → 지급 계좌 갱신 → 다시 승인해 주세요. 금액은 그대로예요.";
 const String interimProcessAccountBlockMessage =
     '급여계좌 확인이 필요해 이 중간정산을 처리할 수 없습니다.\n'
     "'승인 취소' 후 급여계좌를 확인하고 다시 승인해주세요.";
@@ -915,7 +918,7 @@ String interimProcessErrorMessage(Object error) {
   return '처리에 실패했습니다. 잠시 뒤 다시 시도해주세요.';
 }
 
-const String interimOutcomeUnknownMessage = '처리 결과를 확인하지 못했어요 · 목록을 다시 불러왔으니 상태를 확인해 주세요';
+const String interimOutcomeUnknownMessage = '처리 결과를 확인하지 못했어요 · 목록에서 상태를 확인해 주세요';
 
 // ─── 이체 처리 결과 ───────────────────────────────────────────────
 

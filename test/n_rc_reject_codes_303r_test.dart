@@ -49,7 +49,7 @@ void main() {
           "처리하지 못했습니다'); _warnDayMismatch(result);".allMatches(s).length, 2);
       expect(s, contains('final note = attendanceDayMismatchNote(data).trim(); if (note.isNotEmpty) ToastHelper.showWarning(note);'));
       expect(s.contains("ToastHelper.showWarning('\$totalSkip명 처리 불가 (급여 확정/이체 완료)')"), isFalse);
-      expect(s, contains('명은 처리하지 않았어요(급여 확정 · 근무일과 맞지 않는 시각 등)'));
+      expect(s, contains('명 제외(급여 확정 · 근무일과 맞지 않는 시각 등)'));
     });
   });
 

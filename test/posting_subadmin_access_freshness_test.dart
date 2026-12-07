@@ -766,8 +766,9 @@ void main() {
           body.contains(
               '(AdminPermissions.fromUserProvider(submitUp).check(Perm.manageTo, targetBizId) == PermissionCheck.allowed);'),
           true);
-      expect(body.contains('subAdminBusinessIds.contains(targetBizId)'), true,
-          reason: 'membership도 함께 확인해야 한다');
+      // [SAME 12-07] membership 은 check() 가 본다(서브관리자 배정 밖 사업장 = denied) — 중복 contains 제거.
+      expect(body.contains('subAdminBusinessIds.contains(targetBizId)'), false,
+          reason: 'membership 은 AdminPermissions.check 한 곳에서 본다');
     });
 
     test('11-b 무효면 callable을 보내지 않는다', () {

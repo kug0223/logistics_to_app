@@ -130,17 +130,17 @@ void main() {
     testWidgets('상한 200 건 · 표식 있음 → 경고 없이 기존 빈 상태', (t) async {
       await _pumpCheck(t, liveComplete: true);
       expect(findVisibleText('오늘 확정된 근무가 없습니다'), findsOneWidget);
-      expect(findVisibleText('오늘 근무를 모두 확인하지 못했어요'), findsNothing);
+      expect(findVisibleText('지원 내역을 일부만 불러왔어요'), findsNothing);
     });
 
     testWidgets('상한 200 건 · 표식 없음(구서버) → 기존 방어 유지', (t) async {
       await _pumpCheck(t, liveComplete: false);
-      expect(findVisibleText('오늘 근무를 모두 확인하지 못했어요'), findsOneWidget);
+      expect(findVisibleText('지원 내역을 일부만 불러왔어요'), findsOneWidget);
     });
 
     testWidgets('상한 200 건 · 판정 함수 없음(null) → 기존 방어 유지', (t) async {
       await _pumpCheck(t, liveComplete: null);
-      expect(findVisibleText('오늘 근무를 모두 확인하지 못했어요'), findsOneWidget);
+      expect(findVisibleText('지원 내역을 일부만 불러왔어요'), findsOneWidget);
     });
   });
 

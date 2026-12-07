@@ -5,6 +5,7 @@ import 'responsive_helper.dart';
 import 'text_layout.dart';
 import 'toast_helper.dart';
 import '../theme/app_colors.dart';
+import '../widgets/dialogs/batch_failure_list.dart';
 import '../widgets/dialogs/styled_dialog.dart';
 import '../widgets/common/loading_widget.dart';
 
@@ -224,6 +225,36 @@ class DialogHelper {
         actions: [
           // [DU299 AC1] 알림 닫기는 주 행동 — 버튼은 brand(theme.primaryColor). 의미색은 머리 아이콘(accentColor)에만(감사298·후속299)
           _confirmBtn(dialogContext, () => Navigator.pop(dialogContext), buttonText, theme.primaryColor),
+        ],
+      ),
+    );
+  }
+
+  /// [12-07 B4] 일괄 처리 일부 실패 — 행마다 '이름 · 사유'. 급여 마감 실패 창과 같은 본문([BatchFailureList])·
+  ///   경고 아이콘·확인 버튼(brand). 사유 줄은 [BatchOutcome.failedLines] 로 만든다(서버 문구 직접 붙이기 0).
+  static Future<void> showBatchFailures(
+    BuildContext context, {
+    required String title,
+    required List<String> failedLines,
+    String message = '사유를 확인한 뒤 필요한 근무자만 다시 시도해 주세요.',
+    String unit = '명',
+  }) {
+    final theme = Theme.of(context);
+    return showDialog(
+      context: context,
+      builder: (dialogContext) => _buildDialog(
+        dialogContext,
+        title: title,
+        icon: Icons.warning_amber_rounded,
+        accentColor: AppColors.warning,
+        body: BatchFailureList(
+          failCount: failedLines.length,
+          failedLines: failedLines,
+          message: message,
+          unit: unit,
+        ),
+        actions: [
+          _confirmBtn(dialogContext, () => Navigator.pop(dialogContext), '확인', theme.primaryColor),
         ],
       ),
     );

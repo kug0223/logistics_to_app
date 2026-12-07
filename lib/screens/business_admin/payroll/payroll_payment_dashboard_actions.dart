@@ -1,6 +1,17 @@
 part of 'payroll_payment_dashboard_screen.dart';
 
 // 급여 지급 현황 — 계좌 확인·명세 새로고침·필터·지급일 계산·이체 처리·내보내기·정산/변경 요청 처리(본 파일에서 옮김 · 동작 그대로)
+
+/// [W2 12-07] 묶음 키(`uid::YYYY-MM-DD` · 날짜 = 지급 예정일의 KST 달력일) → 지급 예정일 **근무일 키**
+///   (`DateTime.utc(y,m,d)` — `FormatHelper.toKstDate(now)`(= 오늘 키)와 같은 축이라 `==`·isBefore·difference 가 맞다).
+///   `no_date`·형식 오류 = null.
+@visibleForTesting
+DateTime? dueDateFromGroupKey(String key) {
+  final part = key.split('::').last;
+  if (part == 'no_date') return null;
+  return Kst.parseDayKey(part);
+}
+
 extension _PayDashActions on _PayrollPaymentDashboardScreenState {
   /// [DOC-P2] 통장사본을 볼 수 있는가 — 예외 상태가 아니라 **지급 사유**로.
   ///
@@ -78,7 +89,7 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
         // 화면 안내 호칭 = 확정 뒤 '근무자'(급여 서식 · 문서 원문 아님 · 문구만 · 분기 그대로).
         ToastHelper.showSuccess(r.correctionOpened
             ? '근무자에게 통장사본 재등록을 요청했습니다'
-            : '확인 완료했습니다. 지급정보를 갱신하면 이체할 수 있어요');
+            : '확인 완료 · 지급정보를 갱신하면 이체할 수 있어요');
         // [R8-P2.1] 이 검토가 바꾸는 것은 지급 준비 판정뿐이다 —
         //   attendance 도 지원서도 쓰지 않는다. 그러니 판정만 다시 읽는다.
         //   (예전에는 급여 목록을 다시 읽으면서 정작 판정은 캐시에 막혀
@@ -113,8 +124,8 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
       final ok = await DialogHelper.showConfirm(
         context,
         title: '지급정보 갱신',
-        message: '${_addresseeOf(recs.first.userId, possessive: true)} 지급 계좌를 현재 등록된 계좌로 갱신합니다.\n'
-            '급여 금액과 근무 내역은 바뀌지 않습니다.',
+        message: '${_addresseeOf(recs.first.userId, possessive: true)} 지급 계좌를 지금 등록된 계좌로 바꿔요.\n'
+            '금액·근무 기록은 그대로예요.',
         confirmText: '갱신',
       );
       if (ok != true || !mounted) return;
@@ -165,7 +176,7 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
       // 구버전 서버 응답 — 사유를 모른다. 모른다는 사실을 말하지, 추측하지 않는다.
       if (result.allSkipped.isNotEmpty && mounted) {
         ToastHelper.showWarning(
-            '${result.allSkipped.length}건이 이체에서 제외되었습니다. 목록에서 상태를 확인해주세요.');
+            '${result.allSkipped.length}건 이체 제외 · 목록에서 상태 확인');
       }
       return;
     }
@@ -194,7 +205,7 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
       context,
       title: '이체 완료 처리를 하지 않았습니다',
       message: code == null
-          ? '이 급여 건은 이체할 수 없는 상태입니다. 목록에서 상태를 확인해주세요.'
+          ? '이체할 수 없는 상태예요 · 목록에서 상태 확인'
           : '${TransferBlockCode.labelOf(code)}\n\n${TransferBlockCode.actionOf(code)}',
       icon: Icons.info_outline,
       iconColor: AppColors.warning,
@@ -305,7 +316,9 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
   // ══════════════════════════════════════════════════════════
 
   List<MapEntry<String, List<AttendanceModel>>> _getFilteredGroups() {
-    var recs = _allRecords.toList();
+    // [W1 12-07] 주급 보기만 주차 구간(첫 주 월요일 ~ 마지막 주 일요일 · 다음 달로 넘어감)을 본다.
+    //   그 밖(전체·월급·일급)은 달력 월 그대로 — 다음 달 날짜가 월 보기·엑셀 월 내보내기에 섞이지 않는다.
+    var recs = (_selectedPayType == 'weekly' ? _weekWindowRecords : _allRecords).toList();
 
     // 1. 급여형태 필터
     if (_selectedPayType != null) {
@@ -343,12 +356,10 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
     }
 
     // 3. 그룹핑 (uid::YYYY-MM-DD)
+    // [W2 12-07] 묶음 키 = 지급 예정일의 KST 달력일(Kst.dayKey) — 기기 시간대 성분으로 만들지 않는다.
     final map = <String, List<AttendanceModel>>{};
     for (final r in recs) {
-      final due = r.paymentDueDate;
-      final duePart = due != null
-          ? '${due.year}-${due.month.toString().padLeft(2, '0')}-${due.day.toString().padLeft(2, '0')}'
-          : 'no_date';
+      final duePart = _dueKeyPart(r.paymentDueDate);
       (map['${r.userId}::$duePart'] ??= []).add(r);
     }
 
@@ -472,9 +483,9 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
   List<MapEntry<String, List<AttendanceModel>>> _getPendingGroups() {
     final target = _selectedTransferDate;
     final recs = _allRecords.where((r) {
-      if (!r.isPayableForTransfer) return false; // [.6-P1]
-      // [12-06 감사8 F1] 승인된 중간정산이 잡은 근무일은 그 정산 카드로 지급한다 — 미이체 목록·합계에 두 번 세지 않는다(서버 settlementLocked).
-      if (r.activeInterimSettlementId?.isNotEmpty == true) return false;
+      // [.6-P1] 지급 대상 + [12-06 감사8 F1] 승인된 중간정산이 잡은 근무일은 그 정산 카드로 지급한다 — 미이체 목록·합계에 두 번 세지 않는다(서버 settlementLocked).
+      //   [B7] 공용 대상 계약 AttendanceModel.isPayableNow 하나(서버 홈 미이체 srvHomeUnpaidWage 와 같은 대상).
+      if (!r.isPayableNow) return false;
       // [.81] 월 범위 진입 — 날짜로 거르지 않는다(지급 예정일이 없는 건도 이 달 미이체다).
       if (widget.pendingWholeMonth) return true;
       final due = r.paymentDueDate;
@@ -484,12 +495,8 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
 
     final map = <String, List<AttendanceModel>>{};
     for (final r in recs) {
-      final due = r.paymentDueDate;
-      // [12-06 감사8 F10] 묶음 키도 위 필터와 같은 KST 달력일(기기 시간대 성분 X).
-      final dueDay = due == null ? null : FormatHelper.toKstDate(due);
-      final duePart = dueDay == null
-          ? 'no_date'
-          : '${dueDay.year}-${dueDay.month.toString().padLeft(2, '0')}-${dueDay.day.toString().padLeft(2, '0')}';
+      // [12-06 감사8 F10] 묶음 키도 위 필터와 같은 KST 달력일(기기 시간대 성분 X) — 공용 [_dueKeyPart].
+      final duePart = _dueKeyPart(r.paymentDueDate);
       (map['${r.userId}::$duePart'] ??= []).add(r);
     }
 
@@ -510,11 +517,13 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
 
   String _uidFromKey(String key) => key.split('::').first;
 
-  DateTime? _dueDateFromKey(String key) {
-    final part = key.split('::').last;
-    if (part == 'no_date') return null;
-    return DateTime.tryParse(part);
-  }
+  /// [W2 12-07] 묶음 키의 날짜 부분 — 지급 예정일의 KST 달력일 `YYYY-MM-DD`(없으면 `no_date`).
+  static String _dueKeyPart(DateTime? due) => due == null ? 'no_date' : Kst.dayKey(due);
+
+  /// [W2 12-07] 묶음 키 → 지급 예정일 **근무일 키**(`DateTime.utc` · [_today] 와 같은 축).
+  ///   예전 `DateTime.tryParse('YYYY-MM-DD')` 는 기기 local 자정을 만들어 UTC 키인 `_today` 와
+  ///   `==` 가 늘 거짓(오늘 표시 불가), isBefore·difference 는 시차만큼 어긋났다(당일 '초과' · D-n 하루 차이).
+  DateTime? _dueDateFromKey(String key) => dueDateFromGroupKey(key);
 
   DateTime? _earliestDue(List<AttendanceModel> recs) {
     final dates = recs
@@ -544,6 +553,7 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
     return null;
   }
 
+  // [B7 실행 경계] 이체·선택·확인창·알림 실행값 전용(wageDetail 만) — 화면 표시 합계는 SettledNetSum(전역 교체 금지).
   int _sumNet(List<AttendanceModel> recs) => recs.fold(0, (acc, r) {
     final wd = r.wageDetail;
     return wd == null ? acc : acc + wd.effectiveNetWage;
@@ -573,7 +583,7 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
       final confirmed = await DialogHelper.showConfirm(
         context,
         title: '이체 완료 처리', // [5C.2-P2] ACTION 용어 통일
-        message: '$workerLabel\n${FormatHelper.formatWage(net)} (${recs.length}건)을\n이체 완료 처리하시겠습니까?\n실제 은행 이체를 완료한 건만 처리해 주세요.',
+        message: '$workerLabel\n${FormatHelper.formatWage(net)} (${recs.length}건)을\n이체 완료 처리할까요?\n은행 이체를 마친 건만 처리해 주세요.',
         confirmText: '이체 완료 처리',
         cancelText: '취소',
         icon: Icons.payment_outlined,
@@ -637,7 +647,14 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
     } catch (e) {
       debugPrint('❌ 이체 완료 처리 실패: $e');
       // [impl_59] 예외 문자열 0 — 보여도 되는 서버 문구, 아니면 다시 읽은 상태를 보라는 안내.
-      if (mounted) ToastHelper.showError(adminActionErrorMessage(e, fallback: transferMarkFailedMessage));
+      // [P567-COPY] 서버 결과 모름은 '하지 못했어요'로 단정하지 않는다 — 알려진 거절은 기존 사유.
+      if (mounted) {
+        if (e is FirebaseFunctionsException && actionOutcomeUnknown(e)) {
+          ToastHelper.showWarning(transferMarkOutcomeUnknownMessage);
+        } else {
+          ToastHelper.showError(adminActionErrorMessage(e, fallback: transferMarkFailedMessage));
+        }
+      }
       // 실패해도 서버가 일부를 바꿨을 수 있다 — 추측하지 않고 서버에서 다시 읽는다.
       if (mounted) _load(withRequestTabs: false);
     } finally {
@@ -660,7 +677,7 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
       final ok = await DialogHelper.showConfirm(
         context,
         title: '일괄 이체 완료 처리', // [5C.2-P2] ACTION 용어 통일
-        message: '선택된 ${ids.length}건 (${FormatHelper.formatWage(selectedNet)})을\n이체 완료 처리하시겠습니까?\n실제 은행 이체를 완료한 건만 처리해 주세요.',
+        message: '선택된 ${ids.length}건 (${FormatHelper.formatWage(selectedNet)})을\n이체 완료 처리할까요?\n은행 이체를 마친 건만 처리해 주세요.',
         confirmText: '이체 완료 처리',
         cancelText: '취소',
       );
@@ -720,12 +737,16 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
         if (e is PartialBatchException && e.confirmedProcessedCount > 0) {
           ToastHelper.showWarning(
             '일부 이체 처리가 완료되었습니다.\n'
-            '확인된 완료 ${e.confirmedProcessedCount}건 · 나머지 항목은 새로고침된 목록에서 확인해 주세요.',
+            '확인된 완료 ${e.confirmedProcessedCount}건 · 나머지는 목록에서 확인해 주세요.',
           );
         } else {
           // [impl_59] 예외 문자열(청크 오류 목록) 0 — 첫 실패 원인으로 안내를 고른다.
           final cause = e is PartialBatchException ? (e.firstError ?? e) : e;
-          ToastHelper.showError(adminActionErrorMessage(cause, fallback: transferBatchFailedMessage));
+          if (cause is FirebaseFunctionsException && actionOutcomeUnknown(cause)) {
+            ToastHelper.showWarning(transferBatchOutcomeUnknownMessage); // [P567-COPY] 결과 모름
+          } else {
+            ToastHelper.showError(adminActionErrorMessage(cause, fallback: transferBatchFailedMessage));
+          }
         }
         _load(withRequestTabs: false);
       }
@@ -983,12 +1004,7 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
     );
   }
 
-  static String? _payTypeDisplayLabel(String? type) => switch (type) {
-    'monthly' => '월급',
-    'weekly'  => '주급',
-    'daily'   => '일급',
-    _         => null,
-  };
+  static String? _payTypeDisplayLabel(String? type) => PayScheduleGroupText.of(type);
 
   // ── 중간정산 ──────────────────────────────────────────────
 
@@ -1002,8 +1018,8 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
     final reason = await DialogHelper.showTextInput(
       context,
       title: '중간정산 승인 취소',
-      message: '은행에서 아직 중간정산 금액을 이체하지 않은 경우에만 승인을 취소해 주세요.\n\n'
-          'ALfit의 승인 상태와 급여 잠금만 해제되며,\n실제 은행 이체는 취소되지 않습니다.',
+      message: '은행 이체 전에만 승인을 취소해 주세요.\n\n'
+          '앱의 승인·급여 잠금만 풀려요.\n은행 이체는 취소되지 않아요.',
       hintText: '취소 사유 (선택)',
       maxLength: 200,
       maxLines: 2,

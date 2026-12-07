@@ -35,6 +35,7 @@ import '../../../theme/app_colors.dart';
 import '../../../widgets/common/app_checkbox.dart';
 import '../../../widgets/common/app_tab_label.dart';
 import '../../../widgets/common/app_empty_state.dart';
+import '../../../widgets/common/common_widgets.dart';
 
 import '../../../widgets/dialogs/wage/wage_detail_dialog.dart';
 import '../../../widgets/dialogs/styled_dialog.dart';
@@ -42,9 +43,14 @@ import '../../../widgets/dialogs/styled_dialog.dart';
 // Providers
 import '../../../providers/user_provider.dart';
 import '../../../utils/server_reject_codes.dart';
+import '../../../utils/batch_outcome.dart';
+import '../../../widgets/dialogs/batch_failure_list.dart';
 import '../../../time/time.dart';
 import '../../../api/alfit_api.dart';
 import 'wage_confirm_reads.dart';
+import '../../../presentation/overtime_breakdown_text.dart';
+import '../../../presentation/attendance_punch_text.dart';
+import '../../../presentation/person_name.dart';
 
 part 'wage_confirm_dialog_actions.dart';
 part 'wage_confirm_dialog_tabs.dart';
@@ -147,7 +153,10 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
   final Set<String> _pendingSelectedIds = {};
   final Set<String> _calculatedSelectedIds = {};
   final Set<String> _transferredSelectedIds = {};
-  
+
+  // [12-07 대표] 펼친 근무자 카드 — 기본은 접힘(한 줄). 선택과 무관하다.
+  final Set<String> _expandedWorkerIds = {};
+
   // 계산된 급여 정보 캐시
   final Map<String, WageDetailModel> _calculatedWages = {};
   /// [.59→.60] 이 창에서 확정했는데 **서버가 저장한 항목을 받지 못한** 근무자(구 서버 — 응답에 breakdown 없음).
@@ -348,7 +357,7 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
         padding: EdgeInsets.symmetric(
             horizontal: ResponsiveHelper.spacing(context, 16), vertical: ResponsiveHelper.spacing(context, 8)),
         child: Text(
-          TextLayout.keepWords('${widget.date.year}년 보험료·세율 기준이 아직 등록되지 않았어요 — 공제가 있는 급여는 등록 뒤에 확정할 수 있어요.'),
+          TextLayout.keepWords('${widget.date.year}년 보험료·세율 기준 미등록 · 공제가 있는 급여는 등록 뒤 확정'),
           style: ResponsiveHelper.smallStyle(context, color: AppColors.warningDark),
         ),
       );
@@ -361,8 +370,8 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
           horizontal: ResponsiveHelper.spacing(context, 16), vertical: ResponsiveHelper.spacing(context, 8)),
       child: Text(
         TextLayout.keepWords(checking
-            ? '보험료율 확인 중 — 표시 금액은 아직 확정 금액이 아닙니다.'
-            : '보험료율을 확인하지 못했습니다 — 표시 금액은 참고값입니다. 확정 금액은 서버가 다시 계산합니다.'),
+            ? '보험료율 확인 중 · 금액은 아직 확정 전'
+            : '보험료율 확인 실패 · 금액은 참고용'),
         style: ResponsiveHelper.smallStyle(context, color: AppColors.warningDark),
       ),
     );
@@ -434,21 +443,15 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
     AttendanceModel? attendance,
   ) {
     if (attendance == null) return const SizedBox.shrink();
-    String? trim(String? v) => Kst.trimToHm(v);
-
-    final rawIn = trim(attendance.originalCheckIn);
-    final rawOut = trim(attendance.originalCheckOut);
-    final appliedIn = trim(attendance.checkIn);
-    final appliedOut = trim(attendance.checkOut);
-
-    final parts = <String>[];
-    if (rawIn != null && appliedIn != null && rawIn != appliedIn) {
-      parts.add('출근 $rawIn');
-    }
-    if (rawOut != null && appliedOut != null && rawOut != appliedOut) {
-      parts.add('퇴근 $rawOut');
-    }
-    if (parts.isEmpty) return const SizedBox.shrink();
+    // [12-07 대표] 설명 어구 대신 실제 시각만 짧게 — 위 줄(적용 시각 · 실근무)이 계산 기준이고, 이 줄은 '실제'라는 이름으로 구분된다.
+    // [B9] 비교·문구는 공용 AttendancePunchText.actualLine 하나(관리자 근태 창과 같다).
+    final actualText = AttendancePunchText.actualLine(
+      checkIn: attendance.checkIn,
+      checkOut: attendance.checkOut,
+      originalCheckIn: attendance.originalCheckIn,
+      originalCheckOut: attendance.originalCheckOut,
+    );
+    if (actualText == null) return const SizedBox.shrink();
 
     return Padding(
       padding: EdgeInsets.only(top: ResponsiveHelper.spacing(context, 3)),
@@ -458,9 +461,9 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
           SizedBox(width: ResponsiveHelper.spacing(context, 3)),
           Expanded(
             child: Text(
-              '근무자 기록 ${parts.join(' · ')} · 사업장 근태 기준 시간으로 계산',
+              actualText,
               style: ResponsiveHelper.tinyStyle(context, color: AppColors.grey400),
-              maxLines: 2,
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),
@@ -749,12 +752,12 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
       final names = unreviewedWorkers
           .map((id) => widget.workers.where((w) => w.id == id).firstOrNull)
           .where((app) => app != null)
-          .map((app) => widget.userMap[app!.uid]?.name ?? '근무자')
+          .map((app) => PersonName.worker(widget.userMap[app!.uid]?.name))
           .join(', ');
       await DialogHelper.showAlert(
         context,
         title: '휴게시간 확인 필요',
-        message: '아래 근무자의 휴게시간을 확인해주세요.\n\n$names\n\n각 근무자 카드의 ⚠️ 휴게 확인을 완료한 후 다시 시도하세요.',
+        message: '$names\n\n카드의 휴게 확인을 마친 뒤 다시 확정해 주세요.',
       );
       setState(() => _isProcessing = false);
       return;
@@ -804,7 +807,7 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
             final app = widget.workers.where((w) => w.id == e.key).firstOrNull;
             final user = app != null ? widget.userMap[app.uid] : null;
             return (
-              name: user?.name ?? '근무자',
+              name: PersonName.worker(user?.name),
               retroactive: e.value.retroactiveDeduction,
               gross: e.value.totalAmount,
               net: e.value.effectiveNetWage,
@@ -837,7 +840,7 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
             success: false,
             appId: appId,
             wage: null as WageDetailModel?,
-            failedName: '${widget.userMap[app?.uid]?.name ?? '근무자'} · 급여 계산이 끝나지 않았어요',
+            failedName: '${PersonName.worker(widget.userMap[app?.uid]?.name)} · 급여 계산이 끝나지 않았어요',
           );
         }
 
@@ -871,7 +874,7 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
             params = _wageParams[appId];
           }
           if (params == null) {
-            return (success: false, appId: appId, wage: null as WageDetailModel?, failedName: '${widget.userMap[app?.uid]?.name ?? '근무자'} · 급여 계산이 끝나지 않았어요');
+            return (success: false, appId: appId, wage: null as WageDetailModel?, failedName: '${PersonName.worker(widget.userMap[app?.uid]?.name)} · 급여 계산이 끝나지 않았어요');
           }
           final result = await AlfitApi.instance.wage.calculateAndConfirmWage({
             ...params,
@@ -915,7 +918,7 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
             success: false,
             appId: appId,
             wage: null as WageDetailModel?,
-            failedName: '${widget.userMap[app?.uid]?.name ?? '근무자'} · ${wageActionErrorMessage(e, action: '급여 확정')}',
+            failedName: '${PersonName.worker(widget.userMap[app?.uid]?.name)} · ${wageActionErrorMessage(e, action: '급여 확정')}',
           );
         }
       }));
@@ -950,7 +953,7 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
           return d != null && d.preview != d.server;
         }).length;
         if (differed > 0) {
-          ToastHelper.showWarning(TextLayout.keepWords('$successCount명 급여 확정 완료 · $differed명은 서버 확정 실수령액이 미리보기와 다릅니다(보험료율 등 설정 차이). 확정된 금액으로 표시합니다'));
+          ToastHelper.showWarning(TextLayout.keepWords('$successCount명 급여 확정 · $differed명은 서버 금액으로 확정됨(미리보기와 다름)'));
         } else {
           ToastHelper.showSuccess('$successCount명 급여 확정 완료');
         }

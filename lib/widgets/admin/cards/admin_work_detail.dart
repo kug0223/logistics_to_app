@@ -7,6 +7,7 @@ import '../../../providers/user_provider.dart';
 import '../../../models/core/work_detail_model.dart';
 import '../../../models/core/to_model.dart';
 import '../../../models/ui/admin_to_list_ui_models.dart';
+import '../../../models/ui/invite_capacity_state.dart';
 
 // Controllers
 import '../../../controllers/workforce_controller.dart';
@@ -157,7 +158,17 @@ class _WorkDetailRowState extends State<WorkDetailRow> {
     }
 
     final wageColor = _wageColor(isClosed);
-    final missing = (widget.work.requiredCount - _confirmedCount).clamp(0, widget.work.requiredCount);
+    // [B8 · 개념 지도 C8] 미충원 = 공용 부족 식(staffingShortageOf) 하나 — 통계를 모르면 null(정원을 미충원으로 말하지 않는다 ·
+    //   UNKNOWN != ZERO) · 종료된 행은 0 · 음수 없음.
+    final missing = staffingShortageOf(
+      capacity: inviteCapacityStateOf(
+        canonicalConfirmed: widget.statsFailed ? null : _confirmedCount,
+        requiredCount: widget.work.requiredCount,
+        isClosed: isClosed,
+      ),
+      requiredCount: widget.work.requiredCount,
+      seatedConfirmed: _confirmedCount,
+    );
 
     return Container(
       margin: EdgeInsets.only(bottom: ResponsiveHelper.spacing(context, 8)),
@@ -391,7 +402,7 @@ class _WorkDetailRowState extends State<WorkDetailRow> {
     BuildContext context,
     bool isFull,
     bool isClosed,
-    int missing,
+    int? missing,
   ) {
     final confirmedColor = isClosed ? AppColors.grey400 : AppColors.success;
     final pendingColor = isClosed ? AppColors.grey400 : AppColors.warning;
@@ -422,7 +433,7 @@ class _WorkDetailRowState extends State<WorkDetailRow> {
               // [R7-P1-2 DEVICE.1C] 업무 상세도 공고 요약과 같은 말을 쓴다 — 운영 집계는 `충원`.
               group(confirmedColor, '충원 $_confirmedCount'),
               group(pendingColor, '대기 $_pendingCount'),
-              group(missingColor, '미충원 $missing'),
+              group(missingColor, missing == null ? '미충원 확인 불가' : '미충원 $missing'),
             ],
           ),
         ),

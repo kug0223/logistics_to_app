@@ -199,7 +199,7 @@ extension _AttStatusRows on _AttendanceStatusDialogState {
     final headerTitle =
         (isMixedGroup && mixedTypeCount > 1) ? '여러 업무 $mixedTypeCount종' : workType;
     final headerTime = (isMixedGroup && mixedRangeCount > 1)
-        ? '시간 $mixedRangeCount종 — 행에서 확인'
+        ? '시간 $mixedRangeCount종'
         : timeStr;
 
     // 업무유형 정보 가져오기
@@ -451,22 +451,9 @@ extension _AttStatusRows on _AttendanceStatusDialogState {
   bool _isMissedCheckout(ApplicationModel app) {
     final s = _getAttendanceStatus(app)['status'] as String;
     if (s != 'checkin' && s != 'late') return false;
-    final effEnd = WorkDetailHelper.effectiveEnd(app, _workDetailTimeMap);
-    if (effEnd.isEmpty) return false;
-    final parts = Kst.hmFields(effEnd);
-    if (parts.count != 2) return false;
-    final endH = parts.h;
-    final endM = parts.m;
-    if (endH == null || endM == null) return false;
-    // _kstDay 기준으로 퇴근 예정시각 계산 (야간 자정 넘김 보정)
-    final workDay = _kstDay;
-    var endAt = Kst.atMinutes(workDay, endH * 60 + endM); // [R6 J27 D5] KST 근무일 + 퇴근 예정(instant)
-    final effStart = WorkDetailHelper.effectiveStart(app, _workDetailTimeMap);
-    final startParts = Kst.hmFields(effStart);
-    final startH = startParts.h ?? 0;
-    final startM = startParts.m ?? 0;
-    if (endH < startH || (endH == startH && endM < startM)) endAt = endAt.add(const Duration(days: 1));
-    return AppClock.now().isAfter(endAt);
+    // _kstDay 기준 퇴근 예정시각(야간 자정 넘김 · [B5] 시작 == 종료는 지났다고 보지 않음) — 상태 칸과 같은 한 식.
+    return _scheduledEndPassed(WorkDetailHelper.effectiveStart(app, _workDetailTimeMap),
+        WorkDetailHelper.effectiveEnd(app, _workDetailTimeMap));
   }
 
   /// 근무자 카드
@@ -917,8 +904,8 @@ extension _AttStatusRows on _AttendanceStatusDialogState {
       context,
       title: '빈자리 다시 모집',
       message:
-          '${_userMap[app.uid]?.name ?? '해당 근무자'}님의 오늘 근무가 노쇼로 기록됐어요. 이 자리를 비우고 다시 모집해요.\n'
-          '확정 기록은 그대로 남고, 이 근무가 차지하던 1자리를 모집 정원으로 돌려요.',
+          '${PersonName.worker(_userMap[app.uid]?.name)}님의 오늘 근무가 노쇼로 기록됐어요. 이 자리를 비우고 다시 모집해요.\n'
+          '${AdminCopyText.reopenSeat}',
       confirmText: '다시 모집',
       cancelText: '취소',
     );
@@ -1155,33 +1142,29 @@ extension _AttStatusRows on _AttendanceStatusDialogState {
     );
   }
 
-  /// 관리자가 시간 수정 시 원본 근무자 기록을 작은 텍스트로 표시
+  /// 인정 시각과 실제로 찍은 시각이 다를 때만 실제 기록을 작은 글자로 — [B9] 근로자·급여 확정과 같은 공용 비교·이름.
   Widget _buildOriginalTimeHint(AttendanceModel attendance) {
-    // 초(秒) 제거 후 비교: originalCheckIn은 "HH:mm:ss", checkIn은 반올림 후 "HH:mm"일 수 있음
-    final hasOriginalIn = attendance.originalCheckIn != null &&
-        _trimSeconds(attendance.originalCheckIn!) != _trimSeconds(attendance.checkIn ?? '');
-    final hasOriginalOut = attendance.originalCheckOut != null &&
-        _trimSeconds(attendance.originalCheckOut!) != _trimSeconds(attendance.checkOut ?? '');
-    if (!hasOriginalIn && !hasOriginalOut) return const SizedBox.shrink();
+    final line = AttendancePunchText.actualLine(
+      checkIn: attendance.checkIn,
+      checkOut: attendance.checkOut,
+      originalCheckIn: attendance.originalCheckIn,
+      originalCheckOut: attendance.originalCheckOut,
+    );
+    if (line == null) return const SizedBox.shrink();
 
-    final parts = <String>[];
-    if (hasOriginalIn) parts.add('출근 ${_trimSeconds(attendance.originalCheckIn!)}');
-    if (hasOriginalOut) parts.add('퇴근 ${_trimSeconds(attendance.originalCheckOut!)}');
-
-    return Tooltip(
-      message: '근무자 원본 기록: ${parts.join(' / ')}',
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.history, size: ResponsiveHelper.iconSize(context, 10),
-              color: AppColors.grey400),
-          SizedBox(width: ResponsiveHelper.spacing(context, 2)),
-          Text(
-            parts.join(' / '),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.history, size: ResponsiveHelper.iconSize(context, 10),
+            color: AppColors.grey400),
+        SizedBox(width: ResponsiveHelper.spacing(context, 2)),
+        Flexible(
+          child: Text(
+            line,
             style: ResponsiveHelper.tinyStyle(context, color: AppColors.grey400),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

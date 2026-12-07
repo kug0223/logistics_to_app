@@ -163,7 +163,7 @@ extension _FwCards on _FixedWorkerManagementDialogState {
 
   /// 같은 사업장 재조회 실패 안내 — O003 새로고침 실패 띠의 글 · 면 · 아이콘 · 다시 시도(기존 읽기) + 이 창 만료 띠의 적응 행(좁으면 버튼 아래).
   Widget _buildStaleNotice(BuildContext context) {
-    const notice = '최신 정보를 불러오지 못했어요. 아래는 이전에 받은 내용입니다.';
+    const notice = WorkerCopyText.staleShown;
     return Container(
       padding: EdgeInsets.symmetric(horizontal: ResponsiveHelper.spacing(context, 12), vertical: ResponsiveHelper.spacing(context, 8)),
       decoration: BoxDecoration(color: AppColors.warningBg, borderRadius: BorderRadius.circular(8)),
@@ -289,7 +289,7 @@ extension _FwCards on _FixedWorkerManagementDialogState {
     final app = item.application;
     final user = item.user;
     // 동명이인이 있으면 이름만으로는 어느 근무자인지 알 수 없다.
-    final name = user?.nameWithPersonNo ?? '이름 없음';
+    final name = PersonName.worker(user?.nameWithPersonNo);
 
     final hasResignRequest = app.resignStatus == AppStatus.pending;
     final hasTerminationRequest = app.terminationStatus == AppStatus.pending;
@@ -436,10 +436,8 @@ extension _FwCards on _FixedWorkerManagementDialogState {
                           // 승인된 해지도 D 까지는 "며칠 남았는지"가 정보다.
                           if (effectiveEndDate != null &&
                               !app.isExitEffectiveNow) {
-                            final todayOnly = AppClock.now();
-                            final today = FormatHelper.toKstDate(todayOnly);
-                            final end = FormatHelper.toKstDate(effectiveEndDate);
-                            final diff = end.difference(today).inDays;
+                            // [B6] KST 달력 날짜 차 — Kst.daysFromToday 하나(표기는 DdayText).
+                            final diff = Kst.daysFromToday(effectiveEndDate, now: AppClock.now());
                             if (diff >= 0) daysLeft = diff;
                           }
                           // 기간과 D-day 칩이 한 줄에 안 들어가면 칩을 다음 줄에 둔다(이전 Row 는 넘쳤다).
@@ -507,15 +505,15 @@ extension _FwCards on _FixedWorkerManagementDialogState {
       bgColor = AppColors.errorBg;
       textColor = AppColors.errorDark;
       icon = Icons.cancel_outlined;
-      final requestedAt = app.terminationRequestedAt;
-      final daysLeft = () {
-        if (requestedAt == null) return 0;
-        final t = FormatHelper.toKstDate(AppClock.now());
-        final r = FormatHelper.toKstDate(requestedAt);
-        return (3 - t.difference(r).inDays).clamp(0, 3);
-      }();
+      // [B6 · 개념 지도 판정 §2] 자동 승인 일정은 서버 경계(terminationAutoApproveAt = ceilKSTMidnight(r+72h)) 하나 —
+      //   예전 `3 − KST날짜차` 사본을 지웠다. 경계가 지나도 PENDING 이면 '처리 대기'(승인 완료를 합성하지 않는다).
+      final plan = TerminationAutoApproval.of(
+        autoApproveAt: app.terminationAutoApproveAt,
+        requestedAt: app.terminationRequestedAt,
+        now: AppClock.now(),
+      );
       statusText = '계약해지 요청중';
-      detailText = daysLeft > 0 ? '$daysLeft일 후 자동 해지' : '오늘 자동 해지';
+      detailText = plan.text;
     } else {
       bgColor = AppColors.warningBg;
       textColor = AppColors.warningDark;
@@ -581,7 +579,7 @@ extension _FwCards on _FixedWorkerManagementDialogState {
 
   /// 계약 만료 임박 경고 배너
   Widget _buildExpiringWarningBanner(BuildContext context, int count) {
-    final label = '계약 만료 임박 $count명 (D-15 이내)';
+    final label = '만료 임박 $count명 (15일 이내)';
     return Container(
       margin: EdgeInsets.fromLTRB(
         ResponsiveHelper.spacing(context, 16),
@@ -647,13 +645,11 @@ extension _FwCards on _FixedWorkerManagementDialogState {
     // workEndDate가 null이어도 true를 반환할 수 있음 → workEndDate! NPE 방지
     final endDate = app.actualResignDate ?? app.workEndDate;
     if (endDate == null) return const SizedBox.shrink();
-    final today = AppClock.now();
-    final todayOnly = FormatHelper.toKstDate(today);
-    final endOnly = FormatHelper.toKstDate(endDate);
-    final daysLeft = endOnly.difference(todayOnly).inDays;
+    // [B6] KST 달력 날짜 차 · 표기 DdayText(D-N / D-Day / N일 지남 — 예전 'D-0' 없앰).
+    final daysLeft = Kst.daysFromToday(endDate, now: AppClock.now());
     final title = daysLeft < 0
-        ? '계약 만료 · 결정 필요 — ${-daysLeft}일 지남 (${FormatHelper.formatDateShort(endDate)})'
-        : '계약 만료 D-$daysLeft (${FormatHelper.formatDateShort(endDate)})';
+        ? '만료 ${DdayText.of(daysLeft)} · 결정 필요 (${FormatHelper.formatDateShort(endDate)})'
+        : '계약 만료 ${DdayText.of(daysLeft)} (${FormatHelper.formatDateShort(endDate)})';
 
     return Container(
       margin: EdgeInsets.only(bottom: ResponsiveHelper.spacing(context, 10)),
@@ -749,7 +745,7 @@ extension _FwCards on _FixedWorkerManagementDialogState {
                   ),
                 ),
                 Text(
-                  '계약서를 작성하거나 계약 진행 상태를 확인해 주세요.',
+                  '계약서 작성 또는 진행 상태 확인',
                   style: ResponsiveHelper.smallStyle(context, color: AppColors.textPrimary),
                 ),
               ],
@@ -774,7 +770,7 @@ extension _FwCards on _FixedWorkerManagementDialogState {
     } else {
       color = AppColors.textSecondary; bg = AppColors.grey100; line = AppColors.border;
     }
-    final label = daysLeft == 0 ? 'D-Day' : 'D-$daysLeft';
+    final label = DdayText.of(daysLeft);
 
     return Container(
       padding: EdgeInsets.symmetric(

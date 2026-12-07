@@ -88,6 +88,32 @@ WorkforceAttendanceLink linkWorkforceAttendances(
   return (byApplicationId: byApp, unresolvedApplicationIds: unresolved);
 }
 
+/// [P1 · 12-07] [now] 뒤의 가장 가까운 시간 경계 — 이 화면의 행 상태가 시각만으로 바뀌는 순간.
+///
+///   · 근무 시작(그 날 KST 벽시계 · `_isBeforeStart` 와 같은 식) — '출근 전' ↔ '미출근' 집계·필터.
+///   · 근무 종료(`ApplicationModel.shiftEndInstantOn` · `attStatus` 의 종료 판정과 같은 식) — '근무 중' → '퇴근 미확인'.
+///   [dayKey] = 선택 날짜의 근무일 키(`FormatHelper.kstDayKeyOfCivil`). 없으면 null.
+///   화면 다시 그림용이다 — 서버 상태·근태를 바꾸지 않는다.
+@visibleForTesting
+DateTime? workforceNextBoundaryAfter(
+  List<ApplicationModel> apps,
+  DateTime dayKey,
+  DateTime now,
+) {
+  DateTime? best;
+  void take(DateTime? t) {
+    if (t != null && t.isAfter(now) && (best == null || t.isBefore(best!))) {
+      best = t;
+    }
+  }
+
+  for (final a in apps) {
+    take(FormatHelper.kstWallClockInstant(dayKey, a.startTime));
+    take(a.shiftEndInstantOn(dayKey));
+  }
+  return best;
+}
+
 /// 근로자 1명 행 데이터
 class _WorkerEntry {
   final ApplicationModel application;

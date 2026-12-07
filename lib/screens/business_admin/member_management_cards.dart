@@ -209,12 +209,8 @@ class _PendingInvitationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final elapsed = AppClock.now().difference(invitation.createdAt);
-    final elapsedLabel = elapsed.inHours < 1
-        ? '방금 전'
-        : elapsed.inHours < 24
-            ? '${elapsed.inHours}시간 전'
-            : '${elapsed.inDays}일 전';
+    // [B2 · 판정 §1 행2] 공용 상대 시각(예전: 1시간 미만 전부 '방금 전' · 상한 없음).
+    final elapsedLabel = RelativeTimeText.ago(invitation.createdAt, AppClock.now()) ?? '';
 
     return Container(
       margin: EdgeInsets.only(bottom: ResponsiveHelper.spacing(context, 8)),
@@ -279,8 +275,8 @@ class _PendingInvitationCard extends StatelessWidget {
                           color: AppColors.textSecondary),
                     ),
                   Text(
-                    TextLayout.keepWords('초대 발송 $elapsedLabel · 3일 내 미수락 시 자동 만료'),
-                    semanticsLabel: '초대 발송 $elapsedLabel · 3일 내 미수락 시 자동 만료',
+                    TextLayout.keepWords('초대 발송 $elapsedLabel · 발송 후 3일 미수락 시 만료'),
+                    semanticsLabel: '초대 발송 $elapsedLabel · 발송 후 3일 미수락 시 만료',
                     style: ResponsiveHelper.tinyStyle(context,
                         color: AppColors.conceptAmberInk), // [판정51] 발송 · 자동 만료 안내 = 작은 따뜻한 경고 강조
                   ),

@@ -19,6 +19,7 @@ import '../../services/firestore_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/format_helper.dart';
+import '../../presentation/dday_text.dart';
 import '../../utils/navigation_helper.dart';
 import '../../utils/renewal_decision_state.dart';
 import '../../utils/responsive_helper.dart';
@@ -32,6 +33,7 @@ import '../common/notification_screen.dart';
 import '../../business_scope/business_scope.dart';
 import 'expiring_contracts_reads.dart';
 import '../../time/time.dart';
+import '../../presentation/person_name.dart';
 
 class _ExpiringItem {
   final ApplicationModel application;
@@ -134,8 +136,7 @@ class _ExpiringContractsScreenState extends State<ExpiringContractsScreen> {
             // [DU347] 남은 날은 공용 판정과 같은 자(KST 달력 날짜 키)로 잰다. 예전에는 기기 로컬 자정
             //   DateTime(end.y, m, d) 에서 UTC 키 todayOnly 를 빼, KST 기기에서 앞으로 n일 남은 계약이 n−1(내일 = D-Day)로
             //   보이고 오늘 · 내일 행이 같은 0 으로 사업장 사이 순서가 섞였다. UTC 로 표현된 같은 instant 도 같은 날이 된다.
-            final endOnly = FormatHelper.toKstDate(end!);
-            final diff = endOnly.difference(todayOnly).inDays;
+            final diff = Kst.daysBetween(todayOnly, end!);
             return _ExpiringItem(
               application: app,
               user: userMap[app.uid],
@@ -371,7 +372,7 @@ class _ExpiringContractsScreenState extends State<ExpiringContractsScreen> {
 
   Widget _buildRow(BuildContext context, _ExpiringItem item) {
     final color = _dDayColor(context, item.daysRemaining);
-    final name = item.user?.name ?? '알 수 없음';
+    final name = PersonName.worker(item.user?.name);
     final bizName = item.business?.name ?? '';
     final endDate =
         item.application.actualResignDate ?? item.application.workEndDate;
@@ -379,10 +380,8 @@ class _ExpiringContractsScreenState extends State<ExpiringContractsScreen> {
     final dateStr = endDate != null
         ? DateFormat('M/d(E)', 'ko_KR').format(FormatHelper.toKstDate(endDate))
         : '-';
-    final dayLabel =
-        item.daysRemaining < 0
-            ? '만료 ${-item.daysRemaining}일'
-            : (item.daysRemaining == 0 ? 'D-Day' : 'D-${item.daysRemaining}');
+    // [B6] D-day 표기는 DdayText 하나 — D-N / D-Day / N일 지남(예전 '만료 N일').
+    final dayLabel = DdayText.of(item.daysRemaining);
 
     return InkWell(
       // [N352-1] 행 식별 — 지원서 객체로 가른다. 같은 이름(동명이인)이어도 지원서가 다르면 다른 행이다.

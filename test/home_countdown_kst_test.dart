@@ -312,7 +312,8 @@ void main() {
           .replaceAll('\r\n', '\n');
       expect(src.contains('DateTime(now.year, now.month, now.day)'), isFalse,
           reason: '기기 local 자정 + KST 벽시계 조합이 이번 결함이었다');
-      expect(src.contains('kstWallClockInstant'), isTrue,
+      // [B5 · 12-07] Hero 는 회차 [시작, 종료) 를 공용 ApplicationModel.shiftSpanOn 으로 받는다(그 안이 kstWallClockInstant).
+      expect(src.contains('kstWallClockInstant') || src.contains('shiftSpanOn('), isTrue,
           reason: 'canonical 변환 하나를 쓴다');
     });
   });

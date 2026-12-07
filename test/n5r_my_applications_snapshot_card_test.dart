@@ -224,7 +224,7 @@ const _kNoCheckIn = '출근 기록이 없어요';
 const _kWorking = '근무 중이에요';
 // [DEVICE-MISMATCH-FIX] 홈·수입의 `정산 중`과 같은 이름으로 바뀌었다.
 const _kEnded = '근무가 끝났어요 · 정산 중';
-const _kMissed = '근무 시간이 지났어요 · 출근 기록이 없어요';
+const _kMissed = '근무 시간 지남 · 출근 기록 없음';
 const _kContractPreparing = '관리자가 계약서를 준비 중이에요';
 const _kUnknown = '근무 상태를 확인하지 못했어요';
 const _kTodayPlanned = '오늘 근무 예정이에요';
@@ -277,8 +277,8 @@ void main() {
     expect(_has(t, 'QA 공고'), isTrue, reason: '지원서에 저장된 공고 제목');
     expect(_hasPart(t, '10:00~11:00'), isTrue, reason: '지원서 약속 시간');
     // [F318-MYAPP-HIDDEN] 권한 거절(비공개 등)은 따로 가른다 — 종류 없는 '못 읽음'은 일시 실패(연결 문제 등)다.
-    expect(_hasPart(t, '공고 정보를 불러오지 못했어요(연결 문제 등)'), isTrue);
-    expect(_hasPart(t, '내 근무 약속은 그대로예요'), isTrue);
+    expect(_hasPart(t, '공고를 불러오지 못했어요'), isTrue);
+    expect(_hasPart(t, '내 지원은 그대로예요'), isTrue);
     expect(_hasPart(t, '출근 예정이에요'), isTrue, reason: '맥락 행(약속)이 남는다');
   });
 
@@ -287,7 +287,7 @@ void main() {
     await _pump(t, _reads([_app(id: 'a1', status: AppStatus.confirmed, workDate: wd)],
         toResult: (to: null, failed: false)));
     expect(_has(t, 'QA 공고'), isTrue);
-    expect(_hasPart(t, '공고가 삭제되어 공고 상세는 볼 수 없어요'), isTrue);
+    expect(_hasPart(t, '삭제된 공고예요'), isTrue);
     expect(_has(t, '삭제된 공고'), isFalse, reason: '확정 행은 삭제 카드로 접지 않는다');
   });
 
@@ -319,6 +319,6 @@ void main() {
   testWidgets('MC-6 공고 정상 — 예전 카드(공고 제목 · 안내 줄 없음)', (t) async {
     await _pump(t, _reads([_app(id: 'a1', status: AppStatus.confirmed, workDate: _dayOffset(2))]));
     expect(_hasPart(t, '공고 정보를 불러오지 못했어요'), isFalse);
-    expect(_hasPart(t, '내 근무 약속은 그대로예요'), isFalse);
+    expect(_hasPart(t, '내 지원은 그대로예요'), isFalse);
   });
 }

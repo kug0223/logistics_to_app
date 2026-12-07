@@ -271,7 +271,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     // 금액은 압축 표기(1.3억), 근무는 건 — 단위가 서로 바뀌지 않는다.
-    expect(findVisibleText('총 인건비'), findsWidgets);
+    expect(findVisibleText('확정 급여(실수령)'), findsWidgets);
     expect(findVisibleText('1.3억'), findsOneWidget);
     expect(_label('급여 확정 근무'), findsOneWidget);
     expect(findVisibleText('1472건'), findsOneWidget);
@@ -523,7 +523,7 @@ void main() {
       final f = _FakeStats();
       await _pump(tester, AdminStatsScreen(businessIds: const ['bizA'], service: f), provider: _SubProvider({'bizA': c}));
       expect(f.annualCalls, 0, reason: '$c');
-      expect(findVisibleText('권한을 확인하지 못했어요'), findsOneWidget);
+      expect(findVisibleText('권한 확인 실패'), findsOneWidget);
     }
   });
 
@@ -600,7 +600,7 @@ void main() {
             WorkerMonthSummary(userId: 'a', userName: '합성 최노쇼', personNo: 'P-004', totalDays: 1, presentDays: 0, lateDays: 0, absentDays: 1, totalWage: 0, records: [], hasSettledWage: true),
             WorkerMonthSummary(userId: 'b', userName: '합성 대기', personNo: 'P-008', totalDays: 1, presentDays: 1, lateDays: 0, absentDays: 0, totalWage: 0, records: []),
           ]))));
-    expect(findVisibleText('0원'), findsOneWidget, reason: '월 총 인건비 — 확정 1건 0원');
+    expect(findVisibleText('0원'), findsOneWidget, reason: '월 확정 급여(실수령) — 확정 1건 0원');
     expect(findVisibleText('확정 · 0원'), findsOneWidget);
     expect(findVisibleText('미확정'), findsOneWidget, reason: '확정 근무가 없는 사람만');
   });

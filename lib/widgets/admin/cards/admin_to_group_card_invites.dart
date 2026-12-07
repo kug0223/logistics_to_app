@@ -175,7 +175,7 @@ class _SentInvitesSheetState extends State<_SentInvitesSheet> {
           ),
           const SizedBox(height: 4),
           Text(
-            '수락 대기 중인 초대 목록입니다. 만료 전 취소할 수 있습니다.',
+            '만료 전에 취소할 수 있어요',
             style: ResponsiveHelper.smallStyle(
               context,
               color: AppColors.textSecondary,

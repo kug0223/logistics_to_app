@@ -53,14 +53,13 @@ void main() {
       expect(FormatHelper.legacyHm(null), isNull);
     });
 
-    test('shiftSpan: 23:00→02:00 익일 · 09:00→24:00 · 동시각 24h · 잘못된 값 null', () {
+    test('shiftSpan: 23:00→02:00 익일 · 09:00→24:00 · 동시각 invalid([B5 · 옛 24h]) · 잘못된 값 null', () {
       final a = Kst.shiftSpan(day, '23:00', '02:00')!;
       expect(a.end.difference(a.start), const Duration(hours: 3));
       expect(a.start, kst0.add(const Duration(hours: 23)));
       final b = Kst.shiftSpan(day, '09:00', '24:00')!;
       expect(b.end, kst0.add(const Duration(hours: 24)));
-      final c = Kst.shiftSpan(day, '10:00', '10:00')!;
-      expect(c.end.difference(c.start), const Duration(hours: 24));
+      expect(Kst.shiftSpan(day, '10:00', '10:00'), isNull, reason: '[B5 invalid] 동시각 = 유효하지 않은 회차');
       expect(Kst.shiftSpan(day, '24:00', '02:00'), isNull, reason: '시작 24:00');
       expect(Kst.shiftSpan(day, '09:00', '24:01'), isNull);
       expect(Kst.shiftSpan(day, '09:00', '10:60'), isNull);

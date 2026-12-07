@@ -372,7 +372,7 @@ void main() {
 
     expect(ctl.applyCalls, 1); // 자동 재전송이 없다
     expect(ctl.freshCalls, 1);
-    expect(find.textContaining('내 지원 목록에서 확인해주세요.'), findsOneWidget);
+    expect(find.textContaining('내 지원에서 확인해 주세요.'), findsOneWidget);
     expect(find.text('지원이 완료되었습니다'), findsNothing);
     await _drain(tester);
   });

@@ -66,19 +66,31 @@ String _bodyOf(String source, String signature) {
 void main() {
   final cf = _src(_cfPath);
 
+  // [B1 · 개념 지도 판정 §2 · 2026-12-07 핀 갱신] 예전 admin_home 의 srvLongTermEffectiveStart 는 canonical
+  //   commitment_dates.longTermEffectiveStartNum 과 같은 규칙의 사본이었다. 이제 Home·Queue 가 둘 다
+  //   long_term_workdays.longTermWorkDayNumsThrough → longTermEffectiveStartNum / longTermEligibleOnDay 를 쓴다.
+  //   계약(확정일 보정 · 희망일 우선 · KST 달력일 · 두 집계 같은 규칙 · 보정 없는 옛 식 0)은 그대로 고정한다.
+  final cd = _src('functions/src/commitment_dates.ts');
+  final ltw = _src('functions/src/long_term_workdays.ts');
+
   group('UES-1x 서버에 보정 규칙이 있다', () {
-    test('UES-10 srvLongTermEffectiveStart 헬퍼가 존재한다', () {
-      expect(cf.contains('function srvLongTermEffectiveStart('), isTrue,
+    test('UES-10 canonical 실효 시작일 함수가 한 곳에 있다 · admin_home 사본 0', () {
+      expect(cd.contains('export function longTermEffectiveStartNum('), isTrue,
           reason: '실효 시작일 보정을 한 곳에 모아 둔다 — 두 집계가 각자 쓰면 또 갈라진다.');
+      expect(cf.contains('function srvLongTermEffectiveStart('), isFalse,
+          reason: '서버 안 사본이 되살아나면 또 갈라진다.');
+      expect(_flat(_codeOf(_bodyOf(ltw, 'export function longTermWorkDayNumsThrough('))).contains('longTermEffectiveStartNum(appData)'),
+          isTrue, reason: '펼치기 시작점은 canonical 함수다.');
     });
 
-    test('UES-11 헬퍼가 desiredStartDate → confirmedAt 순서로 판단한다', () {
+    test('UES-11 desiredStartDate → confirmedAt 순서로 판단한다', () {
       final body = _flat(_codeOf(
-          _bodyOf(cf, 'function srvLongTermEffectiveStart(')));
-      expect(body.contains('d["desiredStartDate"]'), isTrue);
-      expect(body.contains('d["confirmedAt"]'), isTrue);
-      expect(body.contains('d["workDate"]'), isTrue);
+          _bodyOf(cd, 'export function longTermEffectiveStartNum(')));
+      expect(body.contains('appData["desiredStartDate"]'), isTrue);
+      expect(body.contains('appData["confirmedAt"]'), isTrue);
+      expect(body.contains('appData["workDate"]'), isTrue);
       // desiredStartDate 가 있으면 확정일을 보지 않는다 — 사용자 지정이 우선.
+      expect(body.contains('if (!desired)'), isTrue);
       final desiredIdx = body.indexOf('desiredStartDate');
       final confirmedIdx = body.indexOf('confirmedAt');
       expect(desiredIdx < confirmedIdx, isTrue,
@@ -87,22 +99,19 @@ void main() {
 
     test('UES-12 KST 달력 날짜로 비교한다 (시각 차이로 하루 밀리지 않게)', () {
       final body = _flat(_codeOf(
-          _bodyOf(cf, 'function srvLongTermEffectiveStart(')));
-      // [R7-APPLICATION-LIFECYCLE.1C.1] 이 함수 안에 있던 `+9h` + `Date.UTC`
-      //   인라인 계산을 지우고 canonical 자(尺) 하나를 쓴다 — 같은 약속의
-      //   시작일을 네 번째로 계산하는 사본이었다.
-      expect(body.contains('kstDateNum(confirmedAt.toDate())'), isTrue,
+          _bodyOf(cd, 'export function longTermEffectiveStartNum(')));
+      expect(body.contains('kstDateNum(confirmed)'), isTrue,
           reason: 'KST 보정 없이 비교하면 자정 근처에서 하루가 어긋난다.');
-      expect(body.contains('kstDateNum(workDate.toDate())'), isTrue);
+      expect(body.contains('kstDateNum(workDate)'), isTrue);
       expect(body.contains('9 * 60 * 60 * 1000'), isFalse,
           reason: '인라인 KST 계산 사본이 남으면 또 갈라진다');
     });
   });
 
   group('UES-2x 두 집계가 모두 그 헬퍼를 쓴다', () {
-    test('UES-20 srvHomeUnclosed 가 헬퍼를 쓴다 (Home 마감 필요)', () {
+    test('UES-20 srvHomeUnclosed 가 공용 펼치기를 쓴다 (Home 마감 필요)', () {
       final body = _codeOf(_bodyOf(cf, 'async function srvHomeUnclosed('));
-      expect(body.contains('srvLongTermEffectiveStart(d)'), isTrue,
+      expect(body.contains('longTermWorkDayNumsThrough(d, yesterdayNum'), isTrue,
           reason: 'Home 이 확정 이전 날짜를 마감 필요로 세면 없는 업무가 생긴다.');
       expect(
           _flat(body).contains('(d["desiredStartDate"] ?? d["workDate"])'),
@@ -110,10 +119,10 @@ void main() {
           reason: '보정 없는 옛 식이 남아 있으면 안 된다.');
     });
 
-    test('UES-21 srvUnclosedQueueForBiz 가 같은 헬퍼를 쓴다', () {
+    test('UES-21 srvUnclosedQueueForBiz 가 같은 공용 펼치기를 쓴다', () {
       final body =
           _codeOf(_bodyOf(cf, 'async function srvUnclosedQueueForBiz('));
-      expect(body.contains('srvLongTermEffectiveStart(d)'), isTrue,
+      expect(body.contains('longTermWorkDayNumsThrough(d, yesterdayNum'), isTrue,
           reason: 'Home 과 Queue 가 다른 규칙을 쓰면 두 화면이 다른 수를 말한다.');
       expect(
           _flat(body).contains('(d["desiredStartDate"] ?? d["workDate"])'),
@@ -144,11 +153,12 @@ void main() {
 
     test('UES-31 당일명단도 같은 보정을 쓴다', () {
       final src = _flat(_codeOf(_src(_rosterPath)));
-      expect(
-          src.contains(
-              'app.confirmedAt != null && app.desiredStartDate == null'),
-          isTrue,
+      // [B1 · 2026-12-07] 당일명단은 LongTermDay.isWorkDay 에 위임한다 — 같은 보정이 LongTermDay.effectiveStart 에 있다.
+      expect(src.contains('LongTermDay.isWorkDay(app, dateKeyKst)'), isTrue,
           reason: '이 화면이 Home 과 대조되는 상대다.');
+      expect(_flat(_codeOf(_src('lib/models/core/long_term_day.dart')))
+              .contains('if (desired == null && app.confirmedAt != null)'),
+          isTrue);
     });
   });
 

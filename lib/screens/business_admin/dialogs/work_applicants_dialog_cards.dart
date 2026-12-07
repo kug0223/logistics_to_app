@@ -8,7 +8,7 @@ extension _WorkApplicantsCards on _WorkApplicantsDialogState {
     // ignore: unused_local_variable — 향후 확장용 (계약서 로직은 별도 메서드에서 _getWorkForApp 사용)
     final effectiveWork = workOverride ?? widget.work ?? _getWorkForApp(app);
     final user = item['user'] as UserModel?;
-    final nameText = user?.name ?? app.applicantName ?? '이름 없음';
+    final nameText = PersonName.applicant(user?.name ?? app.applicantName);
     final idCardStatus = _idCardStatusMap[user?.uid ?? ''] ?? 'none';
     // null = 로딩 전 / int = 로딩 완료 (0포함) → Wrap 조건부 포함으로 간격 오염 방지
     final weeklyCount = _weeklyWorkCountMap[user?.uid ?? ''];
@@ -793,44 +793,15 @@ extension _WorkApplicantsCards on _WorkApplicantsDialogState {
 
   /// 지원 시간 포맷
   /// [INVITE-TIME-COPY] 초대로 들어온 사람은 초대한 시각(`초대 N분 전`). 기록이 없으면 `초대` 만.
+  ///   [B2 · 판정 §1 행2] 경계·절대 표기는 공용 RelativeTimeText — 168시간 이상은 KST `M/D HH:mm`(다른 해 `YYYY/M/D HH:mm`).
+  ///   상대·절대 모두 실제 이벤트 이름(`지원`/`초대`)을 붙인다(절대 표기만 이름이 붙던 옛 사본 · KST 로 말한다).
   String _relationTimeLabel(ApplicationModel app) {
+    final now = _workApplicantsNow();
     if (app.invitedAt != null) {
-      return _formatAppliedTime(app.invitedAt!).replaceFirst('지원', '초대');
+      return RelativeTimeText.labeled('초대', app.invitedAt, now, withTime: true)!;
     }
     if (app.invitedBy != null) return '초대';
-    return _formatAppliedTime(app.appliedAt);
-  }
-
-  String _formatAppliedTime(DateTime appliedAt) {
-    final now = _workApplicantsNow();
-    final diff = now.difference(appliedAt);
-
-    // 상대 표기에도 같은 이름을 붙인다.
-    //   7일 경과 시의 절대 표기만 `지원 …` 이고 그 전까지는 `4일 전` 이어서,
-    //   같은 자리의 같은 값이 어느 날 갑자기 이름을 얻었다.
-    if (diff.isNegative || diff.inMinutes < 1) {
-      return '지원 방금 전';
-    }
-    if (diff.inMinutes < 60) {
-      return '지원 ${diff.inMinutes}분 전';
-    } else if (diff.inHours < 24) {
-      return '지원 ${diff.inHours}시간 전';
-    } else if (diff.inDays < 7) {
-      return '지원 ${diff.inDays}일 전';
-    } else {
-      // 이 절대시각에는 **이름이 없었다**.
-      //
-      //   `3일 전`은 무엇의 3일 전인지 자명하지만, 7일이 지나 형식이
-      //   `09/15 00:00`으로 바뀌는 순간 그 숫자가 지원인지 확정인지
-      //   계약인지 알 수 없어진다. 실기기 화면의 라벨 없는 timestamp가
-      //   그것이다. 뜻을 지어내지 않고 **실제 이벤트 이름**을 붙인다.
-      //
-      //   그리고 KST로 말한다. appliedAt은 INSTANT이므로 상대 표기
-      //   (`3일 전`)는 timezone과 무관하지만, 절대 표기는 아니다 —
-      //   DEV 실측 09/15 09:00 KST가 UTC 기기에서 `09/15 00:00`으로 보였다.
-      return '지원 ${FormatHelper.formatDateShort(appliedAt)} '
-          '${FormatHelper.formatTime(appliedAt)}';
-    }
+    return RelativeTimeText.labeled('지원', app.appliedAt, now, withTime: true)!;
   }
 
   // ═══════════════════════════════════════════════════════════════════════════

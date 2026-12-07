@@ -260,7 +260,7 @@ class _AdminMonthDetailScreenState extends State<AdminMonthDetailScreen> {
         r.businessName,
         dateStr,
         r.workType,
-        info?.name ?? '알 수 없음',
+        PersonName.worker(info?.name),
         checkIn,
         checkOut,
         note,
@@ -689,7 +689,7 @@ class _AdminMonthDetailScreenState extends State<AdminMonthDetailScreen> {
                     style: ResponsiveHelper.bodyStyle(context)
                         .copyWith(fontWeight: FontWeight.bold),
                   ),
-                  Text('총 인건비',
+                  Text('확정 급여(실수령)', // [B7] 실수령 합
                       style: ResponsiveHelper.tinyStyle(context,
                           color: AppColors.textSecondary)),
                 ],

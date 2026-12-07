@@ -174,3 +174,65 @@ Map<String, int> clockRuleCounts(String path, String src) {
   }
   return out;
 }
+
+// ─────────── [SAME 12-07] 기기 local 성분 읽기 — 판정 대기 목록(정확 개수) 장치 ───────────
+//   규칙 clock_component — `AppClock.now().year|.month|.day`(지금 시각의 **기기 local** 성분 — 비 KST 기기에서 월초·월말·연초가 밀림)
+//     · `X = AppClock.now()` 로 담은 뒤 `X.year|.month|.day` 를 읽는 꼴 — 지역 변수는 120줄 안(같은 이름을 다시 선언·매개변수로
+//       받으면 그 뒤는 보지 않음) · `_` 로 시작하는 필드는 파일 전체 · 그 필드를 한 번 옮겨 담은 `Y = _field;` 도 지역 변수처럼 본다.
+//   대신 `Kst.today()` 의 성분(근무일 키) · `Kst.isInMonth` · `Kst.monthKey`.
+//   기준선 장치(clockGuardRules · baselines/clock.T*.txt)와 따로 — 남은 지점은 baselines/clock_component.pending.txt(판정 대기 · 정확 개수).
+//   주석·문자열 제외 · 줄 단위 · 판정의 집 lib/time/ 제외.
+const clockComponentRule = 'clock_component';
+
+final _appNowComponent = RegExp(r'\bAppClock\s*\.\s*now\s*\(\s*\)\s*\.\s*(?:year|month|day)\b');
+final _assignAppNow =
+    RegExp(r'([A-Za-z_$][\w$]*)\s*(?::\s*DateTime\??\s*)?(?<![=!<>])=\s*AppClock\s*\.\s*now\s*\(\s*\)\s*[;,)]');
+
+RegExp _componentReadOf(String v) => RegExp(r'(?<![\w$.])' + RegExp.escape(v) + r'\s*\.\s*(?:year|month|day)\b');
+
+/// 파일 하나의 clock_component 위반 줄(1부터).
+List<int> clockComponentLines(String path, String src) {
+  if (clockHome(path)) return const [];
+  final mLines = maskSource(src).split('\n');
+  final hit = <int>{};
+  // 지역 변수 [v] 를 [i] 줄(0부터)의 [from] 글자 뒤부터 120줄 안에서 읽는 줄.
+  void local(String v, int i, int from) {
+    final read = _componentReadOf(v);
+    final redeclare = RegExp(r'\b(?:final|var|late|DateTime\??)\s+' + RegExp.escape(v) + r'\b');
+    if (read.hasMatch(mLines[i].substring(from))) hit.add(i + 1);
+    for (var j = i + 1; j < mLines.length && j <= i + 120; j++) {
+      if (redeclare.hasMatch(mLines[j])) break;
+      if (read.hasMatch(mLines[j])) hit.add(j + 1);
+    }
+  }
+
+  final fields = <String>{};
+  for (var i = 0; i < mLines.length; i++) {
+    if (_appNowComponent.hasMatch(mLines[i])) hit.add(i + 1);
+    for (final a in _assignAppNow.allMatches(mLines[i])) {
+      final v = a.group(1)!;
+      if (v.startsWith('_')) {
+        fields.add(v);
+      } else {
+        local(v, i, a.end);
+      }
+    }
+  }
+  for (final f in fields) {
+    final read = _componentReadOf(f);
+    final alias = RegExp(r'([A-Za-z$][\w$]*)\s*=\s*' + RegExp.escape(f) + r'\s*;');
+    for (var i = 0; i < mLines.length; i++) {
+      if (read.hasMatch(mLines[i])) hit.add(i + 1);
+      for (final a in alias.allMatches(mLines[i])) {
+        local(a.group(1)!, i, a.end);
+      }
+    }
+  }
+  return hit.toList()..sort();
+}
+
+/// 파일 하나의 clock_component 줄 수(0 이면 빈 값).
+Map<String, int> clockComponentCounts(String path, String src) {
+  final n = clockComponentLines(path, src).length;
+  return n == 0 ? const {} : {clockComponentRule: n};
+}

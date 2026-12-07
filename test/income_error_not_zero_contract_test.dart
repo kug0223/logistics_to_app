@@ -68,24 +68,23 @@ void main() {
     test('금액 자리에 0원 대신 모른다고 쓴다', () {
       // [impl_39 · AUD-3 M3 핀 갱신] 같은 판정 함수가 이제 '계산 불가 근무 수'도 받아 부분합을 전체처럼 말하지 않는다
       //   (unknownShifts 0 이면 예전과 같은 formatWage). 실패 = '확인 불가' 는 그대로.
-      expect(flat.contains('String _amountOrUnknown(int amount, {int unknownShifts = 0}) =>'), true);
-      expect(
-        flat.contains("_loadFailed ? '확인 불가' : ExpectedWageText.partialTotal(amount, unknownShifts)"),
-        true,
-      );
+      // [P3 핀 갱신] 금액 문자열(부분합 · '금액 확인 필요' 포함)은 공용 표기(EarningsText)가 만든다 —
+      //   화면의 판정 함수는 실패면 '확인 불가', 아니면 그 문자열을 그대로 쓴다.
+      expect(flat.contains("String _amountOrUnknown(String Function() amount) => _loadFailed ? '확인 불가' : amount();"),
+          true);
     });
 
     test('세 요약 행 모두 그 판정을 거친다', () {
-      expect('_amountOrUnknown('.allMatches(flat).length, 4,
-          reason: '정의 1 + 근무 완료·근무 예정·예상 수입 3곳');
+      // [P3 핀 갱신] 요약은 네 단계 행(근무 예정·정산 중·확정·지급 완료 — 같은 bucketValue) + N월 수입(세전) 합계 행.
+      expect('_amountOrUnknown('.allMatches(flat).length, 3,
+          reason: '정의 1 + 네 단계 행 공용 bucketValue 1 + 합계 행 1');
+      expect(flat.contains('String bucketValue(EarningsBucket b) => _amountOrUnknown(() => EarningsText.amount(earnings, b));'),
+          true);
+      expect(flat.contains('value: _isLoading ? null : bucketValue(b),'), true, reason: '네 단계 행이 실패 판정을 우회한다');
+      expect(flat.contains('value: _isLoading ? null : _amountOrUnknown(() => EarningsText.total(earnings)),'), true,
+          reason: '합계 행이 실패 판정을 우회한다');
       // 요약 행이 formatWage를 직접 부르면 실패가 다시 0원으로 샌다.
-      for (final label in ['근무 완료', '근무 예정', '예상 수입']) {
-        final i = code.indexOf("label: '$label'");
-        expect(i > 0, true, reason: '$label 행을 찾지 못함');
-        final window = code.substring(i, i + 200);
-        expect(window.contains('_amountOrUnknown('), true,
-            reason: '$label 행이 실패 판정을 우회한다');
-      }
+      expect(flat.contains('EarningsText.label(b, earnings.of(b).count)'), true);
     });
 
     test('월 이동 실패를 조용히 넘기지 않는다', () {

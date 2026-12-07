@@ -484,7 +484,7 @@ extension _UserHomeHeader on _UserHomeScreenState {
                   //   24시간은 틀린 말이고, 다음 주 근무면 24시간이 먼저
                   //   끝난다. 건별 정확한 시각은 목록 카드가 말한다.
                   Text(
-                    '초대 후 24시간과 근무 시작 중 빠른 때까지 수락할 수 있어요',
+                    '초대 후 24시간·근무 시작 중 빠른 때까지 수락',
                     // 부제는 읽히는 보조색(textSecondary 5.92:1) — 흰 85% 글자를 녹색 위에 두던 것을 대신한다.
                     style: TextStyle(
                       color: AppColors.textSecondary,

@@ -7,6 +7,9 @@ part of 'create_edit_work_detail_dialog.dart';
 // showAddDialog / showEditDialog 에서 Navigator.push로 진입
 // ============================================================
 
+/// [B5 invalid] 업무 추가·편집 공통 안내 — 시작 == 종료 회차.
+const String _kShiftTimeEqualMessage = '시작 시간과 종료 시간이 같을 수 없습니다';
+
 class _WorkDetailEditorScreen extends StatefulWidget {
   final bool isEdit;
   final List<BusinessWorkTypeModel> businessWorkTypes;
@@ -676,6 +679,13 @@ class _WorkDetailEditorScreenState extends State<_WorkDetailEditorScreen> {
         return;
       }
 
+      // [B5 · 12-07 invalid] 편집도 추가와 같은 검사 — 시작 == 종료 회차는 저장하지 않는다(서버 SHIFT_TIME_INVALID 와 같은 판정).
+      if (Kst.isScheduledShiftInvalid(_startTime, _endTime)) {
+        _scrollToFirstError(_keyTime);
+        ToastHelper.showError(_kShiftTimeEqualMessage);
+        return;
+      }
+
       if (widget.currentCount > 0 && count < widget.currentCount) {
         if (!mounted) return;
         final proceed = await DialogHelper.showConfirm(
@@ -828,9 +838,10 @@ class _WorkDetailEditorScreenState extends State<_WorkDetailEditorScreen> {
         return;
       }
 
-      if (_startTime == _endTime) {
+      // [B5 invalid] 편집 분기와 같은 공용 판정·같은 안내.
+      if (Kst.isScheduledShiftInvalid(_startTime, _endTime)) {
         _scrollToFirstError(_keyTime);
-        ToastHelper.showError('시작 시간과 종료 시간이 같을 수 없습니다');
+        ToastHelper.showError(_kShiftTimeEqualMessage);
         return;
       }
 

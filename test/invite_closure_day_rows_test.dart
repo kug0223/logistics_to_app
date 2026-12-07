@@ -214,7 +214,7 @@ void main() {
   testWidgets('DR-07 지원자 0명인 자동 마감 단위 — 서버가 inviteOpen 이면 그룹이 서고 `인력 초대` 가 뜬다', (t) async {
     await _open(t, _row(closed: true, inviteEnded: false, inviteOpen: true), invites: const []);
     final s = _texts(t);
-    expect(s, contains('공개 지원은 마감됐어요 · 근무 시작 전까지 근무 초대는 가능해요'));
+    expect(s, contains('공개 지원 마감 · 근무 시작 전까지 초대 가능'));
     expect(s, contains('근무 초대 (2명 부족)'));
   });
 
@@ -222,7 +222,7 @@ void main() {
     await _open(t, _row(closed: true, inviteEnded: true, inviteOpen: false));
     final s = _texts(t);
     expect(s.contains('근무 초대 ('), isFalse);
-    expect(s.contains('공개 지원은 마감됐어요'), isFalse);
+    expect(s.contains('공개 지원 마감'), isFalse);
   });
 
   testWidgets('DR-09 근무 시작 경과·구버전 서버(inviteOpen false) → 마감 단위로 새 그룹·CTA 없음', (t) async {

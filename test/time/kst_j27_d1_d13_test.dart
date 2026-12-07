@@ -76,23 +76,23 @@ void main() {
     final tue = _kstMid(2026, 12, 8);
     final app = _longTerm(workDate: _kstMid(2026, 12, 1), end: _kstMid(2026, 12, 31));
     test('요일 규칙 — 월 운영 · 화 아님', () {
-      expect(ApplicationFirestore.isLongTermSeatedOnDate(app, mon, '월'), isTrue);
-      expect(ApplicationFirestore.isLongTermSeatedOnDate(app, tue, '화'), isFalse);
+      expect(ApplicationFirestore.isLongTermSeatedOnDate(app, mon), isTrue);
+      expect(ApplicationFirestore.isLongTermSeatedOnDate(app, tue), isFalse);
     });
     test('휴무일(저장 시각)은 그 KST 날에 빠진다 · 추가 근무일은 들어온다', () {
       final a = _longTerm(workDate: _kstMid(2026, 12, 1), end: _kstMid(2026, 12, 31), leave: [mon], extra: [tue]);
-      expect(ApplicationFirestore.isLongTermSeatedOnDate(a, mon, '월'), isFalse, reason: '휴무');
-      expect(ApplicationFirestore.isLongTermSeatedOnDate(a, tue, '화'), isTrue, reason: '추가 근무');
+      expect(ApplicationFirestore.isLongTermSeatedOnDate(a, mon), isFalse, reason: '휴무');
+      expect(ApplicationFirestore.isLongTermSeatedOnDate(a, tue), isTrue, reason: '추가 근무');
     });
     test('시작·종료 경계(KST) — 종료일 당일 포함 · 다음 날 제외 · 확정일이 늦으면 확정일부터', () {
       final a = _longTerm(workDate: _kstMid(2026, 12, 1), end: mon);
-      expect(ApplicationFirestore.isLongTermSeatedOnDate(a, mon, '월'), isTrue);
-      expect(ApplicationFirestore.isLongTermSeatedOnDate(a, _kstMid(2026, 12, 9), '수'), isFalse);
+      expect(ApplicationFirestore.isLongTermSeatedOnDate(a, mon), isTrue);
+      expect(ApplicationFirestore.isLongTermSeatedOnDate(a, _kstMid(2026, 12, 9)), isFalse);
       // 확정 = KST 12/7 23:30(UTC 14:30) → 시작 12/7 · 12/2(수) 제외
       final c = _longTerm(workDate: _kstMid(2026, 12, 1), end: _kstMid(2026, 12, 31),
           confirmedAt: DateTime.utc(2026, 12, 7, 14, 30));
-      expect(ApplicationFirestore.isLongTermSeatedOnDate(c, _kstMid(2026, 12, 2), '수'), isFalse);
-      expect(ApplicationFirestore.isLongTermSeatedOnDate(c, mon, '월'), isTrue);
+      expect(ApplicationFirestore.isLongTermSeatedOnDate(c, _kstMid(2026, 12, 2)), isFalse);
+      expect(ApplicationFirestore.isLongTermSeatedOnDate(c, mon), isTrue);
     });
   });
 

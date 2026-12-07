@@ -45,7 +45,7 @@ void main() {
     expect(body.contains('meetsApplyPrerequisites(u, isFlexType: widget.isFlexType, taxStatus: _taxStatus)'), isTrue); // [12-06 감사5 D5-05] 호출자와 같은 세무 상태
     expect(s.contains('] else if (_identityGap != null) ...['), isTrue);
     expect(s.contains('message: _identityGap!'), isTrue);
-    expect(s.contains("'가입 때 본인인증 기록이 없는 계정이라 지원할 수 없어요.'"), isTrue);
+    expect(s.contains("'가입 때 본인인증 기록이 없어 지원할 수 없어요.'"), isTrue);
     final server = File('functions/src/application/apply_to.ts').readAsStringSync();
     expect(server.contains('"본인인증 기록이 없는 계정이라 지원할 수 없습니다."'), isTrue);
     for (final f in ['functions/src/application/apply_to.ts', 'lib/screens/user/apply_prerequisites_screen.dart']) {

@@ -705,9 +705,8 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
       await submitUp.refreshSubAdminAccessState();
       if (!mounted) return;
       final targetBizId = _selectedBusiness?.id;
+      // check() 가 서브관리자 배정 목록(subAdminBusinessIds) 밖 사업장을 거부한다 — 따로 contains 를 보지 않는다.
       final stillAllowed = targetBizId != null &&
-          (submitUp.currentUser?.subAdminBusinessIds.contains(targetBizId) ??
-              false) &&
           (AdminPermissions.fromUserProvider(submitUp).check(Perm.manageTo, targetBizId) == PermissionCheck.allowed);
       if (!stillAllowed) {
         _scrollToSection(_businessSectionKey);

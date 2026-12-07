@@ -35,6 +35,7 @@ import '../../../utils/text_layout.dart';
 import '../../../widgets/common/amount_text.dart';
 import '../../../time/time.dart';
 import '../../../api/api_code.dart';
+import '../../../presentation/admin_copy_text.dart';
 
 part 'payroll_overview_month_screen.dart';
 
@@ -572,7 +573,7 @@ class _PayrollOverviewScreenState extends State<PayrollOverviewScreen> {
               child: AppEmptyState(
                 icon: Icons.storefront_outlined,
                 title: '아직 급여를 관리할 사업장이 없어요',
-                subtitle: '사업장을 등록하면 근무·급여 관리를 시작할 수 있어요.',
+                subtitle: AdminCopyText.registerBusinessFirst,
                 subtitleColor: AppColors.textSecondary, //
                 action: TextButton(
                   // '준비 계속하기'는 어디로 가는지 말하지
@@ -670,8 +671,8 @@ class _PayrollOverviewScreenState extends State<PayrollOverviewScreen> {
     final anyLimit = months.any((m) => _ledger[m]?.failure == MonthLedgerFailure.limit);
     final label = months.map((m) => _monthLabels[m - 1]).join('·');
     final text = anyLimit
-        ? '$label 미이체를 확인하지 못했어요. 건수가 많은 달이 있어요.'
-        : '$label 미이체를 확인하지 못했어요.';
+        ? '$label 미이체 확인 실패 · 건수가 많은 달이 있어요'
+        : '$label 미이체 확인 실패';
     return Padding(
       padding: EdgeInsets.fromLTRB(ResponsiveHelper.spacing(context, 16),
           ResponsiveHelper.spacing(context, 8), ResponsiveHelper.spacing(context, 8), 0),
@@ -982,7 +983,7 @@ class _TodayPaymentBanner extends StatelessWidget {
   final int? count;
   final VoidCallback onTap;
 
-  static const String unknownText = '송금 대상을 끝까지 확인하지 못했어요 · 눌러서 다시 시도';
+  static const String unknownText = '송금 대상 확인 실패 · 눌러서 다시 시도';
 
   const _TodayPaymentBanner({required this.count, required this.onTap});
 

@@ -355,6 +355,12 @@ void main() {
     }
     await frames(4);
     expect(t.state<ScrollableState>(scroll()).position.pixels, lessThan(0.5), reason: '맨 위로 되돌림');
+    // [P3 핀 갱신] 요약이 네 단계 + 세전 합계로 길어져 360×780 맨 위에서 필터 칩이 첫 화면 아래에 있다 —
+    //   실제 drag 로 칩이 보일 때까지 내린다(탭 대상·필터 결과 단언은 그대로).
+    for (var j = 0; j < 20 && findVisibleText('전체').evaluate().isEmpty; j++) {
+      await t.dragFrom(Offset(vp.left + 8, vp.bottom - 30), const Offset(0, -60));
+      await frames(2);
+    }
     final allTop = t.getRect(findVisibleText('전체').first).top;
     final chip = find.text('대기').evaluate().map((e) => find.byWidget(e.widget)).firstWhere((f) => (t.getRect(f).top - allTop).abs() <= 2);
     await t.tapAt(t.getRect(chip).center);

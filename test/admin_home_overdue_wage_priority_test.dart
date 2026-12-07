@@ -424,7 +424,7 @@ void main() {
       expect(cf.contains('if (ms < todayMs) overdue++;'), isTrue);
       expect(
           cf.contains('.select("userId", "paymentDueDate", "wageStatus", '
-              '"status", "finalWage")'),
+              '"status", "finalWage", "activeInterimSettlementId")'),
           isTrue);
     });
 

@@ -595,6 +595,25 @@ class AttendanceModel {
   bool get isPayableForTransfer =>
       wageStatus == wageConfirmed && !isNonPayableZero;
 
+  // ── [B7 공용 계약 · 개념 지도 판정 §1 · 2026-12-07] 확정 상태 · 표시 금액 · 현재 지급 대상은 구분한다 ──
+
+  /// 급여가 확정됐는가(confirmed ∥ transferred). '지급 완료'가 아니다 — 이체 완료는 [isWageTransferred].
+  bool get isWageSettled => isWageConfirmed || isWageTransferred;
+
+  /// 확정 급여 실수령(표시 금액). 확정 전([isWageSettled] 아님)이면 null — calculated 잔류값은 공개하지 않는다.
+  ///   알려진 wageDetail 실수령(effectiveNetWage)이 먼저 · 옛 확정 기록은 finalWage 실수령 fallback.
+  ///   둘 다 없으면 null(금액 누락 — 호출부가 확인 필요/부분합으로 다룬다 · net 으로 gross 를 만들지 않는다).
+  ///   통계 표시용이다 — 이체/export 의 내역·계좌·권한 검증을 대신하지 않는다.
+  int? get settledNet {
+    if (!isWageSettled) return null;
+    return wageDetail?.effectiveNetWage ?? finalWage;
+  }
+
+  /// 지금 지급(이체) 대상인가 — [isPayableForTransfer] 이고 승인된 중간정산이 잡지 않은 건.
+  ///   서버 홈 미이체(admin_home srvHomeUnpaidWage)·이체 목록과 같은 대상 계약. 역사 실수령 합에는 영향 없음.
+  bool get isPayableNow =>
+      isPayableForTransfer && !(activeInterimSettlementId?.isNotEmpty ?? false);
+
   /// [R6-B J31] 근태 이름 = 근태 표(StatusPresentations.attendance) 한 곳 — 문구 같음(출근·지각·결근·조퇴·노쇼·퇴근 미확인·근태 확인 필요).
   ///   [ADMIN-MONTHLY-1] 퇴근 미확인 = 출근은 했다('미출근' 아님).
   String get statusLabel =>

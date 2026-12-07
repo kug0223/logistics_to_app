@@ -545,7 +545,8 @@ Future<void> _d212Run(WidgetTester t) async {
           'calls': Map<String, int>.from(srv.calls),
           'calendarTitle': texts((s) => s.contains('년 ') && s.endsWith('월')),
           'summaryHeader': texts((s) => s.endsWith('월 요약')),
-          'kpi': [kpi('확정 근무'), kpi('실근무'), kpi('예상수입'), kpi('확정수입')],
+          // [P3 핀 갱신] 옛 두 숫자(예상수입·확정수입) → 네 단계(이름+건수) + 'N월 수입(세전)' 합계.
+          'kpi': [kpi('확정 근무'), kpi('실근무'), kpi('근무 예정 2건'), kpi('확정 0건'), kpi('${m0.month}월 수입(세전)')],
           'errorBody': vis('일정을 불러오지 못했어요'),
           'retry': vis('다시 시도'),
           'toastAtt': vis('출근 기록을 불러오지 못했어요'),
@@ -570,8 +571,11 @@ Future<void> _d212Run(WidgetTester t) async {
       reason: 'D212-1 첫 조회 4종 각 1');
   expect(vis('${m0.year}년 ${m0.month}월'), isTrue, reason: 'D212-1 달력 M0');
   expect(vis('${m0.month}월 요약'), isTrue, reason: 'D212-1 요약 머리 M0');
-  expect([kpiValue('확정 근무'), kpiValue('실근무'), kpiValue('예상수입'), kpiValue('확정수입')],
-      ['2건', '0일', '108,000원', '0원'],
+  // [P3 핀 갱신] 같은 손 계산: 근무 예정 2건 108,000원 · 확정 0원 · 세전 합계 108,000원(예정 포함).
+  expect(
+      [kpiValue('확정 근무'), kpiValue('실근무'), kpiValue('근무 예정 2건'), kpiValue('확정 0건'),
+        kpiValue('${m0.month}월 수입(세전)')],
+      ['2건', '0일', '108,000원', '0원', '108,000원'],
       reason: 'D212-1 M0 기준값(손 계산 독립 기대)');
   obs('D212-1', 'M0');
   final next = find.descendant(
@@ -929,7 +933,7 @@ Future<void> _d213Run(WidgetTester t) async {
   const tAttFail = '출근 기록을 불러오지 못했어요';
   const tAttSub = '월 요약을 확인할 수 없어요. 잠시 후 다시 시도해 주세요.';
   const tAppsFail = '일정을 불러오지 못했어요';
-  const tAppsSub = '일정이 없다는 뜻은 아니에요. 잠시 후 다시 시도해 주세요.';
+  const tAppsSub = '잠시 후 다시 시도해 주세요.';
 
   final key = GlobalKey();
   late _D213Srv srv;

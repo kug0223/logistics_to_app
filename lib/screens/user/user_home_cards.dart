@@ -9,37 +9,17 @@ extension _UserHomeCards on _UserHomeScreenState {
     //   기기 로컬 연·월을 쓰면 비-KST 기기에서 라벨과 금액이 **다른 달**을
     //   말하고, KST 1일에 일한 돈이 이번 달에서 빠진다.
     final now = FormatHelper.toKstDate(_now());
-    final monthApps = CalendarHelper.getThisMonthApplications(_applications, now);
-
-    // 근무 완료: 관리자가 임금 확정/지급 처리한 금액 (attendance.finalWage)
-    final wageCompleted = CalendarHelper.getConfirmedIncome(_attendances, now);
-
-    // 근무 예정: 이번 달 확정 지원서 중 아직 벌 예정인 것 (시급 환산 포함)
-    // [PREDEVICE-INCOME-NOSHOW] 미출근 여부만 보면 NO_SHOW·결근이 계속
-    //   "벌 예정"으로 남는다 — 그 날은 벌 돈이 0으로 이미 마감됐다.
-    //   판정은 CalendarHelper.isScheduledIncome 한 곳에 있다.
-    // [AUD-3 M3 · 판정293 §6] 근무 1회 금액은 하루 예상 helper 와 같은 계산(CalendarHelper.expectedShiftWage —
-    //   약속 휴게 차감 · 종료=시작/휴게 모름 = 계산 불가 · 월급·유형 모름은 근무 1회 금액 없음). 계산할 수 없는 근무는
-    //   합계에 0 으로 넣지 않고 '금액 확인 필요 N건' 으로 따로 말한다.
-    var wageScheduled = 0;
-    var scheduledUnknown = 0;
-    for (final a in monthApps
-        .where((a) => AppStatus.confirmedStatuses.contains(a.status))
-        .where((a) =>
-            CalendarHelper.isScheduledIncome(a, _attendances, now: _now()))) {
-      final w = CalendarHelper.expectedShiftWage(a);
-      if (w == null) {
-        scheduledUnknown++;
-      } else {
-        wageScheduled += w;
-      }
-    }
-
-    // 일했지만 금액이 아직 확정되지 않은 근무 — 어느 합계에도 더하지 않는다.
-    final settlementPending =
-        CalendarHelper.settlementPendingCount(_attendances, now);
-
-    final wageTotal = wageCompleted + wageScheduled;
+    // [P3 · 판정 P3_earnings_definition_decision_1] 이번 달 수입 = 공용 회차 계산 한 벌(WorkerEarnings) —
+    //   수입 현황 화면·내 일정 요약과 같은 네 단계(근무 예정 / 정산 중 / 확정 / 지급 완료) · 세전 합계.
+    //   장기 약속은 날짜마다 센다(예전: 지원서당 1회 · 출근 한 번이면 계약 통째 제외).
+    //   확정 금액은 실수령(finalWage)이 아니라 세전(공개 급여 내역 totalAmount)이다 — 예정 세전과 섞어 더하지 않는다.
+    final earnings = WorkerEarnings.compute(
+      year: now.year,
+      month: now.month,
+      now: _now(),
+      applications: _applications,
+      attendances: _attendances,
+    );
 
     return Container(
       color: AppColors.surface,
@@ -68,11 +48,7 @@ extension _UserHomeCards on _UserHomeScreenState {
           // 신규 사용자 Empty State — 수입 기록 없음
           // [R7-P2-1 후속 P21-E] 근태를 못 읽었으면 "수입이 없다"고 말할 수
           //   없다 — 0원은 조회 성공일 때만 쓸 수 있는 말이다.
-          if (!_isLoadingData &&
-              !_attendancesFailed &&
-              wageCompleted == 0 &&
-              wageScheduled == 0 &&
-              scheduledUnknown == 0)
+          if (!_isLoadingData && !_attendancesFailed && earnings.isEmpty)
             Container(
               width: double.infinity,
               padding: EdgeInsets.symmetric(vertical: 20 * s, horizontal: 16 * s),
@@ -103,7 +79,7 @@ extension _UserHomeCards on _UserHomeScreenState {
               ),
             )
           else
-            // 3행 테이블: 근무 완료 / 근무 예정 / 구분선 / 총 예상 수입
+            // [P3] 네 단계 + 세전 합계(수입 현황 화면·내 일정 요약과 같은 이름·같은 값)
             Container(
               padding: EdgeInsets.all(16 * s),
               decoration: BoxDecoration(
@@ -112,79 +88,53 @@ extension _UserHomeCards on _UserHomeScreenState {
               ),
               child: Column(
                 children: [
-                  // ── 근무 완료 행 — 관리자가 임금 처리 완료한 금액 ──────
-                  _incomeRow(
-                    s: s,
-                    label: '근무 완료',
-                    labelColor: AppColors.textSecondary,
-                    value: _isLoadingData
-                        ? null
-                        : (_attendancesFailed
-                            ? '확인 못함'
-                            : FormatHelper.formatWage(wageCompleted)),
-                    valueColor: (!_attendancesFailed && wageCompleted > 0)
-                        ? AppColors.successDark
-                        : AppColors.textSecondary,
-                    valueBold: false,
-                  ),
-                  // ── 근무 예정 행 — 확정된 미출근 근무의 예상 수입 ────────
-                  SizedBox(height: 8 * s),
-                  _incomeRow(
-                    s: s,
-                    label: '근무 예정',
-                    labelColor: AppColors.textSecondary,
-                    // [AUD-3 M3 · 판정296] 계산할 수 없는 근무가 있으면 부분합·0원을 전체처럼 말하지 않는다.
-                    value: _isLoadingData ? null : ExpectedWageText.partialTotal(wageScheduled, scheduledUnknown),
-                    valueColor: AppColors.textPrimary,
-                    valueBold: false,
-                  ),
-                  // ── 금액 확인 필요 행 — 근무 예정이지만 예상 금액을 계산할 수 없는 근무 [AUD-3 M3] ──
-                  if (!_isLoadingData && scheduledUnknown > 0) ...[
-                    SizedBox(height: 8 * s),
+                  for (final b in EarningsBucket.values) ...[
+                    if (b != EarningsBucket.values.first) SizedBox(height: 8 * s),
                     _incomeRow(
                       s: s,
-                      label: '금액 확인 필요',
+                      label: _isLoadingData || _attendancesFailed
+                          ? EarningsText.name(b)
+                          : EarningsText.label(b, earnings.of(b).count),
                       labelColor: AppColors.textSecondary,
-                      value: '$scheduledUnknown건',
+                      // [R7-P2-1 후속 P21-E] 근태를 못 읽었으면 어느 단계도 말할 수 없다(예정도 출근 여부에 기댄다).
+                      value: _isLoadingData
+                          ? null
+                          : (_attendancesFailed ? '확인 못함' : EarningsText.amount(earnings, b)),
                       valueColor: AppColors.textPrimary,
                       valueBold: false,
                     ),
                   ],
-                  // ── 정산 중 행 — 일했지만 금액이 아직 확정되지 않은 근무 ──
-                  // [PREDEVICE-PENDING-WAGE-VISIBILITY] 그 날은 출근했으므로
-                  //   근무 예정에서 빠지고, 아직 확정 전이라 근무 완료에도 들어
-                  //   가지 않는다. 두 합계 어디에도 없으면 일한 하루가 사라진
-                  //   것처럼 보인다. 확정 전 금액을 확정 금액인 양 더하지 않고
-                  //   건수만 말한다. 0건이면 줄을 만들지 않는다.
-                  if (!_isLoadingData && settlementPending > 0) ...[
-                    SizedBox(height: 8 * s),
-                    _incomeRow(
-                      s: s,
-                      label: '정산 중',
-                      labelColor: AppColors.textSecondary,
-                      value: '$settlementPending건',
-                      // [DU595b · 판정139 §3 :42 PP-STATUS-PAIR] '정산 중' 건수 = C2 중립 집계(일반값 textPrimary · 같은 표 '근무 예정' 값과 같다) — 경고 아님.
-                      valueColor: AppColors.textPrimary,
-                      valueBold: false,
-                    ),
-                  ],
+                  // 금액을 모르는 회차는 0원으로 더하지 않고 건수로 말한다(예상 계산 불가 · 세전 누락).
+                  if (!_isLoadingData && !_attendancesFailed)
+                    for (final note in EarningsText.notes(earnings)) ...[
+                      SizedBox(height: 6 * s),
+                      SizedBox(
+                        width: double.infinity,
+                        child: Text(TextLayout.keepWords(note),
+                            semanticsLabel: note,
+                            style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                      ),
+                    ],
                   SizedBox(height: 12 * s),
                   Divider(height: 1, color: AppColors.borderLight),
                   SizedBox(height: 12 * s),
-                  // ── 예상 수입 합계 ────────────────────────────────────
-                  // 합계는 확정 부분을 모르면 만들 수 없다 — 반쪽을 총액이라
-                  //   부르지 않는다.
+                  // ── 이번 달 수입(세전) 합계 — 확정 부분을 모르면 만들 수 없다(반쪽을 총액이라 부르지 않는다).
                   _incomeRow(
                     s: s,
-                    label: '예상 수입',
+                    label: EarningsText.totalTitle(now.month),
                     labelColor: AppColors.brand,
                     value: _isLoadingData
                         ? null
-                        : (_attendancesFailed
-                            ? '확인 못함'
-                            : ExpectedWageText.partialTotal(wageTotal, scheduledUnknown)),
+                        : (_attendancesFailed ? '확인 못함' : EarningsText.total(earnings)),
                     valueColor: AppColors.brand,
                     valueBold: true,
+                  ),
+                  SizedBox(height: 2 * s),
+                  SizedBox(
+                    width: double.infinity,
+                    child: Text(TextLayout.keepWords(EarningsText.totalNote),
+                        semanticsLabel: EarningsText.totalNote,
+                        style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                   ),
                   if (_attendancesFailed) ...[
                     SizedBox(height: 10 * s),

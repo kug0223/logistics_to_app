@@ -329,7 +329,7 @@ void main() {
       final block = s.substring(i, i + 500);
       expect(block.contains('return null;'), isTrue,
           reason: '좌표가 없으면 GPS 판정 자체가 성립하지 않는다');
-      expect(block.contains('사업장의 GPS 위치가 등록되어 있지 않습니다'), isTrue);
+      expect(block.contains('사업장 위치가 등록되지 않았어요'), isTrue);
       // 반경 판정이 좌표를 단언(!)으로 쓰므로 위 가드가 유일한 방어다.
       expect(s.contains('businessLat: business.latitude!'), isTrue);
     });

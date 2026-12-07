@@ -15,7 +15,7 @@ import '../../../permissions/admin_permissions.dart';
 import '../../../models/core/application_model.dart';
 import '../../../models/core/business_model.dart';
 import '../../../models/core/employment_contract_model.dart';
-import '../../../presentation/presentation.dart' show StatusPresentations;
+import '../../../presentation/presentation.dart' show RelativeTimeText, StatusPresentations;
 import '../../../models/core/work_detail_model.dart';
 import '../../../models/core/user_model.dart';
 import '../../../services/contract_service.dart';
@@ -79,7 +79,12 @@ import '../../../utils/staffing_clock.dart';
 import '../../../time/kst.dart' show Kst; // [R6 J27]
 import '../../../utils/expected_daily_wage.dart';
 import '../../../utils/server_reject_codes.dart';
+import '../../../services/contract_batch_dispatch.dart';
+import '../../../utils/batch_outcome.dart';
 import '../../../api/api_code.dart';
+import '../../../presentation/admin_copy_text.dart';
+import '../../../presentation/worker_copy_text.dart';
+import '../../../presentation/person_name.dart';
 
 part 'work_applicants_dialog_header.dart';
 part 'work_applicants_dialog_list.dart';
@@ -359,14 +364,10 @@ class _WorkApplicantsDialogState extends State<WorkApplicantsDialog>
     final String message;
     final String confirmText;
     if (up.isSubAdmin) {
-      message = isBatchApprove
-          ? '일괄 계약 발송에는 사업주 날인이 필요합니다.\n사업주에게 날인 등록을 요청해주세요.'
-          : '계약 발송에는 사업주 날인이 필요합니다.\n사업주에게 날인 등록을 요청해주세요.';
+      message = AdminCopyText.sealRequiredStaff;
       confirmText = '확인';
     } else {
-      message = isBatchApprove
-          ? '일괄 계약 발송에는 사업주 날인이 필요합니다.\n설정 > 사업주 날인에서 도장 또는 서명을 먼저 등록해주세요.'
-          : '계약 발송에는 사업주 날인이 필요합니다.\n설정 > 사업주 날인에서 도장 또는 서명을 먼저 등록해주세요.';
+      message = AdminCopyText.sealRequiredOwner;
       confirmText = '설정으로 이동';
     }
     if (!mounted) return;
@@ -572,7 +573,7 @@ class _WorkApplicantsDialogState extends State<WorkApplicantsDialog>
       return;
     }
     if (!ok && hadRows) {
-      ToastHelper.showError('최신 정보를 불러오지 못했습니다. 아래는 이전에 받은 내용입니다.');
+      ToastHelper.showError(WorkerCopyText.staleShown);
     }
     // [E1-W3] 성공한 재조회에서만 미확인 초대를 판정한다.
     if (ok) _reconcileUnconfirmedInvites();

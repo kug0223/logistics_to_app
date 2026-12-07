@@ -18,6 +18,8 @@ import '../../../time/time.dart';
 import '../../../utils/wage_calculator.dart';
 import '../../../theme/app_colors.dart';
 import '../styled_dialog.dart';
+import '../../../presentation/overtime_breakdown_text.dart';
+import '../../../presentation/person_name.dart';
 
 part 'wage_detail_dialog_sections.dart';
 
@@ -459,7 +461,7 @@ class _WageDetailDialogState extends State<WageDetailDialog> {
   Future<void> _onAction(String action) async {
     if (_isActing) return; // 중복 탭 방지
     _updateWage();
-    final userName = _user?.name ?? '근무자';
+    final userName = PersonName.worker(_user?.name);
     final hasDeductions = _wage.taxDeductionType != InsuranceRateModel.typeNone &&
         _wage.totalInsuranceDeduction > 0;
     final grossText = FormatHelper.formatWage(_wage.totalAmount);
@@ -537,7 +539,7 @@ class _WageDetailDialogState extends State<WageDetailDialog> {
         builder: (_) => PayslipViewScreen(
           attendance: widget.attendance,
           worker: _user,
-          workerNameOverride: _user?.name ?? '근무자',
+          workerNameOverride: PersonName.worker(_user?.name),
         ),
       ),
     );
@@ -605,7 +607,7 @@ class _WageDetailDialogState extends State<WageDetailDialog> {
     final name = _user?.name ??
         (_contextPending
             ? '…'
-            : ((widget.fallbackName?.isNotEmpty ?? false) ? widget.fallbackName! : '이름 없음'));
+            : PersonName.worker(widget.fallbackName));
 
     // DialogFocusSafeArea — deactivate에서 unfocus하여
     // _dependents.isEmpty assertion 크래시 방지

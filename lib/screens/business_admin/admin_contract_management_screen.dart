@@ -728,7 +728,6 @@ class _AdminContractManagementScreenState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final user = context.read<UserProvider>().currentUser;
     return AppPageScaffold(
       title: '계약서 관리',
       actions: [
@@ -753,7 +752,7 @@ class _AdminContractManagementScreenState
           ),
         ),
         // 보관된 계약서 — BUSINESS_ADMIN 전용 (이 사업장의 전 소유자 계약 아카이브)
-        if (PermissionFacts.roleOf(user) == AdminRole.owner)
+        if (AdminPermissions.of(context, listen: false).isOwner)
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert, color: AppColors.textSecondary),
             onSelected: (value) {

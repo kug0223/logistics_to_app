@@ -1047,16 +1047,15 @@ extension ApplicationFirestore on FirestoreService {
           .where((app) => confirmedStatuses.contains(app.status) && !app.isLongTermApplication)
           .toList();
 
+      // [B1] 요일 미지정 장기도 후보에 둔다 — 명시 추가근무일만 근무일이다(서버 NON_WORKDAY 와 같음 · 판정은 아래 한 함수).
       final longTermCandidates = results[1]
-          .where((app) => confirmedStatuses.contains(app.status) && app.workDays != null && app.workDays!.isNotEmpty)
+          .where((app) => confirmedStatuses.contains(app.status) && app.isLongTermApplication)
           .toList();
 
       final result = <ApplicationModel>[...shortTermApps];
 
-      final dayWeekday = FormatHelper.weekday(date);
-
       for (final app in longTermCandidates) {
-        if (isLongTermSeatedOnDate(app, dateStart, dayWeekday)) result.add(app);
+        if (isLongTermSeatedOnDate(app, dateStart)) result.add(app);
       }
 
       return result;
@@ -1070,43 +1069,13 @@ extension ApplicationFirestore on FirestoreService {
   /// 내면 marker와 목록이 서로 다른 현실이 되므로, 규칙을 한 곳으로 꺼내
   /// 당일 조회와 범위 조회가 같은 함수를 부르게 한다.
   ///
-  /// 우선순위는 isWorkingOnDate getter와 같다: extra → leave → workDays.
+  /// [B1 · 개념 지도 판정 §2] 판정은 LongTermDay.verdict 하나(서버 longTermEligibleOnDay 와 같은 사례 표):
+  ///   유효 시작(확정일 보정)~종료(없으면 NO_END=false) → 추가근무 → 휴무 → 요일(KST 근무일 키에서 읽는다) ·
+  ///   요일 미지정은 명시 추가근무일만. 저장 시각·KST 영업일 시작을 모두 같은 KST 근무일 키로 비교한다([R6 J27 D13]).
   ///
-  /// [dayStart]는 KST 영업일의 시작(kstDayRange의 첫 값),
-  /// [dayWeekday]는 그 날짜의 요일 문자열이다.
-  static bool isLongTermSeatedOnDate(
-    ApplicationModel app,
-    DateTime dayStart,
-    String dayWeekday,
-  ) {
-    if (app.workDays == null || app.workDays!.isEmpty) return false;
-
-    final endDate = app.actualResignDate ?? app.workEndDate;
-    if (endDate == null) return false;
-
-    // [R6 J27 D13] 입력은 모두 시각(저장 DATE_ONLY · 확정 시각 · KST 영업일 시작) — 같은 KST 근무일 키로 비교한다.
-    //   (옛 식은 dayStart 의 UTC 성분과 저장일의 기기 local 성분을 섞어 KST 기기에서도 추가·휴무일이 하루 어긋났다.)
-    final day = Kst.dayOf(dayStart);
-    var startOnly = Kst.dayOf(app.desiredStartDate ?? app.workDate);
-    if (app.confirmedAt != null && app.desiredStartDate == null) {
-      final confirmedDay = Kst.dayOf(app.confirmedAt!);
-      if (confirmedDay.isAfter(Kst.dayOf(app.workDate))) startOnly = confirmedDay;
-    }
-    final endOnly = Kst.dayOf(endDate);
-    if (day.isBefore(startOnly) || day.isAfter(endOnly)) return false;
-
-    // extraWorkDates 우선 — 비정규 요일 추가 근무일이면
-    // workDays에 그 요일이 없어도 포함되어야 한다.
-    final isExtraWork = app.extraWorkDates != null && app.extraWorkDates!.any((d) => Kst.dayOf(d) == day);
-    if (isExtraWork) return true;
-
-    if (app.leaveDates != null && app.leaveDates!.isNotEmpty) {
-      final isLeave = app.leaveDates!.any((d) => Kst.dayOf(d) == day);
-      if (isLeave) return false;
-    }
-
-    return app.workDays!.contains(dayWeekday);
-  }
+  /// [dayStart]는 KST 영업일의 시작(kstDayRange의 첫 값) 또는 근무일 키.
+  static bool isLongTermSeatedOnDate(ApplicationModel app, DateTime dayStart) =>
+      LongTermDay.isWorkDay(app, dayStart);
 
   /// [start, end) 사이에서 운영 대상 근무자가 한 명이라도 있는 KST 날짜 집합.
   ///
@@ -1159,12 +1128,9 @@ extension ApplicationFirestore on FirestoreService {
       dates.add(FormatHelper.toKstDate(app.workDate));
     }
 
-    // 장기 — 범위의 각 날짜에 당일 명단과 같은 규칙을 적용한다.
+    // 장기 — 범위의 각 날짜에 당일 명단과 같은 규칙을 적용한다(요일 미지정도 후보 · 명시 추가근무일만 근무일).
     final longTerm = parsed[1]
-        .where((app) =>
-            confirmedStatuses.contains(app.status) &&
-            app.workDays != null &&
-            app.workDays!.isNotEmpty)
+        .where((app) => confirmedStatuses.contains(app.status) && app.isLongTermApplication)
         .toList();
     if (longTerm.isNotEmpty) {
       for (var d = rangeStart;
@@ -1172,9 +1138,8 @@ extension ApplicationFirestore on FirestoreService {
           d = d.add(const Duration(days: 1))) {
         final key = FormatHelper.toKstDate(d);
         if (dates.contains(key)) continue; // 이미 단기로 잡힌 날
-        final weekday = FormatHelper.weekday(d);
         for (final app in longTerm) {
-          if (isLongTermSeatedOnDate(app, d, weekday)) {
+          if (isLongTermSeatedOnDate(app, d)) {
             dates.add(key);
             break;
           }

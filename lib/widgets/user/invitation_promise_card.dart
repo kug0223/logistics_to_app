@@ -188,8 +188,7 @@ class InvitationPromiseCard extends StatelessWidget {
                   //   없어지는 것은 기록이 아니라 **불이익**이다:
                   //   신뢰도·노쇼·취소 누적 어디에도 들어가지 않는다.
                   KeepWordsText(
-                    "수락하면 기존 지원은 '다른 업무로 확정됨'으로 정리돼요.\n"
-                    '이 정리는 노쇼로 기록되지 않아요.',
+                    "수락하면 기존 지원은 '다른 업무로 확정됨'으로 정리돼요(노쇼 아님).",
                     style: ResponsiveHelper.tinyStyle(context,
                         color: AppColors.textSecondary),
                   ),
@@ -231,8 +230,7 @@ class InvitationPromiseCard extends StatelessWidget {
           if (projection.contextState == InvitationContextState.unavailable) ...[
             SizedBox(height: ResponsiveHelper.spacing(context, 10)),
             Text(
-              '현재 공고 상세를 불러올 수 없습니다.\n'
-              '위 초대 조건은 그대로 유효합니다.',
+              '공고 상세를 불러오지 못했어요 · 위 초대 조건은 그대로예요',
               style: ResponsiveHelper.smallStyle(context, color: AppColors.grey600),
             ),
           ],
@@ -372,7 +370,7 @@ class InvitationFallbackDetail extends StatelessWidget {
                   ),
                   SizedBox(height: ResponsiveHelper.spacing(context, 6)),
                   Text(
-                    postingDenied ? '현재 이 공고를 볼 수 없어요.' : '현재 공고 상세를 불러올 수 없습니다.',
+                    postingDenied ? '이 공고를 볼 수 없어요' : '공고 상세를 불러오지 못했어요',
                     style: ResponsiveHelper.smallStyle(context,
                         color: AppColors.grey600),
                   ),

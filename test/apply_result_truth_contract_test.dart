@@ -183,7 +183,7 @@ void main() {
     test('AR-52 화면이 UNKNOWN 을 실패로 그리지 않는다', () {
       expect(mf, contains("badgeText = '확인 필요';"));
       expect(mf, contains('지원 결과를 확인하지 못했어요'));
-      expect(mf, contains('지원이 접수됐을 수 있으니 내 지원 목록에서 확인해주세요.'));
+      expect(mf, contains('WorkerCopyText.applyResultUnknown'));
     });
 
     test('AR-53 UNKNOWN 이 있으면 시트를 닫지 않는다', () {

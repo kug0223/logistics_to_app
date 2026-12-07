@@ -208,7 +208,7 @@ void main() {
       // 실기기에서 라벨이 '계약 / 서 템 / 플릿' 으로 쪼개졌다 —
       // 오른쪽 힌트 슬롯은 폭을 나눠 갖는 자리라 문장이 들어가면 라벨이 눌린다.
       final src = _home();
-      expect(src.contains("purpose: '한 번 만들면 이후 계약에도 계속 사용할 수 있어요'"),
+      expect(src.contains("purpose: '한 번 만들면 계속 써요'"),
           isTrue, reason: '안내는 남는다 — 자리만 옮겼다');
       expect(src.contains("pendingHint: '한 번 만들면"), isFalse,
           reason: '긴 문장을 짧은 상태 슬롯에 넣지 않는다');

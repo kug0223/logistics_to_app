@@ -150,7 +150,7 @@ class _AllUsersScreenState extends State<AllUsersScreen>
   //   [12-06 감사10 A10-06] 공용 판정 한 벌(adminActionFailureMessage) — 예전엔 서버 문구를 거르지 않고 붙였다('처리하지 못했어요: …').
   //   호출부는 실패 뒤 늘 목록을 다시 읽는다.
   String _failureText(Object e) =>
-      adminActionFailureMessage(e, fallback: '처리하지 못했어요 · 목록을 다시 불러왔으니 상태를 확인해 주세요');
+      adminActionFailureMessage(e, fallback: '처리하지 못했어요 · 목록에서 상태를 확인해 주세요');
 
   /// [R7-P3-3 P33-X1] 쓰기 직전 **대상을 다시 말한다**.
   ///

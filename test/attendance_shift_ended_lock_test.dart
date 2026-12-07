@@ -87,7 +87,7 @@ enum _Device { kst, utc }
 DateTime _dev(DateTime utcInstant, _Device d) =>
     d == _Device.kst ? utcInstant.toLocal() : utcInstant.toUtc();
 
-const _kEnded = '근무 시간이 지났어요 · 출근 기록이 없어요';
+const _kEnded = '근무 시간 지남 · 출근 기록 없음';
 
 ApplicationModel _app(
   _Device d, {

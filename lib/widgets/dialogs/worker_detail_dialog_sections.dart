@@ -107,16 +107,16 @@ extension _WorkerDetailSections on _WorkerDetailDialogState {
       final String idLine;
       if (perm == PermissionCheck.allowed) {
         idLine = r.matchedAutomatically
-            ? '신분증 정보가 자동 대조로 일치해 확정할 수 있어요.'
+            ? '신분증 자동 대조 일치 · 확정할 수 있어요.'
             : '신분증 확인이 끝나 확정할 수 있어요.';
       } else {
         final idFact = r.matchedAutomatically
-            ? '신분증 정보가 자동 대조로 일치해요.'
+            ? '신분증 자동 대조 일치'
             : '신분증 확인은 끝났어요.';
         final permLine = switch (perm) {
-          PermissionCheck.unknown => '확정 권한을 확인하고 있어요.',
-          PermissionCheck.error => '확정 권한을 확인하지 못했어요.',
-          _ => '확정은 TO 관리 권한이 있는 관리자가 할 수 있어요.',
+          PermissionCheck.unknown => '확정 권한 확인 중',
+          PermissionCheck.error => '확정 권한 확인 실패',
+          _ => '확정: 공고 관리 권한 필요',
         };
         idLine = '$idFact\n$permLine';
       }
@@ -445,7 +445,7 @@ extension _WorkerDetailSections on _WorkerDetailDialogState {
           if (canCreateBase && !canCreate) ...[
             SizedBox(height: ResponsiveHelper.spacing(context, 8)),
             Text(
-              '계약서 발송 권한이 없습니다.\n계약 관리 권한이 있는 관리자에게 요청해주세요.',
+              '계약서 발송: 계약서 관리 권한 필요',
               style:
                   ResponsiveHelper.smallStyle(context, color: AppColors.grey500),
             ),

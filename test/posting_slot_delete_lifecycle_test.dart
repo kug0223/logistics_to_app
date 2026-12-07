@@ -516,7 +516,7 @@ void main() {
     });
 
     test('07-d 확인 문구가 결과를 단정하지 않는다 (§15)', () {
-      expect(cardBlock.contains('삭제 후 남은 날짜가 없으면 미공개 공고도 함께 삭제됩니다.'), true);
+      expect(cardBlock.contains('남은 날짜가 없으면 미공개 공고도 함께 삭제돼요.'), true);
       expect(cardBlock.contains('모든 날짜를 삭제하면'), false,
           reason: '동시에 날짜가 추가되면 거짓말이 된다');
     });

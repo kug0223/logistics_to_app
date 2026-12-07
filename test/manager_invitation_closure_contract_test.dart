@@ -258,7 +258,7 @@ void main() {
       expect(day.contains('g.capacityState == InviteCapacityState.available &&'),
           isTrue, reason: 'CTA가 available일 때만 서야 한다');
       expect(day.contains('_buildCapacityUnknownNotice'), isTrue);
-      expect(day.contains('모집 정원을 확인하지 못해 부족한 자리가 있는지 알 수 없어요'), isTrue);
+      expect(day.contains('모집 정원 확인 실패 · 부족 인원을 알 수 없어요'), isTrue);
     });
 
     test('01b-g UNKNOWN 초대 행은 `초대 중`도 `모집 완료`도 아니다', () {

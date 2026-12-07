@@ -695,7 +695,7 @@ void main() {
       final src = _read(_kSheet);
       expect(src.contains('에러 시 available로 폴백'), isFalse);
       expect(
-          src.contains('확정 일정과 겹치는지 확인할 수 없어요'), isTrue);
+          src.contains('겹침 확인 실패'), isTrue);
     });
 
     test('S12 90분 buffer 같은 분리 규칙을 도입하지 않았다', () {

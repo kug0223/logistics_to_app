@@ -15,9 +15,9 @@ class AdminStatsAccess {
 
   static String title(PermissionCheck c) => c == PermissionCheck.denied
       ? '이 사업장의 급여 관리 권한이 없어요'
-      : '권한을 확인하지 못했어요';
+      : '권한 확인 실패';
 
   static String subtitle(PermissionCheck c) => c == PermissionCheck.denied
-      ? '통계와 엑셀은 급여 관리 권한이 있는 사업장에서만 볼 수 있어요.'
+      ? '통계·엑셀은 급여 관리 권한이 필요해요'
       : '잠시 후 다시 시도해 주세요.';
 }

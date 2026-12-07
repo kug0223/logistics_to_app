@@ -45,6 +45,7 @@
 // 아니라 historical reconciliation 문제이고, 별도 설계 대상이다.
 
 import '../models/core/application_model.dart';
+import '../time/kst.dart';
 import 'format_helper.dart';
 
 /// 연장으로 만들 새 계약의 기간.
@@ -122,7 +123,7 @@ RenewalPeriod renewalPeriodFrom(
       FormatHelper.toKstDate(start).subtract(const Duration(days: 1));
   final rawYear = anchor.year + ((anchor.month + months - 1) ~/ 12);
   final rawMonth = (anchor.month + months - 1) % 12 + 1;
-  final lastDayOfMonth = DateTime.utc(rawYear, rawMonth + 1, 0).day;
+  final lastDayOfMonth = Kst.lastDayOfMonth(rawYear, rawMonth);
   final end = DateTime.utc(
     rawYear,
     rawMonth,

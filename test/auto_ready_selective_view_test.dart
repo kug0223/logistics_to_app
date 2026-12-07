@@ -130,7 +130,7 @@ void main() {
     final fake = _FakeReview(_autoReady());
     await _pump(t, fake);
     final s = _texts(t);
-    expect(s, contains('신분증 정보가 자동 대조로 일치해 확정할 수 있어요.'));
+    expect(s, contains('신분증 자동 대조 일치 · 확정할 수 있어요.'));
     expect(s, contains('서류 정보 일치'));
     expect(find.text('신분증 보기'), findsOneWidget, reason: '자동 일치라고 숨기지 않는다');
     expect(find.text('통장사본 보기'), findsOneWidget);
@@ -159,7 +159,7 @@ void main() {
     expect(find.text('신분증 보기'), findsNothing);
     expect(find.text('통장사본 보기'), findsNothing);
     expect(find.text('확정'), findsOneWidget);
-    expect(_texts(t), contains('신분증 정보가 자동 대조로 일치해 확정할 수 있어요.'));
+    expect(_texts(t), contains('신분증 자동 대조 일치 · 확정할 수 있어요.'));
   });
 
   testWidgets('ARV-5 동의 전 — 보기 없음, 아직 동의 전 안내', (t) async {

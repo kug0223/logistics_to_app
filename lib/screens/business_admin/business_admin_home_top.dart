@@ -49,7 +49,7 @@ extension _HomeTopSections on _BusinessAdminHomeScreenState {
           icon: Icons.hourglass_top,
           iconColor: theme.primaryColor,
           title: '사업장 승인 대기',
-          subtitle: '운영팀이 사업장을 검토하고 있어요. 승인되면 이용할 수 있어요',
+          subtitle: '운영팀 검토 중 · 승인되면 이용 가능',
           bgColor: theme.primaryColor.withValues(alpha: 0.06),
           borderColor: theme.primaryColor.withValues(alpha: 0.20));
     }
@@ -87,8 +87,8 @@ extension _HomeTopSections on _BusinessAdminHomeScreenState {
                   // 카드 제목 17/1.3/700 · 다음 단계 본문 16/1.5/400 textPrimary(역할표 §5 · :78 · J4).
                   Text('사업장 등록', style: AppTextStyles.roleCardTitle()),
                   const SizedBox(height: 2),
-                  Text(TextLayout.keepWords('사업장을 등록하면 공고·계약·급여 관리를 시작할 수 있어요'),
-                      semanticsLabel: '사업장을 등록하면 공고·계약·급여 관리를 시작할 수 있어요',
+                  Text(TextLayout.keepWords(AdminCopyText.registerBusinessFirst),
+                      semanticsLabel: AdminCopyText.registerBusinessFirst,
                       style: AppTextStyles.roleBody()),
                 ]),
               ),
@@ -1060,7 +1060,7 @@ extension _HomeTopSections on _BusinessAdminHomeScreenState {
               //   그 체크리스트를 Home 으로 일원화하면서 문구까지 사라지면,
               //   "왜 지금 이걸 만들어야 하는가" 를 말해 주던 자리가 없어진다.
               //   소유자가 바뀐 것이지 안내가 필요 없어진 것이 아니다.
-              purpose: '한 번 만들면 이후 계약에도 계속 사용할 수 있어요',
+              purpose: '한 번 만들면 계속 써요',
               onTap: tplTarget == null
                   ? null
                   : () => _safeNavigate(() async {

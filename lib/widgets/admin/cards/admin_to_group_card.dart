@@ -72,6 +72,7 @@ import '../../../screens/business_admin/dialogs/work_detail_management_dialog.da
 import '../../../utils/staffing_clock.dart';
 import '../../../utils/server_reject_codes.dart';
 import '../../../time/kst.dart';
+import '../../../presentation/deadline_text.dart';
 
 part 'admin_to_group_card_invites.dart';
 part 'admin_to_group_card_menu.dart';
@@ -1144,15 +1145,6 @@ class _TOGroupCardState extends State<TOGroupCard> {
     }).toList();
   }
 
-  /// 남은 시간을 "X시간 Y분" 또는 "Y분" 형태로 반환
-  String _formatRemaining(Duration remaining) {
-    if (remaining.isNegative) return '0분';
-    final h = remaining.inHours;
-    final m = remaining.inMinutes.remainder(60);
-    if (h >= 1) return '$h시간 $m분';
-    return '$m분';
-  }
-
   /// 단기 단일슬롯 공고의 가장 이른 지원 마감시간 반환 (캐시 사용)
   /// 실제 계산은 _computeEarliestDeadline() — _updateGroupCache()에서 갱신됨
   DateTime? _getEarliestDeadline() => _cachedEarliestDeadline;
@@ -1205,16 +1197,26 @@ class _TOGroupCardState extends State<TOGroupCard> {
 
   /// 단기 단일슬롯 공고: 지원 마감시간 표시
   Widget _buildDeadlineMeta(BuildContext context, DateTime now) {
-    final deadline = _getEarliestDeadline();
-    if (deadline == null) return const SizedBox.shrink();
+    // [B2 · 판정 §1 행1] 임박 = **열린** 업무 행의 실제 지원 마감까지 0 이상 · 24시간 이하(DeadlineText).
+    //   예전 '2시간 미만'(절삭 inHours) 사본과 손 조립 'X시간 Y분'을 공용 판정·문구로 바꿨다. 닫힘은 CloseStateUtils 행 판정.
+    //   표시 범위(단기 단일 슬롯 · 마감 기록 있음)는 기존 캐시 [_getEarliestDeadline] 그대로다.
+    final earliest = _getEarliestDeadline();
+    if (earliest == null) return const SizedBox.shrink();
+    final toItem = _getSingleTOItem();
+    final masterTO = widget.groupItem.masterTO;
+    DateTime? openDeadline;
+    for (final d in _getSingleTOWorkDetails()) {
+      final dl = d.applicationDeadline;
+      if (dl == null || CloseStateUtils.isWorkRowClosed(toItem, masterTO, d, now)) continue;
+      if (openDeadline == null || dl.isBefore(openDeadline)) openDeadline = dl;
+    }
+    final deadline = openDeadline ?? earliest;
     final isPast = deadline.isBefore(now);
-    final remaining = deadline.difference(now);
-    final isSoon = !isPast && remaining.inHours < 2;
-    final label = isPast
+    final isSoon = DeadlineText.isImminent(openDeadline, now, closed: false);
+    final rem = isSoon ? DeadlineText.remaining(deadline, now) : null;
+    final label = rem == null
         ? '지원마감 ${FormatHelper.formatTime(deadline)}'
-        : isSoon
-            ? '마감까지 ${_formatRemaining(remaining)}'
-            : '지원마감 ${FormatHelper.formatTime(deadline)}';
+        : (rem == DeadlineText.atDeadlineLabel ? rem : '마감 $rem');
     // [POSTING-V2-03R.1] 마감 문구 + '마감임박' 배지가 좁은 폭에서 겹치지
     //   않도록 Flexible로 감싼다. 배지는 짧으므로 문구 쪽이 줄어든다.
     return Padding(

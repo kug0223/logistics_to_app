@@ -51,7 +51,7 @@ void main() {
     // [12-06 N3b] 배너 조건은 공용 판정 하나(_showsContractEndedBanner) — 맥락 줄도 같은 판정으로 중복을 뺀다.
     expect(st, contains('renewalDecisionStateOf(app, _now()) == RenewalDecisionState.expired;'));
     expect(st, contains('if (_showsContractEndedBanner(app)) {'));
-    expect(st, contains('계약 기간이 끝났어요 · 연장 여부를 사업장이 정하는 중이에요'));
+    expect(st, contains('계약 기간이 끝났어요 · 사업장이 연장 검토 중'));
     final d = _read('lib/widgets/dialogs/long_term_work_management_dialog.dart');
     final i = d.indexOf('Future<void> _handleResignRequest(');
     final b = d.substring(i, d.indexOf('requestResignation(', i));

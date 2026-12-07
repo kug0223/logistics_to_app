@@ -18,7 +18,6 @@ import '../../models/core/attendance_model.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/concept_tokens.dart';
 import '../../utils/text_layout.dart';
-import '../../utils/expected_daily_wage.dart';
 import '../../screens/payroll/payslip_period_helper.dart';
 import '../../screens/payroll/payslip_pdf_builder.dart';
 import 'package:printing/printing.dart';
@@ -31,8 +30,9 @@ import 'invite_region_settings_screen.dart';
 import '../../utils/person_label.dart';
 import '../../time/app_clock.dart';
 import '../../time/kst.dart';
-import '../../presentation/money_format.dart';
+import '../../time/boundary_ticker.dart';
 import '../../presentation/status_tables.dart';
+import '../../utils/worker_earnings.dart';
 
 part 'my_schedule_screen_sections.dart';
 
@@ -62,7 +62,8 @@ class MyScheduleScreen extends StatefulWidget {
   State<MyScheduleScreen> createState() => _MyScheduleScreenState();
 }
 
-class _MyScheduleScreenState extends State<MyScheduleScreen> {
+class _MyScheduleScreenState extends State<MyScheduleScreen>
+    with BoundaryTicker<MyScheduleScreen> {
   final FirestoreService _firestoreService = FirestoreService();
   final AvailabilityService _availabilityService = AvailabilityService();
   late final MyScheduleReads _reads = widget.reads ??
@@ -206,29 +207,31 @@ class _MyScheduleScreenState extends State<MyScheduleScreen> {
 
   // ─── 월별 통계 캐시 (build()마다 재계산 방지) ─────────────
   int _cachedConfirmedCount = 0;
-  int _cachedTotalIncome = 0;
-  /// [AUD-3 M3] 예상수입 합계에 넣지 못한 근무 수(약속 휴게 모름 · 월급 · 유형 모름 등).
-  int _cachedIncomeUnknown = 0;
   int _cachedActualDays = 0;
-  int _cachedConfirmedIncome = 0;
+  /// [P3 · 판정 P3_earnings_definition_decision_1] 표시월 수입 — 홈·수입 현황과 같은 공용 회차 계산 한 벌.
+  MonthlyEarnings? _cachedEarnings;
   List<AttendanceModel> _cachedConfirmedWageRecords = []; // H2: getter 대신 캐시
   List<ApplicationModel> _selectedDayEvents = []; // H1: 선택 날짜 이벤트 캐시 (정렬 포함)
 
   void _recomputeStats() {
     _dateIndex = CalendarHelper.buildDateIndex(_applications, _selectedFilter);
 
-    final thisMonth = CalendarHelper.getThisMonthApplications(_applications, _focusedDay);
     final attendances = _attendanceMap.values.toList();
-    // [DEFECT1-SCHED] 장기 확정 근무도 이번 달 근무일만큼 센다(달력·예상수입과 같은 모집단).
-    _cachedConfirmedCount  = CalendarHelper.getConfirmedShiftCount(thisMonth, _focusedDay);
-    // [PREDEVICE-INCOME-NOSHOW] 근태를 함께 넘긴다 — NO_SHOW·결근으로 마감된
-    //   날이 예상수입에 남지 않도록.
-    final income = CalendarHelper.getTotalIncomeDetail(
-        thisMonth, _focusedDay, attendances: attendances, now: AppClock.now());
-    _cachedTotalIncome     = income.total;
-    _cachedIncomeUnknown   = income.unknownShifts;
+    // [P3] 수입·확정 근무 회차는 공용 계산 한 벌 — 장기는 LongTermDay(서버 longTermEligibleOnDay 와 같은 규칙)로 날짜마다,
+    //   회차마다 한 단계(근무 예정 / 정산 중 / 확정 / 지급 완료). 예전 '예상수입'은 장기의 지난·확정된 날도 셌고
+    //   '확정수입'은 실수령(finalWage)이었다. [AUD-4 H3] 지원서를 200 건 상한까지만 읽었으면 부분합으로 말한다.
+    final earnings = WorkerEarnings.compute(
+      year: _focusedDay.year,
+      month: _focusedDay.month,
+      now: AppClock.now(),
+      applications: _applications,
+      attendances: attendances,
+      applicationsPartial: _applications.length >= 200,
+    );
+    _cachedEarnings = earnings;
+    // [DEFECT1-SCHED] 확정 근무 = 이번 달 확정 약속의 근무 회차 수(같은 열거기 · 장기 근무일 포함).
+    _cachedConfirmedCount  = earnings.promiseCount;
     _cachedActualDays      = CalendarHelper.getActualWorkDays(attendances, _focusedDay);
-    _cachedConfirmedIncome = CalendarHelper.getConfirmedIncome(attendances, _focusedDay);
     // H2: 확정 급여 기록 — 월 기준으로 필터링 후 캐시
     final year = _focusedDay.year;
     final month = _focusedDay.month;
@@ -257,6 +260,7 @@ class _MyScheduleScreenState extends State<MyScheduleScreen> {
     super.initState();
     _revisit.attach();
     _selectedDay = Kst.dayOfCivil(_focusedDay); // [R6-B J27] 근무일 키
+    armBoundaryTicker(); // [B3] KST 자정에 '오늘' 표시·이번 달 요약을 넘긴다
     // 근무 가능일 백그라운드 로드 (캘린더 로드를 블로킹하지 않음)
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -269,6 +273,24 @@ class _MyScheduleScreenState extends State<MyScheduleScreen> {
   void dispose() {
     _revisit.dispose();
     super.dispose();
+  }
+
+  // ── [B3 · 12-07] 자정 넘김 — 공용 BoundaryTicker(KST 자정 +1초 · dispose 취소) ──
+  //   예전에는 다시 그릴 계기가 없어 켜 둔 채 자정을 지나면 달력의 '오늘'·이번 달 요약(지금 기준 수입 단계)이 어제에 머물렀다.
+  //   서버 다시 읽기 0. 선택일이 옛 오늘이고 같은 달이면 새 오늘로 옮긴다(다른 날을 골랐으면 그대로 · 달이 바뀌면 표시만).
+  @override
+  DateTime boundaryNow() => _now();
+
+  @override
+  void onDayChanged(DateTime previousDay) {
+    final today = Kst.today(now: _now());
+    setState(() {
+      if (_selectedDay == previousDay && Kst.isSameMonth(today, _focusedDay)) {
+        _selectedDay = today;
+        _focusedDay = today;
+      }
+      _recomputeStats();
+    });
   }
 
   @override
@@ -319,7 +341,7 @@ class _MyScheduleScreenState extends State<MyScheduleScreen> {
         clearFn();
         final now = Kst.today(); // [R6-B J27] 현재 달 = KST
         // 이미 현재 달이면 스킵 (불필요한 리로드 방지)
-        if (_focusedDay.year == now.year && _focusedDay.month == now.month) return;
+        if (Kst.isSameMonth(Kst.dayOfCivil(_focusedDay), now)) return;
         _monthGeneration++;
         setState(() {
           _focusedDay = now;
@@ -683,7 +705,7 @@ class _MyScheduleScreenState extends State<MyScheduleScreen> {
     }
     final city = user.homeRegion?.city;
     if (city == null || city.isEmpty) {
-      ToastHelper.showError('지역 정보가 없어요. 프로필에서 거주 지역을 먼저 설정해 주세요.');
+      ToastHelper.showError('프로필에서 거주 지역을 먼저 설정해 주세요');
       return;
     }
 
@@ -1096,10 +1118,7 @@ class _MyScheduleScreenState extends State<MyScheduleScreen> {
     final actualDaysColor = _cachedActualDays > 0
         ? AppColors.textPrimary
         : AppColors.textTertiary;
-    final incomeColor = _cachedTotalIncome > 0 ? primaryColor : AppColors.textTertiary;
-    final confirmedIncomeColor = _cachedConfirmedIncome > 0
-        ? AppColors.successDark // [DU311 A6] 비토큰 #2E9D45 → 확정 표식과 같은 토큰
-        : AppColors.textTertiary;
+    final earnings = _cachedEarnings;
 
     return Padding(
       padding: EdgeInsets.all(ResponsiveHelper.spacing(context, 16)),
@@ -1127,29 +1146,24 @@ class _MyScheduleScreenState extends State<MyScheduleScreen> {
             ],
           ),
           SizedBox(height: ResponsiveHelper.spacing(context, 12)),
-          // [DU217 B] 큰 글자에서 두 수입 값이 간격 없이 붙어 읽히지 않게 한다.
-          //   두 값이 각 칸에 최소 간격(spacing 12)을 두고 한 줄로 들어갈 때만 기존 2열을 그대로 쓰고,
-          //   아니면 수입 두 항목만 세로로 쌓는다. 글자 축소·말줄임·단위 제거는 하지 않는다.
+          // [P3] 홈·수입 현황과 같은 네 단계 + 세전 합계. 좁은 화면은 2×2(두 줄) — 두 숫자로 합치지 않는다.
+          // [DU217 B] 큰 글자에서 두 값이 간격 없이 붙어 읽히지 않게 한다 — 두 값이 각 칸에 최소 간격(spacing 12)을 두고
+          //   한 줄로 들어갈 때만 2열, 아니면 세로로 쌓는다. 글자 축소·말줄임·단위 제거는 하지 않는다.
           LayoutBuilder(
             builder: (context, constraints) {
-              // [AUD-3 M3 · 판정296] 계산할 수 없는 근무가 있으면 부분합·0원을 전체처럼 말하지 않는다.
-              final expected = unknown ??
-                  // [AUD-4 H3] 지원서를 200 건 상한까지만 읽었으면 일부가 빠졌을 수 있다 — 같은 부분합 표기.
-                  ((_cachedIncomeUnknown > 0 || _applications.length >= 200)
-                      ? ExpectedWageText.partialTotal(
-                          _cachedTotalIncome, _cachedIncomeUnknown + (_applications.length >= 200 ? 1 : 0))
-                      : Money.won(_cachedTotalIncome));
-              final confirmed = unknown ?? Money.won(_cachedConfirmedIncome);
-              final expectedItem = _kpiItem(
-                '예상수입',
-                expected,
-                unknown != null ? unknownColor : incomeColor,
-              );
-              final confirmedItem = _kpiItem(
-                '확정수입',
-                confirmed,
-                unknown != null ? unknownColor : confirmedIncomeColor,
-              );
+              ({String label, String value, Color color}) cell(EarningsBucket b) {
+                final e = earnings;
+                if (unknown != null || e == null) {
+                  return (label: EarningsText.name(b), value: unknown ?? '확인 중', color: unknownColor);
+                }
+                final n = e.of(b).count;
+                return (
+                  label: EarningsText.label(b, n),
+                  value: EarningsText.amount(e, b),
+                  color: n > 0 ? AppColors.textPrimary : AppColors.textTertiary,
+                );
+              }
+
               final valueStyle = DefaultTextStyle.of(context).style.merge(
                   ResponsiveHelper.subtitleStyle(context).copyWith(fontWeight: FontWeight.bold));
               final scaler = MediaQuery.textScalerOf(context);
@@ -1168,34 +1182,55 @@ class _MyScheduleScreenState extends State<MyScheduleScreen> {
 
               final half = constraints.maxWidth / 2;
               final gap = ResponsiveHelper.spacing(context, 12);
-              final fits = widthOf(expected) + gap <= half && widthOf(confirmed) <= half;
-              if (fits) {
-                return Row(
-                  children: [
-                    Expanded(child: expectedItem),
-                    Expanded(child: confirmedItem),
-                  ],
+              Widget pair(EarningsBucket a, EarningsBucket b) {
+                final ca = cell(a), cb = cell(b);
+                final ia = _kpiItem(ca.label, ca.value, ca.color);
+                final ib = _kpiItem(cb.label, cb.value, cb.color);
+                if (widthOf(ca.value) + gap <= half && widthOf(cb.value) <= half) {
+                  return Row(children: [Expanded(child: ia), Expanded(child: ib)]);
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [ia, SizedBox(height: ResponsiveHelper.spacing(context, 12)), ib],
                 );
               }
+
+              final e = earnings;
+              final total = (unknown != null || e == null) ? (unknown ?? '확인 중') : EarningsText.total(e);
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  expectedItem,
+                  pair(EarningsBucket.scheduled, EarningsBucket.settling),
                   SizedBox(height: ResponsiveHelper.spacing(context, 12)),
-                  confirmedItem,
+                  pair(EarningsBucket.confirmed, EarningsBucket.paid),
+                  SizedBox(height: ResponsiveHelper.spacing(context, 12)),
+                  _kpiItem(
+                    EarningsText.totalTitle(month),
+                    total,
+                    (unknown != null || e == null)
+                        ? unknownColor
+                        : (e.isEmpty ? AppColors.textTertiary : primaryColor),
+                  ),
+                  SizedBox(height: ResponsiveHelper.spacing(context, 3)),
+                  Text(
+                    TextLayout.keepWords(EarningsText.totalNote),
+                    semanticsLabel: EarningsText.totalNote,
+                    style: ResponsiveHelper.tinyStyle(context, color: AppColors.textSecondary),
+                  ),
                 ],
               );
             },
           ),
-          // [AUD-3 M3] 계산할 수 없는 근무는 예상수입에 0 으로 넣지 않고 건수로 말한다.
-          if (unknown == null && _cachedIncomeUnknown > 0) ...[
-            SizedBox(height: ResponsiveHelper.spacing(context, 6)),
-            Text(
-              TextLayout.keepWords('금액 확인 필요 $_cachedIncomeUnknown건 · 예상수입에 넣지 않았어요'),
-              semanticsLabel: '금액 확인 필요 $_cachedIncomeUnknown건 · 예상수입에 넣지 않았어요',
-              style: ResponsiveHelper.tinyStyle(context, color: AppColors.textSecondary),
-            ),
-          ],
+          // [AUD-3 M3] 금액을 모르는 회차(예상 계산 불가 · 세전 누락)는 0원으로 넣지 않고 건수로 말한다.
+          if (unknown == null && earnings != null)
+            for (final note in EarningsText.notes(earnings)) ...[
+              SizedBox(height: ResponsiveHelper.spacing(context, 6)),
+              Text(
+                TextLayout.keepWords(note),
+                semanticsLabel: note,
+                style: ResponsiveHelper.tinyStyle(context, color: AppColors.textSecondary),
+              ),
+            ],
         ],
       ),
     );
@@ -1230,7 +1265,7 @@ class _MyScheduleScreenState extends State<MyScheduleScreen> {
   Future<void> _generateMonthlyPayslip() async {
     final records = _confirmedWageRecords;
     if (records.isEmpty) {
-      ToastHelper.showWarning('이번 달 확정된 급여 내역이 없습니다');
+      ToastHelper.showWarning('이번 달 확정 급여가 없어요');
       return;
     }
     final uid = context.read<UserProvider>().currentUser;
@@ -1335,7 +1370,7 @@ class _MyScheduleScreenState extends State<MyScheduleScreen> {
         icon: Icons.cloud_off_outlined,
         iconColor: AppColors.grey500,
         title: '일정을 불러오지 못했어요',
-        subtitle: '일정이 없다는 뜻은 아니에요. 잠시 후 다시 시도해 주세요.',
+        subtitle: '잠시 후 다시 시도해 주세요.',
         action: TextButton.icon(
           onPressed: _isLoading ? null : _loadApplications,
           icon: const Icon(Icons.refresh, size: 18),

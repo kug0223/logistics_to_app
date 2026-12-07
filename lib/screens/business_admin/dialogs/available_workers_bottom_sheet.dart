@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../../../models/core/available_worker_model.dart';
 import '../../../models/core/user_model.dart';
+import '../../../models/ui/invite_capacity_state.dart';
 import '../../../widgets/dialogs/worker_detail_dialog.dart';
 import '../../../services/available_workers_service.dart';
 import '../../../services/invite_save_verifier.dart';
@@ -635,10 +636,14 @@ class _AvailableWorkersBottomSheetState
   @override
   Widget build(BuildContext context) {
     // 확정 수를 모르면 부족도 말할 수 없다.
+    // [B8 · 개념 지도 C8] 부족 = 공용 부족 식(staffingShortageOf) 하나 — 모르면 null(UNKNOWN != ZERO) · 음수 없음.
     final confirmed = widget.confirmedCount;
-    final shortage = confirmed == null ? null : widget.requiredCount - confirmed;
-    final shortageLabel =
-        shortage == null ? null : (shortage <= 0 ? '0' : '$shortage');
+    final shortage = staffingShortageOf(
+      capacity: inviteCapacityStateOf(canonicalConfirmed: confirmed, requiredCount: widget.requiredCount),
+      requiredCount: widget.requiredCount,
+      seatedConfirmed: confirmed ?? 0,
+    );
+    final shortageLabel = shortage == null ? null : '$shortage';
 
     return ConstrainedBox(
       constraints: BoxConstraints(

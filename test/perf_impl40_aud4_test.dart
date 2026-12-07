@@ -123,7 +123,7 @@ void main() {
 
   testWidgets('H3-a 지원서 200 건(상한)이고 오늘 근무가 안 보이면 — 없음 단정 대신 일부만 확인', (t) async {
     await _pumpCheck(t, _pastConfirmed(200));
-    expect(findVisibleText('오늘 근무를 모두 확인하지 못했어요'), findsOneWidget);
+    expect(findVisibleText('지원 내역을 일부만 불러왔어요'), findsOneWidget);
     expect(findVisibleText('오늘 확정된 근무가 없습니다'), findsNothing);
     expect(find.text('다시 시도'), findsOneWidget);
   });
@@ -131,7 +131,7 @@ void main() {
   testWidgets('H3-b 상한 미만(199 건)은 기존 빈 상태 그대로', (t) async {
     await _pumpCheck(t, _pastConfirmed(199));
     expect(findVisibleText('오늘 확정된 근무가 없습니다'), findsOneWidget);
-    expect(findVisibleText('오늘 근무를 모두 확인하지 못했어요'), findsNothing);
+    expect(findVisibleText('지원 내역을 일부만 불러왔어요'), findsNothing);
   });
 
   // UTC 성분 DateTime(isUtc) 은 KST 가 아닌(UTC) 기기에서 Timestamp.toDate().toLocal() 이 주는 성분과 같다.

@@ -256,7 +256,7 @@ void main() {
     test('CP6-01e 계약 경로가 날인 없음을 복구 가능하게 말한다', () {
       final c = _src(_contractDialog);
       expect(c.contains("title: '사업주 날인 미등록'"), isTrue);
-      expect(c.contains('사업주에게 날인 등록을 요청해주세요'), isTrue,
+      expect(c.contains('AdminCopyText.sealRequiredStaff'), isTrue,
           reason: 'SubAdmin 은 자기가 등록할 수 없다');
       expect(c.contains("confirmText: up.isSubAdmin ? '확인' : '설정으로 이동'"),
           isTrue);

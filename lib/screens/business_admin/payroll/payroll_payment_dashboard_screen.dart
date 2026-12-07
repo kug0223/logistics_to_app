@@ -4,7 +4,7 @@ import 'dart:async';
 //
 // 급여 지급(송금) 현황 대시보드 — 연/월 자유 탐색, 통합 이체현황 탭
 // - 헤더: ← 년 → | ← 월 →
-// - 필터: [월급] [주급] [일급] + 서브필터(주차/날짜)
+// - 필터: [월 지급] [주 지급] [일 지급] + 서브필터(주차/날짜)
 // - 통합 이체현황 탭: 미이체(🔴) + 이체완료(🟢) 한 목록
 // - 변경요청 / 중간정산 탭
 
@@ -32,6 +32,7 @@ import '../../../widgets/common/amount_text.dart';
 import '../../../utils/toast_helper.dart';
 import '../../../utils/payroll_excel_helper.dart';
 import '../../../utils/transfer_export_plan.dart';
+import '../../../utils/settled_net_sum.dart';
 import '../../../utils/encryption_helper.dart';
 import '../../../utils/dialog_helper.dart';
 import '../../../widgets/calendar/carrot_style_calendar.dart';
@@ -56,7 +57,9 @@ import 'package:cloud_functions/cloud_functions.dart';      // [PII-DOC-R1.6.1A]
 import '../../../utils/server_reject_codes.dart';
 import '../../../time/time.dart';
 import '../../../api/api_code.dart';
+import '../../../presentation/pay_schedule_group_text.dart';
 import '../unclosed_action_queue_screen.dart';
+import '../../../presentation/admin_copy_text.dart';
 
 
 part 'payroll_payment_dashboard_detail.dart';
@@ -67,7 +70,7 @@ part 'payroll_payment_dashboard_tabs.dart';
 /// [Q10 / A301-04 · 판정302 §3 · 12-05] 이체 목록이 빈 첫 사용자 — '급여 확정은 어디서?'의 답이 없었다.
 ///   급여 확정 = 근무일 마감(홈 할 일 '마감 필요' 와 같은 화면 · 같은 canManageWage — 이 대시보드 진입 게이트와 같은 권한).
 ///   빈 상태 두 곳(미이체 전체 · 날짜별)이 같은 문장 · 같은 버튼을 쓴다. 추가 조회 0.
-const String kPayrollEmptyConfirmHint = "아직 확정하지 않은 근무 급여는 '마감 필요'에서 확정해요";
+const String kPayrollEmptyConfirmHint = "미확정 급여는 '마감 필요'에서 확정해요";
 
 Widget payrollOpenUnclosedQueueAction(BuildContext context, {required VoidCallback onChanged}) => TextButton(
       onPressed: () async {
@@ -185,7 +188,11 @@ class _PayrollPaymentDashboardScreenState
   bool _fetchInProgress = false;
   bool _pendingReload = false;
   bool _isExporting = false;
-  List<AttendanceModel> _allRecords = [];      // confirmed + transferred 합산
+  List<AttendanceModel> _allRecords = [];      // confirmed + transferred 합산 · 달력 월(KST)만
+
+  /// [W1 12-07] 주급 보기 전용 — 그 달 주차 구간(첫 주 월요일 ~ 마지막 주 일요일 · 다음 달로 넘어갈 수 있다)의
+  ///   confirmed + transferred. 월 보기·미이체 탭·배지·월 합계는 [_allRecords](달력 월)만 쓴다 — 섞지 않는다.
+  List<AttendanceModel> _weekWindowRecords = [];
   List<PaymentChangeRequestModel>     _changeRequests    = [];
   List<InterimSettlementRequestModel> _settlementRequests = [];
 
@@ -242,7 +249,7 @@ class _PayrollPaymentDashboardScreenState
 
   bool _blockStaleWrite() {
     if (_outstandingWritable) return false;
-    ToastHelper.showWarning('이전 조회 결과입니다. 다시 조회한 뒤 처리해주세요.');
+    ToastHelper.showWarning('이전 조회 결과예요 · 다시 조회한 뒤 처리해 주세요');
     return true;
   }
 
@@ -295,9 +302,12 @@ class _PayrollPaymentDashboardScreenState
   int _cMonthly = 0;
   int _cWeekly  = 0;
   int _cDaily   = 0;
+  /// [W1 12-07] '전체' 칩 인원 — 달력 월 기준(주급 칩만 주차 구간을 센다 · 전체에 다음 달 사람을 더하지 않는다).
+  int _cTotal   = 0;
   // [PERF-3] 이체현황 탭 요약헤더 금액 — build()마다 4회 순회 방지
-  int _cachedConfirmedNet   = 0;
-  int _cachedTransferredNet = 0;
+  //   [B7 표시 합계] 알려진 실수령 합 + 금액 누락 건수(SettledNetSum) — 이체 실행값이 아니다.
+  SettledNetSum _cachedConfirmedNet   = SettledNetSum.of(const []);
+  SettledNetSum _cachedTransferredNet = SettledNetSum.of(const []);
 
   // ── 계좌 정보 캐시
   final Map<String, Map<String, String>> _userBankCache = {};
@@ -421,20 +431,24 @@ class _PayrollPaymentDashboardScreenState
     _cMonthly = _allRecords
         .where((r) => r.wageDetail?.payScheduleType == 'monthly')
         .map((r) => r.userId).toSet().length;
-    _cWeekly = _allRecords
+    // [W1 12-07] 주급 칩 인원 = 주급 보기가 보이는 목록(주차 구간)과 같은 모집단.
+    _cWeekly = _weekWindowRecords
         .where((r) => r.wageDetail?.payScheduleType == 'weekly')
         .map((r) => r.userId).toSet().length;
     _cDaily = _allRecords.where((r) {
       final t = r.wageDetail?.payScheduleType;
       return t == 'same_day' || t == 'next_day';
     }).map((r) => r.userId).toSet().length;
+    _cTotal = _cMonthly + _cDaily + _allRecords
+        .where((r) => r.wageDetail?.payScheduleType == 'weekly')
+        .map((r) => r.userId).toSet().length;
 
     // [PERF-3] 이체현황 탭 요약헤더 금액 캐시 — build()마다 4회 순회 방지
     final allFiltered = _filteredGroups.expand((e) => e.value).toList();
-    _cachedConfirmedNet   = _sumNet(allFiltered
-        .where((r) => r.wageStatus == AttendanceModel.wageConfirmed).toList());
-    _cachedTransferredNet = _sumNet(allFiltered
-        .where((r) => r.wageStatus == AttendanceModel.wageTransferred).toList());
+    _cachedConfirmedNet   = SettledNetSum.of(allFiltered
+        .where((r) => r.wageStatus == AttendanceModel.wageConfirmed));
+    _cachedTransferredNet = SettledNetSum.of(allFiltered
+        .where((r) => r.wageStatus == AttendanceModel.wageTransferred));
   }
 
   @override
@@ -486,22 +500,27 @@ class _PayrollPaymentDashboardScreenState
       //   변경요청·중간정산 두 CF가 각각 500ms 넘게 걸리는데, 급여 조회는
       //   50ms대다. 넷을 함께 기다리는 동안 화면 전체가 스피너였고, 그 시간을
       //   정한 것은 정작 지금 보고 있지 않은 탭의 데이터였다.
+      // [W1 12-07] 달력 월 ∪ 그 달 주차 구간을 한 번 읽고 나눈다 — 주차는 월~일 전체라 마지막 주가
+      //   다음 달로 넘어간다(예: 12월 4주차 = 12/28~1/3). 달력 월로만 읽으면 그 날짜가 주차·주간 명세·엑셀에서 빠졌다.
+      final fetchRange = PayslipPeriodHelper.weeklyFetchRangeOf(_selectedYear, _selectedMonth);
       final results = await Future.wait([
         _payService.getPayrollRecords(
             businessId: widget.businessId,
             year: _selectedYear, month: _selectedMonth,
-            wageStatus: AttendanceModel.wageConfirmed),
+            wageStatus: AttendanceModel.wageConfirmed, range: fetchRange),
         _payService.getPayrollRecords(
             businessId: widget.businessId,
             year: _selectedYear, month: _selectedMonth,
-            wageStatus: AttendanceModel.wageTransferred),
+            wageStatus: AttendanceModel.wageTransferred, range: fetchRange),
       ]);
 
       final confirmedPage   = results[0] as PayrollPage<AttendanceModel>;
       final transferredPage = results[1] as PayrollPage<AttendanceModel>;
-      final allRecs = [...confirmedPage.records, ...transferredPage.records];
+      final split = PayslipPeriodHelper.splitMonthAndWeekWindow(
+          [...confirmedPage.records, ...transferredPage.records], _selectedYear, _selectedMonth);
+      final allRecs = split.month;
 
-      final uids = allRecs.map((r) => r.userId).toSet();
+      final uids = {...allRecs.map((r) => r.userId), ...split.weekWindow.map((r) => r.userId)};
       await _loadBankInfo(uids);
 
       if (!mounted) return;
@@ -514,6 +533,7 @@ class _PayrollPaymentDashboardScreenState
       setState(() {
         _allRecords         = allRecs;
         _recordsGen++; // [F291-C11] 목록이 바뀌었다 — 진행 중 일괄 처리가 옛 선택으로 쓰지 않게
+        _weekWindowRecords  = split.weekWindow; // [W1] 주급 보기 전용
         _selectedIds.clear();
         _batchMode = false;
         _recomputeDerived(); // H1: 파생 캐시 갱신
@@ -790,10 +810,8 @@ class _PayrollPaymentDashboardScreenState
 
     final map = <String, List<AttendanceModel>>{};
     for (final r in recs) {
-      final due = r.paymentDueDate;
-      final duePart = due != null
-          ? '${due.year}-${due.month.toString().padLeft(2, '0')}-${due.day.toString().padLeft(2, '0')}'
-          : 'no_date';
+      // [W2 12-07] 묶음 키 = 지급 예정일의 KST 달력일(기기 시간대 성분 X) — 공용 _dueKeyPart.
+      final duePart = _PayDashActions._dueKeyPart(r.paymentDueDate);
       (map['${r.userId}::$duePart'] ??= []).add(r);
     }
 
@@ -947,8 +965,10 @@ class _PayrollPaymentDashboardScreenState
   ///
   ///   지급 준비 조회는 받은 목록으로 통째로 갈아끼우므로(아래 clear),
   ///   일부만 넘기면 나머지 근로자의 판정이 사라진다. 두 탭의 합집합을 쓴다.
+  ///   [W1 12-07] 주급 보기(주차 구간 · 다음 달로 넘어간 날)의 근로자도 포함한다.
   Set<String> get _visibleWorkerUids => {
         ..._allRecords.map((r) => r.userId),
+        ..._weekWindowRecords.map((r) => r.userId),
         ..._outstandingAll.map((r) => r.userId),
       };
 
@@ -1113,7 +1133,7 @@ class _PayrollPaymentDashboardScreenState
     if (_needsManualReview(recs)) return null;
     return switch (info.actor) {
       // 상태 문구 호칭 = '근무자'(화면 안내 · 분기 그대로).
-      PayrollActor.worker => '근무자 정보 보완 대기',
+      PayrollActor.worker => '근무자 보완 대기',
       PayrollActor.workerOrReview => '통장사본 확인 필요',
       _ => null,
     };
@@ -1209,7 +1229,7 @@ class _PayrollPaymentDashboardScreenState
               icon: Icons.cloud_off_outlined,
               iconColor: AppColors.grey500,
               title: _loadError!,
-              subtitle: '미지급 건이 없다는 뜻이 아닙니다. 잠시 후 다시 시도해주세요.',
+              subtitle: '다시 시도해 주세요',
               action: TextButton.icon(
                 onPressed: _retryFailedReads,
                 icon: const Icon(Icons.refresh, size: 18),

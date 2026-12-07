@@ -2,6 +2,7 @@
 import {Timestamp} from "firebase-admin/firestore";
 import * as admin from "firebase-admin";
 import {resignClassifyPending, resignSameRequest} from "../resign_agg";
+import {SRV_TERMINATION_DERIVED_RESET, terminationAutoApproveCheck} from "../termination_agg";
 import {srvDeletionBarrierExistsInTx} from "../common/callable";
 import {srvContractLinkedAppIds} from "../common/contract";
 import {db} from "../common/firebase";
@@ -1022,6 +1023,8 @@ async function processContractRenewalChecks(now: Timestamp): Promise<void> {
 
     // ── D+3 계약해지 요청 자동 승인 ──────────────────────────
     // [특이사항] (terminationStatus, terminationRequestedAt) 복합 인덱스 필요 — firestore.indexes.json에 추가 완료.
+    // [B6 · 개념 지도 판정 §2] 후보 쿼리는 그대로 둔다 — requestedAt <= T−72h ⇔ terminationAutoApproveAt(=ceilKST(r+72h)) <= T.
+    //   새 필드만 거르면 필드 없는 옛 PENDING 이 빠진다. fresh 거래가 같은 요청·기한을 다시 본다(termination_agg).
     let autoTerminationCount = 0;
     const pendingTerminationSnap = await db.collection("applications")
       .where("terminationStatus", "==", "PENDING")
@@ -1070,6 +1073,14 @@ async function processContractRenewalChecks(now: Timestamp): Promise<void> {
           const snap = await tx.get(doc.ref);
           const freshD3 = snap.data();
           if (!freshD3 || freshD3.terminationStatus !== "PENDING") return false;
+          // [B6 · 판정288 같은 경합 처분] 후보와 **같은 요청**(주기 + 접수시각 정확 일치)이고 기한(autoAt <= 오늘 KST 자정)이
+          //   지났을 때만 — 후보를 읽은 뒤 취소→새 요청 B 로 바뀌었으면 B 를 A 의 기한으로 조기 승인하지 않는다(무부작용 skip).
+          const d3Check = terminationAutoApproveCheck(app, freshD3, Math.floor(todayStartMs / 1000),
+            (v: unknown): v is Timestamp => v instanceof Timestamp);
+          if (!d3Check.ok) {
+            console.log(`  ⏸ [D+3 계약해지] ${doc.id} 자동승인 skip — ${d3Check.reason}`);
+            return false;
+          }
           const d3Effective =
             (freshD3.terminationEffectiveDate as Timestamp | undefined) ?? null;
           if (!d3Effective) {
@@ -1090,6 +1101,7 @@ async function processContractRenewalChecks(now: Timestamp): Promise<void> {
             terminationStatus: "AUTO_APPROVED",
             terminationRespondedAt: now,
             actualResignDate: d3Effective,
+            ...SRV_TERMINATION_DERIVED_RESET, // [B6] 결정됐으면 경계를 비운다(수동 승인과 같다)
           };
           tx.update(doc.ref, tAutoUpd);
           srvExitDecisionLogInTx(tx, doc.id, freshD3, "TERMINATION", "AUTO_APPROVE",

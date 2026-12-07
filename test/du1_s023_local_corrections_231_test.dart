@@ -380,7 +380,7 @@ void main() {
   };
   const stateSubtitle = {
     'denied': '공고 관리 권한이 있는 관리자에게 문의하세요.',
-    'emptyRoot': '상단 + 버튼에서 새 공고를 등록할 수 있습니다',
+    'emptyRoot': '상단 + 버튼으로 등록',
     'filter0': '필터를 초기화하거나 조건을 변경해 보세요',
     'listError': '네트워크 상태를 확인한 뒤 다시 시도해주세요',
   };

@@ -104,7 +104,8 @@ void main() {
       await _pump(tester, size: c.$1, textScale: c.$2);
       // 시험 환경의 Firestore 는 응답하지 않는다 → 확인 중 상태가 유지된다.
       expect(findVisibleTextContaining('보험료율 확인 중'), findsOneWidget);
-      expect(findVisibleTextContaining('표시 금액은 아직 확정 금액이 아닙니다'), findsOneWidget);
+      // [12-07 문구 줄임] '표시 금액은 아직 확정 금액이 아닙니다' → '금액은 아직 확정 전'(같은 뜻).
+      expect(findVisibleTextContaining('금액은 아직 확정 전'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

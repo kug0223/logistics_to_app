@@ -458,7 +458,7 @@ void main() {
         postings: _postings(items: const [], error: StateError('x')));
     expect(findVisibleText('공고 현황을 불러오지 못했어요'), findsNothing,
         reason: '이전 성공(빈 목록)이 있으면 이전 값 기준으로 말한다');
-    expect(findVisibleTextContaining('공고 현황을 새로 불러오지 못했어요'), findsOneWidget);
+    expect(findVisibleTextContaining('공고 현황 새로고침 실패'), findsOneWidget);
     expect(findVisibleText('예약 공개 확인'), findsNothing);
     expect(findVisibleText('일부 업무 상태를 확인하지 못했어요'), findsOneWidget);
   });

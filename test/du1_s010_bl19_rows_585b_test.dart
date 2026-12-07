@@ -512,7 +512,7 @@ const _cases = <({String id, int shots})>[(id: 'NORM', shots: 3), (id: 'LONG', s
 const _sigDesc = '16.0/1.50/400/0.0/ff21242d';
 
 /// [DU585b] 부분 실패 고지(LONG · 오늘 · 다가오는 두 곳) — `_partialStaffingNotice` 문구 그대로.
-const _partialMsg = '사업장 1곳의 정보를 불러오지 못해 나머지 사업장 기준으로 표시했어요';
+const _partialMsg = '일부만 불러왔어요 · 사업장 1곳 제외';
 
 typedef _Task = ({String sub, String title, String desc, List<String> subs, String pill});
 typedef _Next = ({String sub, String date, String detail, String? need});
@@ -521,7 +521,7 @@ typedef _Next = ({String sub, String date, String detail, String? need});
 List<_Task> _tasksOf(String id) => id == 'NORM'
     ? const [
         (sub: 'kr1', title: '퇴사 요청', desc: '퇴사 요청을 검토해 주세요', subs: ['수동 검토 1건', '빠른 검토 필요 1건'], pill: '1건'),
-        (sub: 'kr2', title: '지원 검토', desc: '대기 중인 지원을 확인해 주세요', subs: ['긴급 1건'], pill: '3건'),
+        (sub: 'kr2', title: '지원 검토', desc: '대기 중인 지원', subs: ['긴급 1건'], pill: '3건'),
         (sub: 'kr3', title: '일정 변경 요청', desc: '근로자의 일정 변경 요청이 있어요', subs: <String>[], pill: '2건'),
         (sub: 'kr4', title: '계약 미발송', desc: '발송이 필요한 계약이 있어요', subs: <String>[], pill: '1건'),
         (sub: 'kr5', title: '마감 필요', desc: '사업장별 미마감 근무일 합계', subs: ['가장 오래된 날 2026.11.03'], pill: '4일'),
@@ -529,8 +529,8 @@ List<_Task> _tasksOf(String id) => id == 'NORM'
     : const [
         (sub: 'kr1', title: '이체 대기', desc: '이체 확인이 필요한 급여가 있어요', subs: ['연체 1건', '지급일 확인 필요 1건'], pill: '3건'),
         (sub: 'kr2', title: '중간정산 요청', desc: '대기 중인 중간정산 요청이 있어요', subs: <String>[], pill: '1건'),
-        (sub: 'kr3', title: '급여 변경 요청', desc: '지급방식 변경 요청을 확인해 주세요', subs: <String>[], pill: '1건'),
-        (sub: 'kr4', title: '계약 확인 필요', desc: '연장·종료를 정할 계약을 확인해 주세요', subs: ['만료 후 미결정 1건'], pill: '3건'),
+        (sub: 'kr3', title: '급여 변경 요청', desc: '지급방식 변경 요청', subs: <String>[], pill: '1건'),
+        (sub: 'kr4', title: '계약 확인 필요', desc: '연장·종료 결정 필요', subs: ['만료 후 미결정 1건'], pill: '3건'),
       ];
 
 /// [DU585b] 다가오는 근무 행(부족 먼저 · 날짜순 — `_buildFutureStaffing` 정렬 그대로) — 찾는 글 = 상태 줄(사례 안에서 하나뿐인 문구).

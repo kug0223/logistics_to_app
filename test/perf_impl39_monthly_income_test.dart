@@ -25,6 +25,7 @@ import 'package:ALfit/theme/role_theme.dart';
 import 'package:ALfit/utils/calendar_helper.dart';
 import 'package:ALfit/utils/expected_daily_wage.dart';
 import 'package:ALfit/utils/text_layout.dart';
+import 'package:ALfit/utils/worker_earnings.dart';
 
 class _FakeApp extends Fake with MockPlatformInterfaceMixin implements FirebaseAppPlatform {
   @override
@@ -135,15 +136,17 @@ void main() {
     }
   });
 
+  // [P3 핀 갱신] 월 합계는 공용 회차 계산(WorkerEarnings)이 센다 — 옛 CalendarHelper.getTotalIncome(Detail) 은 지웠다.
+  //   뜻(근무별 반올림 합 · 계산 불가는 건수 · 월급을 근무일마다 더하지 않음)과 기대값은 그대로다.
+  MonthlyEarnings july(List<ApplicationModel> apps) => WorkerEarnings.compute(
+      year: 2026, month: 7, now: DateTime(2026, 7, 1), applications: apps, attendances: const []);
+
   group('M3-2 월 합계 — 근무별 반올림 합 · 계산 불가는 건수로', () {
     test('단기 3건: 22,000 + 88,000 + 휴게 모름 → 합계 110,000 · 확인 필요 1건', () {
-      final r = CalendarHelper.getTotalIncomeDetail(
-          [_app('a'), _app('b', start: '09:00', end: '18:00', brk: 60), _app('d', brk: null)], DateTime(2026, 7, 15));
-      expect(r.total, 110000);
-      expect(r.unknownShifts, 1);
-      expect(CalendarHelper.getTotalIncome(
-          [_app('a'), _app('b', start: '09:00', end: '18:00', brk: 60), _app('d', brk: null)], DateTime(2026, 7, 15)),
-          110000, reason: '예전 진입점도 같은 합계');
+      final r = july([_app('a'), _app('b', start: '09:00', end: '18:00', brk: 60), _app('d', brk: null)])
+          .of(EarningsBucket.scheduled);
+      expect(r.known, 110000);
+      expect(r.unknown, 1);
     });
 
     test('장기 월급 — 근무일마다 월급을 더하지 않는다(예전 2,500,000 × 근무일수)', () {
@@ -154,11 +157,11 @@ void main() {
           workDate: DateTime(2026, 7, 1),
           workDays: const ['월', '화', '수', '목', '금'],
           workEndDate: DateTime(2026, 12, 31));
-      final r = CalendarHelper.getTotalIncomeDetail([lt], DateTime(2026, 7, 15));
-      expect(r.total, 0);
-      expect(r.unknownShifts, greaterThan(15), reason: '7월 평일 근무일수만큼 확인 필요');
+      final r = july([lt]).of(EarningsBucket.scheduled);
+      expect(r.known, 0);
+      expect(r.unknown, greaterThan(15), reason: '7월 평일 근무일수만큼 확인 필요');
       // ignore: avoid_print
-      print('M3_COMPARE | 장기 월급 7월 | before=${2500000 * r.unknownShifts} | after=합계 0 · 확인 필요 ${r.unknownShifts}건');
+      print('M3_COMPARE | 장기 월급 7월 | before=${2500000 * r.unknown} | after=합계 0 · 확인 필요 ${r.unknown}건');
     });
 
     test('장기 시급 — 근무일수 × 근무 1회 예상(휴게 차감)', () {
@@ -171,10 +174,10 @@ void main() {
           workDate: DateTime(2026, 7, 1),
           workDays: const ['월'],
           workEndDate: DateTime(2026, 12, 31));
-      final r = CalendarHelper.getTotalIncomeDetail([lt], DateTime(2026, 7, 15));
-      expect(r.unknownShifts, 0);
-      expect(r.total % 80000, 0, reason: '근무 1회 80,000(8시간) 의 배수');
-      expect(r.total, greaterThan(0));
+      final r = july([lt]).of(EarningsBucket.scheduled);
+      expect(r.unknown, 0);
+      expect(r.known % 80000, 0, reason: '근무 1회 80,000(8시간) 의 배수');
+      expect(r.known, greaterThan(0));
     });
   });
 
@@ -189,22 +192,24 @@ void main() {
 
   group('M3-3 화면 연결(원문 보조)', () {
     String code(String p) => File(p).readAsStringSync();
-    test('홈 · 수입 상세는 같은 근무 1회 함수를 쓰고 옛 환산 함수가 없다', () {
+    test('홈 · 수입 상세 · 내 일정은 같은 공용 회차 계산을 쓰고 옛 환산 함수가 없다', () {
+      // [P3 핀 갱신] 화면은 WorkerEarnings 결과만 소비한다 — 근무 1회 금액(expectedShiftWage) · 부분합 표기는 공용 파일이 쓴다.
       final home = _userHomeFiles.map(code).join('\n');
       final inc = code('lib/screens/user/income_detail_screen.dart');
       final sched = code('lib/screens/user/my_schedule_screen.dart');
-      expect(home.contains('CalendarHelper.expectedShiftWage(a)'), isTrue);
+      final shared = code('lib/utils/worker_earnings.dart');
+      for (final s in [home, inc, sched]) {
+        expect(s.contains('WorkerEarnings.compute('), isTrue);
+      }
       expect(home.contains('_scheduledDailyWage'), isFalse);
-      expect(home.contains("label: '금액 확인 필요'"), isTrue);
-      expect(inc.contains('CalendarHelper.expectedShiftWage(a)'), isTrue);
       expect(inc.contains('_dailyWageOf'), isFalse);
-      expect(sched.contains('CalendarHelper.getTotalIncomeDetail('), isTrue);
-      expect(sched.contains("'금액 확인 필요 \$_cachedIncomeUnknown건 · 예상수입에 넣지 않았어요'"), isTrue);
-      expect(home.contains('ExpectedWageText.partialTotal(wageScheduled, scheduledUnknown)'), isTrue);
-      expect(home.contains('ExpectedWageText.partialTotal(wageTotal, scheduledUnknown)'), isTrue);
-      expect(inc.contains('_amountOrUnknown(wageTotal, unknownShifts: valueUnknown)'), isTrue);
-      expect(inc.contains('ExpectedWageText.partialTotal(amount, unknownShifts)'), isTrue);
-      expect(sched.contains('_cachedTotalIncome, _cachedIncomeUnknown + (_applications.length >= 200 ? 1 : 0))'), isTrue);
+      expect(shared.contains('CalendarHelper.expectedShiftWage(app)'), isTrue);
+      expect(shared.contains('ExpectedWageText.partialTotal('), isTrue);
+      expect(shared.contains("'금액 확인 필요 \${e.expectedUnknown}건'"), isTrue);
+      expect(home.contains('EarningsText.amount(earnings, b)'), isTrue);
+      expect(home.contains('EarningsText.total(earnings)'), isTrue);
+      expect(inc.contains('applicationsPartial: _allApplications.length >= 200'), isTrue);
+      expect(sched.contains('applicationsPartial: _applications.length >= 200'), isTrue);
     });
   });
 
@@ -268,14 +273,15 @@ void main() {
             .widgetList<Text>(find.byType(Text, skipOffstage: false))
             .map((x) => TextLayout.plain(x.data ?? x.textSpan?.toPlainText() ?? ''))
             .toList();
-        expect(texts, contains('22,000원'), reason: '근무 예정 = 계산 가능한 근무만');
-        expect(texts, contains('금액 확인 필요'));
-        expect(texts, contains('1건'));
-        expect(texts.where((s) => s == '금액 확인 필요').length, greaterThanOrEqualTo(2),
-            reason: '요약 행 이름 + 휴게 모름 근무 행의 금액 자리');
+        // [P3 핀 갱신] 요약은 네 단계 이름+건수('근무 예정 2건') · 계산 불가는 안내 줄('금액 확인 필요 1건').
+        expect(texts, contains('22,000원'), reason: '근무 예정 = 계산 가능한 근무만(행 금액)');
+        expect(texts, contains('근무 예정 2건'));
+        expect(texts, contains('금액 확인 필요 1건'));
+        expect(texts.where((s) => s == '금액 확인 필요').length, greaterThanOrEqualTo(1),
+            reason: '휴게 모름 근무 행의 금액 자리');
         expect(texts.contains('44,000원'), isFalse, reason: '휴게 모름을 0 으로 채워 22,000 을 더했다');
         // [판정296] 근무 예정 · 예상 수입은 부분합을 전체처럼 말하지 않는다.
-        expect(texts.where((x) => x == '22,000원 + 확인 필요').length, 2, reason: '근무 예정 + 예상 수입 · $texts');
+        expect(texts.where((x) => x == '22,000원 + 확인 필요').length, 2, reason: '근무 예정 + N월 수입(세전) · $texts');
         if (v.id == 'W') {
           expect(overflows, isEmpty, reason: overflows.join(' | '));
         } else {

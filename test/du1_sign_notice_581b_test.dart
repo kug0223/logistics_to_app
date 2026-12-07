@@ -242,7 +242,7 @@ ApplicationModel _work() =>
 const _signBody = '계약서를 확인하고 동의(서명)하면 출근 버튼이 열려요. '
     '출근 기록이 없으면 기존 기준대로 결근 처리될 수 있어요.';
 const _empBody = '사업주가 서명한 계약서를 받으면 동의 후 출근할 수 있어요. '
-    '근무가 가까우면 근무 상세에서 사업장 연락처를 확인해 주세요.';
+    '사업장 연락처는 근무 상세에서 확인해 주세요.';
 
 typedef _Case = ({String id, String host, String title, String? sub, String? cta, bool arrow, Color face, Color icon, Color ink, Color? subInk, Color? act, Color? side});
 const _cases = <_Case>[

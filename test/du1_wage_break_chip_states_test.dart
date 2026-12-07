@@ -2,6 +2,7 @@
 // [DU1 · 82_residual_corrections_1 §2] 급여 목록 휴게 칩 — 상태별 실제 위젯(LOCAL).
 //   pending: 칩 편집 표시 + 탭 → 휴게 시트 / calculated: 편집 표시 없음 + 탭 → 명세(저장 base) / transferred: 편집 표시 없음.
 //   DEV 쓰기 없음(Firestore 미응답 가짜 플랫폼).
+//   [12-07 대표 · 카드 접힘] 휴게 칩은 펼친 카드 안에 있다 — 이름 줄을 눌러 펼친 뒤 같은 계약을 본다.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -95,8 +96,17 @@ Finder _chipEditIcon() => find.descendant(
     of: find.ancestor(of: _breakChipText().first, matching: find.byType(GestureDetector)).first,
     matching: find.byIcon(Icons.edit_outlined));
 
+/// 접힌 카드를 펼친다(이름 줄 탭 · 체크박스 아님).
+Future<void> _expand(WidgetTester tester) async {
+  await tester.tap(findVisibleTextContaining('김근로').first);
+  for (var i = 0; i < 5; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
 Future<void> _openTab(WidgetTester tester, String label) async {
-  await tester.tap(find.textContaining(label).first);
+  // [12-07] 탭 이름 '확정'은 '미확정'에도 들어 있다 — 정확히 같은 글자로 찾는다.
+  await tester.tap(find.text(label).first);
   for (var i = 0; i < 10; i++) {
     await tester.pump(const Duration(milliseconds: 50));
   }
@@ -110,6 +120,8 @@ void main() {
 
   testWidgets('pending — 칩 편집 표시가 있고 탭하면 휴게 시트가 열린다', (tester) async {
     await _pump(tester, AttendanceModel.wagePending);
+    expect(_breakChipText(), findsNothing, reason: '접힌 카드에는 휴게 칩이 없다');
+    await _expand(tester);
     expect(_breakChipText(), findsWidgets);
     expect(_chipEditIcon(), findsOneWidget);
     await tester.tap(_breakChipText().first);
@@ -121,7 +133,8 @@ void main() {
 
   testWidgets('calculated — 편집 표시 없음, 칩을 눌러도 휴게 시트가 아니라 명세(저장 base)가 열린다', (tester) async {
     await _pump(tester, AttendanceModel.wageCalculated);
-    await _openTab(tester, '확정내역');
+    await _openTab(tester, '확정');
+    await _expand(tester);
     expect(_breakChipText(), findsWidgets);
     expect(_chipEditIcon(), findsNothing);
     await tester.tap(_breakChipText().first);
@@ -134,8 +147,10 @@ void main() {
 
   testWidgets('confirmed — 마감내역에 행은 있고 휴게 칩·편집 진입이 없다', (tester) async {
     await _pump(tester, AttendanceModel.wageConfirmed);
-    await _openTab(tester, '마감내역');
+    await _openTab(tester, '마감');
     expect(findVisibleTextContaining('김근로'), findsWidgets, reason: '확정 행이 마감내역에 실제로 그려진다');
+    await _expand(tester);
+    expect(findVisibleTextContaining('시급 12,000원'), findsWidgets, reason: '펼친 마감 행에는 계산식이 보인다');
     // 실제 렌더: 마감 행은 휴게 칩 자체를 그리지 않는다(읽기 전용) — 존재 검사가 아니라 부재로 확인한다
     expect(_breakChipText(), findsNothing);
     expect(find.byIcon(Icons.edit_outlined), findsNothing);
@@ -144,7 +159,9 @@ void main() {
 
   testWidgets('transferred — 마감내역에서 휴게 편집 진입이 없다', (tester) async {
     await _pump(tester, AttendanceModel.wageTransferred);
-    await _openTab(tester, '마감내역');
+    await _openTab(tester, '마감');
+    await _expand(tester);
+    expect(_breakChipText(), findsNothing);
     expect(find.byIcon(Icons.edit_outlined), findsNothing);
     expect(find.textContaining('추가 무급휴게'), findsNothing);
   });

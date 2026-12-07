@@ -473,7 +473,7 @@ int _wfOf(RenderParagraph rp) => wordBreaks(rp).where((x) => x.forced).length;
 const _kPrep = '관리자가 계약서를 준비 중이에요';
 const _kCtFail = '계약 정보를 불러오지 못했어요. 다시 시도해주세요';
 const _kToday = '오늘 근무 예정이에요';
-const _kMissed = '근무 시간이 지났어요 · 출근 기록이 없어요';
+const _kMissed = '근무 시간 지남 · 출근 기록 없음';
 const _kWorking = '근무 중이에요';
 const _kSettle = '근무가 끝났어요 · 정산 중';
 const _kDone = '근무 완료';
@@ -532,7 +532,7 @@ Map<String, List<String>> _slotsOf(_Case c) {
       return {...head, 'bg': ['근무 초대'], 'cx': [], 'ct': ['수락하기', '거절'], 'cu': ['근무 초대가 도착했어요', dl(a0)]};
     case 'RECHECK':
       return {...head, 'bg': ['근무 초대'], 'cx': [], 'ct': ['다시 확인', '수락하기', '거절'],
-        'cu': ['근무 초대가 도착했어요', dl(a0), '수락할 수 있는지 확인하지 못했어요. 다시 확인해 주세요.']};
+        'cu': ['근무 초대가 도착했어요', dl(a0), '수락 가능 여부 확인 실패 · 다시 확인해 주세요']};
     case 'OFFER':
       return {...head, 'bg': ['근무 초대'], 'cx': [], 'ct': ['제안 조건으로 수락', '거절'],
         'cu': ['다른 업무 제안이 도착했어요', '수락하면 기존 지원(상차)은 자동으로 정리돼요', dl(a0)]};

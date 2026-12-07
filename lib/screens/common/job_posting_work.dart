@@ -65,7 +65,7 @@ extension _JobPostingWork on _JobPostingScreenState {
           SizedBox(height: ResponsiveHelper.spacing(context, 12)),
           Text(
             _to!.isFlexType && _selectedSlotDate != null
-                ? '해당 날짜의 업무 정보가 없습니다'
+                ? '이 날짜 업무가 없어요'
                 : '업무 정보를 불러오는 중...',
             style: ResponsiveHelper.smallStyle(context).copyWith(color: AppColors.grey400),
           ),
@@ -221,7 +221,6 @@ extension _JobPostingWork on _JobPostingScreenState {
     //   같은 entity, 같은 사건, 같은 truth.
     //   [R7-4 C4] 모르면 잔여를 말하지 않는다 — null 이다.
     final workAvailable = reading.remaining;
-    final hasWorkStats = reading.isKnown;
 
     // 모르는 것을 마감이라고 하지 않는다. `isFull` 은 아는 경우에만 true 다.
     final isWorkFull = reading.isFull;
@@ -229,25 +228,22 @@ extension _JobPostingWork on _JobPostingScreenState {
     final isClosed = isOverallClosed || isWorkFull || isTimeExpired;
 
     final now = AppClock.now();
-    // 마감임박: 잔여 1명 이하 OR 업무 시작 2시간 이내
-    final isAlmostFull = hasWorkStats && workAvailable == 1;
-    bool isNearStart = false;
+    // [B2 · 판정 §1 행1 · B2 보조 계약] 업무 배지 '마감임박' = 이 업무의 **실제 지원 마감**까지 0 이상 · 24시간 이하.
+    //   예전 '잔여 1명 이하 OR 시작 2시간 이내'는 마감을 보지 않아 이름과 뜻이 달랐다 —
+    //   잔여 1명은 아래 '잔여 N명' 본문이 그대로 말하고, 시작 2시간은 별도 보조정보 '곧 시작'(0 < 시작−지금 ≤ 2시간)으로 나눈다.
+    final isDeadlineSoon = DeadlineText.isImminent(work.applicationDeadline, now, closed: isClosed);
+    var isStartingSoon = false;
     if (slot != null) {
-      // [DU1 후속15 §2.5] slot.date 는 KST 자정 instant — 그 성분을 기기 local 로 읽으면 KST 가 아닌 기기(·시험)에서
-      //   전날로 해석돼 내일 근무가 '마감임박'이 됐다. KST 달력일 + KST 벽시계로 절대 시각을 만든다(2시간 규칙은 그대로).
+      // [DU1 후속15 §2.5] slot.date 는 KST 자정 instant — KST 달력일 + KST 벽시계로 절대 시각을 만든다.
       final startDt = FormatHelper.kstWallClockInstant(FormatHelper.toKstDate(slot.date), work.startTime);
-      if (startDt != null) {
-        final diffMins = startDt.difference(now).inMinutes;
-        isNearStart = diffMins >= 0 && diffMins <= 120;
-      }
+      isStartingSoon = DeadlineText.isStartingSoon(startDt, now, closed: isClosed);
     }
-    final isDeadlineSoon = !isClosed && (isAlmostFull || isNearStart);
 
     // [R7-P1-2] 모집중 = 진행. green 은 달성에 남긴다.
     final (badgeLabel, badgeColor) = isClosed
         ? ('마감', AppColors.grey500)
         : isDeadlineSoon
-            ? ('마감임박', AppColors.warning)
+            ? (DeadlineText.imminentLabel, AppColors.warning)
             : ('모집중', AppColors.brand); // [R6 J36] 모집중 = 진행 → brand(대표 12-04 · 공고 표와 같은 토큰)
 
     // 이미지 유무로 레이아웃 분기 (16:9 대형 이미지 금지)
@@ -430,12 +426,17 @@ extension _JobPostingWork on _JobPostingScreenState {
                         style: ConceptText.adminWorkTime().copyWith(
                             color: isClosed ? AppColors.textSecondary : AppColors.textPrimary),
                       ),
-                      if (breakText.isNotEmpty || netText.isNotEmpty) ...[
+                      if (breakText.isNotEmpty || netText.isNotEmpty || isStartingSoon) ...[
                         const SizedBox(height: 4),
                         Wrap(
                           spacing: 8,
                           runSpacing: 2,
                           children: [
+                            // [B2 보조 계약] '곧 시작' — 모집 상태 배지(마감임박/모집중)와 따로 보이는 시작 보조정보.
+                            if (isStartingSoon)
+                              Text(DeadlineText.startingSoonLabel,
+                                  style: ConceptText.meta().copyWith(
+                                      color: AppColors.warningDark, fontWeight: FontWeight.w700)),
                             if (breakText.isNotEmpty)
                               Text(breakText, style: ConceptText.meta()),
                             if (netText.isNotEmpty)

@@ -112,9 +112,7 @@ RenewalDecisionState renewalDecisionStateOf(
   final end = app.actualResignDate ?? app.workEndDate;
   if (end == null) return RenewalDecisionState.notApplicable;
 
-  final endOnly = FormatHelper.toKstDate(end);
-  final todayOnly = FormatHelper.toKstDate(today);
-  final diff = endOnly.difference(todayOnly).inDays;
+  final diff = Kst.daysBetween(today, end);
 
   // 종료일 D 는 마지막 근무 가능일이다 — 그 날까지는 "곧 종료"다.
   if (diff < 0) return RenewalDecisionState.expired;

@@ -36,8 +36,8 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
   // 날짜 필터 없음, 배치모드 없음 — 모든 wageStatus=confirmed 미이체 건 표시.
   /// 읽지 못한 급여 기록 안내 — 재시도로 안 풀리면 확인 필요.
   String _unreadableGuidance() =>
-      '읽을 수 없는 급여 기록 $_outstandingUnreadable건이 있어 건수·금액을 표시하지 않았습니다. '
-      '다시 시도해도 같으면 확인이 필요합니다'
+      '읽을 수 없는 급여 기록 $_outstandingUnreadable건 · 건수·금액 숨김. '
+      '계속되면 확인이 필요해요'
       '${_outstandingRef == null ? '' : ' (참조 $_outstandingRef)'}';
 
   Widget _buildStaleOutstandingNotice() {
@@ -56,8 +56,8 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
         children: [
           Text(
             _outstandingIncomplete
-                ? '새로고침을 끝까지 하지 못해 이전 조회 결과를 보여주고 있어요'
-                : '새로고침에 실패해 이전 조회 결과를 보여주고 있어요',
+                ? '${AdminCopyText.partialLoaded} · 이전 조회 결과 표시 중'
+                : '새로고침 실패 · 이전 조회 결과 표시 중',
             style: ResponsiveHelper.smallStyle(context,
                 color: AppColors.warningDark, fontWeight: FontWeight.w700),
           ),
@@ -65,7 +65,7 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
           Text(
             _outstandingUnreadable > 0
                 ? _unreadableGuidance()
-                : '이체 처리는 다시 조회한 뒤 할 수 있어요',
+                : '다시 조회한 뒤 이체할 수 있어요',
             style: ResponsiveHelper.tinyStyle(context, color: AppColors.warningDark),
           ),
           Align(
@@ -120,7 +120,7 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
                 _outstandingIncomplete
                     ? (_outstandingUnreadable > 0
                         ? _unreadableGuidance()
-                        : '일부만 받아 건수·금액을 표시하지 않았습니다. 다시 시도해주세요')
+                        : '${AdminCopyText.partialLoaded} · 건수·금액 숨김. 다시 시도해 주세요')
                     : '잠시 후 다시 시도해주세요',
                 style: ResponsiveHelper.tinyStyle(context,
                     color: AppColors.textSecondary),
@@ -139,7 +139,10 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
 
     final groups   = _getPendingGroupsAll();
     final allRecs  = groups.expand((e) => e.value).toList();
-    final totalNet = _sumNet(allRecs);
+    // [B7 표시 합계] 알려진 실수령 합(SettledNetSum) — 금액 누락만 '부분합 · 확인 필요'. 이체 실행값(_sumNet)과 분리.
+    final totalSum  = SettledNetSum.of(allRecs);
+    final totalNet  = totalSum.known;
+    final totalNote = totalSum.missingNote;
     // [PAYROLL-V3-CONNECTED] 기준 날짜를 말한다 — 이 목록을 만든 조회의 KST 날짜(자정을 넘겨도 바뀌지 않는다).
     final headerLabel =
         '${widget.outstandingDueByToday ? '${_dueCutoffLabel()}까지 지급 예정 미이체' : '전체 미이체'}'
@@ -178,6 +181,10 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
                   style: ResponsiveHelper.titleStyle(context, color: AppColors.errorDark)
                       .copyWith(fontSize: 22, fontWeight: FontWeight.w800),
                 ),
+                if (totalNote != null)
+                  Text(totalNote,
+                      style: ResponsiveHelper.tinyStyle(context,
+                          color: AppColors.errorDark, fontWeight: FontWeight.w600)),
               ],
             )),
             const SizedBox(width: 8),
@@ -205,7 +212,7 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
                 title: widget.outstandingDueByToday
                     ? '오늘까지 지급할 미이체 급여가 없습니다'
                     : '미이체 급여가 없습니다',
-                subtitle: '확정된 미이체 건이 없거나 모두 처리되었습니다\n$kPayrollEmptyConfirmHint',
+                subtitle: kPayrollEmptyConfirmHint,
                 action: payrollOpenUnclosedQueueAction(context, onChanged: () {
                   if (mounted) _loadAllOutstanding();
                 }),
@@ -219,7 +226,7 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
                     final entry      = groups[i];
                     final uid        = _uidFromKey(entry.key);
                     final recs       = entry.value;
-                    final net        = _sumNet(recs);
+                    final netSum     = SettledNetSum.of(recs); // [B7 표시 합계]
                     final dueDate    = _dueDateFromKey(entry.key) ?? _earliestDue(recs);
                     final isOver     = _groupIsOverdue(recs);
                     final isToday2   = _groupIsDueToday(recs);
@@ -233,7 +240,8 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
                       personLabel:   _personLabelOf(uid),
                       bankInfo:      bankStr,
                       businessName:  recs.first.businessName,
-                      netAmount:     net,
+                      netAmount:     netSum.known,
+                      amountNote:    netSum.missingNote,
                       recordCount:   recs.length,
                       isTransferred: false,
                       isPending:     true,
@@ -285,7 +293,10 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
 
     final groups      = _pendingGroups; // H1: 캐시 사용
     final pendingRecs = groups.expand((e) => e.value).toList();
-    final totalNet    = _sumNet(pendingRecs);
+    // [B7 표시 합계] 알려진 실수령 합 — 선택 합계·이체 확인창(_sumNet)과 분리.
+    final totalSum    = SettledNetSum.of(pendingRecs);
+    final totalNet    = totalSum.known;
+    final totalNote   = totalSum.missingNote;
     final allIds      = groups.expand((e) => e.value.map((r) => r.id)).toSet();
     final d           = _selectedTransferDate;
     final isToday     = d == _PayDashActions._today;
@@ -394,6 +405,10 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
                     style: ResponsiveHelper.titleStyle(context, color: AppColors.errorDark)
                         .copyWith(fontSize: 22, fontWeight: FontWeight.w800),
                   ),
+                  if (totalNote != null)
+                    Text(totalNote,
+                        style: ResponsiveHelper.tinyStyle(context,
+                            color: AppColors.errorDark, fontWeight: FontWeight.w600)),
                 ]),
             ),
           ],
@@ -422,9 +437,9 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
                 title: widget.pendingWholeMonth
                     ? '$_selectedMonth월 근무의 미이체 급여가 없습니다'
                     : isToday
-                        ? '오늘 이체할 내역이 없습니다'
-                        : '${d.month}월 ${d.day}일 이체할 내역이 없습니다',
-                subtitle: '미이체 건이 없거나 모두 처리되었습니다\n$kPayrollEmptyConfirmHint',
+                        ? '오늘 이체할 급여 없음'
+                        : '${d.month}월 ${d.day}일 이체할 급여 없음',
+                subtitle: kPayrollEmptyConfirmHint,
                 action: payrollOpenUnclosedQueueAction(context, onChanged: () {
                   if (mounted) _load();
                 }),
@@ -482,7 +497,7 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
                     final entry    = groups[i - settlementOffset];
                     final uid      = _uidFromKey(entry.key);
                     final recs     = entry.value;
-                    final net      = _sumNet(recs);
+                    final netSum   = SettledNetSum.of(recs); // [B7 표시 합계]
                     final dueDate  = _dueDateFromKey(entry.key) ?? _earliestDue(recs);
                     final isOver   = _groupIsOverdue(recs);
                     final isToday2 = _groupIsDueToday(recs);
@@ -497,7 +512,8 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
                       personLabel:              _personLabelOf(uid),
                       bankInfo:                 bankStr,
                       businessName:             recs.first.businessName,
-                      netAmount:                net,
+                      netAmount:                netSum.known,
+                      amountNote:               netSum.missingNote,
                       recordCount:              recs.length,
                       isTransferred:            false,
                       isPending:                true,
@@ -657,8 +673,10 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
       // 상태별로 직접 필터링해야 정확한 금액이 나온다.
       _DashboardSummaryHeader(
         // [PERF-3] 캐시된 금액 사용 — _recomputeDerived()에서 갱신됨
-        pendingAmount:     _cachedConfirmedNet,
-        transferredAmount: _cachedTransferredNet,
+        pendingAmount:     _cachedConfirmedNet.known,
+        transferredAmount: _cachedTransferredNet.known,
+        pendingNote:       _cachedConfirmedNet.missingNote,
+        transferredNote:   _cachedTransferredNet.missingNote,
         pendingCount:      pendingGroups.length,
         completedCount:    completedGroups.length,
         overdueCount:      overdueCount,
@@ -673,7 +691,7 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
                 icon: Icons.inbox_outlined,
                 title: _searchQuery.isNotEmpty
                     ? '"$_searchQuery" 검색 결과 없음'
-                    : '$_selectedYear년 $_selectedMonth월 이체 내역이 없습니다',
+                    : '$_selectedYear년 $_selectedMonth월 이체 기록 없음',
                 subtitle: _searchQuery.isNotEmpty
                     ? '다른 이름으로 검색해 보세요'
                     : '확정된 급여가 없거나 모두 처리되었습니다',
@@ -690,7 +708,7 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
                     final recs       = entry.value;
                     final isXfer     = recs.every((r) => r.wageStatus == AttendanceModel.wageTransferred);
                     final isPartial  = !isXfer && recs.any((r) => r.wageStatus == AttendanceModel.wageTransferred);
-                    final net        = _sumNet(recs);
+                    final netSum     = SettledNetSum.of(recs); // [B7 표시 합계]
                     // [PERF-1] dueDate 계산 1회 후 재사용 — _groupIsOverdue/_groupIsDueToday의 _earliestDue 중복 제거
                     final dueDate    = _dueDateFromKey(groupKey) ?? _earliestDue(recs);
                     final today      = _PayDashActions._today; // static getter 1회만 호출
@@ -715,7 +733,8 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
                       personLabel:             _personLabelOf(uid),
                       bankInfo:                bankInfoStr,
                       businessName:            recs.first.businessName,
-                      netAmount:               net,
+                      netAmount:               netSum.known,
+                      amountNote:              netSum.missingNote,
                       recordCount:             recs.length,
                       isTransferred:           isXfer,
                       isPartiallyTransferred:  isPartial,
@@ -754,7 +773,7 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
     final cMonthly   = _cMonthly;
     final cWeekly    = _cWeekly;
     final cDaily     = _cDaily;
-    final totalCount = cMonthly + cWeekly + cDaily;
+    final totalCount = _cTotal; // [W1] 달력 월 기준(예전과 같은 합 · 주급 칩만 주차 구간)
 
     return Padding(
       padding: EdgeInsets.symmetric(
@@ -773,7 +792,7 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
           ),
           const SizedBox(width: 6),
           AppFilterChip(
-            label: '월급',
+            label: PayScheduleGroupText.monthly,
             count: cMonthly,
             isSelected: _selectedPayType == 'monthly',
             color: AppColors.successDark,
@@ -781,7 +800,7 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
           ),
           const SizedBox(width: 6),
           AppFilterChip(
-            label: '주급',
+            label: PayScheduleGroupText.weekly,
             count: cWeekly,
             isSelected: _selectedPayType == 'weekly',
             color: AppColors.infoDark,
@@ -789,7 +808,7 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
           ),
           const SizedBox(width: 6),
           AppFilterChip(
-            label: '일급',
+            label: PayScheduleGroupText.daily,
             count: cDaily,
             isSelected: _selectedPayType == 'daily',
             color: AppColors.warningDark,

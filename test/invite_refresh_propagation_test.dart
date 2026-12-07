@@ -175,7 +175,7 @@ void main() {
     test('IRP-12 work 목록은 ERROR 와 EMPTY 를 구분해 말한다', () {
       final s = _read(_work);
       expect(s.contains('applicantLoadOutcome('), isTrue);
-      expect(s.contains("ToastHelper.showError('최신 정보를 불러오지 못했습니다."), isTrue,
+      expect(s.contains("ToastHelper.showError(WorkerCopyText.staleShown)"), isTrue,
           reason: '재조회 실패는 저장 실패가 아니라 "최신 정보" 실패로 말한다');
     });
 

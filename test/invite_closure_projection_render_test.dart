@@ -229,7 +229,7 @@ VoidCallback? _onTapOf(WidgetTester t, String label) {
   return t.widget<GestureDetector>(gd.first).onTap;
 }
 
-const _intakeLine = '공개 모집은 마감됐지만, 받은 초대는 기한까지 수락할 수 있어요';
+const _intakeLine = '모집 마감 · 초대는 기한까지 수락 가능';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -262,7 +262,7 @@ void main() {
       await _pump(t, _invite(r: InviteAcceptReadiness.reviewPending));
       final texts = _texts(t);
       expect(texts, contains(_intakeLine));
-      expect(texts, contains('사업장이 서류를 확인하고 있어요. 확인이 끝나면 수락할 수 있어요.'));
+      expect(texts, contains('사업장 서류 확인 중 · 끝나면 수락 가능'));
       expect(_onTapOf(t, '수락하기'), isNull);
     });
 

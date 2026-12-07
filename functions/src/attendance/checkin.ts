@@ -5,6 +5,7 @@ import {type Timestamp} from "firebase-admin/firestore";
 import * as admin from "firebase-admin";
 import {type WorkerDayReason} from "../commitment_dates";
 import {_resolveAttendanceWorkContext, srvEffectiveAttendanceRules} from "./shared";
+import {srvReconcileLateCount, srvLateSyncTrackInTx} from "./late_sync";
 import type {AttendanceRulesData} from "./shared";
 import {srvCommittedStartTime} from "../common/attendance";
 import {
@@ -288,8 +289,8 @@ function haversineDistanceMeters(
 //
 // 설계 원칙:
 //   - 호출자(관리자/하위관리자) 권한 검증
-//   - mode: "late" — lateCount+1, lateDates arrayUnion
-//   - mode: "late_canceled" — lateCount-1, lateDates arrayRemove
+//   - [B4 판정 (b) · 12-07] 구 앱 호환 입구. mode(late/late_canceled)는 받되 증감은 저장 상태로 서버가 정한다
+//     (attendance/late_sync.ts srvReconcileLateCount — 트리거 onAttendanceLateSync 와 같은 함수 · 새 앱은 부르지 않는다).
 // ═══════════════════════════════════════════════════════════
 export const callableReportLate = onCall(
   {region: "asia-northeast3", enforceAppCheck: true},
@@ -331,79 +332,22 @@ export const callableReportLate = onCall(
       }
     }
 
-    // [5A.2B] trustScore 규칙 제거 — rulesData/maxScore/decreaseRules/latePoints 불필요
-    const userRef = db.collection("users").doc(userId);
-    const attRef = db.collection("attendance").doc(attendanceId);
+    // [B4 판정 (b) · 12-07] 증감은 서버 공용 정합화(srvReconcileLateCount)가 **저장된 현재 근태 상태**로 정한다.
+    //   mode 는 더 이상 판정에 쓰지 않는다 — 구 앱의 늦은 late/late_canceled 가 저장 상태를 뒤집지 않는다.
+    //   근태 쓰기 트리거(onAttendanceLateSync)와 같은 함수 · 같은 원장(late_sync_ledger)이라 동시 호출도 1회만 반영된다.
+    //   권한·소속·소유권 검증은 그대로 둔다.
+    const attSnap = await db.collection("attendance").doc(attendanceId).get();
+    if (!attSnap.exists) {
+      throw new HttpsError("not-found", "attendance 문서를 찾을 수 없습니다.");
+    }
+    const attData = attSnap.data()!;
+    if (attData.userId !== userId || attData.businessId !== businessId) {
+      throw new HttpsError("permission-denied", "attendance 소유권 검증 실패");
+    }
+    const lateSync = await srvReconcileLateCount(attendanceId, {track: true, cause: `CALLABLE_${mode}`});
+    // [5A.2B] trust_score_history write 제거
 
-    await db.runTransaction(async (tx) => {
-      // 멱등성 체크 — 같은 attendance에 중복 호출 방지
-      const attSnap = await tx.get(attRef);
-      // [MEDIUM-3-FIX] attendanceId → userId/businessId 소속 교차검증
-      // 미검증 시: 관리자가 attendanceId=다른 근무자 A, userId=근무자 B 로 호출하면
-      // 멱등성 플래그는 A의 attendance에 기록되지만 lateCount는 B에 누적 →
-      // A의 attendance로 재호출 시 플래그가 없어 B에 중복 lateCount 가능
-      // [LOW-3 수정 2026-07-15] 비존재 attendanceId → 명확한 not-found 에러 반환 (기존: tx.update NOT_FOUND 오류)
-      if (!attSnap.exists) {
-        throw new HttpsError("not-found", "attendance 문서를 찾을 수 없습니다.");
-      }
-      // [5A.2B] storedLatePoints 제거 — trustScore reversal 불필요. storedLateTimestamp는 lateDates arrayRemove에 사용
-      let storedLateTimestamp: admin.firestore.Timestamp | undefined;
-      if (attSnap.exists) {
-        const attData = attSnap.data()!;
-        if (attData.userId !== userId || attData.businessId !== businessId) {
-          throw new HttpsError("permission-denied", "attendance 소유권 검증 실패");
-        }
-        const alreadyApplied = attData.latePenaltyApplied;
-        if (mode === "late" && alreadyApplied === true) return;
-        if (mode === "late_canceled" && alreadyApplied !== true) return;
-        storedLateTimestamp = attData.latePenaltyTimestamp as admin.firestore.Timestamp | undefined;
-      }
-
-      const userSnap = await tx.get(userRef);
-      if (!userSnap.exists) return;
-      const userData = userSnap.data()!;
-      const currentLateCount = (userData.lateCount ?? 0) as number;
-      const lateDates = (userData.lateDates as admin.firestore.Timestamp[] | undefined) ?? [];
-      const cutoff90dLate = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
-
-      let newLateCount: number;
-      let newRecentLateCount: number;
-      const lateUserUpdates: Record<string, unknown> = {};
-
-      if (mode === "late") {
-        newLateCount = currentLateCount + 1;
-        const nowTsLate = admin.firestore.Timestamp.now();
-        const recent90dLateCount = lateDates.filter((t) => t.toDate() >= cutoff90dLate).length + 1;
-        newRecentLateCount = recent90dLateCount;
-        lateUserUpdates.lateDates = admin.firestore.FieldValue.arrayUnion(nowTsLate);
-        lateUserUpdates.recentLateCount = newRecentLateCount;
-        // attendance 문서에 timestamp 저장 (late_canceled 시 lateDates 정확히 제거하기 위해)
-        storedLateTimestamp = nowTsLate;
-      } else {
-        newLateCount = Math.max(0, currentLateCount - 1);
-        const currentRecentLate = (userData.recentLateCount as number | undefined) ?? 0;
-        newRecentLateCount = Math.max(0, currentRecentLate - 1);
-        lateUserUpdates.recentLateCount = newRecentLateCount;
-        // lateDates 배열에서 해당 timestamp 제거 (구버전 호환: storedLateTimestamp 없으면 skip)
-        if (storedLateTimestamp != null) {
-          lateUserUpdates.lateDates = admin.firestore.FieldValue.arrayRemove(storedLateTimestamp);
-        }
-      }
-
-      // [5A.2B] trustScore write 제거 — lateCount + lateDates 갱신만 수행
-      tx.update(userRef, {lateCount: newLateCount, ...lateUserUpdates});
-
-      // 멱등성 플래그 갱신 + timestamp 저장 (late_canceled 시 lateDates arrayRemove 근거)
-      tx.update(attRef, {
-        latePenaltyApplied: mode === "late",
-        ...(mode === "late" ? {
-          latePenaltyTimestamp: storedLateTimestamp,
-        } : {}),
-      });
-      // [5A.2B] trust_score_history write 제거
-    });
-
-    return {success: true};
+    return {success: true, applied: lateSync.applied};
   },
 );
 
@@ -645,6 +589,8 @@ export const callableBatchCheckIn = onCall(
                 //   `checkOut` 키가 없으면 미퇴근 조회(`checkOut == null`)에서 빠진다 — 그 전이에만
                 //   null 을 남긴다. 실제 퇴근 시각이 있는 문서는 키를 싣지 않아 그대로 둔다.
                 const keepUpdateCheckOut = snap.exists && snap.data()?.checkOut != null;
+                // [B4 판정 (b)] 관리자 일괄 출근 = 지각 연동 추적 대상(같은 거래 · 트리거가 저장 상태로 증감).
+                srvLateSyncTrackInTx(tx, attendanceId, userId, "BatchCheckIn");
                 tx.update(ref, {
                   checkIn: checkInTs,
                   ...(keepUpdateCheckOut ? {} : {checkOut: null}),
@@ -726,6 +672,8 @@ export const callableBatchCheckIn = onCall(
                 //   단 이 set 은 merge 다 — 같은 id 의 기존 문서에 퇴근 시각이 있으면
                 //   null 로 지우지 않는다(그 경우 키를 싣지 않아 기존 값이 남는다).
                 const keepExistingCheckOut = existingSnap.exists && existingSnap.data()?.checkOut != null;
+                // [B4 판정 (b)] 새로 만든 근태도 같은 거래에서 추적 대상 — 앱이 id 를 몰라 빠지던 건이 없어진다.
+                srvLateSyncTrackInTx(tx, docId, userId, "BatchCheckIn");
                 tx.set(newCiRef, srvOmitUndefined({
                   applicationId,
                   userId,

@@ -16,6 +16,7 @@ import '../../utils/text_layout.dart';
 import '../../utils/toast_helper.dart';
 import '../../widgets/common/app_page_scaffold.dart';
 import 'to_limit_reads.dart';
+import '../../presentation/person_name.dart';
 
 /// 슈퍼관리자 — 공고 등록 개수 제한 설정
 /// - 탭 1 (전역 기본값): settings/app_config.maxActiveTOPerBusiness
@@ -135,7 +136,7 @@ class _TOLimitSettingsScreenState extends State<TOLimitSettingsScreen>
         final custom = (data['maxActiveTOs'] as num?)?.toInt();
         return _AdminItem(
           uid: data['uid'] as String? ?? '',
-          name: data['name'] as String? ?? '이름 없음',
+          name: PersonName.of(data['name'] as String?, role: PersonRole.other),
           businessName: data['businessName'] as String?,
           managedBizCount: (data['managedBizCount'] as num?)?.toInt() ?? 0,
           customLimit: custom,

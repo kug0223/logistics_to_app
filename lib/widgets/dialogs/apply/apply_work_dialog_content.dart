@@ -72,7 +72,7 @@ extension _ApplyWorkContent on _ApplyWorkDialogState {
                   SizedBox(width: ResponsiveHelper.spacing(context, 8)),
                   Expanded(
                     child: Text(
-                      '출퇴근 기록이 있어 단순 취소가 불가합니다.\n퇴사를 원하시면 내 스케줄 > 고정근무 관리를 이용하세요.',
+                      '출퇴근 기록이 있어 취소할 수 없어요.\n퇴사는 내 스케줄 > 고정근무 관리에서 요청해 주세요.',
                       style: ResponsiveHelper.smallStyle(context, color: AppColors.infoDeep),
                     ),
                   ),
@@ -622,8 +622,8 @@ extension _ApplyWorkContent on _ApplyWorkDialogState {
                     Expanded(
                       child: Text(
                         TextLayout.keepWords(_desiredStartDate != null
-                            ? '${FormatHelper.formatDateCompact(_desiredStartDate!)}부터 ${FormatHelper.formatDateShort(_effectiveEndDate)}까지 일괄 지원됩니다.\n${widget.mainTO.workDaysLabel}'
-                            : '희망 시작일을 선택하면 해당일부터 ${widget.mainTO.hasPresetPeriod ? widget.mainTO.contractPeriodLabel : "종료일"}까지 일괄 지원됩니다.\n${widget.mainTO.workDaysLabel}'),
+                            ? '${FormatHelper.formatDateCompact(_desiredStartDate!)}부터 ${FormatHelper.formatDateShort(_effectiveEndDate)}까지 일괄 지원돼요.\n${widget.mainTO.workDaysLabel}'
+                            : '시작일을 고르면 그날부터 ${widget.mainTO.hasPresetPeriod ? widget.mainTO.contractPeriodLabel : "종료일"}까지 일괄 지원돼요.\n${widget.mainTO.workDaysLabel}'),
                         style: ResponsiveHelper.smallStyle(context, color: AppColors.infoDeep),
                       ),
                     ),
@@ -641,7 +641,7 @@ extension _ApplyWorkContent on _ApplyWorkDialogState {
                     SizedBox(width: ResponsiveHelper.spacing(context, 8)),
                     Expanded(
                       child: Text(
-                        TextLayout.keepWords('같은 시간대에 여러 업무 지원 가능!\n확정 시 겹치는 지원은 자동 취소돼요.'),
+                        TextLayout.keepWords('같은 시간대 여러 업무에 지원할 수 있어요.\n확정되면 겹치는 지원은 자동 취소돼요.'),
                         style: ResponsiveHelper.smallStyle(context, color: AppColors.infoDeep),
                       ),
                     ),

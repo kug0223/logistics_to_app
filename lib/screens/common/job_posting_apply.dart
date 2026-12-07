@@ -204,7 +204,7 @@ extension _JobPostingApply on _JobPostingScreenState {
                 style: ResponsiveHelper.subtitleStyle(context)
                     .copyWith(fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
             SizedBox(height: ResponsiveHelper.spacing(context, 6)),
-            Text(TextLayout.keepWords('일자리에 지원하려면\n아래 정보를 먼저 등록해주세요.'),
+            Text(TextLayout.keepWords('아래 항목을 먼저 등록해 주세요'),
                 // grey500(2.68) → 보조색, 낱말 단위(B320 '등록/해주세요')
                 style: ResponsiveHelper.bodyStyle(context)
                     .copyWith(color: AppColors.textSecondary, height: 1.5)),

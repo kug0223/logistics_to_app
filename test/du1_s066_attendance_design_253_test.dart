@@ -273,7 +273,7 @@ void main() {
                 {...info('업무', nth(rich((p) => p == '상품 포장 · 분류'), 0)), 'kind': 'info'},
                 {...info('시급', nth(rich((p) => p.startsWith('13,000원')), 0)), 'kind': 'info'},
                 info('배지', nth(rich((p) => p == '단기'), 0)),
-                info('안내', nth(rich((p) => p.startsWith('아직 출근 전이에요')), 0)),
+                info('안내', nth(rich((p) => p.startsWith('누르면 위치 확인 후 출근해요')), 0)),
                 info('게이트 제목', nth(rich((p) => p == '아직 근로계약서를 받지 않았어요'), 0)),
                 info('출근하기', nth(rich((p) => p == '출근하기'), 0)),
                 info('빈 제목', nth(rich((p) => p == '오늘 확정된 근무가 없습니다'), 0)),

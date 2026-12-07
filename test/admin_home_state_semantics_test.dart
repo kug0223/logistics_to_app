@@ -122,7 +122,7 @@ void main() {
     test('실패 사실을 UI가 숨기지 않는다', () {
       final w = _bodyOf(home, 'Widget _partialStaffingNotice(');
       expect(w.contains('sr.partial'), isTrue);
-      expect(w.contains('불러오지 못해'), isTrue);
+      expect(w.contains('AdminCopyText.partialLoaded'), isTrue);
       // [F1 · DU555] `재시도` 글자 → 공용 실패 행(_todayOpsErrorRow)의 `다시 시도` — 같은 loader 재조회는 아래 단언 그대로.
       expect(w.contains('onRetry: () => unawaited(_loadStaffingReadiness())'), isTrue);
       expect(_bodyOf(home, 'Widget _todayOpsErrorRow(').contains("'다시 시도'"), isTrue);

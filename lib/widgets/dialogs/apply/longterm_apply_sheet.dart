@@ -1,6 +1,7 @@
 // lib/widgets/dialogs/apply/longterm_apply_sheet.dart
 
 import 'package:flutter/material.dart';
+import '../../../presentation/worker_copy_text.dart';
 import 'package:provider/provider.dart';
 import 'package:table_calendar/table_calendar.dart';
 
@@ -391,7 +392,7 @@ class _LongTermApplySheetState extends State<LongTermApplySheet> {
       if (!mounted) return;
       // 결과를 모르는 건은 실패라고 말하지 않는다 — 확인이 필요하다고 말한다.
       if (anyUnknown) {
-        ToastHelper.showWarning('일부 지원 결과를 확인하지 못했어요. 내 지원 목록에서 확인해주세요.');
+        ToastHelper.showWarning('일부 지원 결과를 확인하지 못했어요. ${WorkerCopyText.applyResultUnknown}');
       } else if (anyPolicyUnavailable) {
         // [R7-PAYROLL-POLICY.4D] 기준이 없다 — 다시 읽어도 해결되지 않는다.
         ToastHelper.showWarning(kAttendancePolicyUnavailableNote);
@@ -1115,10 +1116,10 @@ class _LongTermApplySheetState extends State<LongTermApplySheet> {
 
   Widget _buildInfoMessage(BuildContext context) {
     final message = _isCustom
-        ? '관리자가 지정한 기간으로 계약이 진행돼요.\n'
-            '근무 시작 후 계약 종료는 퇴사 요청을 이용해주세요.'
-        : '선택한 시작일을 기준으로 계약 기간이 자동 계산돼요.\n'
-            '근무 시작 후 계약 종료는 퇴사 요청을 이용해주세요.';
+        ? '관리자가 정한 기간으로 계약돼요.\n'
+            '시작 후 종료는 퇴사 요청을 이용해 주세요.'
+        : '시작일 기준으로 계약 기간이 자동 계산돼요.\n'
+            '시작 후 종료는 퇴사 요청을 이용해 주세요.';
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1325,7 +1326,7 @@ class _LongTermApplySheetState extends State<LongTermApplySheet> {
               Text(
                 TextLayout.keepWords(isConfirmed
                     ? '내 스케줄에서 확정 근무를 확인하세요'
-                    : '지원을 취소하거나 상태를 확인하려면 내 스케줄을 이용하세요'),
+                    : '취소·상태 확인은 내 스케줄에서'),
                 style: ResponsiveHelper.bodyStyle(context,
                     color: AppColors.textSecondary), // [DU272] grey500 2.68
                 textAlign: TextAlign.center,

@@ -235,7 +235,7 @@ extension _JobPostingHeader on _JobPostingScreenState {
     final (statusLabel, statusColor) = isEffectivelyClosed
         ? (_closedByCapacityOnly ? ('인원 마감', AppColors.grey500) : ('모집 종료', AppColors.grey500))
         : isSoonDeadline
-            ? ('마감임박', AppColors.warning)
+            ? (DeadlineText.imminentLabel, AppColors.warning)
             : ('모집중', AppColors.brand); // [R6 J36] 모집중 = 진행 → brand(대표 12-04 · 공고 표와 같은 토큰)
 
     return Container(
@@ -433,7 +433,7 @@ extension _JobPostingHeader on _JobPostingScreenState {
           //   쓰고 있었다. 같은 컨테이너의 두 문장이 다른 규칙을 쓰고 있었다.
           Expanded(
             child: Text(
-              '현재 선택 가능한 근무 날짜가 없습니다.',
+              '선택할 수 있는 날짜가 없어요',
               style: ConceptText.body(color: AppColors.textSecondary),
             ),
           ),

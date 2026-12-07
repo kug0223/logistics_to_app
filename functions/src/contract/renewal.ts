@@ -11,10 +11,11 @@ import {
   srvAssertNoRestrictionForNewCommitment,
 } from "../common/callable";
 import {SRV_RESIGN_DERIVED_RESET} from "../common/contract";
+import {SRV_TERMINATION_DERIVED_RESET} from "../termination_agg";
 import {serializeFirestoreData, srvQueryAllDocs} from "../common/errors";
 import {db} from "../common/firebase";
 import {srvPersistNotificationWithId} from "../common/notify";
-import {srvKstDateNum, srvKstWeekdayKo, kstWall} from "../common/kst";
+import {srvKstDateNum, srvKstWeekdayKo, kstWall, srvIsScheduledShiftEqual, SRV_SHIFT_TIME_INVALID} from "../common/kst";
 
 // ─── callableCreateContractRenewal ──────────────────────────────────────────
 // [M7-FIX] 계약 연장 CF 이전 — 법적 타임스탬프 서버 강제 + TOCTOU 방지
@@ -121,6 +122,24 @@ function srvRenewalPromiseSnapshot(
   const out: Record<string, unknown> = {};
   for (const k of keep) if (old[k] !== undefined) out[k] = old[k];
   return out;
+}
+
+/**
+ * [B5 · 12-07 invalid] 연장이 승계할 약속 시각(제안/원본 snapshot → 없으면 원본 지원서)이 시작 == 종료면 거절한다.
+ *   연장은 새 시간을 입력받지 않고 원본 약속을 그대로 잇는다 — invalid 약속이 새 기간으로 이어지지 않게 한다(원본은 바꾸지 않는다).
+ * @param {Record<string, unknown>} promise 승계 snapshot(srvRenewalPromiseSnapshot 결과)
+ * @param {Record<string, unknown>} base 원본 지원서(snapshot 에 시각이 없을 때)
+ * @param {boolean} accept 수락 경로면 true(안내 문구만 다르다)
+ */
+function srvAssertRenewalShiftValid(
+  promise: Record<string, unknown>, base: Record<string, unknown>, accept: boolean
+): void {
+  if (!srvIsScheduledShiftEqual(promise["startTime"] ?? base["startTime"], promise["endTime"] ?? base["endTime"])) return;
+  throw new HttpsError("failed-precondition",
+    accept ?
+      "이 계약의 근무 시작·종료 시간이 같아 연장을 수락할 수 없습니다. 사업장에 근무 시간 확인을 요청해 주세요." :
+      "원본 계약의 근무 시작·종료 시간이 같아 연장을 제안할 수 없습니다. 근무 시간을 바로잡은 새 계약으로 진행해 주세요.",
+    {code: SRV_SHIFT_TIME_INVALID});
 }
 
 /**
@@ -304,6 +323,8 @@ export const callableCreateRenewalProposal = onCall(
     await authorizeBusiness(callerUid, businessId, {perm: "canManageContract"});
     // [BUSINESS-ARCHIVE] 운영을 종료한 사업장은 새 기간을 약속하지 않는다.
     await srvAssertBusinessOpenForNewCommitment(businessId);
+    // [B5 invalid] 시작 == 종료 약속은 새 기간으로 잇지 않는다.
+    srvAssertRenewalShiftValid(srvRenewalPromiseSnapshot(oldData), oldData, false);
 
     // ── 효력일 검증 — [LATE-RENEW-EFFECTIVE-DATE-POLICY] 그대로 ──────
     const oldEnd = (oldData.actualResignDate ?? oldData.workEndDate) as
@@ -665,6 +686,8 @@ export const callableAcceptRenewalProposal = onCall(
     const businessId = originalData.businessId as string;
     // [BUSINESS-ARCHIVE] 제안 뒤 사업장이 운영을 종료했으면 수락으로 새 약속을 만들지 않는다.
     await srvAssertBusinessOpenForNewCommitment(businessId);
+    // [B5 invalid] 수락이 저장할 약속(제안 snapshot 우선 · 없으면 원본) — 시작 == 종료면 새 약속을 만들지 않는다.
+    srvAssertRenewalShiftValid(srvRenewalPromiseSnapshot(proposal), originalData, true);
 
     // ── 갱신 시작일은 원본 종료일 **다음 날**부터 ──────────────────────
     //
@@ -918,6 +941,7 @@ export const callableAcceptRenewalProposal = onCall(
         actualResignDate: null,
         terminationStatus: null,
         terminationRequestedAt: null,
+        ...SRV_TERMINATION_DERIVED_RESET, // [B6] 원관계의 자동 승인 경계가 ...freshData 로 복사되지 않게
         terminationEffectiveDate: null,
         terminationRejectReason: null,
         leaveDates: [],

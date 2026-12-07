@@ -558,7 +558,7 @@ void main() {
       var s = _texts(t);
       expect(server.requests, isEmpty, reason: '확인하지 못한 사업장은 묻지 않는다');
       expect(c.loadError, isA<PostingScopeUnresolved>());
-      expect(s, contains('공고 권한을 확인하지 못했습니다'), reason: s);
+      expect(s, contains('공고 권한 확인 실패'), reason: s);
       expect(s, isNot(contains('등록된 공고가 없습니다')), reason: s);
       expect(s, isNot(contains('접근 권한이 없습니다')), reason: '모름은 거부가 아니다: $s');
 

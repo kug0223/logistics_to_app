@@ -505,7 +505,7 @@ void main() {
 
     test('09-b 지원 화면의 TRUE EMPTY 문구가 살아 있다', () {
       final code = _codeOf(_src(_jobPostingPath));
-      expect(code.contains("'현재 선택 가능한 근무 날짜가 없습니다.'"), true);
+      expect(code.contains("'선택할 수 있는 날짜가 없어요'"), true);
     });
 
     test('09-c canonical reader(02D single-snapshot)를 건드리지 않았다 (§14)', () {
@@ -667,7 +667,7 @@ void main() {
           _rawSlot(d.add(Duration(days: i)), SlotShape.legacy),
       ]);
       expect(parsed.isEmpty, false,
-          reason: "빈 목록이면 '현재 선택 가능한 근무 날짜가 없습니다'가 뜬다");
+          reason: "빈 목록이면 '선택할 수 있는 날짜가 없어요'가 뜬다");
       expect(parsed.length, 3);
     });
 

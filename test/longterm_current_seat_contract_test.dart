@@ -308,7 +308,9 @@ void main() {
       final model = _codeOf(_read('lib/models/core/application_model.dart'));
       // 기존 canonical 판정이 그대로 살아 있다.
       expect(model, contains('bool isWorkingOnDate(DateTime targetDate)'));
-      expect(model, contains('final endDate = actualResignDate ?? workEndDate;'));
+      // [B1 · 2026-12-07] 같은 canonical 판정이 LongTermDay.verdict 로 옮겨 갔다(종료 = 퇴사일 ?? 종료일 그대로).
+      expect(model, contains('return LongTermDay.isWorkDay(this, targetDate);'));
+      expect(_read('lib/models/core/long_term_day.dart'), contains('final end = resign ?? app.workEndDate;'));
       // 삭제 계열 동작이 섞여 들어오지 않았다.
       for (final banned in ['.delete()', 'FieldValue.delete()']) {
         final svcSlice = _codeOf(_read('lib/services/firestore_service.dart'));

@@ -13,6 +13,7 @@ import 'package:ALfit/services/posting_quota_summary.dart';
 import 'package:ALfit/utils/attendance_status_helper.dart';
 import 'package:ALfit/utils/calendar_helper.dart';
 import 'package:ALfit/utils/format_helper.dart';
+import 'package:ALfit/utils/worker_earnings.dart';
 import 'package:ALfit/widgets/admin/posting_quota_summary_bar.dart';
 
 ApplicationModel _app(
@@ -55,6 +56,11 @@ void main() {
 
   group('D3 내 일정 확정 근무 건수', () {
     final dec = DateTime(2026, 12, 1);
+    // [P3 핀 갱신] 확정 근무 회차 수는 수입과 같은 열거기(WorkerEarnings · 장기 = LongTermDay)의 약속 회차 수다
+    //   (옛 CalendarHelper.getConfirmedShiftCount 는 지웠다 — 뜻·기대값은 그대로).
+    int shifts(List<ApplicationModel> apps) => WorkerEarnings.compute(
+            year: 2026, month: 12, now: DateTime.utc(2026, 12, 1), applications: apps, attendances: const [])
+        .promiseCount;
     test('장기 확정만 있는 달 — 근무 예정일만큼 센다(스모크: 12/3~12/5 목 = 1)', () {
       final long = _app('L1',
           type: AppType.longTerm,
@@ -65,7 +71,7 @@ void main() {
       final month = CalendarHelper.getThisMonthApplications([long], dec);
       expect(month, hasLength(1));
       expect(CalendarHelper.getConfirmedCount(month), 0, reason: '기존 정의(장기 제외)는 그대로');
-      expect(CalendarHelper.getConfirmedShiftCount(month, dec), 1);
+      expect(shifts([long]), 1);
     });
 
     test('단기 2 + 장기(월~금 1주) 5 + 대기 단기 0 = 7', () {
@@ -80,8 +86,7 @@ void main() {
             workEnd: DateTime(2026, 12, 18),
             workDays: const ['월', '화', '수', '목', '금']),
       ];
-      final month = CalendarHelper.getThisMonthApplications(apps, dec);
-      expect(CalendarHelper.getConfirmedShiftCount(month, dec), 7);
+      expect(shifts(apps), 7);
     });
   });
 

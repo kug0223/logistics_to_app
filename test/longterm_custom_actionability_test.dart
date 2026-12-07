@@ -597,9 +597,12 @@ void main() {
       expect(r.contains('_commitmentStart('), isFalse);
       expect(r.contains('_commitmentCoversDay('), isFalse);
       // 그 소유자가 추가근무·휴무를 본다.
+      // [B1 · 2026-12-07] 그 소유자는 LongTermDay.verdict 에 위임한다 — 추가근무가 휴무보다 먼저(서버와 같은 사례 표).
       final m = _read(_kModel);
-      expect(m.contains('if (isExtraWorkDateOn(targetOnly)) return true;'), isTrue);
-      expect(m.contains('if (isLeaveDateOn(targetOnly)) return false;'), isTrue);
+      expect(m.contains('return LongTermDay.isWorkDay(this, targetDate);'), isTrue);
+      final ltd = _read('lib/models/core/long_term_day.dart');
+      expect(ltd.contains('if (has(app.extraWorkDates)) return LongTermDayReason.eligible;'), isTrue);
+      expect(ltd.contains('if (has(app.leaveDates)) return LongTermDayReason.leave;'), isTrue);
     });
 
     test('S6 장기↔장기도 추가근무·휴무를 본다', () {

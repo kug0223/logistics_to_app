@@ -104,11 +104,11 @@ class ApplyConfirmDialog extends StatelessWidget {
                 // 안내 메시지
                 if (isLongTerm)
                   StyledDialogInfoCard.notice(
-                    '희망 시작일부터 계약 종료일까지 일괄 지원됩니다.\n첫 근무 전까지는 확정취소 가능, 근무 시작 후에는 퇴사 요청을 통해 퇴사 가능합니다.',
+                    '시작일부터 계약 종료일까지 일괄 지원돼요.\n첫 근무 전엔 확정 취소, 시작 후엔 퇴사 요청을 이용해요.',
                   )
                 else
                   StyledDialogInfoCard.notice(
-                    '지원 후 관리자 승인을 기다려주세요.\n확정 전까지는 자유롭게 취소 가능합니다.',
+                    '확정 전까지 지원을 취소할 수 있어요.',
                   ),
                 // [DOCUMENT-CONSENT] 서류 접근 사전동의 안내 (V3: 신분증+급여계좌+통장사본)
                 // 동의 문구 및 방식의 법적 적절성은 별도 법무 검토 필요

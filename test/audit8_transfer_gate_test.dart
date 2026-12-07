@@ -66,6 +66,9 @@ void main() {
     expect(sh, contains('if (srcAcc !== cur.account || srcBb !== cur.bankbook) {'));
     final act = File('lib/screens/business_admin/payroll/payroll_payment_dashboard_actions.dart').readAsStringSync();
     expect(RegExp(r'currentVersions: _currentAccountVersions\(\)').allMatches(act).length, 2, reason: '엑셀 + 카드 계좌 줄');
-    expect(act, contains('if (r.activeInterimSettlementId?.isNotEmpty == true) return false;'));
+    // [B7 · 2026-12-07] 같은 대상 계약이 공용 getter(isPayableNow = isPayableForTransfer ∧ 중간정산 잠금 아님)로 옮겨 갔다.
+    expect(act, contains('if (!r.isPayableNow) return false;'));
+    expect(File('lib/models/core/attendance_model.dart').readAsStringSync(),
+        contains("isPayableForTransfer && !(activeInterimSettlementId?.isNotEmpty ?? false)"));
   });
 }

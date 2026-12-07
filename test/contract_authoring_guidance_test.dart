@@ -199,7 +199,7 @@ void main() {
         'lib/screens/business_admin/business_admin_home_screen.dart');
 
     test('FUG-20 재사용 의미가 드러난다', () {
-      expect(src.contains('이후 계약에도 계속 사용할 수 있어요'), true);
+      expect(src.contains('한 번 만들면 계속 써요'), true);
     });
 
     test('FUG-21 "등록된 계약서 템플릿이 없습니다" 단독 안내가 사라졌다', () {

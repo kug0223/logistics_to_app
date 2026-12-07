@@ -126,7 +126,8 @@ const _permLabels = ['공고', '근무자', '급여', '계약서', '이체취소
 const _emptyText = '등록된 멤버가 없습니다';
 const _errSub = '아래에서 새 멤버를 초대하거나 새로고침을 시도해 보세요';
 const _emptySub = '멤버를 초대하고 사업장을 함께 관리해보세요';
-final _metaRe = RegExp(r'^초대 발송 (방금 전|\d+시간 전|\d+일 전) · 3일 내 미수락 시 자동 만료$');
+// [B2 · 12-07] 공용 RelativeTimeText 경계 — 1시간 미만도 'n분 전' · 168시간 이상 KST 'M/D'(다른 해 'YYYY/M/D').
+final _metaRe = RegExp(r'^초대 발송 (방금 전|\d+분 전|\d+시간 전|\d+일 전|(\d{4}/)?\d{1,2}/\d{1,2}) · 발송 후 3일 미수락 시 만료$');
 
 class _Reads {
   _Reads({required this.biz, this.members = const {}, this.invites = const {}, this.failMembers = const {}, this.failInvites = const {}, this.gate});

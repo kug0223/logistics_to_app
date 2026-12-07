@@ -262,3 +262,35 @@ List<PermSite> scanPermissionSites(String path, String src) {
   }
   return out;
 }
+
+// ─────────── [SAME 12-07] 판정 대기 목록(정확 개수) 장치 — 기준선 장치(permission.T*.txt)와 따로 ───────────
+//   규칙(주석·문자열 제외 · 줄 단위 · 판정의 집 lib/permissions/ · 모델 정의 제외):
+//     not_subadmin   — `!…isSubAdmin` · `isSubAdmin != true` · `isSubAdmin == false` · 같은 줄 조기 반환
+//                      `if (…isSubAdmin[ == true]) return …`(서브관리자만 막고 나머지는 연다). '소유자만'을 '서브관리자 아님'으로 쓰면
+//                      슈퍼관리자·사용자 미로드 상태가 소유자처럼 열린다(PM-1). 대신 `AdminPermissions.isOwner` · `check()`.
+//     assigned_contains — `subAdminBusinessIds.contains(…)` 배정 목록 직접 대조. 대신 `AdminPermissions.check(perm, id)`
+//                      (서브관리자 배정 밖 사업장 = 거부를 이미 본다).
+//     member_perm_query — lib/services/ 밖의 `getMemberPermissions` 직접 조회(호출·함수 값 · check() 두 번째 구현 · PM-2).
+//   남은 지점은 test/arch/baselines/permission_pending.txt(판정 대기 · `규칙|파일|개수` 정확 대조).
+const permissionPendingRules = ['not_subadmin', 'assigned_contains', 'member_perm_query'];
+
+final _notSubAdmin = RegExp(r'!\s*\(?\s*(?:[A-Za-z_$][\w$]*(?:<[^<>]*>)?(?:\(\s*\))?\s*\??\.\s*)*isSubAdmin\b'
+    r'|\bisSubAdmin\s*(?:!=\s*true|==\s*false)\b'
+    r'|\bisSubAdmin(?:\s*==\s*true)?\s*\)\s*(?:\{\s*)?return\b');
+final _assignedContains = RegExp(r'\bsubAdminBusinessIds\s*\??\.\s*contains\s*\(');
+final _memberPermQuery = RegExp(r'\bgetMemberPermissions\b');
+
+/// 판정 대기 규칙별 위반 줄 수(파일 하나 · 0 은 뺌).
+Map<String, int> permissionPendingCounts(String path, String src) {
+  final out = <String, int>{};
+  if (_home(path) || _model(path)) return out;
+  final masked = maskSource(src);
+  void add(String rule, int n) {
+    if (n > 0) out[rule] = n;
+  }
+
+  add('not_subadmin', _countLines(masked, _notSubAdmin.hasMatch));
+  add('assigned_contains', _countLines(masked, _assignedContains.hasMatch));
+  if (!path.startsWith('lib/services/')) add('member_perm_query', _countLines(masked, _memberPermQuery.hasMatch));
+  return out;
+}

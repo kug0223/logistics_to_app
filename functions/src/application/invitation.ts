@@ -24,7 +24,7 @@ import {srvConsentValidSameGeneration} from "../common/consent";
 import {db} from "../common/firebase";
 import {NOTIF_JOB_COL, srvNotificationJobDoc} from "../common/notify";
 import {srvValidateMinimumWagePromise} from "../common/payroll";
-import {srvKstDayStartMs, kstDayKey, kstWall} from "../common/kst";
+import {srvKstDayStartMs, kstDayKey, kstWall, srvIsScheduledShiftEqual, SRV_SHIFT_TIME_INVALID} from "../common/kst";
 import {authorizeBusiness, authorizeBusinessInTx, requireAuth} from "../common/guard";
 
 /** [INVITE-PREACCEPT] 위 상태별 근로자용 거절 문구 — 다음 행동을 말한다. */
@@ -421,6 +421,13 @@ export const callableInviteWorker = onCall(
           }
         }
       }
+    }
+
+    // [B5 · 12-07 invalid] 시작 == 종료 약속으로는 초대하지 않는다(업무·슬롯에서 최종으로 정해진 시각 · 출근 거절과 같은 판정).
+    if (srvIsScheduledShiftEqual(startTime, endTime)) {
+      throw new HttpsError("failed-precondition",
+        "이 업무의 시작·종료 시간이 같아 초대할 수 없습니다. 업무 시간을 고친 뒤 초대해 주세요.",
+        {code: SRV_SHIFT_TIME_INVALID});
     }
 
     // ── 6.5. [R1-PATCH-6] 스케줄 충돌 사전 검증 (early safety) ──────────────

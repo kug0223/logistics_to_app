@@ -336,14 +336,14 @@ void main() {
 
     test('제안이면 기존 지원을 맥락으로만 보여준다', () {
       expect(c.contains("'기존 지원',"), true);
-      expect(c.contains("수락하면 기존 지원은 '다른 업무로 확정됨'으로 정리돼요."), true);
+      expect(c.contains("수락하면 기존 지원은 '다른 업무로 확정됨'으로 정리돼요(노쇼 아님)."), true);
       // A는 두 번째 수락 대상이 아니다 — 버튼이 붙지 않는다.
       expect(c.contains('sourceApplication!.id'), false);
     });
 
     test('공고 부재를 초대 부재로 표현하지 않는다', () {
-      expect(c.contains('현재 공고 상세를 불러올 수 없습니다.'), true);
-      expect(c.contains('위 초대 조건은 그대로 유효합니다.'), true);
+      expect(c.contains('공고 상세를 불러오지 못했어요'), true);
+      expect(c.contains('위 초대 조건은 그대로예요'), true);
     });
   });
 
@@ -393,7 +393,7 @@ void main() {
     });
 
     test('이름이 decision truth가 아님을 말한다', () {
-      expect(s.contains("'이 사업장의 현재 모집 정보',"), true);
+      expect(s.contains("'이 사업장 현재 모집',"), true);
       expect(s.contains("'초대 조건과는 별개입니다.',"), true);
     });
 
@@ -429,12 +429,12 @@ void main() {
     test('무엇으로 정리되는지와 무엇이 면제되는지를 말한다', () {
       final c = _load(_card);
       expect(c.contains("'다른 업무로 확정됨'으로 정리돼요"), true);
-      expect(c.contains('이 정리는 노쇼로 기록되지 않아요.'), true);
+      expect(c.contains("'다른 업무로 확정됨'으로 정리돼요(노쇼 아님)."), true);
     });
 
     test('두 수락 다이얼로그도 같은 문구를 쓴다', () {
-      expect(_load(_screen).contains('이 정리는 노쇼로 기록되지 않아요.'), true);
-      expect(_load(_myApps).contains('이 정리는 노쇼로 기록되지 않아요.'), true);
+      expect(_load(_screen).contains('지원은 정리돼요(노쇼 아님).'), true);
+      expect(_load(_myApps).contains('기존 지원은 정리돼요(노쇼 아님).'), true);
     });
   });
 

@@ -252,8 +252,8 @@ const _cases = <_Case>[(id: 'READY', shots: 2, flex: true, ready: true), (id: 'N
 
 /// 이 셀이 조판을 바꾸는 글(두 모드 같은 원문 — 바뀌는 것은 그린 글의 줄바꿈 제어 문자와 읽는 이름뿐).
 const _title = '지원 전 준비사항';
-const _sub4 = '아래 4가지를 모두 완료해야 지원할 수 있습니다.';
-const _sub3 = '아래 3가지를 모두 완료해야 지원할 수 있습니다.';
+const _sub4 = '아래 4가지를 등록하면 지원할 수 있어요.';
+const _sub3 = '아래 3가지를 등록하면 지원할 수 있어요.';
 const _goText = '지원하기';
 
 final bool _before = Platform.environment['DU_BEFORE_OBSERVE'] == '615';

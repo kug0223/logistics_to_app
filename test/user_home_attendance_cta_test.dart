@@ -324,7 +324,7 @@ void main() {
       //   취소·리컨펌 버튼을 화면에서 막는다)로 바뀌었다. 모순을 덮는 것이
       //   아니라 사실(시간이 지났고 출근 기록이 없다)을 말하고 출근을 권하지
       //   않는다. 서버 callableCheckIn 종료 상한 부재는 별도 결함으로 남는다.
-      expect(_progressLabel(t), '근무 시간이 지났어요 · 출근 기록이 없어요');
+      expect(_progressLabel(t), '근무 시간 지남 · 출근 기록 없음');
       expect(_hasText(t, _kCheckIn), isFalse);
       expect(_hasText(t, '근태 기록 확인'), isTrue);
     });
@@ -566,7 +566,7 @@ void main() {
       expect(_progressLabel(t), isNot(_kDone),
           reason: '다른 지원서의 퇴근 기록으로 이 근무를 완료 처리했다');
       // [DEVICE-MISMATCH-FIX] 11:30 은 종료(11:00) 뒤다.
-      expect(_progressLabel(t), '근무 시간이 지났어요 · 출근 기록이 없어요');
+      expect(_progressLabel(t), '근무 시간 지남 · 출근 기록 없음');
     });
 
     testWidgets('HC-12 다른 사용자의 근태는 매칭하지 않는다', (t) async {
@@ -584,7 +584,7 @@ void main() {
           ));
       expect(_progressLabel(t), isNot(_kDone));
       // [DEVICE-MISMATCH-FIX] 11:30 은 종료(11:00) 뒤다.
-      expect(_progressLabel(t), '근무 시간이 지났어요 · 출근 기록이 없어요');
+      expect(_progressLabel(t), '근무 시간 지남 · 출근 기록 없음');
     });
 
     testWidgets('HC-13 다른 날짜의 근태는 매칭하지 않는다', (t) async {
@@ -605,7 +605,7 @@ void main() {
       expect(_progressLabel(t), isNot(_kDone),
           reason: '어제 퇴근 기록으로 오늘을 완료 처리했다');
       // [DEVICE-MISMATCH-FIX] 11:30 은 종료(11:00) 뒤다.
-      expect(_progressLabel(t), '근무 시간이 지났어요 · 출근 기록이 없어요');
+      expect(_progressLabel(t), '근무 시간 지남 · 출근 기록 없음');
     });
   });
 

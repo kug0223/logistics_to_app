@@ -165,32 +165,6 @@ class CalendarHelper {
     ).length;
   }
 
-  /// [DEFECT1-SCHED] '내 일정 > N월 요약 > 확정 근무 N건' — 이번 달 확정 **근무 회차** 수.
-  ///
-  ///   단기 = 확정 지원서 1건 = 1회. 장기 확정 = 이번 달 근무 예정일 수([_workDaysInMonth] ·
-  ///   예상수입과 같은 날짜 판정 · 휴무 제외 · 추가 근무 포함 · 종료 발효 반영).
-  ///   [getConfirmedCount] 는 장기를 빼는 기존 정의를 그대로 둔다(설계 수용 사항) — 그 정의로
-  ///   요약을 그리면 장기 확정만 있는 달이 '확정 근무 0건' 인데 같은 화면 달력·목록·예상수입에는
-  ///   그 근무가 보였다(N 스모크 12/3 장기 1건). 요약 칸은 이 함수를 쓴다.
-  static int getConfirmedShiftCount(
-    List<ApplicationModel> applications,
-    DateTime focusedDay,
-  ) {
-    var n = 0;
-    for (final app in applications) {
-      if (!AppStatus.confirmedStatuses.contains(app.status)) continue;
-      n += app.isLongTermApplication ? _workDaysInMonth(app, focusedDay) : 1;
-    }
-    return n;
-  }
-
-  /// 총 예상 수입 계산 (세전)
-  ///
-  /// - 단기: expectedShiftWage(app) × 1건 — 시급은 약속 휴게를 뺀 하루 예상, 일급은 그 금액
-  /// - 장기 확정: expectedShiftWage(app) × 이번 달 근무일수 · 계산 불가 근무는 합계에서 뺀다(getTotalIncomeDetail)
-  ///
-  /// ⚠️ 단기도 반드시 _dailyWage 경유: wageType='hourly'인 경우 app.wage는 시급이므로
-  ///    app.wage를 그대로 합산하면 실제 예상수입보다 대폭 과소 계산됨.
   /// [PREDEVICE-INCOME-NOSHOW] 근무가 없었던 것으로 정산된 날인가.
   ///
   /// NO_SHOW와 결근은 관리자가 `finalWage: 0, wageStatus: "confirmed"`로
@@ -221,89 +195,10 @@ class CalendarHelper {
         att.wageStatus != AttendanceModel.wageTransferred;
   }
 
-  /// 해당 월의 정산 중 근무 건수.
-  static int settlementPendingCount(
-    List<AttendanceModel> attendances,
-    DateTime focusedDay,
-  ) =>
-      attendances
-          .where((att) =>
-              FormatHelper.isSameKstMonth(att.workDate, focusedDay) &&
-              isSettlementPending(att))
-          .length;
-
-  /// 아직 벌 예정으로 셀 수 있는 지원서인가 — 예상수입의 단일 판정.
-  ///
-  /// 제외 대상:
-  ///   · 이미 출근한 날 (checkIn 있음) — 그 금액은 확정수입 쪽에서 센다
-  ///   · NO_SHOW / 결근으로 마감된 날 — 벌 돈이 0으로 확정됐다
-  ///   · [DEVICE-MISMATCH-FIX] [now]를 주면, 출근 기록 없이 예정 시간이 끝난
-  ///     단기 근무 — 자동 노쇼 처리(다음 날 06:00) 전이라도 벌 예정이 아니다.
-  ///     DEV 실측 Zdn7(10:00~11:00, 근태 없음)이 오후에도 예상수입에 있었다.
-  static bool isScheduledIncome(
-    ApplicationModel app,
-    List<AttendanceModel> attendances, {
-    DateTime? now,
-  }) {
-    for (final att in attendances) {
-      if (att.applicationId != app.id) continue;
-      if (att.checkInAt != null) return false;
-      if (isNonEarning(att)) return false;
-    }
-    if (now != null && app.hasShiftEndedAt(now)) return false;
-    return true;
-  }
-
-  /// 예상수입 합계.
-  ///
-  /// [attendances]를 주면 NO_SHOW·결근으로 마감된 날을 빼고 센다.
-  /// 주지 않으면 지원서만으로 세므로, 근태를 가진 화면은 반드시 넘긴다.
-  static int getTotalIncome(
-    List<ApplicationModel> applications,
-    DateTime focusedDay, {
-    List<AttendanceModel> attendances = const [],
-    DateTime? now,
-  }) =>
-      getTotalIncomeDetail(applications, focusedDay, attendances: attendances, now: now).total;
-
-  /// [AUD-3 M3] 예상수입 합계 + 금액을 계산할 수 없는 근무 수.
-  ///   합계 = 근무별 [expectedShiftWage] 의 합(근무마다 원 단위 반올림 뒤 더한다).
-  ///   계산할 수 없는 근무(시급 약속 휴게 모름 · 종료=시작 · 누락 단가 · 월급 · 유형 모름)는 합계에 0 으로 넣지 않고
-  ///   [unknownShifts] 로 센다 — 화면은 '금액 확인 필요 N건' 으로 따로 말한다.
-  static ({int total, int unknownShifts}) getTotalIncomeDetail(
-    List<ApplicationModel> applications,
-    DateTime focusedDay, {
-    List<AttendanceModel> attendances = const [],
-    DateTime? now,
-  }) {
-    var total = 0;
-    var unknown = 0;
-    for (final app in applications.where((a) => AppStatus.confirmedStatuses.contains(a.status))) {
-      final perShift = expectedShiftWage(app);
-      final int shifts;
-      if (!app.isLongTermApplication) {
-        shifts = isScheduledIncome(app, attendances, now: now) ? 1 : 0;
-      } else {
-        // 장기는 날짜 단위로 뺀다 — 계약 전체가 아니라 결근한 그 날만이다.
-        final workDaysCount = _workDaysInMonth(app, focusedDay);
-        final nonEarningDays = attendances
-            .where((att) =>
-                att.applicationId == app.id &&
-                FormatHelper.isSameKstMonth(att.workDate, focusedDay) &&
-                isNonEarning(att))
-            .length;
-        final payable = workDaysCount - nonEarningDays;
-        shifts = payable > 0 ? payable : 0;
-      }
-      if (shifts == 0) continue;
-      if (perShift == null) {
-        unknown += shifts;
-      } else {
-        total += perShift * shifts;
-      }
-    }
-    return (total: total, unknownShifts: unknown);
-  }
+  // [P3 · 2026-12-07] 예전 월 합계 함수(isScheduledIncome · getTotalIncome(Detail) · getConfirmedIncome ·
+  //   settlementPendingCount · getConfirmedShiftCount · _workDaysInMonth)는 지웠다 — 지원서당 1회 · 날짜 없는 계약 통째 제외 ·
+  //   확정일의 예상 잔류 · 실수령(finalWage)과 세전 예상의 혼합 합계를 만들었다(판정 P3_earnings_definition_decision_1 §3).
+  //   근로자 월 수입은 WorkerEarnings.compute(lib/utils/worker_earnings.dart) 한 곳이 회차별로 센다.
 
   /// 실근무일수 계산 (출근 기록 있는 날짜 수, 같은 날 2잡도 1일로 카운트)
   ///
@@ -324,28 +219,9 @@ class CalendarHelper {
     return uniqueDates.length;
   }
 
-  /// 확정수입 계산 (wageStatus == 'confirmed' 또는 'transferred'인 attendance의 finalWage 합산)
-  ///
-  /// wageStatus 전환 순서: pending → calculated → confirmed → transferred
-  /// · 'calculated': 관리자가 금액 계산만 한 단계 — 아직 확정 전이므로 제외
-  /// · 'confirmed': 관리자가 확정한 금액 — 집계 포함
-  /// · 'transferred': 이체 완료 — 집계 포함
-  /// · finalWage=null 체크: confirmed인데 finalWage 없는 비정상 데이터 graceful 처리
-  ///
-  /// 대부분의 경우 [getAttendanceStats]를 사용해 두 값을 단일 순회로 계산하는 것을 권장.
-  static int getConfirmedIncome(List<AttendanceModel> attendances, DateTime focusedDay) {
-    final confirmedList = attendances.where((att) =>
-      FormatHelper.isSameKstMonth(att.workDate, focusedDay) &&
-      (att.wageStatus == 'confirmed' || att.wageStatus == 'transferred') &&
-      att.finalWage != null
-    ).toList();
-
-    return confirmedList.fold(0, (sum, att) => sum + (att.finalWage ?? 0));
-  }
-
   // ─── Private helpers ──────────────────────────────────────────────────────
 
-  /// 근무 1회의 예상 금액(세전) — 호출처: getTotalIncomeDetail(단기·장기) · 홈 · 수입 상세.
+  /// 근무 1회의 예상 금액(세전) — 호출처: WorkerEarnings(예정·정산 중 회차) · 수입 내역 검토중 행 · 급여 상세.
   ///
   /// [AUD-3 M3 · 판정293 §6] 하루 예상 helper 로 정렬했다(예전: 휴게 미차감 · 종료=시작 24시간 · 월급을 하루치로).
   ///   · hourly: `ExpectedDailyWage.forPromise` — round(시급 × (체류 − 약속 휴게)/60). 휴게 null · 종료=시작 ·
@@ -367,58 +243,5 @@ class CalendarHelper {
       default:
         return null;
     }
-  }
-
-  /// 장기공고의 이번 달 근무 예정 일수
-  ///
-  /// · endDate = actualResignDate ?? workEndDate
-  ///   - actualResignDate 우선: 조기 퇴사 시 남은 기간 미계산
-  ///   - workEndDate=null → 0 반환: isWorkingOnDate도 동일하게 false — 의도된 "기간 미정" 처리
-  /// · leaveDates: 해당 날짜 카운트 제외
-  /// · extraWorkDates: 정규 요일 무관 1일 추가 카운트
-  static int _workDaysInMonth(ApplicationModel app, DateTime focusedDay) {
-    if (app.workDays == null || app.workDays!.isEmpty) return 0;
-
-    // [R6-B J27] KST 달 1일 00:00 · 말일 00:00 시각(저장 DATE_ONLY 와 같은 꼴) — 기기 local 월 경계 대신.
-    final month = Kst.monthRangeOf(focusedDay.year, focusedDay.month);
-    final firstOfMonth = month.start;
-    final lastOfMonth = month.end.subtract(const Duration(days: 1));
-
-    // effectiveStart: isWorkingOnDate·isScheduledOnDate와 동일한 결정 로직 사용 [B3 수정]
-    // workDate가 지원일이고 관리자 확정(confirmedAt)이 workDate 이후면
-    // 그 기간 동안 실제 근무는 없었으므로 confirmedAt 당일을 실질 시작일로 본다.
-    // desiredStartDate가 있으면 confirmedAt 보정 비활성 — 사용자가 직접 지정한 시작일 우선.
-    DateTime startDate = app.desiredStartDate ?? app.workDate;
-    if (app.confirmedAt != null && app.desiredStartDate == null) {
-      final confirmedDay = Kst.startOf(app.confirmedAt!); // [R6-B J27] 확정 시각의 KST 날 00:00(시각)
-      if (confirmedDay.isAfter(startDate)) startDate = confirmedDay;
-    }
-    final endDate = app.actualResignDate ?? app.workEndDate;
-    if (endDate == null) return 0; // workEndDate=null은 전 시스템 일관되게 0/false 처리
-
-    final rangeStart = startDate.isAfter(firstOfMonth) ? startDate : firstOfMonth;
-    final rangeEnd = endDate.isBefore(lastOfMonth) ? endDate : lastOfMonth;
-
-    final startOnly = FormatHelper.toKstDate(rangeStart);
-    final endOnly = FormatHelper.toKstDate(rangeEnd);
-
-    if (startOnly.isAfter(endOnly)) return 0;
-
-    const weekDayNames = ['월', '화', '수', '목', '금', '토', '일'];
-    int count = 0;
-    DateTime d = startOnly;
-    while (!d.isAfter(endOnly)) {
-      final dayName = weekDayNames[d.weekday - 1]; // 1=Mon
-      if (app.isLeaveDateOn(d)) {
-        // 휴무: 카운트 없음
-      } else if (app.isExtraWorkDateOn(d)) {
-        // 추가 근무: 정규 근무일 여부와 무관하게 1일 카운트
-        count++;
-      } else if (app.workDays!.contains(dayName)) {
-        count++;
-      }
-      d = d.add(const Duration(days: 1));
-    }
-    return count;
   }
 }

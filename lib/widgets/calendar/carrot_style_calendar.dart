@@ -488,8 +488,10 @@ class _CarrotStyleCalendarState extends State<CarrotStyleCalendar> {
   /// 해당 월의 날짜 생성
   List<DateTime?> _generateDaysInMonth() {
     // [R6-B J27] 칸 = civil 키 DateTime.utc(y, m, d) — 일광절약 기기에서 subtract/add(days) 가 하루를 밀지 않는다.
-    final firstDayOfMonth = DateTime.utc(_focusedMonth.year, _focusedMonth.month, 1);
-    final lastDayOfMonth = DateTime.utc(_focusedMonth.year, _focusedMonth.month + 1, 0);
+    //   _focusedMonth 은 밖에서 받은 값일 수 있어(widget.focusedMonth) 성분 그대로 키로 바꾼 뒤 달 1일·말일을 구한다.
+    final firstDayOfMonth = Kst.monthStartDay(Kst.dayOfCivil(_focusedMonth));
+    final lastDayOfMonth =
+        Kst.addDays(firstDayOfMonth, Kst.lastDayOfMonth(firstDayOfMonth.year, firstDayOfMonth.month) - 1);
     
     final List<DateTime?> days = [];
     

@@ -283,7 +283,7 @@ extension _ApplyWorkActions on _ApplyWorkDialogState {
       if (!applied.isApplied) {
         // UNKNOWN 은 실패가 아니다 — 확인이 필요하다고 말한다.
         if (applied.isUnknown) {
-          ToastHelper.showWarning('${applied.message} 내 지원 목록에서 확인해주세요.');
+          ToastHelper.showWarning('${applied.message} 내 지원에서 확인해 주세요.');
         } else if (applied.isPolicyUnavailable) {
           // [R7-PAYROLL-POLICY.4D] 기준이 **없다** — 다시 읽어도 해결되지
           //   않는다. 근로자 잘못이 아니고 영구 거부도 아니므로 "준비 중"

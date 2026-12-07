@@ -1132,7 +1132,7 @@ void main() {
         need(richExact('오늘 상황을 일부만 확인했어요').evaluate().length == 1, 'G4 Hero partial 분기 아님');
         heroCheck('오늘 상황을 일부만 확인했어요', AppColors.warningDark, 'G4');
         await png('origin', v);
-        const staffingMsg = '사업장 1곳의 정보를 불러오지 못해 나머지 사업장 기준으로 표시했어요';
+        const staffingMsg = '일부만 불러왔어요 · 사업장 1곳 제외';
         const taskMsg = '일부 업무 상태를 확인하지 못했어요';
         need(richExact(staffingMsg).evaluate().length == 2, 'G4 부분합 고지 수 2 아님');
 

@@ -120,9 +120,11 @@ void main() {
     });
 
     test('U-7 상세의 모집단은 확정·이체된 기록이다', () {
-      expect(wd.contains('AttendanceModel.wageConfirmed'), isTrue);
+      // [B7 · 2026-12-07] 같은 모집단(확정 ∥ 이체)을 공용 getter isWageSettled 로 거른다.
+      expect(wd.contains('.where((r) => r.isWageSettled)'), isTrue);
       expect(wd.contains('AttendanceModel.wageTransferred'), isTrue);
-      expect(wd.contains('allowedStatuses.contains(r.wageStatus)'), isTrue);
+      expect(File('lib/models/core/attendance_model.dart').readAsStringSync()
+          .contains('bool get isWageSettled => isWageConfirmed || isWageTransferred;'), isTrue);
     });
   });
 
@@ -159,7 +161,8 @@ void main() {
       expect(monthly.contains('DateTime(from.'), isFalse,
           reason: 'local DateTime 이 남으면 기기마다 하루가 밀린다');
       expect(monthly.contains('DateTime(nextMonth.'), isFalse);
-      expect(calc.contains('DateTime.utc(year, month + 1, 0).day'), isTrue);
+      // [SAME 12-07] 말일 = Kst 공용(Kst.lastDayOfMonth = DateTime.utc(y, m + 1, 0).day 같은 값).
+      expect(calc.contains('Kst.lastDayOfMonth(year, month)'), isTrue);
     });
 
     test('D-2 서버가 writer 이고 같은 모양을 만든다', () {
@@ -215,8 +218,8 @@ void main() {
   // ══════════════════════════════════════════════════════════
   group('PAY-3 기존 계약 유지 (재사용 — 이번에 바꾸지 않았다)', () {
     test('P-1 이체·취소가 앱 내부 기록임을 문구가 말한다', () {
-      expect(dash.contains('실제 은행 이체를 완료한 건만 처리해 주세요.'), isTrue);
-      expect(dash.contains('실제 은행 이체는 취소되지 않습니다'), isTrue);
+      expect(dash.contains('은행 이체를 마친 건만 처리해 주세요.'), isTrue);
+      expect(dash.contains('은행 이체는 취소되지 않아요'), isTrue);
     });
 
     test('P-2 취소는 canManageWage + canCancelTransfer 를 요구한다', () {

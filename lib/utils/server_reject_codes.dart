@@ -338,7 +338,8 @@ bool actionOutcomeUnknown(Object error) => error is FirebaseFunctionsException
 bool wageActionOutcomeUnknown(Object error) => actionOutcomeUnknown(error);
 
 /// [12-06 감사10] 처리 결과를 모를 때의 한 줄 — 호출부는 이 문구를 보인 뒤 **반드시 목록을 다시 읽는다**.
-const String actionOutcomeUnknownReloadedMessage = '처리 결과를 확인하지 못했어요 · 목록을 다시 불러왔으니 상태를 확인해 주세요';
+//   [P567-COPY] 다시 읽기의 성공을 단정하지 않는다(읽기도 실패할 수 있다).
+const String actionOutcomeUnknownReloadedMessage = '처리 결과를 확인하지 못했어요 · 목록에서 상태를 확인해 주세요';
 
 /// [12-06 감사10] 관리 동작 실패 한 줄 — 결과 모름은 '실패'로 단정하지 않는다([actionOutcomeUnknown] 이면 다시 읽기).
 ///   예전: 시간 초과(FirebaseFunctionsException)가 '처리하지 못했어요'로 보였고 목록도 다시 읽지 않았다(서버는 반영했을 수 있음).
@@ -346,13 +347,23 @@ String adminActionFailureMessage(Object error, {required String fallback, Map<St
     actionOutcomeUnknown(error) ? actionOutcomeUnknownReloadedMessage
         : adminActionErrorMessage(error, fallback: fallback, byCode: byCode);
 
+/// [12-07 B4] 일괄 처리 한 건의 실패 사유 — 서버 응답을 못 받은 건(시간 초과 등)은 '못 했다'고 단정하지 않고
+///   (화면이 목록을 다시 읽는다), 그 밖은 [actionErrorMessage](서버 한국어 문장 · 앱 `Exception('한국어')` · fallback).
+String batchItemErrorMessage(Object error, {required String fallback}) =>
+    error is FirebaseFunctionsException && actionOutcomeUnknown(error)
+        ? actionOutcomeUnknownReloadedMessage
+        : actionErrorMessage(error, fallback: fallback);
+
 /// 이 실패 뒤 저장본이 바뀌었을 수 있다(이미 처리됨 · 결과 모름) — 부모 목록 새로 고침 신호를 보낸다.
 bool wageActionMayHaveApplied(Object error) =>
     serverRejectCodeOf(error) == ServerRejectCode.wageAlreadyProcessed || wageActionOutcomeUnknown(error);
 
-// 관리자 처리 실패 기본 안내([adminActionErrorMessage] 의 fallback) — 결과를 모르면 다시 읽은 상태를 보게 한다.
-const String transferMarkFailedMessage = '이체 완료 처리를 하지 못했어요 · 목록을 다시 불러왔으니 상태를 확인해 주세요';
-const String transferBatchFailedMessage = '일괄 이체 처리를 하지 못했어요 · 목록을 다시 불러왔으니 상태를 확인해 주세요';
+// 관리자 처리 실패 기본 안내([adminActionErrorMessage] 의 fallback) — [P567-COPY] 다시 읽기 성공을 단정하지 않는다.
+const String transferMarkFailedMessage = '이체 완료 처리를 하지 못했어요 · 목록에서 상태를 확인해 주세요';
+const String transferBatchFailedMessage = '일괄 이체 처리를 하지 못했어요 · 목록에서 상태를 확인해 주세요';
+// [P567-COPY] 서버 결과 모름(시간 초과·연결 끊김) — '하지 못했어요'로 단정하지 않는다.
+const String transferMarkOutcomeUnknownMessage = '이체 완료 처리 결과를 확인하지 못했어요 · 목록에서 상태를 확인해 주세요';
+const String transferBatchOutcomeUnknownMessage = '일괄 이체 처리 결과를 확인하지 못했어요 · 목록에서 상태를 확인해 주세요';
 const String interimRejectFailedMessage = '중간정산을 거절하지 못했어요 · 잠시 뒤 다시 시도해 주세요';
 const String interimApprovalCancelFailedMessage = '중간정산 승인을 취소하지 못했어요 · 잠시 뒤 다시 시도해 주세요';
 const String transferCancelFailedMessage = '이체 완료 처리를 취소하지 못했어요 · 잠시 뒤 다시 시도해 주세요';
@@ -361,7 +372,9 @@ const String contractSendFailedMessage = '계약서를 보내지 못했어요 ·
 const String applicantRejectFailedMessage = '지원을 거절하지 못했어요 · 목록을 새로 고친 뒤 다시 시도해 주세요';
 
 const String confirmCancelUnknownMessage ='확정 취소 결과를 확인하지 못했어요 · 목록에서 상태를 확인해 주세요';
-const String confirmCancelUnknownReloadedMessage = '확정 취소 결과를 확인하지 못했어요 · 목록을 다시 불러왔으니 상태를 확인해 주세요';
+// [12-07 P7-2] 다시 읽기는 진행 중이면 건너뛰거나 실패할 수 있다 — '목록을 다시 불러왔으니'(읽기 성공 단정)를 뺐다.
+//   결과 모름 한 줄은 하나로 둔다(호출부·이름은 그대로 · 관리자 확정취소 대화상자도 같은 문구).
+const String confirmCancelUnknownReloadedMessage = confirmCancelUnknownMessage;
 const String confirmCancelNotFoundMessage = '지원서를 찾을 수 없어 취소하지 않았어요 · 목록을 새로 고쳐 주세요';
 const String confirmCancelPermissionMessage = '확정을 취소할 권한이 없어요';
 const String confirmCancelRejectedFallback = '확정을 취소하지 못했어요 · 목록을 새로 고친 뒤 다시 시도해 주세요';
@@ -410,7 +423,7 @@ class ConfirmCancelResult {
     return ConfirmCancelResult._(success: false, outcomeUnknown: false, code: code, message: message);
   }
 
-  /// 관리자 목록 화면이 다시 읽은 뒤 띄우는 실패 안내 — 결과 모름이면 다시 불러온 상태를 보라고 말한다.
+  /// 다시 읽기를 시도한 뒤 띄우는 실패 안내 — 결과 모름이면 목록에서 상태를 확인하라고 말한다(다시 읽기 성공은 단정하지 않음 · P7-2).
   String get adminToast => outcomeUnknown ? confirmCancelUnknownReloadedMessage : message;
 }
 
@@ -428,7 +441,7 @@ String requestActionErrorMessage(Object error, {required String action}) {
 ///   결과 모름(시간 초과·연결 끊김 · 서버가 실제로는 반영했을 수 있음) → 실패로 단정하지 않는다(호출 화면은 사용자 정보를 다시 읽는다).
 ///   그 밖 = 보여도 되는 서버 문구(앞 사유 꼬리표 제거 — 국적 미확정·서류 종류 등) 또는 기본 안내.
 String documentActionErrorMessage(Object error, {required String action}) {
-  if (error is FirebaseFunctionsException && serverOutcomeUnknownCodes.contains(error.code)) return '$action 결과를 확인하지 못했어요 · 최신 상태를 다시 불러왔으니 화면을 확인해 주세요';
+  if (error is FirebaseFunctionsException && serverOutcomeUnknownCodes.contains(error.code)) return '$action 결과를 확인하지 못했어요 · 화면에서 상태를 확인해 주세요';
   return adminActionErrorMessage(error, fallback: '$action하지 못했어요 · 잠시 뒤 다시 시도해 주세요');
 }
 

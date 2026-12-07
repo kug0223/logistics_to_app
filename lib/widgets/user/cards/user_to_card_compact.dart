@@ -38,7 +38,7 @@ extension _UserTOCardCompact on _UserTOCardState {
     //   항상 위치 줄과 다른 행이라 긴 위치와 같은 줄에서 경쟁하지 않는다. 없음이면 빈칸 예약 0(배지만 빠진다).
     final statusChunks = <Widget>[
       if (_hasApplied) _compactStatusPill(context, StatusPresentations.applied.short, StatusPresentations.applied.bg, StatusPresentations.applied.fg), // [12-07 U5]
-      if (_isUrgent) _compactStatusPill(context, '마감임박', AppColors.warningDark, AppColors.textOnDark),
+      if (_isUrgent) _compactStatusPill(context, DeadlineText.imminentLabel, AppColors.warningDark, AppColors.textOnDark),
       Text(_timeAgo, style: meta),
     ];
     final statusRow = Wrap(
@@ -50,7 +50,7 @@ extension _UserTOCardCompact on _UserTOCardState {
     // 상태행 조각 중 가장 넓은 것(옆 영역에 들어가는지 판정 · 실제 글자 배율).
     double widestStatus() {
       var w = _oneLine(context, _timeAgo, meta);
-      for (final label in [if (_hasApplied) StatusPresentations.applied.short, if (_isUrgent) '마감임박']) {
+      for (final label in [if (_hasApplied) StatusPresentations.applied.short, if (_isUrgent) DeadlineText.imminentLabel]) {
         final pw = _oneLine(context, label, AppTextStyles.roleBadge(color: AppColors.textPrimary)) + 16;
         if (pw > w) w = pw;
       }
@@ -276,7 +276,7 @@ extension _UserTOCardCompact on _UserTOCardState {
       SizedBox(height: ResponsiveHelper.spacing(context, 6)),
 
       // ── 날짜 · 시간/업무종류 16/1.5 ──
-      // flex TO 복수 날파: "8/12(수) 외 9일" · 시간이 다른 업무: 시간 대신 "업무 N종"(기존 요약 그대로).
+      // flex TO 복수 날짜: "8/12(수) 외 9일" · 시간이 다른 업무: 시간 대신 "업무 N종"(기존 요약 그대로).
       _chunkWrap(context, [
         _compactChunk(context, Icons.calendar_today, _compactDateText, body),
         if (compactTime != null)

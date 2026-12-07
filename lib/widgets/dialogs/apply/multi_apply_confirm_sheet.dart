@@ -37,6 +37,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../presentation/worker_copy_text.dart';
 
 import '../../../models/core/to_model.dart';
 import '../../../models/core/slot_model.dart';
@@ -245,7 +246,7 @@ class _MultiApplyConfirmSheetState extends State<MultiApplyConfirmSheet> {
                   meta.status = _ItemStatus.warning;
                   meta.conflictInfo = const ConflictInfo(
                     level: ConflictLevel.warning,
-                    message: '확정 일정과 겹치는지 확인할 수 없어요. 지원 후 내 지원 내역에서 확인해주세요.',
+                    message: '겹침 확인 실패 · 지원 후 내 지원에서 확인',
                   );
                 }
               }
@@ -623,7 +624,7 @@ class _MultiApplyConfirmSheetState extends State<MultiApplyConfirmSheet> {
         bgColor = AppColors.warning.withValues(alpha: 0.05);
         badgeText = '확인 필요';
         badgeColor = AppColors.warning;
-        subMsg = '${meta.applyError} 내 지원 목록에서 확인해주세요.';
+        subMsg = '${meta.applyError} 내 지원에서 확인해 주세요.';
         subColor = AppColors.warningDark;
       } else {
         borderColor = AppColors.error.withValues(alpha: 0.4);
@@ -648,7 +649,7 @@ class _MultiApplyConfirmSheetState extends State<MultiApplyConfirmSheet> {
           badgeText = '주의';
           badgeColor = AppColors.warning;
           subMsg = meta.conflictInfo.message ??
-              '이전 근무 종료 직후입니다. 이동 시간을 고려하세요.';
+              '이전 근무 직후예요 · 이동 시간 확인';
           subColor = AppColors.warningDark;
         case _ItemStatus.blocked:
           borderColor = AppColors.error.withValues(alpha: 0.3);
@@ -661,10 +662,10 @@ class _MultiApplyConfirmSheetState extends State<MultiApplyConfirmSheet> {
           borderColor = AppColors.grey300;
           bgColor = AppColors.grey50;
           // [R7-P4.4E.7A] 초대와 지원을 같은 말로 덮지 않는다 — 서버도
-          //   초대에는 "내 지원 내역에서 초대를 확인해주세요" 를 준다.
+          //   초대에는 "내 지원에서 초대를 확인해주세요" 를 준다.
           if (meta.relation.isInvitation) {
             badgeText = '초대 확인';
-            subMsg = '초대받은 근무예요. 내 지원 내역에서 수락·거절해주세요.';
+            subMsg = '초대받은 근무예요 · 내 지원에서 응답';
             subColor = AppColors.grey600;
           } else {
             badgeText = '이미 지원중';
@@ -816,10 +817,8 @@ class _MultiApplyConfirmSheetState extends State<MultiApplyConfirmSheet> {
                 Flexible(
                   child: Text(
                     // [DU508] B 에서 '지원 / 을'처럼 끊겼다 — 낱말 조판(원문 semantics).
-                    TextLayout.keepWords('지원 후 관리자의 근무 확정을 기다려주세요. '
-                        '근무 확정 전까지 지원을 취소할 수 있습니다.'),
-                    semanticsLabel: '지원 후 관리자의 근무 확정을 기다려주세요. '
-                        '근무 확정 전까지 지원을 취소할 수 있습니다.',
+                    TextLayout.keepWords('확정 전까지 지원을 취소할 수 있어요.'),
+                    semanticsLabel: '확정 전까지 지원을 취소할 수 있어요.',
                     style: ResponsiveHelper.tinyStyle(context)
                         .copyWith(color: AppColors.grey700),
                   ),
@@ -912,7 +911,7 @@ class _MultiApplyConfirmSheetState extends State<MultiApplyConfirmSheet> {
             ),
             child: Text(
               '$unknownCount개 업무는 지원 결과를 확인하지 못했어요.\n'
-              '지원이 접수됐을 수 있으니 내 지원 목록에서 확인해주세요.',
+              '${WorkerCopyText.applyResultUnknown}',
               style: ResponsiveHelper.smallStyle(context).copyWith(
                 color: AppColors.warningDark,
                 fontWeight: FontWeight.w600,

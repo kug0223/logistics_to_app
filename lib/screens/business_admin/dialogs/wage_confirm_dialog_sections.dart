@@ -64,8 +64,8 @@ extension _WageConfirmSections on _WageConfirmDialogState {
                   SizedBox(height: ResponsiveHelper.spacing(ctx2, 4)),
                   Text(
                     needsReview
-                        ? '조기퇴근으로 실제 휴게와 다를 수 있습니다. 계약 ${FormatHelper.formatCompactHours(scheduledBreak)} 기준 확인하세요.'
-                        : '이 근무자의 무급휴게를 조정합니다.',
+                        ? '일찍 퇴근해 실제 휴게와 다를 수 있어요 · 계약 ${FormatHelper.formatCompactHours(scheduledBreak)}'
+                        : '기본은 계약 휴게, 추가는 식사 등',
                     style: ResponsiveHelper.smallStyle(ctx2, color: AppColors.grey600),
                   ),
                   SizedBox(height: ResponsiveHelper.spacing(ctx2, 20)),
@@ -201,9 +201,10 @@ extension _WageConfirmSections on _WageConfirmDialogState {
     final parts = <String>[];
 
     if (wage.wageType == 'hourly') {
-      parts.add('${wage.workHours.toStringAsFixed(1)}h × ${FormatHelper.formatWage(wage.baseWage)}');
+      // [12-07 대표] 임금 형태는 금액 옆 칩이 아니라 계산식에 둔다 — '시급 12,000원 × 1.0h'.
+      parts.add('시급 ${FormatHelper.formatWage(wage.baseWage)} × ${wage.workHours.toStringAsFixed(1)}h');
     } else {
-      parts.add('일급 ${FormatHelper.formatWage(wage.baseWage)}');
+      parts.add('일급 ${FormatHelper.formatWage(wage.baseWage)} (${wage.workHours.toStringAsFixed(1)}h)');
       // 미근무 공제 (일급제 조퇴 등): 일급 전액 - 실지급 기본급
       final deduction = wage.baseWage - wage.baseAmount;
       if (deduction > 0) {
@@ -246,9 +247,9 @@ extension _WageConfirmSections on _WageConfirmDialogState {
         SizedBox(width: ResponsiveHelper.spacing(context, 4)),
         Flexible(
           child: Text(
+            // 계산 근거는 자르지 않는다 — 길면 줄을 바꾼다.
             parts.join('  '),
-            style: ResponsiveHelper.tinyStyle(context, color: AppColors.grey500),
-            overflow: TextOverflow.ellipsis,
+            style: ResponsiveHelper.smallStyle(context, color: AppColors.grey600),
           ),
         ),
       ],
@@ -293,7 +294,7 @@ extension _WageConfirmSections on _WageConfirmDialogState {
                   // [DU630b] 금액이 한 줄에 안 들어가면 다음 줄(가운데)로(320×640 · 2.0 오른쪽 넘침 129).
                   Flexible(child: Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   Text(
-                    '선택 급여 합계: ',
+                    '선택 합계 ',
                     style: ResponsiveHelper.bodyStyle(context).copyWith(color: AppColors.grey800),
                   ),
                   Text(
@@ -677,8 +678,8 @@ extension _WageConfirmSections on _WageConfirmDialogState {
               Flexible(
                 child: Text(
                   schedBreak > 0
-                      ? '추가 무급휴게 (석식·야식 등) · 기본 ${FormatHelper.formatCompactHours(schedBreak)}'
-                      : '추가 무급휴게 (석식·야식 등)',
+                      ? '추가 무급휴게 · 기본 ${FormatHelper.formatCompactHours(schedBreak)}'
+                      : '추가 무급휴게',
                   style: ResponsiveHelper.tinyStyle(context, color: AppColors.grey500),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -730,18 +731,6 @@ extension _WageConfirmSections on _WageConfirmDialogState {
   // 유틸 메서드
   // ═══════════════════════════════════════════════════════════
 
-  String _formatGenderAge(UserModel? user) {
-    if (user == null) return '';
-    final parts = <String>[];
-    if (user.gender != null) {
-      parts.add(user.gender == '남성' ? '남' : '여');
-    }
-    if (user.age != null) {
-      parts.add('${user.age}');
-    }
-    return parts.isNotEmpty ? '(${parts.join(', ')})' : '';
-  }
-
   // ═══════════════════════════════════════════════════════════
   // [Phase 6] Canonical 추가 근무 breakdown 헬퍼
   // ═══════════════════════════════════════════════════════════
@@ -783,7 +772,7 @@ extension _WageConfirmSections on _WageConfirmDialogState {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  '연장 근무  ${_fmtMins(totalExtraMins)}',
+                  '${OvertimeBreakdownText.title}  ${_fmtMins(totalExtraMins)}',
                   style: ResponsiveHelper.smallStyle(context, color: AppColors.warningDark)
                       .copyWith(fontWeight: FontWeight.w600),
                 ),
@@ -797,14 +786,14 @@ extension _WageConfirmSections on _WageConfirmDialogState {
             if (extra1x > 0) ...[
               const SizedBox(height: 3),
               Text(
-                '· 계약시간 초과 · 1배  ${_fmtMins(extra1x)}',
+                '· ${OvertimeBreakdownText.within8h}  ${_fmtMins(extra1x)}',
                 style: ResponsiveHelper.tinyStyle(context, color: AppColors.warningDark),
               ),
             ],
             if (extra15x > 0) ...[
               const SizedBox(height: 3),
               Text(
-                '· 8시간 초과 · 1.5배  ${_fmtMins(extra15x)}',
+                '· ${OvertimeBreakdownText.over8h}  ${_fmtMins(extra15x)}',
                 style: ResponsiveHelper.tinyStyle(context, color: AppColors.warningDark),
               ),
             ],
@@ -814,7 +803,8 @@ extension _WageConfirmSections on _WageConfirmDialogState {
     );
   }
 
-  List<Widget> _buildWageFlagBadges(ApplicationModel app) {
+  /// 근태 표시(조출·지각·조퇴·연장·야간) — 이름과 의미색.
+  List<(String, Color)> _wageFlags(ApplicationModel app) {
     final attendance = widget.attendanceMap[app.id];
     final flags = AttendanceBadgeHelper.compute(
       checkIn: attendance?.checkIn,
@@ -826,26 +816,31 @@ extension _WageConfirmSections on _WageConfirmDialogState {
     );
 
     return [
-      if (flags.isEarlyArrival) _buildFlagBadge('조출', AppColors.success),
-      if (flags.isLate) _buildFlagBadge('지각', AppColors.error),
-      if (flags.isEarlyLeave) _buildFlagBadge('조퇴', AppColors.warning),
-      if (flags.isOvertime) _buildFlagBadge('연장', AppColors.info),
-      if (flags.isNight) _buildFlagBadge('야간', AppColors.purpleDark),
+      if (flags.isEarlyArrival) ('조출', AppColors.success),
+      if (flags.isLate) ('지각', AppColors.error),
+      if (flags.isEarlyLeave) ('조퇴', AppColors.warningDark),
+      if (flags.isOvertime) ('연장', AppColors.info),
+      if (flags.isNight) ('야간', AppColors.purpleDark),
     ];
   }
 
-  Widget _buildFlagBadge(String label, Color color) {
+  /// [12-07 대표] 근태 표시를 배지 여러 개 대신 **알약 하나**로('조출·연장') — 접힌 한 줄에 들어가게. 낱말 색은 의미색 그대로.
+  Widget _buildFlagSummary(BuildContext context, List<(String, Color)> flags) {
     return Container(
-      margin: const EdgeInsets.only(right: 4),
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
+        color: AppColors.grey100,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
-      child: Text(
-        label,
-        style: ResponsiveHelper.tinyStyle(context, color: color).copyWith(fontWeight: FontWeight.w600),
+      child: Text.rich(
+        TextSpan(children: [
+          for (var i = 0; i < flags.length; i++)
+            TextSpan(
+              text: i == 0 ? flags[i].$1 : '·${flags[i].$1}',
+              style: TextStyle(color: flags[i].$2),
+            ),
+        ]),
+        style: ResponsiveHelper.tinyStyle(context).copyWith(fontWeight: FontWeight.w600),
       ),
     );
   }

@@ -22,6 +22,7 @@ import '../../../providers/user_provider.dart';
 import '../../../permissions/admin_permissions.dart';
 // Models
 import '../../../models/core/application_model.dart';
+import '../../../models/core/long_term_day.dart';
 import '../../../models/core/attendance_model.dart';
 import 'attendance_day_select.dart';
 import '../../../models/core/business_model.dart';
@@ -46,6 +47,8 @@ import '../../../utils/attendance_review_helper.dart';
 import '../../../utils/work_detail_helper.dart';
 import '../../../theme/app_colors.dart';
 import '../../../presentation/status_tables.dart';
+import '../../../presentation/attendance_punch_text.dart';
+import '../../../presentation/person_name.dart';
 import '../../../models/core/employment_contract_model.dart' show ContractStatus, ContractStatusX;
 import '../../../widgets/common/app_checkbox.dart';
 import '../../../widgets/common/app_tab_label.dart';
@@ -77,6 +80,8 @@ import '../../../utils/server_reject_codes.dart';
 import '../../../utils/batch_skip_reasons.dart';
 import '../../../time/time.dart';
 import '../../../business_scope/admin_business_context.dart';
+import '../../../presentation/admin_copy_text.dart';
+import '../../../presentation/worker_copy_text.dart';
 
 part 'attendance_status_dialog_view.dart';
 part 'attendance_status_dialog_rows.dart';
@@ -738,7 +743,8 @@ class _AttendanceStatusDialogState extends State<AttendanceStatusDialog>
       final app = ApplicationModel.tryFromMap(m, docId);
       if (app == null) continue;
       if (!confirmedStatuses.contains(app.status)) continue;
-      if (app.workDays == null || app.workDays!.isEmpty) {
+      // [B1] 단기만 — 요일 미지정 장기를 단기로 접지 않는다(장기는 아래 LongTermDay 판정).
+      if (!app.isLongTermApplication) {
         if (seenIds.add(app.id)) result.add(app);
       }
     }
@@ -755,47 +761,13 @@ class _AttendanceStatusDialogState extends State<AttendanceStatusDialog>
       if (app == null) continue;
       if (!confirmedStatuses.contains(app.status)) continue;
       
-      // 🔥 퇴사일이 있으면 그 날짜까지만
-      final endDate = app.actualResignDate ?? app.workEndDate;
-
-      // 🔥 시작일 계산: desiredStartDate 우선 → confirmedAt → workDate
-      DateTime effectiveStartDate = app.desiredStartDate ?? app.workDate;
-      if (app.confirmedAt != null && app.desiredStartDate == null) {
-        final confirmedDate = FormatHelper.toKstDate(app.confirmedAt!);
-        if (confirmedDate.isAfter(FormatHelper.toKstDate(app.workDate))) {
-          effectiveStartDate = confirmedDate;
-        }
-      }
-
-      // 기간 체크 (시간 제거하고 날짜만 비교)
-      final startDateOnly = FormatHelper.toKstDate(effectiveStartDate);
-
-      if (endDate != null) {
-        final endDateOnly = FormatHelper.toKstDate(endDate);
-        if (dateKeyKst.isBefore(startDateOnly) || dateKeyKst.isAfter(endDateOnly)) {
-          continue;
-        }
-      } else {
-        // 퇴사일 없음 = 오픈 엔드 계약, 시작일 이후는 모두 포함
-        if (dateKeyKst.isBefore(startDateOnly)) {
-          continue;
-        }
-        // 퇴사/계약해지 승인 완료 근무자 제외
-        if (app.isTerminationApproved) continue;
-      }
-
-      // 🔥 휴무일 체크 - 휴무일이면 제외
-      if (app.isLeaveDateOn(dateKeyKst)) continue;
-
-      // extraWorkDates 우선 확인 — 추가 근무 승인일은 정규 요일 외에도 포함
-      final isExtraWorkDay = app.isExtraWorkDateOn(dateKeyKst);
-      // 요일 체크 — workDays가 없으면 요일 불문 포함 (스케줄 미지정 고정근무자)
-      final dayWeekday = FormatHelper.weekday(dateKeyKst);
-      if (isExtraWorkDay || app.workDays == null || app.workDays!.isEmpty || app.workDays!.contains(dayWeekday)) {
-        if (seenIds.add(app.id)) {
-          result.add(app);
-          longTermCount++;
-        }
+      // [B1 · 개념 지도 판정 §2] 그 날 근무일 판정은 LongTermDay.verdict 하나(서버 longTermEligibleOnDay · 홈 미마감 집계와 같은 사례 표):
+      //   유효 시작(확정일 보정)~종료 → 추가근무 → 휴무 → 요일. 종료일 없는 열린 계약(NO_END)과 요일 미지정 계약(명시 추가근무일 외)은
+      //   서버처럼 근무일이 아니다 — 예전 이 화면만 '시작 이후 전부'·'요일 불문'으로 넣어 일괄 출근·노쇼 대상이 될 수 있었다.
+      if (!LongTermDay.isWorkDay(app, dateKeyKst)) continue;
+      if (seenIds.add(app.id)) {
+        result.add(app);
+        longTermCount++;
       }
     }
     
@@ -897,7 +869,7 @@ class _AttendanceStatusDialogState extends State<AttendanceStatusDialog>
   /// 사용자 표시명 (이름만)
   String _getDisplayName(String uid) {
     final user = _userMap[uid];
-    return user?.name ?? '이름 없음';
+    return PersonName.worker(user?.name);
   }
 
   /// 성별/나이 표시 문자열
@@ -921,7 +893,7 @@ class _AttendanceStatusDialogState extends State<AttendanceStatusDialog>
 
   /// 확인 문구용 — `김지현(W-014)`. 번호가 없으면 이름만.
   String _getIdentifiedName(String uid) =>
-      _userMap[uid]?.nameWithPersonNo ?? '이름 없음';
+      PersonName.worker(_userMap[uid]?.nameWithPersonNo);
 
   /// 캐시된 출퇴근 상태 반환 (build당 260회 호출 방지용)
   Map<String, dynamic> _getAttendanceStatus(ApplicationModel app) {
@@ -963,7 +935,7 @@ class _AttendanceStatusDialogState extends State<AttendanceStatusDialog>
     // [STATS-TO-ATTENDANCE.27] 다른 근무로 옮기지 않고 이유를 한 번 말한다(재조회마다 반복하지 않는다).
     if (!_focusMissReported) {
       _focusMissReported = true;
-      ToastHelper.showWarning('선택한 근무를 이 날짜 명단에서 찾지 못했어요. 취소·삭제됐거나 명단에 없는 근무일 수 있어요');
+      ToastHelper.showWarning('명단에 없는 근무예요(취소·삭제됐을 수 있어요)');
     }
   }
 
@@ -1096,23 +1068,18 @@ class _AttendanceStatusDialogState extends State<AttendanceStatusDialog>
       // 과거 날짜이거나 당일 퇴근 예정 시간 초과 → 퇴근 미체크 경고
       final today = _todayKst;
       final isPastDay = _kstDay.isBefore(today);
-      bool isOverdue = false;
-      if (!isPastDay && expectedEnd.isNotEmpty) {
-        final endParts = Kst.hmFields(expectedEnd);
-        if (endParts.count == 2) {
-          final endH = endParts.h;
-          final endM = endParts.m;
-          if (endH != null && endM != null) {
-            final workDay = _kstDay;
-            var endAt = Kst.atMinutes(workDay, endH * 60 + endM); // [R6 J27 D5] KST 근무일 + 퇴근 예정(instant)
-            final startParts = Kst.hmFields(expectedStart);
-            final startH = startParts.h ?? 0;
-            final startM = startParts.m ?? 0;
-            if (endH < startH || (endH == startH && endM < startM)) endAt = endAt.add(const Duration(days: 1));
-            isOverdue = AppClock.now().isAfter(endAt);
-          }
-        }
+      // [B5 invalid] 예정 시작 == 종료 — 오늘 근무의 '퇴근 미확인'을 시간으로 만들지 않고 '근무시간 확인 필요'(출근 사실은 유지).
+      if (!isPastDay && _scheduledShiftInvalid(expectedStart, expectedEnd)) {
+        return {
+          'status': isLate ? 'late' : 'checkin',
+          'color': AppColors.warningDark,
+          'icon': Icons.schedule,
+          'text': WorkerCopyText.shiftTimeInvalid,
+          'timeText': _trimSeconds(attendance.checkIn!),
+          'isPast': false,
+        };
       }
+      final isOverdue = !isPastDay && _scheduledEndPassed(expectedStart, expectedEnd);
       if (isPastDay || isOverdue) {
         return {
           'status': 'missed_checkout',
@@ -1206,6 +1173,28 @@ class _AttendanceStatusDialogState extends State<AttendanceStatusDialog>
   /// "HH:mm:ss" → "HH:mm"  (초 제거)
   String _trimSeconds(String timeStr) {
     return Kst.trimToHm(timeStr);
+  }
+
+  /// [B5 invalid] 예정 회차 시작 == 종료(유효하지 않은 회차) — 공용 판정 [Kst.isScheduledShiftInvalid].
+  bool _scheduledShiftInvalid(String start, String end) => Kst.isScheduledShiftInvalid(start, end);
+
+  /// [B5] 오늘(_kstDay) 예정 회차의 퇴근 예정 시각이 지났는가 — 상태 칸(`퇴근 미확인`)과 행 묶음(_isMissedCheckout)이 같이 쓴다.
+  ///   종료는 'HH:MM' 두 칸만 읽는다(옛 식). 시작을 못 읽으면 00:00(옛 식). 종료 < 시작이면 다음 날(야간).
+  ///   시작 == 종료(유효하지 않은 회차)는 지났다고 보지 않는다 — '근무시간 확인 필요'(옛: 같은 날 = 시작 직후 '퇴근 미확인').
+  bool _scheduledEndPassed(String start, String end) {
+    if (end.isEmpty) return false;
+    final ep = Kst.hmFields(end);
+    if (ep.count != 2) return false;
+    final eh = ep.h, em = ep.m;
+    if (eh == null || em == null) return false;
+    final sp = Kst.hmFields(start);
+    final s = (sp.h ?? 0) * 60 + (sp.m ?? 0);
+    final e = eh * 60 + em;
+    final endMin = (sp.h != null && sp.m != null)
+        ? Kst.scheduledEndMinutes(s, e)
+        : Kst.shiftEndMinutes(s, e, overnightWhenEqual: false); // 시작 모름 = 옛 00:00 대체 그대로
+    if (endMin == null) return false;
+    return AppClock.now().isAfter(Kst.atMinutes(_kstDay, endMin)); // [R6 J27 D5] KST 근무일 + 퇴근 예정(instant)
   }
 
   /// 탭별 근로자 분류

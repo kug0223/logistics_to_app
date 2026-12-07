@@ -187,7 +187,7 @@ void main() {
       final banner = _slice(src, 'Widget _buildRefreshFailedBanner(',
           'Widget _buildIdCardRequestSection(');
       expect(banner, contains('다시 시도'));
-      expect(banner, contains('이전에 받은 내용'));
+      expect(banner, contains('WorkerCopyText.staleShown'));
     });
 
     test('WAE-F3 배너가 목록을 대체하지 않는다', () {

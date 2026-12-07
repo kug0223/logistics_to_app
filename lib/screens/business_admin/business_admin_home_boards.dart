@@ -318,13 +318,13 @@ extension _HomeBoards on _BusinessAdminHomeScreenState {
           units: board.current));
       // 다음 시작
       if (board.jPre > 0) {
-        final prefix = board.jUnknown > 0 ? '확인된 다음 시작 ' : '';
+        final prefix = board.jUnknown > 0 ? '확인된 다음 ' : '';
         final gapNote = !board.nextHasGap
             ? null
             : board.nextGapAllClosed
-                ? '배정 공백 있음 · 현재 충원 경로 없음'
+                ? '배정 공백 있음 · 충원 불가'
                 : board.nextGapMixed
-                    ? '배정 공백 있음 · 충원 경로가 닫힌 자리 포함'
+                    ? '배정 공백 있음 · 일부 충원 불가'
                     : '배정 공백 있음';
         final nextText = '$prefix${board.nextStart} 시작 · 업무 ${board.jNext}건 · 배정 ${board.cNext}건';
         final time = AppTextStyles.roleCardTime();
@@ -415,7 +415,7 @@ extension _HomeBoards on _BusinessAdminHomeScreenState {
                 base: lbl,
                 semanticsLabel: '배정 $_todayRosterCount건')),
       ));
-      body.add(_statusLine('업무별 시간 현황은 공고 관리 권한이 있어야 볼 수 있어요'));
+      body.add(_statusLine('업무별 시간 현황: ${AdminCopyText.permissionNeeded('공고 관리')}'));
     }
 
     // 실제 기록 — 근태 권한이 있을 때만. 실패는 0 으로 말하지 않는다.
@@ -565,8 +565,8 @@ extension _HomeBoards on _BusinessAdminHomeScreenState {
         final at = _postingsLoadedAt;
         body.add(_todayOpsErrorRow(s,
             message: at == null
-                ? '공고 현황을 새로 불러오지 못했어요 · 이전 확인 기준'
-                : '공고 현황을 새로 불러오지 못했어요 · ${_hhmm(at)} 확인 기준',
+                ? '공고 현황 새로고침 실패 · 이전 기준'
+                : '공고 현황 새로고침 실패 · ${_hhmm(at)} 기준',
             onRetry: () => _loadPostings(),
             partial: true));
       }
@@ -701,7 +701,7 @@ extension _HomeBoards on _BusinessAdminHomeScreenState {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
       child: _todayOpsErrorRow(s,
-          message: '사업장 ${sr.failedBusinessCount}곳의 정보를 불러오지 못해 나머지 사업장 기준으로 표시했어요',
+          message: '${AdminCopyText.partialLoaded} · 사업장 ${sr.failedBusinessCount}곳 제외',
           onRetry: () => unawaited(_loadStaffingReadiness()),
           partial: true),
     );

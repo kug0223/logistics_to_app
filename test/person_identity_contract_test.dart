@@ -96,7 +96,8 @@ void main() {
     test('PID-30 이름은 폴백과 함께 읽는다 — 없으면 화면이 멈추지 않는다', () {
       final s = _flat(_codeOf(_src(_workApplicants)));
       expect(
-          s.contains("user?.name ?? app.applicantName ?? '이름 없음'"), isTrue,
+          // [B9 · 12-07] 대체 표기는 공용 PersonName(지원자 목록 = '지원자').
+          s.contains("PersonName.applicant(user?.name ?? app.applicantName)"), isTrue,
           reason: '이름은 표시값이다 — 없다고 사람이 사라지면 안 된다.');
     });
 

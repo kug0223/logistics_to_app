@@ -17,6 +17,7 @@ import 'package:ALfit/models/core/renewal_proposal_model.dart';
 import 'package:ALfit/models/core/to_model.dart';
 import 'package:ALfit/models/core/user_model.dart';
 import 'package:ALfit/models/core/user_region.dart';
+import 'package:ALfit/models/core/wage_detail_model.dart';
 import 'package:ALfit/providers/notification_provider.dart';
 import 'package:ALfit/providers/user_provider.dart';
 import 'package:ALfit/screens/user/income_detail_screen.dart';
@@ -122,6 +123,9 @@ AttendanceModel _att({
       wageStatus: AttendanceModel.wageConfirmed,
       adminConfirmed: true,
       finalWage: finalWage,
+      // [P3 핀 갱신] 홈 합계는 세전(wageDetail.totalAmount)이다 — finalWage 로 대신하지 않는다(판정 P3).
+      //   이 시험의 뜻(어느 달 원장인가)을 지키려고 같은 액수를 세전으로도 준다(공제 없음).
+      wageDetail: WageDetailModel(wageType: 'daily', baseWage: finalWage, totalAmount: finalWage, netWage: finalWage),
       checkInAt: workDate,
       checkOutAt: workDate.add(const Duration(hours: 9)),
       createdAt: workDate,

@@ -60,7 +60,7 @@ extension _WageConfirmActions on _WageConfirmDialogState {
       debugPrint('⚠️ 월별 근무일수 CF 조회 실패: $e');
       prevDays = 0;
       if (mounted) {
-        ToastHelper.showWarning('이번 달 근무일수를 확인하지 못해 미리보기에 8일차 소급 공제를 넣지 못했어요. 확정 금액은 서버가 다시 계산해요.');
+        ToastHelper.showWarning('근무일수 확인 실패 · 미리보기에 8일차 소급 공제를 넣지 못했어요(확정 때 서버가 계산)');
       }
     }
 
@@ -152,7 +152,7 @@ extension _WageConfirmActions on _WageConfirmDialogState {
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          '확정 시 근로자에게 자동으로 알림이 발송됩니다.',
+                          '확정하면 근로자에게 알림이 가요',
                           style: ResponsiveHelper.smallStyle(ctx, color: AppColors.warningDark),
                         ),
                       ),
@@ -347,11 +347,11 @@ extension _WageConfirmActions on _WageConfirmDialogState {
   Future<void> _processIndividualConfirm(ApplicationModel app, AttendanceModel attendance, WageDetailModel wage) async {
     // [Phase 3.1] break review gate — batch/all와 동일한 invariant
     if (!_breakReviewGatePassed(app.id) && mounted) {
-      final name = widget.userMap[app.uid]?.name ?? '근무자';
+      final name = PersonName.worker(widget.userMap[app.uid]?.name);
       await DialogHelper.showAlert(
         context,
         title: '휴게시간 확인 필요',
-        message: '$name의 휴게시간을 확인해주세요.\n\n카드의 ⚠️ 휴게 확인을 완료한 후 다시 시도하세요.',
+        message: '$name · 카드의 휴게 확인을 마친 뒤 다시 확정해 주세요.',
       );
       return;
     }
@@ -369,7 +369,7 @@ extension _WageConfirmActions on _WageConfirmDialogState {
         if (finalWage.retroactiveDeduction > 0 && mounted) {
           final confirmed = await _showDay8RetroactiveWarning([
             (
-              name: user?.name ?? '근무자',
+              name: PersonName.worker(user?.name),
               retroactive: finalWage.retroactiveDeduction,
               gross: finalWage.totalAmount,
               net: finalWage.effectiveNetWage,
@@ -467,9 +467,9 @@ extension _WageConfirmActions on _WageConfirmDialogState {
       final diff = _serverDiffers[app.id];
       if (mounted) {
         diff == null || diff.preview == diff.server
-            ? ToastHelper.showSuccess('${user?.name ?? '근무자'} 급여 확정 완료')
-            : ToastHelper.showWarning(TextLayout.keepWords('${user?.name ?? '근무자'} 급여 확정 완료 · 서버 확정 실수령액 ${FormatHelper.formatWage(diff.server)}'
-                '(미리보기 ${FormatHelper.formatWage(diff.preview)}와 다름 — 보험료율 등 설정 차이)'));
+            ? ToastHelper.showSuccess('${PersonName.worker(user?.name)} 급여 확정 완료')
+            : ToastHelper.showWarning(TextLayout.keepWords('${PersonName.worker(user?.name)} 급여 확정 완료 · 서버 확정 실수령액 ${FormatHelper.formatWage(diff.server)}'
+                '(미리보기 ${FormatHelper.formatWage(diff.preview)}와 다름)'));
       }
     } catch (e) {
       // [12-06] 서버 문구(영문 상태 이름 섞임)를 붙이지 않는다 · 이미 처리됨/결과 모름은 실패라 단정하지 않고 부모 목록을 새로 고친다.
@@ -559,7 +559,7 @@ extension _WageConfirmActions on _WageConfirmDialogState {
         });
       }
 
-      if (mounted) ToastHelper.showSuccess('${user?.name ?? '근무자'} 급여 수정 완료');
+      if (mounted) ToastHelper.showSuccess('${PersonName.worker(user?.name)} 급여 수정 완료');
     } catch (e) {
       debugPrint('❌ 급여 수정 실패: $e');
       final conflict = wageUpdateConflictOf(e);
@@ -646,7 +646,7 @@ extension _WageConfirmActions on _WageConfirmDialogState {
         });
       }
 
-      if (showToast && mounted) ToastHelper.showSuccess('${user?.name ?? '근무자'} 급여 확정 취소');
+      if (showToast && mounted) ToastHelper.showSuccess('${PersonName.worker(user?.name)} 급여 확정 취소');
     } catch (e) {
       debugPrint('❌ 급여 취소 실패: $e');
       if (wageActionMayHaveApplied(e)) {
@@ -672,7 +672,7 @@ extension _WageConfirmActions on _WageConfirmDialogState {
       final confirmed = await DialogHelper.showDangerConfirm(
         context,
         title: '급여 확정 되돌리기',
-        message: '선택한 $count명의 급여 확정을 되돌리시겠습니까?\n\n입력 오류 수정이 필요한 경우에 사용하세요.\n미확정 상태로 돌아갑니다.',
+        message: '$count명 급여 확정을 되돌릴까요?\n미확정으로 돌아가요.',
         confirmText: '되돌리기',
       );
       if (!confirmed || !mounted) return;
@@ -693,33 +693,42 @@ extension _WageConfirmActions on _WageConfirmDialogState {
       }
 
       // ── CF 취소 병렬 실행 ─────────────────────────────────────
-      final cancelResults = await Future.wait(ids.map((appId) async {
-        final app = appSnapshots[appId];
+      // [12-07 B4] 건별 실패는 '이름 · 사유'(공용 wageActionErrorMessage) — 예전엔 catch 가 사유를 버려
+      //   '급여 확정 취소에 실패했습니다'·'n명 실패'만 보였다(D4-1 과 같은 꼴 · 형제 함수).
+      final outcome = BatchOutcome();
+      String nameOf(String appId) => PersonName.worker(widget.userMap[appSnapshots[appId]?.uid]?.name);
+      await Future.wait(ids.map((appId) async {
         final attendance = widget.attendanceMap[appId];
-        if (app == null || attendance == null) {
-          return (success: false, appId: appId);
+        if (appSnapshots[appId] == null || attendance == null) {
+          outcome.fail(appId, name: nameOf(appId), reason: '근무 기록을 찾지 못했어요 · 창을 닫았다 다시 열어 주세요');
+          return;
         }
         try {
           await ApiTransport.instance.callRaw(ApiFns.callableWageCancel, {
             'businessId': widget.businessId,
             'attendanceId': attendance.id,
           });
-          return (success: true, appId: appId);
-        } on FirebaseFunctionsException catch (e) {
-          debugPrint('❌ 급여 취소 CF 실패 ($appId): ${e.code} ${e.message}');
-          return (success: false, appId: appId);
+          outcome.done(appId);
         } catch (e) {
           debugPrint('❌ 급여 취소 실패 ($appId): $e');
-          return (success: false, appId: appId);
+          outcome.failWith(appId,
+              name: nameOf(appId),
+              error: e,
+              message: (e) => wageActionErrorMessage(e, action: '급여 취소'),
+              mayHaveAppliedOf: wageActionMayHaveApplied);
         }
       }));
 
       if (!mounted) return;
 
-      final successIds =
-          cancelResults.where((r) => r.success).map((r) => r.appId).toList();
+      final successIds = outcome.doneIds;
       if (successIds.isEmpty) {
-        ToastHelper.showError('급여 확정 취소에 실패했습니다');
+        // 이미 처리됨 · 결과 모름 — 저장본이 바뀌었을 수 있으니 부모 목록을 다시 읽게 한다.
+        if (outcome.mayHaveApplied) {
+          _hasChanges = true;
+          widget.onConfirmed?.call();
+        }
+        await _showBatchFailureDialog('급여 확정 취소 실패', outcome);
         return;
       }
 
@@ -751,15 +760,20 @@ extension _WageConfirmActions on _WageConfirmDialogState {
         }
       });
 
-      final failCount = count - successIds.length;
+      final failCount = outcome.failCount;
       if (failCount > 0) {
         ToastHelper.showWarning('${successIds.length}명 취소 완료, $failCount명 실패');
+        await _showBatchFailureDialog('일부 취소 실패', outcome);
       } else {
-        ToastHelper.showSuccess('$count명 급여 확정 취소 완료');
+        ToastHelper.showSuccess('${successIds.length}명 급여 확정 취소 완료');
       }
     } catch (e) {
       debugPrint('❌ 일괄 급여 취소 실패: $e');
-      if (mounted) ToastHelper.showError('급여 확정 취소에 실패했습니다');
+      if (wageActionMayHaveApplied(e)) {
+        _hasChanges = true;
+        widget.onConfirmed?.call();
+      }
+      if (mounted) ToastHelper.showError(wageActionErrorMessage(e, action: '급여 취소'));
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
@@ -887,7 +901,7 @@ extension _WageConfirmActions on _WageConfirmDialogState {
           .where((e) => !processedIds.contains(e.key))
           .map((e) {
             final app = _calculatedWorkers.where((a) => a.id == e.key).firstOrNull;
-            final name = widget.userMap[app?.uid]?.name ?? '근무자';
+            final name = PersonName.worker(widget.userMap[app?.uid]?.name);
             return '$name · ${wageBatchSkipReasonLabel(skipReasons[e.value] ?? 'error')}';
           })
           .toList();
@@ -934,7 +948,7 @@ extension _WageConfirmActions on _WageConfirmDialogState {
       final confirmed = await DialogHelper.showConfirm(
         context,
         title: '마감 취소',
-        message: '선택한 ${targetIds.length}명을 확정내역으로 되돌리시겠습니까?',
+        message: '${targetIds.length}명을 확정 탭으로 되돌릴까요?',
         confirmText: '마감 취소',
         confirmColor: AppColors.errorDark,
       );
@@ -1043,34 +1057,23 @@ extension _WageConfirmActions on _WageConfirmDialogState {
     required int failCount,
     required List<String> failedNames,
     required String message,
-  }) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '$failCount명의 처리에 실패했습니다.',
-          style: ResponsiveHelper.bodyStyle(context),
-        ),
-        SizedBox(height: ResponsiveHelper.spacing(context, 10)),
-        ...failedNames.map((name) => Padding(
-          padding: EdgeInsets.symmetric(vertical: ResponsiveHelper.spacing(context, 2)),
-          child: Row(
-            children: [
-              Icon(Icons.person_outline,
-                  size: ResponsiveHelper.iconSize(context, 14),
-                  color: AppColors.warning),
-              SizedBox(width: ResponsiveHelper.spacing(context, 6)),
-              Flexible(child: Text(name, style: ResponsiveHelper.bodyStyle(context))),
-            ],
-          ),
-        )),
-        SizedBox(height: ResponsiveHelper.spacing(context, 10)),
-        Text(
-          message,
-          style: ResponsiveHelper.smallStyle(context, color: AppColors.grey500),
-        ),
-      ],
+  }) =>
+      BatchFailureList(failCount: failCount, failedLines: failedNames, message: message);
+
+  /// [12-07 B4] 일괄 처리 일부 실패 — 마감 실패 창과 같은 모양('이름 · 사유' 목록).
+  Future<void> _showBatchFailureDialog(String title, BatchOutcome outcome) async {
+    if (!mounted || !outcome.hasFailures) return;
+    await DialogHelper.showCustom<void>(
+      context,
+      title: title,
+      icon: Icons.warning_amber_rounded,
+      iconColor: AppColors.warning,
+      content: _buildFailureContent(
+        failCount: outcome.failCount,
+        failedNames: outcome.failedLines,
+        message: '사유를 확인한 뒤 필요한 근무자만 다시 시도해 주세요.',
+      ),
+      actions: [_buildConfirmButton(context, '확인', AppColors.brand)],
     );
   }
 }

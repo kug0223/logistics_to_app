@@ -33,6 +33,7 @@ import {
 } from "../common/documents";
 import type {SrvDocMatchSnapshot, SrvIdObjectProbe} from "../common/documents";
 import {db} from "../common/firebase";
+import {srvIsScheduledShiftEqual, SRV_SHIFT_TIME_INVALID} from "../common/kst";
 import {
   srvMinWageFromCfg52,
   srvMinWageSlotViolations52,
@@ -800,11 +801,29 @@ async function srvLoadMinimumWage(year: number): Promise<number> {
   if (r.wage === null) throw srvMinWageUnavailableError52(year, r.reason);
   return r.wage;
 }
+/**
+ * [B5 · 12-07 invalid] 지원서에 저장된 약속(startTime/endTime · 없으면 보상 snapshot)이 시작 == 종료면 거절한다.
+ *   승인(APPROVE)·확정(CONFIRM)·초대 수락(INVITE_ACCEPT)이 srvAssertAppPromiseMinWageInTx52 를 거쳐 함께 지난다.
+ * @param {FirebaseFirestore.DocumentData} app 지원서 데이터
+ * @param {string} kind APPROVE · CONFIRM · INVITE_ACCEPT
+ */
+function srvAssertAppPromiseShiftValid(app: FirebaseFirestore.DocumentData, kind: string): void {
+  const snap = (app && app.compensationSnapshot) ?? {};
+  if (!srvIsScheduledShiftEqual(app?.startTime ?? snap.startTime, app?.endTime ?? snap.endTime)) return;
+  throw new HttpsError("failed-precondition",
+    kind === "INVITE_ACCEPT" ?
+      "이 근무의 시작·종료 시간이 같아 초대를 수락할 수 없습니다. 사업장에 근무 시간 확인을 요청해 주세요." :
+      "이 지원의 시작·종료 시간이 같아 확정하지 않았습니다. 업무 시간을 고친 뒤 새로 지원·초대를 받아 주세요.",
+    {code: SRV_SHIFT_TIME_INVALID, kind});
+}
 // 새 확정 약속(초대 수락·지원 승인·지원 확정) — 지원서에 저장된 약속 금액을 근무일 연도 기준으로 다시 본다.
 //   [SRV75] 처음 옮길 때는 초대 수락 하나였다. [SERVER-MERGE-1] 승인(APPROVE)·확정(CONFIRM) 호출 자리도 DEV .75 배포판대로 넣었다.
 async function srvAssertAppPromiseMinWageInTx52(
   tx: FirebaseFirestore.Transaction, app: FirebaseFirestore.DocumentData, kind: string
 ): Promise<void> {
+  // [B5 · 12-07 invalid] 새 확정 약속(승인·확정·초대 수락)의 공통 관문 — 시작 == 종료 약속은 확정하지 않는다.
+  //   옛 지원서·초대가 그 시각을 담고 있어도 다시 확정되지 않게 한다(역사 문서는 바꾸지 않는다 · 거절만). 금액·근무일 유무와 무관하게 먼저 본다.
+  srvAssertAppPromiseShiftValid(app, kind);
   const wd = app && app.workDate;
   if (!wd || typeof wd.toMillis !== "function") return;
   const snap = app.compensationSnapshot ?? {};

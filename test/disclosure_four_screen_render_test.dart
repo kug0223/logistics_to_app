@@ -624,7 +624,7 @@ void main() {
       await t.tap(cta);
       await _settle(t, rounds: 30);
       // 확인창 고유 문구로 도달을 판정한다.
-      return find.textContaining('확정된 다른 근무와 시간이 겹치면 수락할 수 없어요. 수락이 완료되면 근무가 확정돼요').evaluate().isNotEmpty ||
+      return find.text('수락하면 근무가 확정돼요.').evaluate().isNotEmpty ||
           find.text(kAttendancePolicyTitle).evaluate().isNotEmpty;
     }
 

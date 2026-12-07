@@ -12,7 +12,7 @@ import {
   srvPersistNotificationWithId,
 } from "../common/notify";
 import {CONFIRMED_STATUSES} from "../common/statuses";
-import {parseStrictHhmmInput} from "../common/kst";
+import {parseStrictHhmmInput, srvIsScheduledShiftEqual, SRV_SHIFT_TIME_INVALID} from "../common/kst";
 import {authorizeBusinessInTx} from "../common/guard";
 
 // [SYSTEM-INTEGRATION-POSTING-E2E] 대기 상태 그룹.
@@ -330,6 +330,13 @@ function srvAssertWorkDetailTimesStrict(wds: unknown): void {
           // 시작 사유는 기존 슬롯 계약(WORK_START_TIME_INVALID · n1_dl296 T10)을 그대로 쓴다.
           {code: f === "startTime" ? "WORK_START_TIME_INVALID" : "WORK_END_TIME_INVALID", field: f});
       }
+    }
+    // [B5 · 12-07 invalid] 시작 == 종료 회차는 24시간·0분 근무가 아니라 유효하지 않은 회차 — 새 입력·수정에서 거절한다
+    //   (TO 생성/수정 · 슬롯 단건/일괄 · flex 가 모두 이 경계를 지난다 · 출근 거절과 같은 코드). 한쪽만 온 수정은 여기서 판정하지 않는다.
+    if (srvIsScheduledShiftEqual(wd["startTime"], wd["endTime"])) {
+      throw new HttpsError("invalid-argument",
+        "업무 시작 시간과 종료 시간이 같을 수 없습니다.",
+        {code: SRV_SHIFT_TIME_INVALID, field: "endTime"});
     }
   }
 }

@@ -215,7 +215,7 @@ List<String> _texts(WidgetTester t) => t
 bool _hasPart(WidgetTester t, String part) => _texts(t).any((s) => s.contains(part));
 bool _has(WidgetTester t, String s) => _texts(t).contains(s);
 
-const _kDeniedFact = '현재 이 공고를 볼 수 없어요';
+const _kDeniedFact = '이 공고를 볼 수 없어요';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -281,7 +281,7 @@ void main() {
     testWidgets('M1 확정 · 권한 거절 — 사실만 + 약속 카드(지원서 제목·시간·맥락) · 새로고침 약속 0', (t) async {
       await _pump(t, _reads([_app(id: 'a1', status: AppStatus.confirmed, workDate: _dayOffset(2))],
           lookup: (_) async => const TOLookup.denied()));
-      expect(_hasPart(t, '$_kDeniedFact · 내 근무 약속은 그대로예요'), isTrue);
+      expect(_hasPart(t, '$_kDeniedFact · 내 지원은 그대로예요'), isTrue);
       expect(_has(t, 'QA 공고'), isTrue, reason: '지원서 snapshot 제목');
       expect(_hasPart(t, '10:00~11:00'), isTrue, reason: '지원서 약속 시간');
       expect(_hasPart(t, '출근 예정이에요'), isTrue, reason: '맥락 행(약속) 유지');
@@ -317,7 +317,7 @@ void main() {
         _app(id: 'a2', status: AppStatus.confirmed, workDate: _dayOffset(3), toId: 'toC'),
       ], lookup: (_) async => const TOLookup.failed()));
       expect(_hasPart(t, ' · 새로고침하면 다시 보여요'), isTrue);
-      expect(_hasPart(t, '공고 정보를 불러오지 못했어요(연결 문제 등) · 새로고침하면 다시 시도해요'), isTrue);
+      expect(_hasPart(t, '공고를 불러오지 못했어요 · 내 지원은 그대로예요'), isTrue);
       expect(_hasPart(t, _kDeniedFact), isFalse);
     });
 
@@ -360,7 +360,7 @@ void main() {
   group('F318-D 장기 확정 종료 배지', () {
     for (final c in const [
       (n: 2, label: '종료 D-2'),
-      (n: 0, label: '오늘 종료'),
+      (n: 0, label: '종료 D-Day'), // [B6 · 2026-12-07] '오늘 종료' 사본 → DdayText
       (n: 10, label: '종료 D-10'),
       (n: 30, label: '종료 D-30'),
       (n: -1, label: '만료'),

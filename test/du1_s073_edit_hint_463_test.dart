@@ -258,8 +258,8 @@ void main() {
             '제목 ${editTitle.evaluate().length} 저장 ${saveF.evaluate().length} 취소 ${cancelF.evaluate().length}');
         // ── 수정 모드 안내 두 줄(값은 스크롤 · 캡처 뒤 즉시) ──
         Finder rt(String s) => find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText(includeSemanticsLabels: false) == s, skipOffstage: false);
-        final h1F = rt('등록한 날 내 지역에 새 공고가 열리면 알림을 받아요.\n사업장이 먼저 제안하게 하려면 \'초대 받을 지역\'도 설정하세요.');
-        final h2F = rt('제안을 수락해야 근무가 확정돼요 · 최대 60일, 오늘~90일 이내');
+        final h1F = rt('그 날 내 지역 새 공고 알림을 받아요.\n제안도 받으려면 \'초대 받을 지역\'도 설정하세요.');
+        final h2F = rt('제안은 수락해야 확정돼요 · 최대 60일, 오늘~90일 이내');
         must('안내 두 줄 1/1', h1F.evaluate().length == 1 && h2F.evaluate().length == 1, '${h1F.evaluate().length}/${h2F.evaluate().length}');
         await t.ensureVisible(h2F);
         for (var i = 0; i < 4; i++) {

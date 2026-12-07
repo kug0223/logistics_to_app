@@ -119,7 +119,7 @@ void main() {
       expect(
           apply.contains('if (exStatus === "INVITED") { throw new HttpsError( '
               '"already-exists", '
-              '"이미 초대를 받은 근무입니다. 내 지원 내역에서 초대를 확인해주세요.");'),
+              '"이미 초대를 받은 근무입니다. 내 지원에서 초대를 확인해주세요.");'),
           true);
     });
 

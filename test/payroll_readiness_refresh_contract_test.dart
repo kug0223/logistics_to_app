@@ -205,7 +205,8 @@ void main() {
       expect(_flat(load), contains('_readiness ..clear() ..addAll(r.byUid)'));
       expect(_flat(load), contains('final r = await _fetchReadinessAll(uids);'));
       expect(_flat(reload), contains('final uids = _visibleWorkerUids;'));
-      expect(f, contains('Set<String> get _visibleWorkerUids => { ..._allRecords.map((r) => r.userId), ..._outstandingAll.map((r) => r.userId), };'));
+      // [W1 12-07] 주급 보기(주차 구간 · 다음 달로 넘어간 날)의 근로자도 화면에 보인다 — 함께 읽는다.
+      expect(f, contains('Set<String> get _visibleWorkerUids => { ..._allRecords.map((r) => r.userId), ..._weekWindowRecords.map((r) => r.userId), ..._outstandingAll.map((r) => r.userId), };'));
     });
   });
 

@@ -426,7 +426,7 @@ void main() {
         '처리할 업무가 없어요',
         // [HOME-V2-08D.2] 두 no-target 문구는 Hero로 역할이 넘어갔다.
         // [HOME-V2-08D.4] `모두 충원됐어요`도 사라졌다 — 그 날짜들이 행이 됐다.
-        '나머지 사업장 기준으로 표시했어요',
+        '곳 제외',
       ]) {
         expect(home.contains(c), isTrue, reason: c);
       }

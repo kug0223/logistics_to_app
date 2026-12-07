@@ -8,6 +8,7 @@ import '../../../../widgets/pickers/time_picker_bottom_sheet.dart';
 import '../../../../widgets/app_select_field.dart';
 import 'to_section_container.dart';
 import '../../../../time/time.dart';
+import '../../../../presentation/deadline_text.dart';
 
 /// ✨ TO 마감 설정 섹션
 /// create_to_screen, edit_to_screen에서 공통으로 사용
@@ -288,25 +289,27 @@ class TODeadlineSection extends StatelessWidget {
   Widget _buildRemainingTime(BuildContext context) {
     final now = AppClock.now();
     final difference = fixedDeadline!.difference(now);
-    
+    // [B2 · 보조 계약] 남은 시간 문구는 공용 DeadlineText.remaining — 지났으면(null) 기존 '마감됨'. 색 단계는 그대로(Duration 비교).
+    final remaining = DeadlineText.remaining(fixedDeadline!, now);
+
     String remainingText;
     Color statusColor;
     IconData statusIcon;
-    
-    if (difference.isNegative) {
+
+    if (remaining == null) {
       remainingText = '마감됨';
       statusColor = AppColors.error;
       statusIcon = Icons.timer_off;
-    } else if (difference.inDays > 0) {
-      remainingText = '${difference.inDays}일 ${difference.inHours % 24}시간 남음';
+    } else if (difference >= const Duration(days: 1)) {
+      remainingText = remaining;
       statusColor = AppColors.success;
       statusIcon = Icons.timer;
-    } else if (difference.inHours > 0) {
-      remainingText = '${difference.inHours}시간 ${difference.inMinutes % 60}분 남음';
+    } else if (difference >= const Duration(hours: 1)) {
+      remainingText = remaining;
       statusColor = AppColors.warning;
       statusIcon = Icons.timer;
     } else {
-      remainingText = '${difference.inMinutes}분 남음';
+      remainingText = remaining;
       statusColor = AppColors.error;
       statusIcon = Icons.timer;
     }

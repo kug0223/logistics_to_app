@@ -10,6 +10,7 @@ import '../../widgets/dialogs/apply/document_access_consent.dart'
 import 'business_model.dart'
     show AttendanceRules, AttendancePolicyConfirmation, BusinessModel;
 import '../../time/time.dart';
+import 'long_term_day.dart';
 import '../../presentation/status_tables.dart' show StatusPresentations;
 
 part 'application_model_parse.dart';
@@ -254,6 +255,9 @@ class ApplicationModel {
   final DateTime? terminationRequestedAt;   // 해지 요청 시각
   final String? terminationReason;          // 해지 사유
   final DateTime? terminationEffectiveDate; // 해지 효력 발생일
+  /// [B6 · 개념 지도 판정 §2] 서버 전용 파생 — PENDING 해지 요청의 자동 승인 경계 = ceilKSTMidnight(요청시각 + 72h).
+  ///   서버(callableRequestTermination)만 쓴다 · toMap 에 넣지 않는다(클라 쓰기 0). 옛 요청은 없을 수 있다 → TerminationAutoApproval 이 같은 식으로 계산.
+  final DateTime? terminationAutoApproveAt;
   final String? terminationRequestedByUid;  // 요청한 관리자 UID
   final DateTime? terminationRespondedAt;   // 근무자 응답 시각
   final String? terminationRejectReason;    // 근무자 거절 사유
@@ -447,6 +451,7 @@ class ApplicationModel {
     this.terminationRequestedAt,
     this.terminationReason,
     this.terminationEffectiveDate,
+    this.terminationAutoApproveAt,
     this.terminationRequestedByUid,
     this.terminationRespondedAt,
     this.terminationRejectReason,
@@ -824,6 +829,7 @@ class ApplicationModel {
     DateTime? terminationRequestedAt,
     String? terminationReason,
     DateTime? terminationEffectiveDate,
+    DateTime? terminationAutoApproveAt,
     String? terminationRequestedByUid,
     DateTime? terminationRespondedAt,
     String? terminationRejectReason,
@@ -939,6 +945,7 @@ class ApplicationModel {
       terminationRequestedAt: terminationRequestedAt ?? this.terminationRequestedAt,
       terminationReason: terminationReason ?? this.terminationReason,
       terminationEffectiveDate: terminationEffectiveDate ?? this.terminationEffectiveDate,
+      terminationAutoApproveAt: terminationAutoApproveAt ?? this.terminationAutoApproveAt,
       terminationRequestedByUid: terminationRequestedByUid ?? this.terminationRequestedByUid,
       terminationRespondedAt: terminationRespondedAt ?? this.terminationRespondedAt,
       terminationRejectReason: terminationRejectReason ?? this.terminationRejectReason,
@@ -1036,14 +1043,21 @@ class ApplicationModel {
   /// 자정을 넘기는 근무(23:00~01:00)는 종료가 다음 날이다. 장기 근무는
   /// 하루의 끝이 근무일마다 달라 이 값 하나로 말할 수 없으므로 null.
   /// 시각을 못 읽어도 null — 모르는 종료로 화면을 닫지 않는다.
-  DateTime? get shiftEndInstant {
-    if (isLongTermApplication) return null;
-    final day = FormatHelper.toKstDate(workDate);
-    final start = FormatHelper.kstWallClockInstant(day, startTime);
-    final end = FormatHelper.kstWallClockInstant(day, endTime);
-    if (start == null || end == null) return null;
-    return end.isAfter(start) ? end : end.add(const Duration(days: 1));
+  DateTime? get shiftEndInstant => isLongTermApplication ? null : shiftSpanOn(workDate)?.end;
+
+  /// [B5 · 12-07] [day] 하루 근무의 예정 [시작, 종료) — 단기는 근무일(workDate · [day] 무시), 장기는 [day](KST).
+  ///   종료가 시작보다 이르면 다음 날 종료 — 밤샘 규칙은 [Kst.scheduledSpanAt] 한 곳.
+  ///   시각을 못 읽으면 null(`24:00` 도 null — 옛 식 그대로). 시작 == 종료([hasInvalidSchedule])도 null —
+  ///   유효하지 않은 약속이라 24시간·0분 근무로 만들지 않는다(서버 출근도 SHIFT_TIME_INVALID 로 거절).
+  ({DateTime start, DateTime end})? shiftSpanOn(DateTime day) {
+    final d = FormatHelper.toKstDate(isLongTermApplication ? day : workDate);
+    return Kst.scheduledSpanAt(FormatHelper.kstWallClockInstant(d, startTime),
+        FormatHelper.kstWallClockInstant(d, endTime));
   }
+
+  /// [B5 · 12-07 invalid] 예정 시작 == 종료 — 유효하지 않은 약속(근무시간 확인 필요).
+  ///   시간만으로 '근무 중·종료·퇴근 미확인·급여 0'을 만들지 않는다. 판정은 [Kst.isScheduledShiftInvalid] 한 곳.
+  bool get hasInvalidSchedule => Kst.isScheduledShiftInvalid(startTime, endTime);
 
   /// [DEVICE-MISMATCH-FIX] [now] 기준으로 이 단기 근무의 예정 시간이 끝났는가.
   /// 종료를 모르면 false — 끝났다고 단정하지 않는다.
@@ -1062,6 +1076,8 @@ class ApplicationModel {
   bool hasShiftEndedOn(DateTime day, DateTime now) {
     if (!isLongTermApplication) return hasShiftEndedAt(now);
     final endAt = shiftEndInstantOn(day);
+    // [B5 invalid] 시작 == 종료 약속은 종료를 시간으로 단정하지 않는다(아래 '다음 날 지남' 대체 규칙도 쓰지 않는다).
+    if (endAt == null && hasInvalidSchedule) return false;
     if (endAt == null) {
       return FormatHelper.toKstDate(now)
           .isAfter(FormatHelper.toKstDate(day).add(const Duration(days: 1)));
@@ -1071,14 +1087,7 @@ class ApplicationModel {
 
   /// [12-06] [day] 하루 근무의 종료 절대 시각 — 단기는 [shiftEndInstant], 장기는 그 날(KST)의 startTime~endTime
   /// (자정을 넘기면 다음 날). 시각을 못 읽으면 null. 서버 callableCheckIn 의 SHIFT_ENDED 판정(장기 = 출근하는 날)과 같은 기준.
-  DateTime? shiftEndInstantOn(DateTime day) {
-    if (!isLongTermApplication) return shiftEndInstant;
-    final d = FormatHelper.toKstDate(day);
-    final start = FormatHelper.kstWallClockInstant(d, startTime);
-    final end = FormatHelper.kstWallClockInstant(d, endTime);
-    if (start == null || end == null) return null;
-    return end.isAfter(start) ? end : end.add(const Duration(days: 1));
-  }
+  DateTime? shiftEndInstantOn(DateTime day) => shiftSpanOn(day)?.end;
 
   /// [B2 · 2026-12-02] 계약 진행 중(CONTRACT_PENDING)인데 근무일이 이미 지났는가.
   ///
@@ -1230,25 +1239,9 @@ class ApplicationModel {
       return _isSameDay(workDate, targetDate);
     }
 
-    final endDate = actualResignDate ?? workEndDate;
-    if (endDate == null) return false;
-
-    DateTime effectiveStart = desiredStartDate ?? workDate;
-    if (confirmedAt != null && desiredStartDate == null) {
-      final confirmedDay = FormatHelper.toKstDate(confirmedAt!);
-      if (confirmedDay.isAfter(FormatHelper.toKstDate(workDate))) effectiveStart = confirmedDay;
-    }
-
-    final targetOnly = FormatHelper.toKstDate(targetDate);
-    final startOnly = FormatHelper.toKstDate(effectiveStart);
-    final endOnly = FormatHelper.toKstDate(endDate);
-
-    if (targetOnly.isBefore(startOnly) || targetOnly.isAfter(endOnly)) return false;
-
-    if (isExtraWorkDateOn(targetOnly)) return true;
-    if (isLeaveDateOn(targetOnly)) return false;
-
-    return workDays?.contains(FormatHelper.weekday(targetDate)) ?? false;
+    // [B1 · 개념 지도 판정 §2] 장기 근무일 판정은 LongTermDay.verdict 하나(서버 longTermEligibleOnDay 와 같은 사례 표).
+    //   요일은 KST 달력일로 읽는다(예전 FormatHelper.weekday(targetDate) 는 기기 시간대 요일).
+    return LongTermDay.isWorkDay(this, targetDate);
   }
 
   /// 캘린더 표시용: 해당 날짜에 이 지원이 일정으로 표시되어야 하는지 확인
@@ -1271,25 +1264,9 @@ class ApplicationModel {
       return false;
     }
 
-    final endDate = actualResignDate ?? workEndDate;
-    if (endDate == null) return false;
-
-    DateTime effectiveStart = desiredStartDate ?? workDate;
-    if (confirmedAt != null && desiredStartDate == null) {
-      final confirmedDay = FormatHelper.toKstDate(confirmedAt!);
-      if (confirmedDay.isAfter(FormatHelper.toKstDate(workDate))) effectiveStart = confirmedDay;
-    }
-
-    final targetOnly = FormatHelper.toKstDate(targetDate);
-    final startOnly = FormatHelper.toKstDate(effectiveStart);
-    final endOnly = FormatHelper.toKstDate(endDate);
-
-    if (targetOnly.isBefore(startOnly) || targetOnly.isAfter(endOnly)) return false;
-
-    if (isExtraWorkDateOn(targetOnly)) return true;
-    if (isLeaveDateOn(targetOnly)) return true; // 휴무일도 캘린더에 표시
-
-    return workDays?.contains(FormatHelper.weekday(targetDate)) ?? false;
+    // [B1] 판정은 LongTermDay.verdict 하나 — 의도적 차이(달력 표시): 휴무일(LEAVE)도 true(표시하되 회색 처리).
+    final v = LongTermDay.verdict(this, targetDate);
+    return v == LongTermDayReason.eligible || v == LongTermDayReason.leave;
   }
 
   /// 시간대 겹침 여부 (충돌 판단용 정적 유틸)
@@ -1308,6 +1285,8 @@ class ApplicationModel {
     var end1 = _overlapMinutes(e1);
     final start2Raw = _overlapMinutes(s2), end2Raw = _overlapMinutes(e2);
     if (start1 < 0 || end1 < 0 || start2Raw < 0 || end2Raw < 0) return false;
+    // [B5 invalid · 12-07] 시작 == 종료(유효하지 않은 약속 · Kst.isScheduledShiftInvalid)는 여기서 **하루 전체 점유**로 본다 —
+    //   0길이(아무것도 점유하지 않음)로 보면 그 약속 위에 새 약속이 허용된다. 새 입력·새 약속은 서버가 SHIFT_TIME_INVALID 로 막는다.
     if (end1 <= start1) end1 += 1440;
     final start2 = start2Raw + 1440 * dayOffset;
     var end2 = end2Raw + 1440 * dayOffset;

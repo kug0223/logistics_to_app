@@ -5,6 +5,7 @@ import '../api/alfit_api.dart';
 import '../models/core/attendance_model.dart';
 import '../time/time.dart';
 import 'firestore_service.dart';
+import '../presentation/person_name.dart';
 
 // ─── 리뷰 통계 상태 ─────────────────────────────────────────────
 // [SECURITY-ADMIN-REVIEW-STATS-AGGREGATE 2026-09-05]
@@ -570,10 +571,8 @@ class AdminStatsService {
     final monthlyTrends = List.generate(12, (i) {
       final m = i + 1; // 1~12, 위 trendMap 키 범위와 일치 — !안전
       final records = trendMap[m]!;
-      final wage = records.fold<int>(0, (acc, r) =>
-          acc + ((r.wageStatus == AttendanceModel.wageConfirmed ||
-              r.wageStatus == AttendanceModel.wageTransferred)
-              ? (r.wageDetail?.effectiveNetWage ?? r.finalWage ?? 0) : 0));
+      // [B7] 확정 급여(실수령) — AttendanceModel 공용 getter(isWageSettled · settledNet).
+      final wage = records.fold<int>(0, (acc, r) => acc + (r.settledNet ?? 0));
       final workerIds = records.map((r) => r.userId).toSet().length;
       return MonthlyTrend(
         year: year,
@@ -584,14 +583,10 @@ class AdminStatsService {
       );
     });
 
-    // 연간 KPI
-    bool isPaid(AttendanceModel r) =>
-        r.wageStatus == AttendanceModel.wageConfirmed ||
-        r.wageStatus == AttendanceModel.wageTransferred;
-    final totalWage =
-        thisYearAtt.fold<int>(0, (acc, r) => acc + (isPaid(r) ? (r.wageDetail?.effectiveNetWage ?? r.finalWage ?? 0) : 0));
-    final prevYearWage =
-        prevYearAtt.fold<int>(0, (acc, r) => acc + (isPaid(r) ? (r.wageDetail?.effectiveNetWage ?? r.finalWage ?? 0) : 0));
+    // 연간 KPI — [B7] 확정 급여(실수령) 합(confirmed+transferred · '지급 완료액' 아님).
+    bool isPaid(AttendanceModel r) => r.isWageSettled;
+    final totalWage = thisYearAtt.fold<int>(0, (acc, r) => acc + (r.settledNet ?? 0));
+    final prevYearWage = prevYearAtt.fold<int>(0, (acc, r) => acc + (r.settledNet ?? 0));
     final workerIds = thisYearAtt.map((r) => r.userId).toSet().length;
 
     // 출근율
@@ -630,12 +625,12 @@ class AdminStatsService {
         r.status == AttendanceModel.statusNoShow).length;
     final prevNoShowRate = prevYearAtt.isEmpty ? 0.0 : prevNoShowCount / prevYearAtt.length * 100;
 
-    // 업무별 인건비 (workType별 finalWage 합산, 상위 5개)
-    // isPaid(confirmed + transferred)만 집계 — totalWage와 동일 기준 적용
+    // 업무별 확정 급여(실수령) (workType별 합산, 상위 5개)
+    // 확정(confirmed + transferred)만 집계 — totalWage와 동일 기준 적용
     final wageTypeMap = <String, int>{};
     for (final r in thisYearAtt) {
-      if (r.workType.isNotEmpty && isPaid(r)) {
-        wageTypeMap[r.workType] = (wageTypeMap[r.workType] ?? 0) + (r.wageDetail?.effectiveNetWage ?? r.finalWage ?? 0);
+      if (r.workType.isNotEmpty && r.isWageSettled) {
+        wageTypeMap[r.workType] = (wageTypeMap[r.workType] ?? 0) + (r.settledNet ?? 0);
       }
     }
     final sortedEntries = wageTypeMap.entries.toList()
@@ -665,7 +660,7 @@ class AdminStatsService {
           purpose: FirestoreService.purposeWorkerDirectory);
         for (final e in userMap.entries) {
           // trustScore 제거 — trustScores[e.key] = e.value.trustScore 삭제
-          nameMap[e.key] = e.value.name.isNotEmpty ? e.value.name : '알 수 없음';
+          nameMap[e.key] = PersonName.worker(e.value.name);
         }
       } catch (e) {
         debugPrint('⚠️ 사용자 조회 실패 (${entry.key}): $e');
@@ -821,15 +816,14 @@ class AdminStatsService {
           case StatsAttendanceBucket.unconfirmed:
             unconfirmed++;
         }
-        if (r.wageStatus == AttendanceModel.wageConfirmed ||
-            r.wageStatus == AttendanceModel.wageTransferred) {
-          wage += r.wageDetail?.effectiveNetWage ?? r.finalWage ?? 0;
+        if (r.isWageSettled) { // [B7]
+          wage += r.settledNet ?? 0;
           settled = true;
         }
       }
       return WorkerMonthSummary(
         userId: e.key,
-        userName: infoMap[e.key]?.name ?? '알 수 없음',
+        userName: PersonName.worker(infoMap[e.key]?.name),
         // 화면이 '${totalDays}일' 로 찍는다 — 건수가 아니라 **날짜 수**여야 한다.
         //   같은 날 두 건을 근무해도 그 사람이 나온 날은 하루다.
         //   (금액·정상/지각/결근은 건 단위로 센다 — 위 dedup 참조.)
@@ -865,9 +859,8 @@ class AdminStatsService {
         case StatsAttendanceBucket.unconfirmed:
           tu++;
       }
-      if (a.wageStatus == AttendanceModel.wageConfirmed ||
-          a.wageStatus == AttendanceModel.wageTransferred) {
-        tw += a.wageDetail?.effectiveNetWage ?? a.finalWage ?? 0;
+      if (a.isWageSettled) { // [B7]
+        tw += a.settledNet ?? 0;
         ts++;
       }
     }
@@ -1071,7 +1064,7 @@ class AdminStatsService {
         );
         for (final e in userMap.entries) {
           map[e.key] = UserInfo(
-            name: e.value.name.isNotEmpty ? e.value.name : '알 수 없음',
+            name: PersonName.worker(e.value.name),
             gender: e.value.gender,
             phone: e.value.effectivePhone,
             // 사업장별 조회라 번호가 그 사업장 기준으로 온다.
@@ -1179,7 +1172,7 @@ class AdminStatsService {
         .where((id) => (lateMap[id] ?? 0) >= 2 || (absentMap[id] ?? 0) >= 1)
         .map((id) => WorkerException(
               userId: id,
-              userName: nameMap[id] ?? '알 수 없음',
+              userName: PersonName.worker(nameMap[id]),
               businessName: bizMap[id] ?? '',
               lateCount: lateMap[id] ?? 0,
               absentCount: absentMap[id] ?? 0,

@@ -356,7 +356,7 @@ void main() {
     });
 
     test('07-f 일괄 연장은 시작일이 사람마다 다를 수 있음을 말한다', () {
-      expect(fixedWorker, contains('기간이 이미 종료된 \$lateCount명은 오늘부터 시작합니다.'));
+      expect(fixedWorker, contains('이미 끝난 \$lateCount명은 오늘부터 시작'));
       expect(fixedWorker.contains('동일 기간으로 일괄 연장합니다'), false);
     });
   });

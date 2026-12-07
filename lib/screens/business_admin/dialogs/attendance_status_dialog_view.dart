@@ -71,8 +71,8 @@ extension _AttStatusView on _AttendanceStatusDialogState {
     return AppEmptyState(
       icon: Icons.cloud_off_outlined,
       iconColor: AppColors.grey500,
-      title: _loadError ?? '명단을 확인하지 못했습니다',
-      subtitle: '근무자가 없다는 뜻이 아닙니다. 잠시 후 다시 시도해주세요.',
+      title: _loadError ?? '명단을 불러오지 못했어요',
+      subtitle: '다시 시도해 주세요',
       action: TextButton.icon(
         onPressed: _isLoading ? null : _loadData,
         icon: const Icon(Icons.refresh, size: 18),

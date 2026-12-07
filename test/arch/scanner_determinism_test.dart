@@ -23,6 +23,8 @@ String _fingerprint(String path, String src) => [
       scanStatusSites(path, src).map((s) => '${s.line}${s.presents}').join(','),
       clockRuleCounts(path, src).toString(),
       permissionRuleCounts(path, src).toString(),
+      clockComponentCounts(path, src).toString(), // [SAME 12-07] 판정 대기 목록 장치
+      permissionPendingCounts(path, src).toString(),
     ].join(' | ');
 
 void main() {

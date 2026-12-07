@@ -1,7 +1,7 @@
 // ignore_for_file: depend_on_referenced_packages
 // [DU546 · 색만] 관리자 통계 화면(AdminStatsScreen · DU-S009/S028 계열) 색 예산 1차 — 통계 숫자 중립(노쇼율 양수만 errorDark · 확인 필요 purple 그대로) ·
 //   재고용률 값/별점 amber → 중립 · 전년 대비 칩 · 지각/결근 배지 = StatusBadge 짝 · 근태 조회 실패 띠 = 흰 면/grey200 선 + errorDark 글 · 데이터 없음 띠 글/아이콘.
-//   차트 계열색(업무별 인건비 · 신뢰점수 등급) · 막대 · 범례 · 낡은 숫자 띠 · DU329/DU333/DU425 가 정한 곳은 그대로(두 모드 같은 값으로 기록).
+//   차트 계열색(업무별 확정 급여(실수령) · 신뢰점수 등급) · 막대 · 범례 · 낡은 숫자 띠 · DU329/DU333/DU425 가 정한 곳은 그대로(두 모드 같은 값으로 기록).
 //   before = 현재 A(admin_stats_screen 9d627669) 기록 전용 · strict = 후보(97de4551).
 //   하네스 = admin_stats_content_render_test.dart 의 대역(가짜 Firebase 코어 · _AdminProvider · _FakeStats extends AdminStatsService ·
 //     MultiProvider(UserProvider · NotificationProvider) · businessAdminTheme) + DU545 의 Fake AuthService(UserProvider 가 FirebaseAuth 를 만들지 않게) +
@@ -313,7 +313,7 @@ typedef _BadgeObs = ({String face, String fg, double cr});
 typedef _BandObs = ({String face, String bd, String icon, String fg, double cr});
 typedef _SerObs = ({String fg, String bar});
 
-/// 계열 한 줄(업무별 인건비 · 신뢰점수 등급) — 이름 글 [name] 의 가장 가까운 Column 안 [pick] 글 색 · 막대(LinearProgressIndicator) 색.
+/// 계열 한 줄(업무별 확정 급여(실수령) · 신뢰점수 등급) — 이름 글 [name] 의 가장 가까운 Column 안 [pick] 글 색 · 막대(LinearProgressIndicator) 색.
 _SerObs? _serOf(WidgetTester t, Finder root, String name, bool Function(String s) pick) {
   final nf = _vis(root, name);
   if (nf.evaluate().length != 1) return null;
@@ -342,7 +342,7 @@ const _kpiLabels = ['급여 확정 근무', '출근율', '노쇼율', '재고용
 
 AnnualStatsData? _dataOf(String id) {
   switch (id) {
-    case 'NORMAL': // 정상 집계 — 전년 대비 4(총 인건비 · 급여 확정 근무 오름 · 출근율 내림 · 노쇼율 오름=줄어듦) · 지각/결근 2명 · 업무 3 · 등급 5
+    case 'NORMAL': // 정상 집계 — 전년 대비 4(확정 급여(실수령) · 급여 확정 근무 오름 · 출근율 내림 · 노쇼율 오름=줄어듦) · 지각/결근 2명 · 업무 3 · 등급 5
       return AnnualStatsData(
         year: _y, totalWage: 128400000, totalWorkCount: 1472, totalWorkerCount: 63, prevYearTotalWage: 98000000, prevYearTotalWorkCount: 1200,
         attendanceRecordCount: 1500, attendanceRate: 94.0, prevYearAttendanceRate: 95.0, rehireRate: 72.5, avgRating: 4.6,
@@ -563,8 +563,8 @@ void main() {
             if (!keep.containsKey('bizf') && bz.evaluate().length == 1) {
               keep['bizf'] = _hex(_faceOf(t, find.ancestor(of: bz, matching: find.byType(Container, skipOffstage: false)).first));
             }
-            // 총 인건비(라벨 · 범위 · 큰 값 · 전년 대비 칩).
-            final hl = _vis(scr, '총 인건비');
+            // 확정 급여(실수령)(라벨 · 범위 · 큰 값 · 전년 대비 칩).
+            final hl = _vis(scr, '확정 급여(실수령)');
             if (!heroSeen && hl.evaluate().length == 1) {
               heroSeen = true;
               final hero = find.ancestor(of: hl, matching: find.byType(Column, skipOffstage: false)).first;
@@ -623,7 +623,7 @@ void main() {
               final fgC = _fgOf(t, tx);
               badges.putIfAbsent(lab, () => (face: _hex(faceC), fg: _hex(fgC), cr: _contrast(fgC, Color.alphaBlend(faceC, Colors.white))));
             }
-            // 업무별 인건비 · 신뢰점수(계열색 — 그대로 기록).
+            // 업무별 확정 급여(실수령) · 신뢰점수(계열색 — 그대로 기록).
             for (final n in _wtNames) {
               if (!wt.containsKey(n)) {
                 final o = _serOf(t, scr, n, (s) => s != n);
@@ -780,7 +780,7 @@ void main() {
             }
           }
 
-          // ⑤ (NORMAL) 끝까지 내린 화면 캡처 — 업무별 인건비 · 차트 · 신뢰점수.
+          // ⑤ (NORMAL) 끝까지 내린 화면 캡처 — 업무별 확정 급여(실수령) · 차트 · 신뢰점수.
           if (c.id == 'NORMAL') await shot('2low', 'stats-normal-bottom');
         } catch (e, st) {
           failure = e;

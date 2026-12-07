@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/app_source.dart';
 
 import 'package:ALfit/screens/business_admin/dialogs/attendance_status_dialog.dart';
+import 'package:ALfit/presentation/admin_copy_text.dart';
 
 // R4-T1: 판정 대기 표식(줄 끝 `// judgment-pending: …` 주석)은 코드가 아니다 — 원문 고정 비교 전에 뗀다.
 String _src(String p) =>
@@ -65,12 +66,14 @@ void main() {
       final s = _flat(_src('lib/screens/business_admin/dialogs/day_applicants_dialog.dart'));
       // [R6-T1b J20] 같은 판정 장치(Perm) — 계약 권한이 확인된 허용일 때만 '작성하라'고 한다.
       expect(s.contains("if (_canForSelectedBiz(Perm.manageContract)) { ToastHelper.showSuccess('확정되었습니다. 계약서를 작성해 주세요.');"), isTrue);
-      expect(s.contains("계약 권한이 있는 관리자가 홈 '계약 미발송'에서 보낼 수 있어요."), isTrue);
+      expect(s.contains('ToastHelper.showInfo(AdminCopyText.contractHandoffAfterConfirm);'), isTrue);
+      expect(s.contains('ToastHelper.showInfo(AdminCopyText.contractHandoff);'), isTrue);
     });
     test('업무별 지원자 확정', () {
       final s = _flat(_src('lib/screens/business_admin/dialogs/work_applicants_dialog.dart'));
       expect(s.contains('if (_canManageContract()) {'), isTrue);
-      expect(s.contains("계약서 발송 대기예요. 계약 권한이 있는 관리자가 홈 '계약 미발송'에서 보낼 수 있어요."), isTrue);
+      expect(s.contains(r"님 확정 · ${AdminCopyText.contractHandoff}"), isTrue);
+      expect(AdminCopyText.contractHandoff, "계약서는 홈 '계약 미발송'에서 보내요(계약서 관리 권한 필요)");
     });
     test('지원 검토 승인 — 권한이 없으면 발송 흐름을 열지 않고 인계처를 말한다', () {
       final s = _flat(_src('lib/screens/business_admin/support_review_queue_screen.dart'));

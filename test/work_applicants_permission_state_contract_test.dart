@@ -255,7 +255,7 @@ void main() {
 
     test('WAP-F3 고장처럼 보이지 않는다', () {
       expect(noPerm, contains('Icons.lock_outline'));
-      expect(noPerm, contains('문의'));
+      expect(noPerm, contains('권한 필요'));
     });
   });
 

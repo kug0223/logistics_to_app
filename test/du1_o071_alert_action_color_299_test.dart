@@ -58,7 +58,7 @@ const _samples = [
   (
     id: 'WRN',
     title: '이체 완료 처리를 하지 않았습니다',
-    msg: '이 급여 건은 이체할 수 없는 상태입니다. 목록에서 상태를 확인해주세요.',
+    msg: '이체할 수 없는 상태예요 · 목록에서 상태 확인',
     icon: Icons.info_outline,
     sem: AppColors.warning
   ),

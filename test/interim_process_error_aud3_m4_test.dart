@@ -76,7 +76,7 @@ void main() {
       expect(s.contains("'승인 취소'"), isTrue);
       expect(s.contains('다시 승인'), isTrue);
     }
-    expect(interimProcessStaleSnapshotMessage.contains('급여 금액은 그대로 유지됩니다'), isTrue);
+    expect(interimProcessStaleSnapshotMessage.contains('금액은 그대로예요'), isTrue);
     final dash = readRepoSource('lib/screens/business_admin/payroll/payroll_payment_dashboard_screen.dart');
     expect(dash.contains("child: const Text('승인 취소')"), isTrue, reason: '안내가 가리키는 버튼이 실제로 있다');
   });
@@ -112,8 +112,8 @@ void main() {
       ToastHelper.showError(interimProcessErrorMessage(snap('stalePaymentSnapshot')));
       await t.pump();
       expect(t.takeException(), isNull);
-      expect(findVisibleTextContaining('급여계좌를 변경해'), findsOneWidget);
-      expect(findVisibleTextContaining('급여 금액은 그대로 유지됩니다'), findsOneWidget);
+      expect(findVisibleTextContaining('급여계좌가 바뀌어'), findsOneWidget);
+      expect(findVisibleTextContaining('금액은 그대로예요'), findsOneWidget);
       await t.pump(const Duration(seconds: 5));
     });
   }

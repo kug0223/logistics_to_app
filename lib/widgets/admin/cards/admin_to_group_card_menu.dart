@@ -594,9 +594,9 @@ extension _GroupCardMenu on _TOGroupCardState {
             headerColor: AppColors.warning,
             // [4I.1] PENDING 거절 영향 명시 + 재오픈 가능 안내
             content: StyledDialogInfoCard.warning(
-              '종료한 날짜는 신규 지원을 받지 않으며, 대기 중인 지원자는 거절 처리됩니다.\n'
-              '확정된 근무 기록은 유지됩니다.\n\n'
-              '근무 전 날짜는 종료 후 다시 열 수 있습니다.',
+              '새 지원을 받지 않고, 대기 중인 지원자는 거절돼요.\n'
+              '확정된 근무 기록은 유지돼요.\n\n'
+              '근무 전 날짜는 다시 열 수 있어요.',
             ),
             actions: [
               StyledDialogButton.cancel(
@@ -826,10 +826,10 @@ extension _GroupCardMenu on _TOGroupCardState {
             // [POSTING-V2-03L.1] 결과를 단정하지 않는 조건부 문구다 — 저장 직전
             //   다른 관리자가 날짜를 더해도 거짓말이 되지 않는다.
             content: StyledDialogInfoCard.warning(
-              '삭제한 날짜는 복구할 수 없습니다.\n'
-              '지원·초대·근무 기록이 있는 날짜는 삭제할 수 없습니다.\n\n'
-              '${hasMalformedSelected ? '날짜 정보를 확인할 수 없는 항목이 포함되어 있습니다.\n' : ''}'
-              '삭제 후 남은 날짜가 없으면 미공개 공고도 함께 삭제됩니다.',
+              '복구할 수 없어요.\n'
+              '지원·초대·근무 기록이 있는 날짜는 삭제할 수 없어요.\n\n'
+              '${hasMalformedSelected ? '날짜를 확인할 수 없는 항목이 있어요.\n' : ''}'
+              '남은 날짜가 없으면 미공개 공고도 함께 삭제돼요.',
             ),
             actions: [
               StyledDialogButton.cancel(
@@ -958,7 +958,7 @@ extension _GroupCardMenu on _TOGroupCardState {
           barrierDismissible: false,
           builder: (ctx) => StyledDialog(
             title: '관리용 카드명 변경',
-            subtitle: '공고 카드에 표시될 관리용 이름을 설정합니다',
+            subtitle: '공고 카드에 보일 이름',
             icon: Icons.drive_file_rename_outline,
             headerColor: AppColors.purple,
             content: StyledDialogTextField(

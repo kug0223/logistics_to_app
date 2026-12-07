@@ -472,7 +472,7 @@ bool _after(Rect a, Rect b) => (b.left >= a.right - 0.5 && b.top < a.bottom && b
 /// 글 원문(후보 · base 소스 그대로 — mkcell 이 확인한다).
 const _settleText = '근무가 끝났어요 · 정산 중';
 const _pendText = '지원 결과를 기다리고 있어요';
-const _staleText = '최신 정보를 불러오지 못했어요. 아래는 이전에 받은 내용입니다.';
+const _staleText = '새로고침 실패 · 이전 정보 표시 중';
 const _failTitle = '지원 내역을 불러오지 못했어요';
 const _moreTitle = '지원 내역을 더 불러오지 못했어요';
 const _retryText = '다시 시도';
@@ -507,7 +507,7 @@ Map<String, List<String>> _slotsOf(_Case c) {
       return {...head, 'bg': ['근무 초대'], 'cx': [], 'ct': ['수락하기', '거절'], 'cu': ['근무 초대가 도착했어요', dl(a0!)]};
     case 'RECHECK':
       return {...head, 'bg': ['근무 초대'], 'cx': [], 'ct': ['다시 확인', '수락하기', '거절'],
-        'cu': ['근무 초대가 도착했어요', dl(a0!), '수락할 수 있는지 확인하지 못했어요. 다시 확인해 주세요.']};
+        'cu': ['근무 초대가 도착했어요', dl(a0!), '수락 가능 여부 확인 실패 · 다시 확인해 주세요']};
     case 'OFFER':
       return {...head, 'bg': ['근무 초대'], 'cx': [], 'ct': ['제안 조건으로 수락', '거절'],
         'cu': ['다른 업무 제안이 도착했어요', '수락하면 기존 지원(상차)은 자동으로 정리돼요', dl(a0!)]};
@@ -516,7 +516,7 @@ Map<String, List<String>> _slotsOf(_Case c) {
       return {...head, 'bg': ['확정'], 'cx': [], 'ct': [], 'cu': ['${FormatHelper.formatDateKorean(a0!.workDate)} 출근 예정이에요']};
     case 'LONGTTL':
       return {...head, 'bg': ['근무 초대'], 'cx': [], 'ct': ['수락하기', '거절'],
-        'cu': ['근무 초대가 도착했어요', dl(a0!), '사업장이 서류를 확인하고 있어요. 확인이 끝나면 수락할 수 있어요.']};
+        'cu': ['근무 초대가 도착했어요', dl(a0!), '사업장 서류 확인 중 · 끝나면 수락 가능']};
     case 'STALEOK':
       return {...head, 'bg': ['확정', '지원 검토 중'], 'cx': [_settleText, _pendText], 'ct': ['취소'], 'cu': []};
     default:

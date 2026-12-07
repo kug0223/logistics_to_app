@@ -201,7 +201,7 @@ class _DocumentManagementScreenState extends State<DocumentManagementScreen> {
               padding: ResponsiveHelper.listPadding(context),
               children: [
                 // ✅ 역할별 분기
-                if (PermissionFacts.roleOf(user) == AdminRole.owner) ...[
+                if (AdminPermissions.of(context, listen: false).isOwner) ...[
                   // 🏢 관리자: 사업자등록증
                   _buildAdminDocuments(user),
                 ] else ...[

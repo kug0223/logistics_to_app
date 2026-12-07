@@ -145,7 +145,7 @@ Future<void> _loadFonts() async {
   await (FontLoader('FlutterTest')..addFont(b('assets/fonts/NotoSansKR-Regular.ttf'))).load();
 }
 
-const _noPermText = '리뷰는 인력 관리 권한이 있어야 작성·확인할 수 있어요';
+const _noPermText = '리뷰: 근무자 관리 권한 필요';
 
 void main() {
   setUpAll(() async {

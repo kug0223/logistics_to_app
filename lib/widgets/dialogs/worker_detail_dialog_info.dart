@@ -513,7 +513,7 @@ extension _WorkerDetailInfo on _WorkerDetailDialogState {
               context,
               icon: Icons.lock_outline,
               color: AppColors.grey600,
-              message: '근무 이력을 볼 권한이 없어요 (근무자 관리 권한 필요)',
+              message: '근무 이력: 근무자 관리 권한 필요',
             )
           : _businessHistory == null || (_businessHistory!['workCount'] ?? 0) == 0
           ? _buildHistoryNotice(

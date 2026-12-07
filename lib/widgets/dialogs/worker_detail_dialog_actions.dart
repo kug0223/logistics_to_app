@@ -255,12 +255,12 @@ extension _WorkerDetailActions on _WorkerDetailDialogState {
         ToastHelper.showWarning(_noConfirmPermissionText);
       case ApprovalGate.checking:
         ToastHelper.showInfo(perm == PermissionCheck.unknown
-            ? '확정 권한을 확인하고 있어요. 잠시만 기다려 주세요.'
-            : '서류 상태를 확인하고 있어요. 잠시만 기다려 주세요.');
+            ? '확정 권한 확인 중'
+            : '서류 상태 확인 중');
       case ApprovalGate.unknown:
         ToastHelper.showWarning(perm == PermissionCheck.error
-            ? '확정 권한을 확인하지 못해 확정할 수 없어요. 잠시 후 다시 열어 주세요.'
-            : '서류 상태를 불러오지 못해 확정할 수 없어요. 서류 확인에서 다시 불러와 주세요.');
+            ? '확정 ${AdminCopyText.permissionCheckFailed}'
+            : '서류 상태 불러오기 실패 · 서류 확인에서 다시 불러와 주세요');
       case ApprovalGate.blocked:
         ToastHelper.showWarning(
             _docReview?.approvalBlockText ?? '아직 확정할 수 없어요.');
@@ -290,14 +290,14 @@ extension _WorkerDetailActions on _WorkerDetailDialogState {
       case PermissionCheck.denied:
         ToastHelper.showWarning(_noConfirmPermissionText);
       case PermissionCheck.unknown:
-        ToastHelper.showInfo('확정 권한을 확인하고 있어요. 잠시만 기다려 주세요.');
+        ToastHelper.showInfo('확정 권한 확인 중');
       case PermissionCheck.error:
-        ToastHelper.showWarning('확정 권한을 확인하지 못해 거절할 수 없어요. 잠시 후 다시 열어 주세요.');
+        ToastHelper.showWarning('확정 ${AdminCopyText.permissionCheckFailed}');
     }
   }
 
   static const _noConfirmPermissionText =
-      '확정·거절은 TO 관리 권한이 있는 관리자만 할 수 있어요.';
+      '확정·거절: 공고 관리 권한 필요';
 
   /// 상태 업데이트
   Future<void> _updateStatus(String newStatus) async {
@@ -810,10 +810,10 @@ extension _WorkerDetailActions on _WorkerDetailDialogState {
         ToastHelper.showInfo(_WorkerDetailDialogState._noReviewPermissionText);
         return;
       case PermissionCheck.unknown:
-        ToastHelper.showInfo('리뷰 권한을 확인하고 있어요. 잠시만 기다려 주세요.');
+        ToastHelper.showInfo('리뷰 권한 확인 중');
         return;
       case PermissionCheck.error:
-        ToastHelper.showWarning('리뷰 권한을 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+        ToastHelper.showWarning('리뷰 권한 확인 실패 · 다시 시도해 주세요');
         return;
     }
 

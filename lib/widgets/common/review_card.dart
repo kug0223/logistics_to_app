@@ -10,6 +10,7 @@ import '../../theme/app_colors.dart';
 import '../../utils/format_helper.dart';
 import '../../utils/text_layout.dart';
 import '../../utils/responsive_helper.dart';
+import '../../presentation/person_name.dart';
 
 enum ReviewCardPerspective {
   workerReceived, // 근로자가 자신이 받은 평가를 보는 화면
@@ -122,7 +123,7 @@ class ReviewCard extends StatelessWidget {
 
   Widget _buildAdminHeader(BuildContext context) {
     final titleText = perspective == ReviewCardPerspective.adminWritten
-        ? (review.targetUserName ?? '지원자')
+        ? PersonName.applicant(review.targetUserName)
         : review.reviewerName;
 
     return Row(

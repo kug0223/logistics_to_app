@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/services.dart';
-import 'package:provider/provider.dart';
 
 // Models
 import '../../models/core/business_model.dart';
-import '../../providers/user_provider.dart';
+import '../../permissions/admin_permissions.dart';
 
 // Utils
 import '../../utils/responsive_helper.dart';
@@ -108,7 +107,7 @@ class _BusinessDetailScreenState extends State<BusinessDetailScreen> {
               color: AppColors.textSecondary,
             ),
           ),
-          if (!context.select<UserProvider, bool>((p) => p.isSubAdmin))
+          if (!AdminPermissions.of(context).isSubAdmin)
             IconButton(
               icon: const Icon(Icons.edit_outlined),
               color: AppColors.textSecondary,

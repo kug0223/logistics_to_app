@@ -30,7 +30,7 @@ extension _JobPostingMyApplication on _JobPostingScreenState {
         badgeLabel  = chip(app.status).label;
         badgeColor  = chip(app.status).fg;
         badgeBgColor = chip(app.status).bg;
-        mainMessage = '관리자가 지원 내용을 확인하고 있어요.\n확정되면 알려드릴게요.';
+        mainMessage = '관리자가 검토 중이에요 · 확정되면 알려 드려요';
         showCancelAction = true;
 
       case AppStatus.contractPending: // presentation-ok: J31 칩 문구·색 = 근로자 표 위임 · 이 분기는 상황 문장만
@@ -39,7 +39,7 @@ extension _JobPostingMyApplication on _JobPostingScreenState {
           badgeLabel  = chip(app.status).label;
           badgeColor  = chip(app.status).fg;
           badgeBgColor = chip(app.status).bg;
-          mainMessage = '채용이 결정되었어요.\n관리자가 계약서를 준비하고 있습니다.';
+          mainMessage = '채용 결정 · 계약서 준비 중';
         } else {
           switch (contract.status) {
             case ContractStatus.pendingWorker: // presentation-ok: J31 칩 문구·색 = 근로자 표 위임 · 이 분기는 상황 문장만
@@ -47,14 +47,14 @@ extension _JobPostingMyApplication on _JobPostingScreenState {
               badgeLabel  = contractChip(contract.status).label;
               badgeColor  = contractChip(contract.status).fg;
               badgeBgColor = contractChip(contract.status).bg;
-              mainMessage = '계약서가 도착했어요.\n내용을 확인하고 서명해주세요.';
+              mainMessage = '계약서 도착 · 확인 후 서명해 주세요';
               showContractAction = true;
             case ContractStatus.pendingEmployer: // presentation-ok: J31 칩 문구·색 = 근로자 표 위임 · 이 분기는 상황 문장만
               // [J31 · A7 §5-15] 근로자 계약 표 '계약서 준비 중' · brand.
               badgeLabel  = contractChip(contract.status).label;
               badgeColor  = contractChip(contract.status).fg;
               badgeBgColor = contractChip(contract.status).bg;
-              mainMessage = '계약서 작성이 완료되었어요.\n관리자 서명을 기다리고 있습니다.';
+              mainMessage = '내 서명 완료 · 사업장 서명 대기';
             default:
               // 계약 완료(표 '계약 완료' · success).
               badgeLabel  = contractChip(ContractStatus.completed).label;
@@ -483,7 +483,7 @@ extension _JobPostingMyApplication on _JobPostingScreenState {
   String _endReasonDetailText(ApplicationModel app) {
     final base = app.workerEndReasonSentence;
     if (app.cancelReason == 'REASSIGNMENT_ACCEPTED') {
-      return '$base\n이 정리는 노쇼로 기록되지 않았어요.';
+      return '$base · 노쇼 아님';
     }
     return base;
   }
@@ -604,12 +604,11 @@ extension _JobPostingMyApplication on _JobPostingScreenState {
           KeepWordsText(
             isOffer
                 // 제안은 초대와 결과가 다르다 — 기존 지원이 접힌다는 것을 먼저 말한다.
-                ? '수락하면 제안받은 업무로 확정되고, 기존 지원'
-                    '${app.sourceWorkType != null ? "(${app.sourceWorkType})" : ""}'
-                    // [R5.3D.1] 이력은 남는다 — 사라지는 것은 불이익이다.
-                    "은 '다른 업무로 확정됨'으로 정리돼요.\n"
-                    '이 정리는 노쇼로 기록되지 않아요.'
-                : '이 근무 초대를 수락할까요?\n확정된 다른 근무와 시간이 겹치면 수락할 수 없어요. 수락이 완료되면 근무가 확정돼요.',
+                ? '수락하면 제안 업무로 확정돼요. 기존 '
+                    '${app.sourceWorkType != null ? "${app.sourceWorkType} " : ""}'
+                    // [R5.3D.1] 이력은 남는다(서버가 '다른 업무로 확정됨'으로 기록) — 사라지는 것은 불이익이다.
+                    '지원은 정리돼요(노쇼 아님).'
+                : '수락하면 근무가 확정돼요.',
           ),
           const SizedBox(height: 12),
           DocumentAccessConsent.inviteCard(app.businessName),

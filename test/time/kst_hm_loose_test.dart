@@ -93,16 +93,16 @@ void main() {
       expect(() => Kst.parseMinutesLooseOrThrow('0930'), throwsRangeError);
     });
 
-    test('spanMinutes — 밤샘 · 같은 시각 = 24시간 · 실패 null(옛 사본과 같음)', () {
+    test('spanMinutes — 밤샘 · 같은 시각 = invalid null([B5 invalid · 옛 24시간에서 바뀜]) · 실패 null(옛 사본과 같음)', () {
       expect(Kst.spanMinutes('09:00', '18:00'), 540);
       expect(Kst.spanMinutes('22:00', '06:00'), 480);
-      expect(Kst.spanMinutes('09:00', '09:00'), 1440);
+      expect(Kst.spanMinutes('09:00', '09:00'), isNull);
       expect(Kst.spanMinutes('22:00', '24:00'), 120);
       expect(Kst.spanMinutes('09:00', ''), isNull);
       expect(Kst.spanMinutes(null, '18:00'), isNull);
       for (final a in _corpus) {
         for (final b in ['18:00', '06:00', '09:30', 'x']) {
-          expect(Kst.spanMinutes(a, b), _oldSpan(a, b), reason: '$a~$b');
+          expect(Kst.spanMinutes(a, b), Kst.isScheduledShiftInvalid(a, b) ? null : _oldSpan(a, b), reason: '$a~$b');
         }
       }
     });

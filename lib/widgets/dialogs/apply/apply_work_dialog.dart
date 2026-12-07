@@ -583,7 +583,7 @@ class _ApplyWorkDialogState extends State<ApplyWorkDialog> {
     if (_attendanceCheckFailedIds.contains(id)) {
       ToastHelper.showWarning('출근 기록을 확인하지 못했어요. 잠시 뒤 다시 확인해 주세요');
     } else if (_hasAttendanceIds.contains(id)) {
-      ToastHelper.showInfo('출퇴근 기록이 있어 단순 취소가 불가합니다');
+      ToastHelper.showInfo('출퇴근 기록이 있어 취소할 수 없어요');
     } else {
       ToastHelper.showInfo('확인했어요. 다시 눌러 확정을 취소할 수 있어요');
     }

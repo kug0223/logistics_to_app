@@ -299,7 +299,7 @@ void main() {
     final l = _Ledger([_confirmedToday(clock)]);
     await _pumpHome(t, clock: clock, reads: l.reads0);
     expect(_hasText(t, _kCheckIn), isFalse);
-    expect(_progressLabel(t), '근무 시간이 지났어요 · 출근 기록이 없어요');
+    expect(_progressLabel(t), '근무 시간 지남 · 출근 기록 없음');
     expect(_hasText(t, '근태 기록 확인'), isTrue);
     // 예상수입에서도 빠진다 — 근무 예정 0원.
     // [F2 · CP03 Q3 로 약속 카드에 요율 줄('일급 53,000원')이 생겼다 — 요율은 예상수입이 아니다.

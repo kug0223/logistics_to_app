@@ -549,11 +549,12 @@ void _deadlineColor() {
 
     test('11-c 단기 마감은 임박할 때만 orange — 기존 isSoon을 그대로 쓴다', () {
       final i = card.indexOf('Widget _buildDeadlineMeta(');
-      final body = card.substring(i, (i + 2200).clamp(0, card.length));
+      final body = card.substring(i, (i + 3200).clamp(0, card.length));
       expect(body.contains('isSoon ? AppColors.warningDark : AppColors.grey600'),
           true);
-      // isSoon 정의는 건드리지 않았다.
-      expect(body.contains('remaining.inHours < 2'), true);
+      // [B2 · 12-07] isSoon 정의는 공용 임박 판정 하나(열린 행 마감 0 이상 · 24시간 이하)로 바뀌었다 — 옛 2시간 절삭 사본 금지.
+      expect(body.contains('DeadlineText.isImminent('), true);
+      expect(body.contains('remaining.inHours < 2'), false);
     });
 
     test('11-d 지난 마감은 회색 — 상태가 바뀌지 않았다', () {

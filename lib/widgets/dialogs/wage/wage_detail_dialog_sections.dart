@@ -478,7 +478,7 @@ extension _WageDetailSections on _WageDetailDialogState {
                     ),
                     child: Row(
                       children: [
-                        Text('· 계약시간 초과 · 1배',
+                        Text('· ${OvertimeBreakdownText.within8h}',
                             style: ResponsiveHelper.tinyStyle(context, color: AppColors.textSecondary)),
                         const Spacer(),
                         Text(FormatHelper.formatCompactHours(_wage.extraWork1xMinutes),
@@ -496,7 +496,7 @@ extension _WageDetailSections on _WageDetailDialogState {
                     ),
                     child: Row(
                       children: [
-                        Text('· 8시간 초과 · 1.5배',
+                        Text('· ${OvertimeBreakdownText.over8h}',
                             style: ResponsiveHelper.tinyStyle(context, color: AppColors.textSecondary)),
                         const Spacer(),
                         Text(FormatHelper.formatCompactHours(_wage.extraWork15xMinutes),

@@ -150,9 +150,9 @@ typedef _Case = ({String id, int shots, bool card});
 const _cases = <_Case>[(id: 'OFFER', shots: 1, card: false), (id: 'CARD', shots: 1, card: true)];
 
 /// [DU573] 이 셀이 바꾸는 글 — after = 후보 문장(prep/mk_cand.py OFFER_MA · CARD_A) · before = 지금 A 문장(OFFER_MA_B · CARD_B). 정확 대조.
-const _offerAfter = "수락하면 제안받은 업무로 확정되고, 기존 지원은 '다른 업무로 확정됨'으로 정리돼요.\n이 정리는 노쇼로 기록되지 않아요.";
+const _offerAfter = '수락하면 제안 업무로 확정돼요. 기존 지원은 정리돼요(노쇼 아님).';
 const _offerBefore = "제안받은 업무로 확정되고, 기존 지원은 '다른 업무로 확정됨'으로\n정리됩니다. 취소·노쇼 불이익은 적용되지 않습니다.";
-const _cardAfter = "수락하면 기존 지원은 '다른 업무로 확정됨'으로 정리돼요.\n이 정리는 노쇼로 기록되지 않아요.";
+const _cardAfter = "수락하면 기존 지원은 '다른 업무로 확정됨'으로 정리돼요(노쇼 아님).";
 const _cardBefore = "수락하면 기존 지원은 '다른 업무로 확정됨'으로 정리되며,\n취소·노쇼 불이익은 적용되지 않습니다.";
 
 const _cfChannel = 'dev.flutter.pigeon.cloud_functions_platform_interface.CloudFunctionsHostApi.call';

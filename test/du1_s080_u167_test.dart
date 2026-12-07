@@ -244,7 +244,7 @@ ApplicationModel _pend(String id, int day, String businessName) => _shortTerm(
     id: id, workDate: _day(day), status: AppStatus.pending, businessName: businessName);
 List<ApplicationModel> _two() => [_pend('pa', 10, '가나 센터'), _pend('pb', 12, '다라 센터')];
 
-const _kStale = '최신 정보를 불러오지 못해 이전 내용을 보여드려요';
+const _kStale = '새로고침 실패 · 이전 정보 표시 중';
 const _kAppsErr = '지원 현황을 불러오지 못했어요';
 const _kAppsEmpty = '아직 지원한 일자리가 없어요';
 const _kTermUnknown = '계약해지 요청을 확인하지 못했어요';

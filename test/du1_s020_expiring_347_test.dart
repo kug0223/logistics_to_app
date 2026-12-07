@@ -208,12 +208,13 @@ void main() {
 
   // 기대: 이름 → (남은 날)
   final expectDays = <String, int>{
-    '만료둘': -2, '디데이': 0, '내일': 1, '셋로컬': 3, '셋유티시': 3, '넷': 4, '일곱': 7, '여덟': 8, '열다섯': 15, '알 수 없음': 9,
+    '만료둘': -2, '디데이': 0, '내일': 1, '셋로컬': 3, '셋유티시': 3, '넷': 4, '일곱': 7, '여덟': 8, '열다섯': 15, '근무자': 9, // [B9 · 12-07] 이름 없음 대체 = PersonName.worker('근무자') — 예전 '알 수 없음'
   };
   // [N352-1 구조 적응] 행 identity — 지원서 id → 기대 이름(고정 자료의 id 규칙 'a-<이름>' · 이름 조회 결과 없음 = 'a-noname').
   //   수집은 id 로 하고(기대 이름 선필터 0), 판정은 이 표로 기대 남은 날을 찾는다.
-  final expectIds = <String, String>{for (final n in expectDays.keys) (n == '알 수 없음' ? 'a-noname' : 'a-$n'): n};
-  String label(int d) => d < 0 ? '만료 ${-d}일' : (d == 0 ? 'D-Day' : 'D-$d');
+  final expectIds = <String, String>{for (final n in expectDays.keys) (n == '근무자' ? 'a-noname' : 'a-$n'): n};
+  // [B6 · 2026-12-07] D-day 표기 = DdayText(D-N / D-Day / N일 지남) — 예전 '만료 N일' 사본을 없앴다(판정 §1 행5).
+  String label(int d) => d < 0 ? '${-d}일 지남' : (d == 0 ? 'D-Day' : 'D-$d');
   // [N352-1 구조 적응] 예전 막대 색의 의미(남은 날 구간 ≤3 error · 4–7 warning · ≥8 primary)를 그 행 D-day 칩으로 옮겼다 —
   //   칩 바탕 = 구간 색 12% · 칩 글자 = 진한 짝(errorDark · warningInk · brandDark). 대비는 실제 조상 바탕(_bgOf)으로 따로 본다.
   Color chipColor(int d, Color primary) => (d <= 3 ? AppColors.error : (d <= 7 ? AppColors.warning : primary)).withValues(alpha: 0.12);
@@ -406,7 +407,7 @@ void main() {
                 final y = t.getRect(row).top + pos.pixels;
                 allRows.putIfAbsent(id, () => <int>{}).add(y.round());
                 if (got.containsKey(id)) continue;
-                final li = texts.indexWhere((s) => s.startsWith('D-') || s.startsWith('만료 '));
+                final li = texts.indexWhere((s) => s.startsWith('D-') || RegExp(r'^\d+일 지남$').hasMatch(s));
                 final lab = li < 0 ? '' : texts[li];
                 final date = texts.firstWhere((s) => RegExp(r'^\d{1,2}/\d{1,2}\(').hasMatch(s), orElse: () => '');
                 // [N352-1 구조 적응] 막대 대신 그 행 D-day 칩 — 칩 바탕(라벨에서 가장 가까운 칠한 Container) · 칩 글자색 ·

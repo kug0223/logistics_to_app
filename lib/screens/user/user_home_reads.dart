@@ -34,7 +34,12 @@ class UserHomeReads {
     required this.myContracts,
     this.legalReadiness,
     this.homeBundle,
+    this.applicationsRevision,
   });
+
+  /// [12-07 P5] 이 사용자의 내 지원 캐시 무효화 세대(지원·취소·확정 때 오른다) — 일자리 탭과 같은 신호.
+  ///   홈이 다시 보일 때 마지막 읽기 뒤 바뀌었으면 홈을 다시 읽는다. null(시험 대역) = 세대 비교 안 함.
+  final int Function(String uid)? applicationsRevision;
 
   /// [CONTRACT-DISPATCH-B4] 오늘 근무 CTA 가 출퇴근 화면과 **같은 계약 판정**을 쓰도록 —
   ///   홈 로드 1회에 합류한다(상시 listener 없음). 실패는 throw — 화면이 '모름'으로 둔다.
@@ -91,6 +96,7 @@ class UserHomeReads {
     final svc = service ?? FirestoreService();
     return UserHomeReads(
       myApplications: svc.getMyApplications,
+      applicationsRevision: svc.myApplicationsGenerationOf,
       // 공고 상세가 쓰는 것과 **같은 호출**이다 — 새 reader 를 만들지 않았다.
       slotsForTO: (toId) => svc.getSlots(toId, visibleOnly: true),
       myMonthlyAttendances: ({

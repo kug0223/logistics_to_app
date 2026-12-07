@@ -89,6 +89,7 @@ ApplicationModel _applicationModelFromMap(Map<String, dynamic> data, String docu
     terminationRequestedAt: parseTimestampNullable(data['terminationRequestedAt']),
     terminationReason: data['terminationReason'],
     terminationEffectiveDate: parseTimestampNullable(data['terminationEffectiveDate']),
+    terminationAutoApproveAt: parseTimestampNullable(data['terminationAutoApproveAt']), // [B6] 서버 전용
     terminationRequestedByUid: data['terminationRequestedByUid'],
     terminationRespondedAt: parseTimestampNullable(data['terminationRespondedAt']),
     terminationRejectReason: data['terminationRejectReason'],

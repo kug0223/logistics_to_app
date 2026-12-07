@@ -359,7 +359,8 @@ test('K3 월 범위 · 자정 생성 · HH:MM · 회차', () => {
   assert.strictEqual(X.kstAtMs('2026-02-30', '09:00'), null);
   assert.deepStrictEqual(X.kstShiftSpanMs('2026-12-31', '22:00', '06:00'), {startMs: K(2026, 12, 31, 22), endMs: K(2027, 1, 1, 6)});
   assert.deepStrictEqual(X.kstShiftSpanMs('2026-12-04', '09:00', '24:00'), {startMs: K(2026, 12, 4, 9), endMs: K(2026, 12, 5)});
-  assert.deepStrictEqual(X.kstShiftSpanMs('2026-12-04', '09:00', '09:00'), {startMs: K(2026, 12, 4, 9), endMs: K(2026, 12, 5, 9)});
+  // [B5 invalid · 12-07] 같은 분 = 유효하지 않은 회차(옛: 24시간) — 판정 B3B5_time_boundary_audit_1 §2.
+  assert.strictEqual(X.kstShiftSpanMs('2026-12-04', '09:00', '09:00'), null);
   assert.strictEqual(X.kstShiftSpanMs('2026-12-04', '24:00', '09:00'), null);
 });
 

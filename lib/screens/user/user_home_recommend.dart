@@ -63,7 +63,7 @@ extension _UserHomeRecommend on _UserHomeScreenState {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Semantics(
-          label: '추천 일자리 마지막 확인 $hhmm, 지금 다시 확인하고 있어요',
+          label: '추천 일자리 마지막 확인 $hhmm, 확인 중',
           excludeSemantics: true,
           child: Padding(
             padding: EdgeInsets.only(bottom: 8 * s),
@@ -239,12 +239,12 @@ extension _UserHomeRecommend on _UserHomeScreenState {
             //   [BL287-01] 확정 근무와 겹쳐 빠진 공고가 확인되면 그 수를 함께 말한다(단정 0 · 사유 불명이면 기존 문구만).
             Column(children: [
               emptyNotice('이 날짜에 표시할 일자리가 없어요', '다른 날짜도 골라 보세요'),
-              if (conflictExcluded > 0) conflictNote('확정된 근무 시간과 겹치는 일자리 $conflictExcluded개는 뺐어요'),
+              if (conflictExcluded > 0) conflictNote('확정 근무와 겹치는 일자리 $conflictExcluded개 제외'),
             ])
           // [판정285 C285-02] 정상 조회 뒤 표시 목록 0 — 지역 유무와 무관(recState 4 는 지역 분류 결과일 뿐 빈 조건이 아니다).
           else if (displayedTos.isEmpty)
             // STATE D: 전체 TO 없음 — [DU1 구현98 S080 V8·V9] 위아래 8 · 설명 textSecondary.
-            emptyNotice('지금 표시할 일자리가 없어요', '새 일자리가 등록되면 여기에서 확인할 수 있어요')
+            emptyNotice('지금 표시할 일자리가 없어요', '새 일자리가 등록되면 여기에 보여요')
           else ...[
             // STATE C: 내 city TO 없음 → 타지역 공고 표시 + 안내 배너
             if (recState == 3 && homeRegion != null) ...[
@@ -302,7 +302,7 @@ extension _UserHomeRecommend on _UserHomeScreenState {
               }).toList(),
             ),
             // [BL287-01] 카드가 있어도 겹쳐서 빠진 공고가 확인되면 카드 아래 한 줄.
-            if (conflictExcluded > 0) conflictNote('확정된 근무 시간과 겹치는 일자리 $conflictExcluded개는 빼고 보여 드려요'),
+            if (conflictExcluded > 0) conflictNote('확정 근무와 겹치는 일자리 $conflictExcluded개 제외'),
           ],
           // [판정286] 섹션 맨 아래 탐색 행동 하나 — 보조 위계(아웃라인 · brand · 최소 48). 큰 채움 CTA 를 쓰지 않는다.
           const SizedBox(height: ConceptSpace.infoGroupGap),

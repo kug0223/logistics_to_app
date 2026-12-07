@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../api/alfit_api.dart';
-import '../../../time/time.dart';
 import 'payroll_worker_detail_reads.dart';
 
 import '../../../models/core/application_model.dart';
@@ -27,6 +26,7 @@ import '../../../widgets/common/loading_widget.dart';
 import '../../../services/firestore_service.dart';
 import '../../../utils/person_label.dart';
 import '../../../utils/text_layout.dart';
+import '../../../utils/settled_net_sum.dart';
 
 class PayrollWorkerDetailScreen extends StatefulWidget {
   final String businessId;
@@ -67,6 +67,10 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
   bool _isLoading = true;
   bool _isSettling = false;
   List<AttendanceModel> _records = [];
+
+  /// [W1 12-07] 주간 명세서 전용 — 그 달 주차 구간(첫 주 월요일 ~ 마지막 주 일요일 · 다음 달로 넘어갈 수 있다)의
+  ///   확정·이체 기록. 목록·월 합계·중간정산·월간 명세서는 [_records](달력 월)만 쓴다.
+  List<AttendanceModel> _weekRecords = [];
   String? _loadError;
 
   /// [impl_27a · L48 같은 꼴] 원장 읽기 차례 — 마지막에 시작한 읽기만 앉는다(늦게 끝난 옛 읽기가 처리 뒤 새 원장을 덮지 않게).
@@ -136,7 +140,9 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
       // attendance.workDate는 KST 자정을 UTC로 저장하므로 query boundary도 동일 기준 필요.
       // DateTime.utc(y,m,1).subtract(9h) = KST m월 1일 00:00:00의 UTC instant
       // Dart: DateTime.utc(year, 13, 1) → 자동 연도 올림 처리
-      final month = Kst.monthRangeOf(widget.year, widget.month);
+      // [W1 12-07] 달력 월 ∪ 그 달 주차 구간을 한 번 읽고 나눈다 — 주차는 월~일 전체라 마지막 주가 다음 달로
+      //   넘어간다(예: 12월 4주차 = 12/28~1/3). 예전에는 달력 월만 읽어 주간 명세서에서 그 날짜가 빠졌다.
+      final month = PayslipPeriodHelper.weeklyFetchRangeOf(widget.year, widget.month);
       final monthStart = month.start;
       final monthEnd = month.end;
 
@@ -156,16 +162,13 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
             .getAdminAttendances(payload, const ApiCallOptions(viaBundle: false));
         cfItems = (cfResult['items'] as List<dynamic>? ?? []);
       }
-      const allowedStatuses = {
-        AttendanceModel.wageConfirmed,
-        AttendanceModel.wageTransferred,
-      };
-      final records = cfItems.whereType<Map>().map((e) {
+      final fetched = cfItems.whereType<Map>().map((e) {
         final m = Map<String, dynamic>.from(e);
         final id = m.remove('id') as String? ?? '';
         return AttendanceModel.tryFromMap(m, id);
       }).whereType<AttendanceModel>()
-          .where((r) => allowedStatuses.contains(r.wageStatus))
+          // [B7] 모집단 = 확정·이체된 기록(AttendanceModel.isWageSettled 하나).
+          .where((r) => r.isWageSettled)
           .toList()
         // [PAYROLL-DETAIL.32] 근무일·출근 순 — 같은 날 두 근무가 오전·오후 순서로 읽힌다.
         ..sort((a, b) {
@@ -173,10 +176,17 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
           if (d != 0) return d;
           return (a.checkInAt ?? a.workDate).compareTo(b.checkInAt ?? b.workDate);
         });
+      final split = PayslipPeriodHelper.splitMonthAndWeekWindow(fetched, widget.year, widget.month);
+      final records = split.month;
 
       if (mounted && gen == _recordsGen) {
         _computeTotals(records);
-        setState(() { _records = records; _isLoading = false; _keepRowsWhileLoading = false; });
+        setState(() {
+          _records = records;
+          _weekRecords = split.weekWindow;
+          _isLoading = false;
+          _keepRowsWhileLoading = false;
+        });
       }
     } catch (e) {
       if (mounted && gen == _recordsGen) {
@@ -195,21 +205,23 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
   int _payableCount = 0;
   int _nonPayableCount = 0;
 
-  int _netOf(AttendanceModel r) => r.wageDetail?.effectiveNetWage ?? 0;
+  /// [B7] 확정인데 금액이 없는 건 — 합계에 0 으로 숨기지 않고 '부분합 · 확인 필요 N건'으로 보인다.
+  String? _netMissingNote;
 
   void _computeTotals(List<AttendanceModel> records) {
     _nonPayableCount = records.where((r) => r.isNonPayableZero).length;
     _payableCount = records.length - _nonPayableCount;
-    _totalPayout      = records.fold(0, (acc, r) => acc + _netOf(r));
+    // [B7] 확정 실수령 = AttendanceModel.settledNet 하나(SettledNetSum).
+    final all = SettledNetSum.of(records);
+    _totalPayout      = all.known;
+    _netMissingNote   = all.missingNote;
     _totalWorkMinutes = records.fold(0, (acc, r) => acc + (r.wageDetail?.workMinutes ?? 0));
-    _transferredAmount = records
-        .where((r) => r.wageStatus == AttendanceModel.wageTransferred)
-        .fold(0, (acc, r) => acc + _netOf(r));
+    _transferredAmount = SettledNetSum.of(records
+        .where((r) => r.wageStatus == AttendanceModel.wageTransferred)).known;
     // 미송금 = 쿼리에 포함된 레코드 중 아직 이체되지 않은 것 (wageConfirmed 상태)
     // ※ wageCalculated는 쿼리 자체에서 제외되므로 여기 포함되지 않음
-    _pendingAmount = records
-        .where((r) => r.wageStatus != AttendanceModel.wageTransferred)
-        .fold(0, (acc, r) => acc + _netOf(r));
+    _pendingAmount = SettledNetSum.of(records
+        .where((r) => r.wageStatus != AttendanceModel.wageTransferred)).known;
   }
 
   @override
@@ -327,7 +339,11 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
             SizedBox(width: ResponsiveHelper.spacing(context, 6)),
             Text('실수령 합계',
                 style: ResponsiveHelper.tinyStyle(context, color: AppColors.grey700)),
-            if (_records.isNotEmpty)
+            if (_netMissingNote != null)
+              Text(_netMissingNote!,
+                  style: ResponsiveHelper.tinyStyle(context, color: AppColors.warningDark, fontWeight: FontWeight.w600)),
+            // [W1] 달력 월에 기록이 없어도 이 달 주차(다음 달로 넘어간 날)에 있으면 주간 명세서를 낼 수 있다.
+            if (_records.isNotEmpty || _weekRecords.isNotEmpty)
               OutlinedButton.icon(
                 onPressed: () => _showPayslipSheet(context),
                 icon: Icon(Icons.receipt_long_outlined,
@@ -446,8 +462,8 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
           if (_nonPayableCount > 0) ...[
             SizedBox(height: ResponsiveHelper.spacing(context, 6)),
             Text(
-              TextLayout.phrases('노쇼·결근 $_nonPayableCount건 · 지급 없음(건수·합계에서 제외)'),
-              semanticsLabel: '노쇼·결근 $_nonPayableCount건 · 지급 없음(건수·합계에서 제외)',
+              TextLayout.phrases('노쇼·결근 $_nonPayableCount건 · 지급 없음(합계 제외)'),
+              semanticsLabel: '노쇼·결근 $_nonPayableCount건 · 지급 없음(합계 제외)',
               style: ResponsiveHelper.tinyStyle(context, color: AppColors.grey600),
             ),
           ],
@@ -492,7 +508,7 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
     // [PAYROLL-DETAIL.32] workDate 는 KST 자정 instant 다 — 기기 시간대(GMT 등)로 읽으면 하루 앞 날짜가 된다.
     final workDate = FormatHelper.toKstDate(record.workDate);
     final dateStr = '${workDate.month}/${workDate.day} (${_weekday(workDate.weekday)})';
-    final netWage = wage?.effectiveNetWage ?? 0;
+    final netWage = record.settledNet; // [B7] null = 확정인데 금액 없음 → '확인 필요'
     final nonPayable = record.isNonPayableZero;
     return _buildRecordTileBody(context, theme, record,
         wage: wage, dateStr: dateStr, netWage: netWage, nonPayable: nonPayable);
@@ -503,14 +519,15 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
   Widget _buildRecordTileBody(BuildContext context, ThemeData theme, AttendanceModel record, {
     required WageDetailModel? wage,
     required String dateStr,
-    required int netWage,
+    required int? netWage,
     required bool nonPayable,
   }) {
     final head = [dateStr, if (record.workType.isNotEmpty) record.workType].join(' · ');
     final time = (record.checkIn != null && record.checkOut != null)
         ? TextLayout.range(record.checkIn!, record.checkOut!)
         : null;
-    final amountText = FormatHelper.formatWage(netWage); // 확정 0원은 '0원' — '-'(모름)와 구분
+    // 확정 0원은 '0원' — '-'(모름)와 구분 · [B7] 금액 누락은 '확인 필요'(0원으로 보이지 않는다).
+    final amountText = netWage == null ? SettledNetSum.missingAmountLabel : FormatHelper.formatWage(netWage);
     final info = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -678,7 +695,8 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
     }
 
     // 전체 금액 합산
-    int totalNet = settleableRecords.fold(0, (acc, r) => acc + _netOf(r));
+    //   대상은 위 필터상 wageDetail 이 있는 확정 건뿐이라 settledNet = effectiveNetWage(누락 0) — 금액 그대로.
+    final totalNet = SettledNetSum.of(settleableRecords).known;
 
     setState(() => _isSettling = true);
     try {
@@ -741,6 +759,7 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
         workerName: widget.workerName,
         personNo: _personNo,
         records: _records,
+        weekRecords: _weekRecords,
       ),
     );
   }
@@ -777,7 +796,11 @@ class _PayslipIssueSheet extends StatefulWidget {
   /// [R7-PRE1A.1] 파일명 앞에 붙는 사업장 내 사람 번호. 모르면 null.
   final String? personNo;
 
+  /// 월간 명세서 = 달력 월 기록.
   final List<AttendanceModel> records;
+
+  /// [W1 12-07] 주간 명세서 = 그 달 주차 구간 기록(다음 달로 넘어간 날 포함 · 첫 월요일 전 날짜 제외).
+  final List<AttendanceModel> weekRecords;
 
   const _PayslipIssueSheet({
     required this.year,
@@ -785,6 +808,7 @@ class _PayslipIssueSheet extends StatefulWidget {
     required this.workerName,
     this.personNo,
     required this.records,
+    required this.weekRecords,
   });
 
   @override
@@ -817,18 +841,18 @@ class _PayslipIssueSheetState extends State<_PayslipIssueSheet> {
     if (_weeks.isNotEmpty) _selectedWeekNo = _weeks.first.weekNo;
     _weekRecordCounts = {
       for (final w in _weeks)
-        w.weekNo: PayslipPeriodHelper.filterByWeek(widget.records, w).length,
+        w.weekNo: PayslipPeriodHelper.filterByWeek(widget.weekRecords, w).length,
     };
   }
 
   List<AttendanceModel> get _filteredRecords {
     if (_issueType == PayslipIssueType.monthly) return widget.records;
-    if (_weeks.isEmpty) return widget.records;
+    if (_weeks.isEmpty) return widget.weekRecords;
     final week = _weeks.firstWhere(
       (w) => w.weekNo == _selectedWeekNo,
       orElse: () => _weeks.first,
     );
-    return PayslipPeriodHelper.filterByWeek(widget.records, week);
+    return PayslipPeriodHelper.filterByWeek(widget.weekRecords, week);
   }
 
   Future<void> _generate() async {

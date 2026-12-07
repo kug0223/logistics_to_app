@@ -9,8 +9,8 @@ import '../../utils/dialog_helper.dart';
 import '../../services/firestore_service.dart';
 import '../../utils/toast_helper.dart';
 import '../../utils/responsive_helper.dart';
-import '../../utils/format_helper.dart';
 import '../../utils/expected_daily_wage.dart';
+import '../../utils/worker_earnings.dart';
 import '../dialogs/schedule_detail_dialog.dart';
 import '../dialogs/wage/wage_detail_dialog.dart';
 import '../../theme/app_colors.dart';
@@ -586,12 +586,12 @@ class ScheduleCard extends StatelessWidget {
 
   /// ✅ 급여 표시 (wageType 포함) - 모든 상태 통일
   String _getWageDisplay() {
-    // 1. 정산완료/송금완료면 확정 급여 + wageType 표시
-    if ((attendance?.isWageConfirmed == true || attendance?.isWageTransferred == true) &&
-        attendance?.finalWage != null) {
-      final wageTypeLabel = attendance!.wageDetail?.wageTypeLabel ?? '';
-      return '${FormatHelper.formatWage(attendance!.finalWage!)}${wageTypeLabel.isNotEmpty ? ' ($wageTypeLabel)' : ''}';
-    }
+    // 1. 확정·이체 완료면 공개 실수령 — [P3 · 판정 §1 Q8] 예전 '18,000원 (시급)' 은 실수령 금액 뒤에 급여 유형 꼬리가 붙어
+    //   시급처럼 읽혔다. 금액의 단위(실수령)를 말한다: 공개 급여 내역의 effectiveNetWage, 내역이 없으면 displayWage(= 저장 finalWage).
+    //   [HB3-VISIBILITY] displayWage·displayWageDetail 은 확정·이체 완료에만 값이 있다.
+    final att = attendance;
+    final net = att?.displayWageDetail?.effectiveNetWage ?? att?.displayWage;
+    if (net != null) return EarningsText.net(net);
 
     // [F293-WAGE-01] 예상 단계(근태 급여가 아직 산정 전 · 노쇼/결근 아님)에서 시급 약속이면 하루 예상 + 시급.
     //   시각은 이 카드가 보여 주는 application.startTime/endTime(표시 시각 = 계산 입력) · 휴게는 약속 그대로(null = 모름).

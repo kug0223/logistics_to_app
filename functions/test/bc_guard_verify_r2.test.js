@@ -940,7 +940,7 @@ const obs = (id, s) => console.log(`       OBS ${id}: ${s}`);
     await dupFirst('A08', 'CONFIRMED', '이미 지원한 업무입니다.');
   });
   await cell('BC-A09', '초대가 종료보다 먼저 — INVITED + 종료 → "이미 초대를 받은 근무" · 쓰기 0', async () => {
-    await dupFirst('A09', 'INVITED', '이미 초대를 받은 근무입니다. 내 지원 내역에서 초대를 확인해주세요.');
+    await dupFirst('A09', 'INVITED', '이미 초대를 받은 근무입니다. 내 지원에서 초대를 확인해주세요.');
   });
   await cell('BC-A10', '재지원(CANCELED 문서) + 사전 검사 뒤 종료 → BUSINESS_CLOSED · 기존 문서 CANCELED 그대로 · 쓰기 0', async () => {
     seedApply({extra: [[appPath(APPLY_ID), {uid: 'w1', businessId: 'b1', toId: 't1', slotId: 's1', wdId: 'wd-1',

@@ -97,7 +97,7 @@ class _ApplyPrerequisitesScreenState extends State<ApplyPrerequisitesScreen> {
     final u = _user;
     if (u == null) return null;
     if (!u.isForeign && !u.isPassVerified) {
-      return '가입 때 본인인증 기록이 없는 계정이라 지원할 수 없어요.';
+      return '가입 때 본인인증 기록이 없어 지원할 수 없어요.';
     }
     if (u.hasIdDocument && u.isNationalityUnconfirmed) {
       return '신분증 분류가 아직 끝나지 않았어요. 신분증 또는 외국인등록증을 다시 등록해 주세요.';
@@ -207,8 +207,8 @@ class _ApplyPrerequisitesScreenState extends State<ApplyPrerequisitesScreen> {
                                       .copyWith(fontWeight: FontWeight.bold)),
                               SizedBox(height: ResponsiveHelper.spacing(context, 4)),
                               Text(
-                                TextLayout.keepWords('아래 $_totalItemCount가지를 모두 완료해야 지원할 수 있습니다.'),
-                                semanticsLabel: '아래 $_totalItemCount가지를 모두 완료해야 지원할 수 있습니다.',
+                                TextLayout.keepWords('아래 $_totalItemCount가지를 등록하면 지원할 수 있어요.'),
+                                semanticsLabel: '아래 $_totalItemCount가지를 등록하면 지원할 수 있어요.',
                                 style: ResponsiveHelper.smallStyle(context,
                                     color: AppColors.textSecondary), // [DU251]
                               ),
@@ -228,10 +228,10 @@ class _ApplyPrerequisitesScreenState extends State<ApplyPrerequisitesScreen> {
                     index: 1,
                     title: '신분증 등록',
                     isReady: _idCardReady,
-                    readyDescription: '신분증이 등록되어 있습니다',
+                    readyDescription: '신분증 등록 완료',
                     notReadyDescription: _idCardNeedsRedo
                         ? '다시 등록해 달라는 요청이 있어요. 서류 관리에서 새로 올려 주세요.'
-                        : '신분증 등록이 필요합니다.',
+                        : '신분증 등록이 필요해요',
                     actionLabel: '서류 관리',
                     onAction: () async {
                       await NavigationHelper.push<void>(
@@ -247,8 +247,8 @@ class _ApplyPrerequisitesScreenState extends State<ApplyPrerequisitesScreen> {
                       index: 2,
                       title: '신분증 인증',
                       isReady: _idVerified,
-                      readyDescription: '신분증 인증이 완료되었습니다',
-                      notReadyDescription: '단기 공고 지원 시 신분증 인증이 필요합니다.',
+                      readyDescription: '신분증 인증이 완료됐어요',
+                      notReadyDescription: '단기 공고 지원 시 신분증 인증이 필요해요.',
                       actionLabel: '서류 관리',
                       onAction: () async {
                         await NavigationHelper.push<void>(
@@ -265,10 +265,10 @@ class _ApplyPrerequisitesScreenState extends State<ApplyPrerequisitesScreen> {
                   // 계좌 정보 (flex: 3번 / contract: 2번)
                   _buildPrerequisiteCard(
                     index: widget.isFlexType ? 3 : 2,
-                    title: '계좌 정보 등록',
+                    title: '계좌 등록',
                     isReady: _accountReady,
-                    readyDescription: '계좌 정보가 등록되어 있습니다',
-                    notReadyDescription: '계좌 정보 등록이 필요합니다.',
+                    readyDescription: '계좌 등록 완료',
+                    notReadyDescription: '계좌 등록이 필요해요',
                     actionLabel: '서류 관리',
                     onAction: () async {
                       await NavigationHelper.push<void>(
@@ -283,8 +283,8 @@ class _ApplyPrerequisitesScreenState extends State<ApplyPrerequisitesScreen> {
                     index: widget.isFlexType ? 4 : 3,
                     title: '통장사본 등록',
                     isReady: _bankbookReady,
-                    readyDescription: '통장사본이 등록되어 있습니다',
-                    notReadyDescription: '통장사본 등록이 필요합니다.',
+                    readyDescription: '통장사본 등록 완료',
+                    notReadyDescription: '통장사본 등록이 필요해요',
                     actionLabel: '서류 관리',
                     onAction: () async {
                       await NavigationHelper.push<void>(

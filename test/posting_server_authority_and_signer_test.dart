@@ -266,7 +266,7 @@ void main() {
       final s = _src(
           'lib/screens/business_admin/dialogs/day_applicants_dialog.dart');
       expect(s.contains("title: '사업주 날인 미등록'"), isTrue);
-      expect(s.contains('사업주에게 날인 등록을 요청해주세요'), isTrue,
+      expect(s.contains('AdminCopyText.sealRequiredStaff'), isTrue,
           reason: 'SubAdmin 은 자기가 등록할 수 없다');
     });
   });

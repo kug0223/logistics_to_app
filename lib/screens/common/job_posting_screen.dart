@@ -28,7 +28,7 @@ import '../../services/work_type_guide_resolver.dart';
 // Models (slot, application)
 import '../../models/core/slot_model.dart';
 import '../../models/core/application_model.dart';
-import '../../presentation/presentation.dart' show StatusPresentation, StatusPresentations, StatusAudience;
+import '../../presentation/presentation.dart' show DeadlineText, StatusPresentation, StatusPresentations, StatusAudience;
 
 // Utils
 import '../../utils/attendance_policy_disclosure.dart';
@@ -497,22 +497,17 @@ class _JobPostingScreenState extends State<JobPostingScreen> {
     return false;
   }
 
+  /// [B2 · 판정 §1 행1] 상세 머리 임박 — 목록 카드와 같은 24시간 계약(DeadlineText · 예전 30분 사본 제거).
+  ///   공고 단위(장기)는 TOModel 공용 판정, 선택한 슬롯은 그 슬롯, 날짜 미선택이면 **열린** 슬롯들만 본다.
   bool _isAnySoonDeadline() {
     if (_to == null) return false;
-    if (!_to!.isFlexType) return _to!.isDeadlineSoon;
     final now = AppClock.now();
+    if (!_to!.isFlexType) return _to!.isApplyDeadlineImminent(now);
     if (_slot != null) {
-      final dl = _slot!.applicationDeadline;
-      if (dl == null) return false;
-      final diff = dl.difference(now).inMinutes;
-      return diff >= 0 && diff <= 30;
+      return DeadlineText.isImminent(_slot!.applicationDeadline, now, closed: _slot!.isEffectivelyClosed);
     }
-    return _allSlots.any((s) {
-      final dl = s.applicationDeadline;
-      if (dl == null) return false;
-      final diff = dl.difference(now).inMinutes;
-      return diff >= 0 && diff <= 30;
-    });
+    return DeadlineText.anyImminent(
+        _allSlots.where((s) => !s.isEffectivelyClosed).map((s) => s.applicationDeadline), now);
   }
 
   // ── Lifecycle ─────────────────────────────────
@@ -855,7 +850,7 @@ class _JobPostingScreenState extends State<JobPostingScreen> {
               size: ResponsiveHelper.iconSize(context, 18),
               color: AppColors.grey500),
           title: Text(
-            '이 사업장의 현재 모집 정보',
+            '이 사업장 현재 모집',
             style: ResponsiveHelper.bodyStyle(context, color: AppColors.grey700)
                 .copyWith(fontWeight: FontWeight.w600),
           ),

@@ -87,6 +87,9 @@ export {
   callableCheckOut,
 } from "./attendance/checkin_self";
 export {
+  onAttendanceLateSync,
+} from "./attendance/late_sync";
+export {
   callableResetPenalty,
   callableRevertNoShowPenaltyDay,
   callableSetManualRestriction,

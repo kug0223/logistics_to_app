@@ -104,9 +104,8 @@ class PaymentDueDateCalculator {
     return DateTime.utc(nextMonth.year, nextMonth.month, nextDay);
   }
 
-  // DateTime(y, month+1, 0) — Dart가 월 오버플로우(13월→1월)를 자동 처리; day=0은 전달 마지막 날
-  static int _lastDayOf(int year, int month) =>
-      DateTime.utc(year, month + 1, 0).day;
+  // 그 달의 말일(28–31) — Kst 공용.
+  static int _lastDayOf(int year, int month) => Kst.lastDayOfMonth(year, month);
 
   /// payScheduleType 한국어 라벨
   static String label(String? type) {

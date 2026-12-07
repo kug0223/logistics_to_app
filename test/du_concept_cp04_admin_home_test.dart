@@ -796,7 +796,7 @@ void main() {
                 // 할 일 5종 — 정확 설명·알약·보조줄·순서·의미 이름
                 final rows = [
                   ('퇴사 요청', '퇴사 요청을 검토해 주세요', ['수동 검토 1건', '빠른 검토 필요 1건'], '1건'),
-                  ('지원 검토', '대기 중인 지원을 확인해 주세요', ['긴급 1건'], '3건'),
+                  ('지원 검토', '대기 중인 지원', ['긴급 1건'], '3건'),
                   ('일정 변경 요청', '근로자의 일정 변경 요청이 있어요', <String>[], '2건'),
                   ('계약 미발송', '발송이 필요한 계약이 있어요', <String>[], '1건'),
                   ('마감 필요', '사업장별 미마감 근무일 합계', ['가장 오래된 날 2026.11.03'], '4일'),
@@ -815,7 +815,7 @@ void main() {
                 }
                 expect(para(t, plain('긴급 1건')).text.style?.color, AppColors.errorDark, reason: '$id 긴급만 errorDark');
                 expect(para(t, plain('빠른 검토 필요 1건')).text.style?.color, AppColors.warningDark);
-                expect(para(t, plain('대기 중인 지원을 확인해 주세요')).text.style?.fontSize, 14);
+                expect(para(t, plain('대기 중인 지원')).text.style?.fontSize, 14);
                 expect(para(t, plain('지원 검토')).text.style?.fontSize, 17);
                 // 다가오는 근무
                 expect(plain('내일'), findsOneWidget, reason: '$id D+1 = 내일(고정 clock)');
@@ -831,8 +831,8 @@ void main() {
                 final rows = [
                   ('이체 대기', '이체 확인이 필요한 급여가 있어요', ['연체 1건', '지급일 확인 필요 1건'], '3건'),
                   ('중간정산 요청', '대기 중인 중간정산 요청이 있어요', <String>[], '1건'),
-                  ('급여 변경 요청', '지급방식 변경 요청을 확인해 주세요', <String>[], '1건'),
-                  ('계약 확인 필요', '연장·종료를 정할 계약을 확인해 주세요', ['만료 후 미결정 1건'], '3건'),
+                  ('급여 변경 요청', '지급방식 변경 요청', <String>[], '1건'),
+                  ('계약 확인 필요', '연장·종료 결정 필요', ['만료 후 미결정 1건'], '3건'),
                 ];
                 var lastY = -1.0;
                 for (final (title, desc, subs, pill) in rows) {
@@ -867,7 +867,7 @@ void main() {
                 expect(plain('오늘의 근무'), findsNothing, reason: '$id 계약 단독 — 오늘 숨김');
                 expect(plain('다가오는 근무'), findsNothing);
                 expect(semLabel(taskLabel('계약 미발송', '1건', '발송이 필요한 계약이 있어요')), findsOneWidget);
-                expect(semLabel(taskLabel('계약 확인 필요', '2건', '연장·종료를 정할 계약을 확인해 주세요')), findsOneWidget);
+                expect(semLabel(taskLabel('계약 확인 필요', '2건', '연장·종료 결정 필요')), findsOneWidget);
               }
               if (c.state == 'subWorkers') {
                 expect(semLabel('인원 현황 보기'), findsNothing, reason: '$id 공고 권한 없음 — 행동 없음');
@@ -894,7 +894,7 @@ void main() {
               }
               if (c.state == 'partial') {
                 expect(plain('오늘 상황을 일부만 확인했어요'), findsOneWidget, reason: '$id partialInfo');
-                expect(plain('사업장 1곳의 정보를 불러오지 못해 나머지 사업장 기준으로 표시했어요'), findsWidgets);
+                expect(plain('일부만 불러왔어요 · 사업장 1곳 제외'), findsWidgets);
                 expect(plain('일부 업무 상태를 확인하지 못했어요'), findsOneWidget, reason: '$id 할 일 일부 미확인');
                 expect(plain('전체 2개 사업장 합계'), findsNothing, reason: '$id partial 에서 합계 라벨 숨김');
                 final retry = semLabel('다시 시도');

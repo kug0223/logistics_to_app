@@ -118,6 +118,47 @@ class PayslipPeriodHelper {
     return weeks;
   }
 
+  /// [W1 12-07] 그 달 주차 전체가 덮는 근무일 구간(KST 근무일 키 · 양끝 포함).
+  ///   = [weeksOfMonth] 첫 주 월요일 ~ 마지막 주 일요일. 마지막 주가 다음 달로 넘어가면 그대로 넘어간다
+  ///   (예: 2026-12 → 12/7 ~ 2027-01-03). 그 달 첫 월요일 전 날짜는 들어가지 않는다(전달 주차).
+  static ({DateTime first, DateTime last}) weekWindowOf(int year, int month) {
+    final weeks = weeksOfMonth(year, month);
+    return (first: weeks.first.start, last: weeks.last.end);
+  }
+
+  /// [W1 12-07] 주급 보기·주간 명세서가 서버에서 읽을 반열린 시각 구간 `[start, end)`.
+  ///   = 달력 월 ∪ 주차 구간 — 한 번 읽어 [isInCalendarMonth]·[isInWeekWindow] 로 나눈다.
+  ///   첫 월요일은 늘 1일 이후라 시작은 달력 월 1일, 끝은 말일 다음 날과 마지막 주 일요일 다음 날 중 늦은 쪽.
+  ///   최대 길이 = 31일 + 6일 = 37일(서버 callableGetAdminAttendances 상한 2년 안).
+  static ({DateTime start, DateTime end}) weeklyFetchRangeOf(int year, int month) {
+    final month0 = Kst.monthRangeOf(year, month);
+    final w = weekWindowOf(year, month);
+    final windowEnd = Kst.midnightOf(w.last.year, w.last.month, w.last.day + 1);
+    return (start: month0.start, end: windowEnd.isAfter(month0.end) ? windowEnd : month0.end);
+  }
+
+  /// 근무일(KST 자정 instant 또는 근무일 키)이 그 달 주차 구간 안인가.
+  static bool isInWeekWindow(DateTime workDate, int year, int month) {
+    final d = Kst.dayOf(workDate);
+    final w = weekWindowOf(year, month);
+    return !d.isBefore(w.first) && !d.isAfter(w.last);
+  }
+
+  /// 근무일이 그 달력 월(KST)인가 — 월 보기·월 합계용.
+  static bool isInCalendarMonth(DateTime workDate, int year, int month) =>
+      Kst.isInMonth(workDate, year, month);
+
+  /// [W1 12-07] [weeklyFetchRangeOf] 로 한 번 읽은 기록을 둘로 나눈다.
+  ///   month = 달력 월(월 보기·월 합계·다른 탭) · weekWindow = 주차 구간(주급 보기·주간 명세서).
+  ///   두 목록은 겹칠 수 있다(같은 기록 객체). 월 목록에는 다음 달 날짜가 들어가지 않는다.
+  static ({List<AttendanceModel> month, List<AttendanceModel> weekWindow}) splitMonthAndWeekWindow(
+      List<AttendanceModel> records, int year, int month) {
+    return (
+      month: records.where((r) => isInCalendarMonth(r.workDate, year, month)).toList(),
+      weekWindow: records.where((r) => isInWeekWindow(r.workDate, year, month)).toList(),
+    );
+  }
+
   /// AttendanceModel 리스트를 특정 주차로 필터링
   static List<AttendanceModel> filterByWeek(
     List<AttendanceModel> records,

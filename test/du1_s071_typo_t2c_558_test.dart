@@ -469,12 +469,12 @@ const _kDeletedWhy = '이 근무는 더 이상 진행되지 않아요';
 const _kTidy = '초대 기한이 지나면 목록에서 자동으로 정리돼요';
 const _kUnknown = '근무 가능 여부를 확인하지 못했어요';
 const _kRefresh = '새로고침 후 다시 확인해 주세요';
-const _kIntake = '공개 모집은 마감됐지만, 받은 초대는 기한까지 수락할 수 있어요';
+const _kIntake = '모집 마감 · 초대는 기한까지 수락 가능';
 const _kConsent = '사업장이 서류를 확인해야 수락할 수 있어요. 먼저 서류 열람에 동의해 주세요.';
-const _kReview = '사업장이 서류를 확인하고 있어요. 확인이 끝나면 수락할 수 있어요.';
+const _kReview = '사업장 서류 확인 중 · 끝나면 수락 가능';
 const _kDocReq = '신분증을 등록해야 수락할 수 있어요.';
-const _kRecheck = '수락할 수 있는지 확인하지 못했어요. 다시 확인해 주세요.';
-const _kUnkReady = '지금은 수락 가능 여부를 확인할 수 없어요. 잠시 후 다시 확인해 주세요.';
+const _kRecheck = '수락 가능 여부 확인 실패 · 다시 확인해 주세요';
+const _kUnkReady = '수락 가능 여부를 알 수 없어요 · 잠시 후 다시 확인';
 /// 이 셀이 바꾸지 않은 문맥 행(T2-b · 경계 단언).
 const _kExpired = '초대 유효기간이 종료되었어요';
 const _kDeclined = '초대를 거절했어요';

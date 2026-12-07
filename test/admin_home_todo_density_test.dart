@@ -194,13 +194,13 @@ final _nineSummary = _summary(
 const List<_Row> _nineRows = [
   (title: '퇴사 요청', pill: '1234건', desc: '퇴사 요청을 검토해 주세요', subs: ['수동 검토 12건', '빠른 검토 필요 3건']),
   (title: '이체 대기', pill: '1234건', desc: '이체 확인이 필요한 급여가 있어요', subs: ['연체 5건', '지급일 확인 필요 34건']),
-  (title: '지원 검토', pill: '4321건', desc: '대기 중인 지원을 확인해 주세요', subs: ['긴급 99건']),
+  (title: '지원 검토', pill: '4321건', desc: '대기 중인 지원', subs: ['긴급 99건']),
   (title: '일정 변경 요청', pill: '987건', desc: '근로자의 일정 변경 요청이 있어요', subs: <String>[]),
   (title: '계약 미발송', pill: '1000건', desc: '발송이 필요한 계약이 있어요', subs: <String>[]),
   (title: '마감 필요', pill: '2345일', desc: '사업장별 미마감 근무일 합계', subs: ['가장 오래된 날 2026.10.07']),
   (title: '중간정산 요청', pill: '765건', desc: '대기 중인 중간정산 요청이 있어요', subs: <String>[]),
-  (title: '급여 변경 요청', pill: '4567건', desc: '지급방식 변경 요청을 확인해 주세요', subs: <String>[]),
-  (title: '계약 확인 필요', pill: '3456건', desc: '연장·종료를 정할 계약을 확인해 주세요', subs: ['만료 후 미결정 78건']),
+  (title: '급여 변경 요청', pill: '4567건', desc: '지급방식 변경 요청', subs: <String>[]),
+  (title: '계약 확인 필요', pill: '3456건', desc: '연장·종료 결정 필요', subs: ['만료 후 미결정 78건']),
 ];
 
 /// 기기 캡처(x0_device/11_admin_home_todo.png)와 같은 3행.

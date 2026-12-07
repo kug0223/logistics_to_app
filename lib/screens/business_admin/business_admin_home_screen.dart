@@ -1,4 +1,4 @@
-import 'dart:async' show Timer, unawaited;
+import 'dart:async' show unawaited;
 
 import '../../services/fcm_service.dart';
 
@@ -36,6 +36,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/concept_tokens.dart';
 import '../../theme/app_text_styles.dart';
 import '../../time/time.dart';
+import '../../time/boundary_ticker.dart';
 import '../../models/core/business_model.dart';
 import 'support_review_queue_screen.dart';
 import 'expiring_contracts_screen.dart';
@@ -66,6 +67,7 @@ import '../../models/core/attendance_model.dart'; // AttendanceModel 타입 어�
 import 'dialogs/resign_request_management_dialog.dart'; // [AH-V2-02B] 퇴사 요청 → 기존 처리 UI
 import 'dialogs/schedule_request_management_dialog.dart'; // [AH-V2-02C] 스케줄 변경 요청 → 기존 처리 UI
 import '../../business_scope/business_scope.dart';
+import '../../presentation/admin_copy_text.dart';
 
 part 'business_admin_home_top.dart';
 part 'business_admin_home_boards.dart';
@@ -110,7 +112,7 @@ class BusinessAdminHomeScreen extends StatefulWidget {
 }
 
 class _BusinessAdminHomeScreenState extends State<BusinessAdminHomeScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, BoundaryTicker<BusinessAdminHomeScreen> {
   final _firestoreService = FirestoreService();
   late final AdminHomeReads _reads =
       widget.reads ?? AdminHomeReads.of(_firestoreService);
@@ -223,8 +225,6 @@ class _BusinessAdminHomeScreenState extends State<BusinessAdminHomeScreen>
   DateTime? _todayLoadedDay;
   DateTime? _todayLoadedAt;
 
-  /// 시간 경계(회차 시작·종료)·자정에 화면만 다시 나누는 타이머 — 서버 polling 아님.
-  Timer? _boundaryTimer;
 
   // ── 홈 진입 계측(ALFIT_PERF 빌드에서만 · 꺼지면 전부 null/빈 값) ──
   //   구간 = initState(또는 새로고침 시작) → 각 섹션 데이터 도착 → 전체 완료.
@@ -399,7 +399,6 @@ class _BusinessAdminHomeScreenState extends State<BusinessAdminHomeScreen>
     AdminTabSwitcher.instance.unregisterHomeReactivation(_onHomeReactivated);
     // [PH1C] 사업장 전환 감지 리스너 해제 (postFrameCallback 실행 전 dispose 방어)
     _cachedUp?.removeListener(_onBusinessSwitchCheck);
-    _boundaryTimer?.cancel();
     _postingController.removeListener(_onPostingsChanged);
     if (_ownsPostingController) _postingController.dispose();
     super.dispose();
@@ -505,33 +504,27 @@ class _BusinessAdminHomeScreenState extends State<BusinessAdminHomeScreen>
     return now.year != d.year || now.month != d.month || now.day != d.day;
   }
 
-  /// 다음 시간 경계(회차 시작·종료) 또는 자정에 한 번 깨어난다.
+  /// 다음 시간 경계(회차 시작·종료) 또는 KST 자정에 한 번 깨어난다 — [B3] 공용 [BoundaryTicker](+1초 · 자정 포함 · 재무장 · dispose 취소).
   ///   경계에서는 서버를 다시 읽지 않고 이미 받은 회차를 새 시각으로 다시 나눈다(setState).
   ///   자정이면 새 근무일로 전체를 다시 읽는다. 매분 polling·새 cron·FCM 0.
-  void _armBoundaryTimer() {
-    _boundaryTimer?.cancel();
-    _boundaryTimer = null;
-    if (!mounted) return;
-    final now = (_reads.clock ?? AppClock.now)();
-    // [F317-HOME-KST] 다음 **KST** 자정(기기 local 자정이 아니다) — 근무일 D 가 바뀌는 순간.
-    DateTime next = homeNextKstMidnight(now);
+  @override
+  DateTime boundaryNow() => (_reads.clock ?? AppClock.now)();
+
+  @override
+  DateTime? nextBoundaryAfter(DateTime now) {
     final units = _todayUnits;
     final day = _todayLoadedDay;
-    if (units != null && day != null) {
-      final b = HomeTodayBoard.build(units: units, day: day, now: now).nextBoundaryAfter(now);
-      if (b != null && b.isBefore(next)) next = b;
+    if (units == null || day == null) return null;
+    return HomeTodayBoard.build(units: units, day: day, now: now).nextBoundaryAfter(now);
+  }
+
+  @override
+  void onBoundary() {
+    if (_dayChangedSinceLoad) {
+      unawaited(_refresh());
+    } else {
+      setState(() {});
     }
-    final delay = next.difference(now) + const Duration(seconds: 1);
-    if (delay <= Duration.zero) return;
-    _boundaryTimer = Timer(delay, () {
-      if (!mounted) return;
-      if (_dayChangedSinceLoad) {
-        unawaited(_refresh());
-      } else {
-        setState(() {});
-        _armBoundaryTimer();
-      }
-    });
   }
 
   // [PH1C] SUB_ADMIN 사업장 전환 감지 — effectiveBusinessId 변경 시 갱신
@@ -701,7 +694,7 @@ class _BusinessAdminHomeScreenState extends State<BusinessAdminHomeScreen>
         _todayLoadedDay = today;
         _todayLoadedAt = now;
       });
-      _armBoundaryTimer();
+      armBoundaryTicker();
     } catch (e) {
       if (e is ReadBundleSessionChanged) return; // [J17 · R6-C2] 세션 바뀐 옛 응답 — 옛 loader 종료(상태·토스트·저장소 기록 0)
       debugPrint('❌ _loadTodayUnits 실패: $e');
@@ -850,7 +843,7 @@ class _BusinessAdminHomeScreenState extends State<BusinessAdminHomeScreen>
       if (e is ReadBundleSessionChanged) return; // [J17 · R6-C2] 세션 바뀐 옛 응답 — 옛 loader 종료(상태·토스트·저장소 기록 0)
       debugPrint('❌ 사업장 조회 실패: $e');
       _perfDone('businesses', ok: false);
-      if (mounted) ToastHelper.showError('사업장 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요');
+      if (mounted) ToastHelper.showError('사업장을 불러오지 못했어요 · 다시 시도해 주세요');
     }
   }
 
@@ -1220,7 +1213,7 @@ class _BusinessAdminHomeScreenState extends State<BusinessAdminHomeScreen>
           _todayLoadedAt = nowLocal;
         }
       });
-      _armBoundaryTimer();
+      armBoundaryTicker();
     } catch (e) {
       if (e is ReadBundleSessionChanged) return; // [J17 · R6-C2] 세션 바뀐 옛 응답 — 옛 loader 종료(상태·토스트·저장소 기록 0)
       debugPrint('❌ _loadTodayAttendance 실패: $e');
@@ -1266,8 +1259,8 @@ class _BusinessAdminHomeScreenState extends State<BusinessAdminHomeScreen>
 
   /// [BUSINESS-ARCHIVE] 종료 뒤에도 남는 일 — 지나간 근무의 기록·급여 처리 위치.
   static const String _closedBusinessGuide =
-      '새 공고와 모집은 할 수 없어요. 지난 근무의 급여·정산은 급여 탭에서, '
-      '계약은 관리 탭의 계약 관리에서 계속 처리할 수 있어요';
+      '새 공고·모집 불가 · 급여는 급여 탭, '
+      '계약은 관리 > 계약 관리에서 계속 처리해요';
 
   /// STATE P/A/B/C 체크 — 모든 기능 진입 전 공통 게이트
   Future<void> _requireApprovedBusiness(
@@ -1288,7 +1281,7 @@ class _BusinessAdminHomeScreenState extends State<BusinessAdminHomeScreen>
       // SUB_ADMIN은 사업장을 직접 등록하지 않음 — 배정 정보 확인 안내
       ToastHelper.showWarning(
         up.currentUser?.isSubAdmin == true
-            ? '사업장 정보를 확인할 수 없어요. 사업장 관리자에게 문의해 주세요'
+            ? '사업장 확인 불가 · 사업장 관리자에게 문의해 주세요'
             : '먼저 사업장을 등록해 주세요',
       );
       return;

@@ -1101,7 +1101,7 @@ void main() {
         // S-INV
         stage = 'invite';
         const invTitle = '업무 초대가 2건 있어요';
-        const invSub = '초대 후 24시간과 근무 시작 중 빠른 때까지 수락할 수 있어요';
+        const invSub = '24시간·근무 시작 중 빠른 때까지 수락';
         final it = one(invTitle).evaluate().first;
         final card = nearest(it, (w) => w is Container)!;
         await reach(card, '초대 카드', screen);
@@ -1284,7 +1284,7 @@ void main() {
         final preRows = rows();
         _out('D306-F7-PRE ${jsonEncode({'phase': phase, 'stats': pre, 'rows': preRows, 'calls': calls})}');
         need(pre['검토 중'] == '1' && pre['확정'] == '1' && preRows == 2, 'F7 사전 고정값(검토 중 1·확정 1·행 2) 아님 $pre/$preRows');
-        need(richExact('최신 정보를 불러오지 못해 이전 내용을 보여드려요').evaluate().isEmpty, 'resume 전 stale 띠가 있음');
+        need(richExact('새로고침 실패 · 이전 정보 표시 중').evaluate().isEmpty, 'resume 전 stale 띠가 있음');
         failNow = true;
         final a0 = calls['apps'] ?? 0;
         stage = 'resume';
@@ -1298,7 +1298,7 @@ void main() {
         final postRows = rows();
         _out('D306-F7-POST ${jsonEncode({'phase': phase, 'stats': post, 'rows': postRows, 'calls': calls})}');
         need(jsonEncode(post) == jsonEncode(pre) && postRows == preRows, 'resume 실패 뒤 이전 숫자·카드가 바뀜 $post/$postRows');
-        final txt = one('최신 정보를 불러오지 못해 이전 내용을 보여드려요').evaluate().first;
+        final txt = one('새로고침 실패 · 이전 정보 표시 중').evaluate().first;
         final band = nearest(txt, (w) => w is Container && w.decoration is BoxDecoration)!;
         final rcv = nearest(band, (w) => w is GestureDetector)!;
         await reach(rcv, 'stale 띠', screen);
@@ -1312,7 +1312,7 @@ void main() {
         check(icon.length == 1 && (icon.first.widget as Icon).color == AppColors.warning, 'S-STALE 아이콘 warning');
         check(colorOf(retry) == AppColors.brand, 'S-STALE 다시 시도 brand', hex(colorOf(retry)));
         check(rr.height >= 48 - _kEps, 'S-STALE 띠 높이 ≥48', rr.height);
-        fullText(txt, '최신 정보를 불러오지 못해 이전 내용을 보여드려요', 'S-STALE 설명');
+        fullText(txt, '새로고침 실패 · 이전 정보 표시 중', 'S-STALE 설명');
         visHit(retry, 'S-STALE 다시 시도', screen, receiver: rcv);
         await png('stale', v);
         await teardown();

@@ -372,11 +372,11 @@ Future<void> _afterRead(WidgetTester t) async {
 }
 
 /// 글 원문(후보 · base 소스 그대로 — mkcell 이 확인한다).
-const _staleText = '최신 정보를 불러오지 못했어요. 아래는 이전에 받은 내용입니다.';
+const _staleText = '새로고침 실패 · 이전 정보 표시 중';
 const _failTitle = '지원 내역을 불러오지 못했어요';
 const _retryText = '다시 시도';
 const _emptyTitle = '아직 지원한 일자리가 없어요';
-const _filterEmpty = ['진행 중인 지원이 없어요', '확정된 일자리가 없어요', '종료된 지원 내역이 없어요', '받은 초대가 없어요', '일치하는 지원 내역이 없어요'];
+const _filterEmpty = ['진행 중인 지원이 없어요', '확정된 일자리가 없어요', '종료된 지원이 없어요', '받은 초대가 없어요', '맞는 지원이 없어요'];
 const _bizName = 'QA 사업장';
 const _settleText = '근무가 끝났어요 · 정산 중';
 const _noRecPart = '기록이 없어요';

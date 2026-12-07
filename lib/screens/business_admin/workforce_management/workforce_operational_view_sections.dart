@@ -652,7 +652,7 @@ extension _WorkforceOperationalSections on _WorkforceOperationalViewState {
     return AppEmptyState(
       icon: Icons.storefront_outlined,
       title: '아직 근무를 관리할 사업장이 없어요',
-      subtitle: '사업장을 등록하면 확정 인력과 출퇴근을 여기서 관리해요.',
+      subtitle: AdminCopyText.registerBusinessFirst,
       subtitleColor: AppColors.textSecondary, // 읽기 대비(호출부 opt-in)
       action: TextButton(
         onPressed: () =>

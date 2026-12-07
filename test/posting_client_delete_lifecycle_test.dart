@@ -349,8 +349,8 @@ void main() {
       final body = _flat(_codeOf(_caseOf(card, 'batchDelete')));
       expect(body.contains("title: '날짜 삭제',"), isTrue);
       expect(
-        body.contains("'삭제한 날짜는 복구할 수 없습니다.\\n' "
-            "'지원·초대·근무 기록이 있는 날짜는 삭제할 수 없습니다.\\n\\n'"),
+        body.contains("'복구할 수 없어요.\\n' "
+            "'지원·초대·근무 기록이 있는 날짜는 삭제할 수 없어요.\\n\\n'"),
         isTrue,
       );
     });
@@ -361,7 +361,7 @@ void main() {
     test('마지막 날짜면 공고까지 삭제됨을 조건부로 알린다', () {
       final body = _flat(_codeOf(_caseOf(card, 'batchDelete')));
       expect(
-        body.contains("'삭제 후 남은 날짜가 없으면 미공개 공고도 함께 삭제됩니다.',"),
+        body.contains("'남은 날짜가 없으면 미공개 공고도 함께 삭제돼요.',"),
         isTrue,
       );
       expect(body.contains('deletesAll'), isFalse,
@@ -385,8 +385,8 @@ void main() {
     test('다른 기능의 정상 취소 문구는 건드리지 않았다', () {
       // 일괄 종료는 여전히 PENDING 거절을 명시해야 한다 — 실제 동작이 그렇다
       final close = _codeOf(_caseOf(card, 'batchClose'));
-      expect(close.contains('대기 중인 지원자는 거절 처리됩니다'), isTrue);
-      expect(close.contains('확정된 근무 기록은 유지됩니다'), isTrue);
+      expect(close.contains('대기 중인 지원자는 거절돼요'), isTrue);
+      expect(close.contains('확정된 근무 기록은 유지돼요'), isTrue);
     });
   });
 

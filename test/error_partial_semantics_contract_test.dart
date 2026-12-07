@@ -145,7 +145,8 @@ void main() {
 
     test('10 당일명단: 실패 문구가 "없음"을 부정한다', () {
       final e = _flat(_sliceOf(att, 'Widget _buildErrorState() {', '\n  }'));
-      expect(e, contains('근무자가 없다는 뜻이 아닙니다'));
+      // [12-07 COPY · 판정 DEVICE5_COPY §4 ①] 부정 설명 문장은 축약 — 실패=‘불러오지 못했어요’로 없음과 갈린다.
+      expect(e, contains('명단을 불러오지 못했어요'));
       // 빈 상태 문구를 재사용하지 않는다.
       expect(e, isNot(contains('확정된 근무자가 없습니다')));
     });
@@ -160,7 +161,8 @@ void main() {
           "? const LoadingWidget(message: '급여 현황 불러오는 중...')",
           ': Column(children: ['));
       expect(b, contains('_loadError != null'));
-      expect(b, contains('미지급 건이 없다는 뜻이 아닙니다'));
+      // [12-07 COPY · 판정 DEVICE5_COPY §4 ①] 부정 설명 축약 — 실패 화면(_loadError 제목+다시 시도)은 빈 상태와 갈린 채 유지.
+      expect(b, contains('다시 시도해 주세요'));
     });
 
     test('13 재시도 시작 시 실패 표시를 지운다', () {
@@ -329,7 +331,10 @@ void main() {
       expect(sch, contains("_loadError = '일정을 불러오지 못했습니다.';"));
       final e = _flat(_sliceOf(sch, 'Widget _buildEmptyState() {', 'isFiltered'));
       expect(e, contains('if (_loadError != null)'));
-      expect(e, contains('일정이 없다는 뜻은 아니에요'));
+      // [12-07 COPY C2] 부정 설명 줄은 줄였다(판정 DEVICE5_COPY §4-1) — 실패 제목 + 다시 시도가 '없음'과 가른다.
+      expect(e, contains("title: '일정을 불러오지 못했어요'"));
+      expect(e, contains("label: const Text('다시 시도')"));
+      expect(e.contains('일정이 없어요'), isFalse, reason: '실패를 빈 일정으로 말하지 않는다');
     });
 
     test('20b 계약: 실패 상태가 있고 "계약 없음"과 갈린다', () {

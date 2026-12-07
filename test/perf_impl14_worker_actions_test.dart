@@ -246,7 +246,7 @@ void main() {
       final pages = [for (var i = 0; i < 12; i++) [_pending('p$i')]];
       await _pumpMy(t, _myReads(pages, calls), initialTab: 4); // '초대' 묶음 — 대기 건만 있다
       expect(calls.paged, 7, reason: '첫 + 초기 이어읽기 1 + 자동 5');
-      expect(findVisibleText('여기까지 확인했어요 · 더 찾아볼 수 있어요'), findsOneWidget);
+      expect(findVisibleText('여기까지 불러왔어요 · 더 있을 수 있어요'), findsOneWidget);
       expect(findVisibleText('더 찾아보기'), findsOneWidget);
       await _settle(t, 20);
       expect(calls.paged, 7);
@@ -265,7 +265,7 @@ void main() {
           initialTab: 4,
           clock: () => now);
       expect(calls.paged, lessThan(7));
-      expect(findVisibleText('여기까지 확인했어요 · 더 찾아볼 수 있어요'), findsOneWidget);
+      expect(findVisibleText('여기까지 불러왔어요 · 더 있을 수 있어요'), findsOneWidget);
     });
 
     test('E4 SWR 소스 계약 — 받은 목록이 있으면 비우지 않고, 실패는 DU554 그대로', () {

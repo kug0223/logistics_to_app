@@ -322,13 +322,13 @@ void main() {
       }
     }
 
-    testWidgets('RR-A1 내 지원 내역 — 제목·뒤로가기', (t) async {
+    testWidgets('RR-A1 내 지원 — 제목·뒤로가기', (t) async {
       await _pumpScreen(
           t,
           MyApplicationsScreen(
               reads: _reads([_invite()]), clock: () => _clock),
           theme: true);
-      expectReadable(t, '내 지원 내역', expectIcon: true);
+      expectReadable(t, '내 지원', expectIcon: true);
       _overflows(t);
     });
 

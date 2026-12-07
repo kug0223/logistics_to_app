@@ -10,6 +10,7 @@
 //   attendances : getAttendanceByDate (CF)
 //   summary     : 위 두 결과를 메모리에서 집계 — 따로 조회하지 않는다
 
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -26,6 +27,7 @@ import '../../../presentation/presentation.dart';
 import '../../../services/read_bundle_hub.dart';
 import '../../../theme/app_colors.dart';
 import '../../../time/time.dart';
+import '../../../time/boundary_ticker.dart';
 import '../../../utils/dialog_helper.dart';
 import '../../../utils/format_helper.dart';
 import '../../../utils/perf_log.dart';
@@ -36,6 +38,8 @@ import '../../../utils/toast_helper.dart';
 import '../../../widgets/calendar/app_calendar.dart';
 import '../../../widgets/common/app_empty_state.dart';
 import '../../../widgets/common/loading_widget.dart';
+import '../../../presentation/admin_copy_text.dart';
+import '../../../presentation/worker_copy_text.dart';
 
 part 'workforce_operational_view_types.dart';
 part 'workforce_operational_view_sections.dart';
@@ -56,7 +60,8 @@ class WorkforceOperationalView extends StatefulWidget {
       _WorkforceOperationalViewState();
 }
 
-class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
+class _WorkforceOperationalViewState extends State<WorkforceOperationalView>
+    with BoundaryTicker<WorkforceOperationalView> {
   final FirestoreService _firestoreService = FirestoreService();
 
   // ── 날짜 상태 ──────────────────────────────────────────────────
@@ -247,6 +252,21 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
     super.dispose();
   }
 
+  // ── 시간 경계 재그림 ────────────────────────────────────────────
+
+  /// [P1 · 12-07 기기 점검4] 다음 시간 경계(근무 시작·종료)에 한 번 깨어나는 타이머.
+  ///
+  ///   행 상태(`_WorkerEntry.attStatus` 의 '근무 중' → '퇴근 미확인')와 출근 전 판정(`_isBeforeStart`)은
+  ///   그릴 때마다 지금 시각을 읽는다. 다시 그릴 계기가 없으면 앱을 켜 둔 채 종료 시각을 지나도
+  ///   '근무 중'이 남는다(셸은 IndexedStack 이라 탭 재진입도 이 화면을 다시 그리지 않는다).
+  ///   경계에서는 서버를 다시 읽지 않고 이미 받은 명단을 새 시각으로 다시 그린다 — 관리자 홈
+  ///   `_armBoundaryTimer` 와 같은 방식(매분 polling 0). 정렬은 로드 때 1회 그대로(행 이동 0).
+  ///   [B3 · 12-07] 손 타이머 → 공용 [BoundaryTicker](경계 +1초 · 재무장 · dispose 취소 그대로) — 이제 **KST 자정**에도
+  ///   깨어나 '어제'/'n일 후' 꼬리처럼 날짜에 기대는 표시를 다시 그린다(서버 다시 읽기 0).
+  @override
+  DateTime? nextBoundaryAfter(DateTime now) =>
+      workforceNextBoundaryAfter(_applications, FormatHelper.kstDayKeyOfCivil(_selectedDay), now);
+
   // ── 날짜 유틸 ──────────────────────────────────────────────────
 
   /// 이 화면의 '오늘'은 **KST 날짜**다.
@@ -263,9 +283,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
 
   /// 선택 날짜를 포함하는 주의 월요일
   DateTime get _weekMonday {
-    final d = _selectedDay;
-    final diff = (d.weekday - DateTime.monday) % 7;
-    return DateTime.utc(d.year, d.month, d.day - diff); // [R6 J27 D14] 근무일 키(일 단위 정확 · 일광절약 영향 없음)
+    return Kst.weekStart(_selectedDay); // [R6 J27 D14] _selectedDay = 근무일 키(Kst.today · Kst.dayOfCivil) → 월요일 키
   }
 
   // ── 이름 해결 helpers (P0) ────────────────────────────────────
@@ -428,6 +446,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
           _loadError = null;
           _noBusiness = true;
         });
+        armBoundaryTicker();
         return;
       }
 
@@ -537,6 +556,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
         _userMap = resolvedUsers;
         _isLoadingData = false;
       });
+      armBoundaryTicker();
     } catch (e) {
       debugPrint('❌ [WorkforceOperationalView] 데이터 로드 실패: $e');
       // stale error가 최신 날짜 화면을 덮지 않도록 guard
@@ -631,7 +651,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
       //   계속 쓴다. 갱신에 실패했다고 실재하는 사업장을 없애지 않는다.
       if (cached != null) {
         if (mounted) {
-          ToastHelper.showWarning('사업장 정보를 갱신하지 못했어요. 이전 정보로 표시합니다');
+          ToastHelper.showWarning('사업장 ${WorkerCopyText.staleShown}');
         }
         return cached;
       }
@@ -751,8 +771,13 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
       return _buildNoBusinessState();
     }
 
-    return CustomScrollView(
+    // [P1] 당겨서 새로 고침 — 그 날 명단·근태·달력 표시를 다시 읽고 지금 시각으로 다시 그린다(_reload).
+    //   자기 controller 를 가진 목록이라 AlwaysScrollable 을 직접 붙인다 — 내용이 짧아도 당기기가 발동한다.
+    return RefreshIndicator(
+      onRefresh: _reload,
+      child: CustomScrollView(
       controller: _scrollController,
+      physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         SliverToBoxAdapter(child: _buildWeekStrip()),
         SliverToBoxAdapter(child: _buildDateHeader()),
@@ -773,6 +798,7 @@ class _WorkforceOperationalViewState extends State<WorkforceOperationalView> {
         if (bottom > 0)
           SliverPadding(padding: EdgeInsets.only(bottom: bottom)),
       ],
+      ),
     );
   }
 

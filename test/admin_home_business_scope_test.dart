@@ -297,7 +297,7 @@ void main() {
       final m = _bodyOf(home, 'Widget _buildFutureStaffing(');
       expect('_partialStaffingNotice(s)'.allMatches(m).length, 2);
       final w = _bodyOf(home, 'Widget _partialStaffingNotice(');
-      expect(w.contains('나머지 사업장 기준으로 표시했어요'), isTrue);
+      expect(w.contains('AdminCopyText.partialLoaded') && w.contains('곳 제외'), isTrue);
       // [F1 · DU555] `재시도` 글자 → 공용 실패 행(_todayOpsErrorRow)의 `다시 시도` + 같은 loader 재조회.
       expect(w.contains('onRetry: () => unawaited(_loadStaffingReadiness())'), isTrue);
       expect(_bodyOf(home, 'Widget _todayOpsErrorRow(').contains("'다시 시도'"), isTrue);

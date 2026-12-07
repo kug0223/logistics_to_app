@@ -133,15 +133,15 @@ Future<void> _pump(
 }
 
 /// 저장된 날짜의 **첫 번째 효과** — 초대 설정과 무관하게 동작한다.
-const _matchAlert = '등록한 날 내 지역에 새 공고가 열리면 알림을 받아요.';
-const _promiseOn = '$_matchAlert 조건이 맞는 사업장이 먼저 제안할 수도 있어요.';
+const _matchAlert = '그 날 내 지역 새 공고 알림을 받아요.';
+const _promiseOn = '$_matchAlert 사업장 제안도 받을 수 있어요.';
 const _promiseIntro =
-    "가능일을 등록하면 그 날 새 공고 알림을 받고, '초대 받을 지역'까지 설정하면 "
-    '사업장의 근무 제안도 받을 수 있어요.';
+    "등록하면 그 날 새 공고 알림을 받아요. '초대 받을 지역'도 설정하면 "
+    '근무 제안도 받아요.';
 const _needRegion =
-    "$_matchAlert 사업장이 먼저 제안하게 하려면 아래 '초대 받을 지역'을 설정하세요.";
+    "$_matchAlert 제안도 받으려면 아래 '초대 받을 지역'을 설정하세요.";
 const _offCopy =
-    '$_matchAlert 지금은 초대를 받지 않도록 설정돼 있어 사업장의 제안은 오지 않아요.';
+    '$_matchAlert 초대가 꺼져 있어 제안은 오지 않아요.';
 const _unknownCopy = '$_matchAlert 초대 설정은 확인하지 못했어요.';
 
 void main() {
@@ -171,7 +171,7 @@ void main() {
     expect(findVisibleText('설정하기'), findsOneWidget);
     // 저장한 날짜가 **아무 일도 안 한다**고 읽히면 안 된다 —
     //   초대와 무관한 공고 알림은 계속 온다(CF active consumer).
-    expect(findVisibleTextContaining('새 공고가 열리면 알림을 받아요'), findsWidgets);
+    expect(findVisibleTextContaining('새 공고 알림을 받아요'), findsWidgets);
   });
 
   testWidgets('AIP-2 가능일 등록 + 초대 ON — 그때만 제안을 약속한다', (tester) async {
@@ -206,7 +206,7 @@ void main() {
     expect(findVisibleText(_offCopy), findsOneWidget);
     expect(findVisibleText(_promiseOn), findsNothing);
     expect(findVisibleText('받지 않음'), findsOneWidget);
-    expect(findVisibleTextContaining('새 공고가 열리면 알림을 받아요'), findsWidgets,
+    expect(findVisibleTextContaining('새 공고 알림을 받아요'), findsWidgets,
         reason: 'OFF 라도 저장한 날짜는 공고 알림에 쓰인다 — 쓸모없다고 말하지 않는다');
   });
 
@@ -268,11 +268,11 @@ void main() {
     }
 
     expect(find.text('근무 가능일 선택'), findsOneWidget);
-    expect(findVisibleTextContaining('새 공고가 열리면 알림을 받아요'), findsWidgets,
+    expect(findVisibleTextContaining('새 공고 알림을 받아요'), findsWidgets,
         reason: '왜 날짜를 고르는지 먼저 말한다');
     expect(find.textContaining("'초대 받을 지역'도 설정하세요"), findsWidgets,
         reason: '초대를 받으려면 무엇이 더 필요한지 먼저 말한다');
-    expect(find.textContaining('제안을 수락해야 근무가 확정돼요'), findsWidgets,
+    expect(find.textContaining('제안은 수락해야 확정돼요'), findsWidgets,
         reason: '제안이 곧 근무 확정이 아니라는 것을 먼저 말한다');
   });
 

@@ -467,12 +467,12 @@ void main() {
     }
 
     test('CB-6 화면의 확정 호출은 모두 businessId 를 보낸다', () {
-      // 서비스 내부 batchConfirmApplications 는 제품 호출자가 없다(이번 범위 밖).
+      // [12-07 B4] 서비스 내부 batchConfirmApplications(제품 호출자 0)는 삭제됐다.
       final missing = [
         for (final (path, block) in confirmCalls())
           if (!block.contains('businessId:') &&
               !path.endsWith('application_firestore.dart') &&
-              // R4-T1: 서비스 내부 batchConfirmApplications 는 형제 part 로 옮겨졌다(같은 서비스).
+              // R4-T1: 서비스 내부 확정 경로는 형제 part(같은 서비스)에 있다.
               !path.endsWith('application_status_firestore.dart'))
             path,
       ];

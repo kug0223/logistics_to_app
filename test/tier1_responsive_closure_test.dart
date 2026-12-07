@@ -426,6 +426,7 @@ Future<_OverflowCollector> _pumpWageConfirm(
   WidgetTester tester, {
   required double width,
   required double textScale,
+  bool expand = false,
 }) async {
   final col = _OverflowCollector()..start();
   addTearDown(col.stop);
@@ -470,6 +471,13 @@ Future<_OverflowCollector> _pumpWageConfirm(
   );
   for (var i = 0; i < 30; i++) {
     await tester.pump(const Duration(milliseconds: 50));
+  }
+  // [12-07 대표 · 카드 접힘] 계산식·휴게 칩은 펼친 카드 안 — 이름 줄을 눌러 펼친 상태도 같은 넘침 검사를 받는다.
+  if (expand) {
+    await tester.tap(findVisibleTextContaining('김근로').first);
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
   }
   col.stop();
   return col;
@@ -569,7 +577,7 @@ void main() {
       final w = c[0], s = c[1];
       testWidgets('${w.toInt()}dp 배율 $s — 넘침 0 + 휴게 문구·CTA 보임',
           (tester) async {
-        final col = await _pumpWageConfirm(tester, width: w, textScale: s);
+        final col = await _pumpWageConfirm(tester, width: w, textScale: s, expand: true);
 
         expect(col.hits, isEmpty,
             reason: '${w.toInt()}dp 배율 $s 에서 넘쳤다: ${col.hits}');
@@ -581,8 +589,8 @@ void main() {
             reason: '계약 휴게 공제 예정 안내가 사라졌다 — 가장 긴 문구다');
 
         // 임금 산정에 영향을 주는 값과 결과 금액.
-        expect(find.textContaining('12,000원'), findsWidgets,
-            reason: '시급 산정 근거가 사라졌다');
+        expect(findVisibleTextContaining('시급 12,000원'), findsWidgets,
+            reason: '시급 산정 근거가 사라졌다(펼친 계산식 줄)');
         expect(find.text('42,000원'), findsOneWidget,
             reason: '계산된 금액이 사라졌다');
 

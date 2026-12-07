@@ -64,13 +64,16 @@ int? homeParseMinutes(String raw, {bool end = false}) {
 DateTime homeKstDayStart(DateTime day) => Kst.midnightOf(day.year, day.month, day.day);
 
 /// 시작·종료 분(00:00 기준 · 24:00 = 1440 허용) → 예정 [시작, 종료) 절대 시각.
-///   종료가 시작과 같거나 이르면 익일 종료(야간) — 같은 근무를 D+1 에 다시 세지 않는다.
-({DateTime start, DateTime end}) homeSpanFromMinutes(DateTime day, int s, int e) {
+///   종료가 시작보다 이르면 익일 종료(야간) — 같은 근무를 D+1 에 다시 세지 않는다.
+///   [B5 invalid] 시작 == 종료는 유효하지 않은 회차 → null(홈 보드는 '시각 확인 필요' 묶음 = unknown · 시간 경계 후보 아님).
+({DateTime start, DateTime end})? homeSpanFromMinutes(DateTime day, int s, int e) {
+  final em = Kst.scheduledEndMinutes(s, e);
+  if (em == null) return null;
   final base = homeKstDayStart(day);
   // clock-ok: 같은 instant 를 local 표현으로 — 홈·명단이 `==`·스냅샷 키로 비교(표현 전환은 호출부 회차)
   final start = base.add(Duration(minutes: s)).toLocal();
   // clock-ok: 위와 같음
-  final end = base.add(Duration(minutes: e <= s ? e + 1440 : e)).toLocal();
+  final end = base.add(Duration(minutes: em)).toLocal();
   return (start: start, end: end);
 }
 

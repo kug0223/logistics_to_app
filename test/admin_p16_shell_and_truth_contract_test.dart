@@ -64,8 +64,9 @@ void main() {
       expect(s.contains('final useAdminShell ='), isTrue);
       // [R2-T2] 역할 판정 = 공용 장치 PermissionFacts.roleOf(슈퍼 = AdminRole.superAdmin · 같은 역할 필드).
       expect(s.contains('showAdminSection || isSuper'), isTrue);
-      expect(s.contains('final role = PermissionFacts.roleOf(user);'), isTrue);
-      expect(s.contains('final isSuper = role == AdminRole.superAdmin;'), isTrue);
+      // [SAME 12-07] roleOf(user) → 같은 사용자 값으로 만든 AdminPermissions.role(같은 답 · 이미 쓰던 perms).
+      expect(s.contains('final isSuper = perms.role == AdminRole.superAdmin;'), isTrue);
+      expect(s.contains('PermissionFacts.roleOf(user)'), isFalse);
       // [R7-P3-4] 갱신. 예전에는 지원자 경로가 GradientScaffold 로 남아 있어야
       //   PASS 였다(그때는 그게 사실이었다). P3-4 에서 지원자 경로도 flat 으로
       //   옮겼으므로 기대값을 새 사실로 바꾼다 — 테스트를 지우지 않는다.
@@ -262,7 +263,7 @@ void main() {
 
     test('S-2 지표 이름에 단위가 붙어 있다', () {
       expect(st.contains(r"'${data.totalWorkCount}건'"), isTrue);
-      expect(st.contains("Text('총 인건비'"), isTrue);
+      expect(st.contains("Text('확정 급여(실수령)'"), isTrue);
     });
 
     test('S-3 근무일은 고유 날짜 수다 (건수로 대체하지 않는다)', () {

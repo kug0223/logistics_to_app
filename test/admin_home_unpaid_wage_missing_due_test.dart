@@ -301,8 +301,9 @@ void main() {
     test('§13 projection만 넓혔고 쿼리는 그대로다', () {
       final fn = _codeOf(_fnBody(cf, 'async function srvHomeUnpaidWage('));
       expect(
+        // [B7 · 2026-12-07 핀 갱신] 중간정산 잠금 제외용 activeInterimSettlementId 를 projection 에 더했다(쿼리 그대로).
         fn.contains('.select("userId", "paymentDueDate", "wageStatus", '
-            '"status", "finalWage")'),
+            '"status", "finalWage", "activeInterimSettlementId")'),
         isTrue,
       );
       expect('db.collection('.allMatches(fn).length, 1, reason: '쿼리 1개 유지');

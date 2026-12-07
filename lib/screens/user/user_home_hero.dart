@@ -50,19 +50,17 @@ extension _UserHomeHero on _UserHomeScreenState {
       //   이 카드는 `isWorkingOnDate(오늘)` 로 고른 **오늘 근무**만 그리므로 시각의 날짜도 오늘(KST)이다.
       //   예전에는 시작일 날짜로 시각을 만들어, 시작일 다음 날부터는 17:00 전에도 '근무 시간이 지났어요'가 나왔다(12-01 실기기).
       //   단기는 그대로 그 근무의 날짜(어제 시작 야간은 별도 경로 _openOvernightAttendance).
-      final kstDay = app.isLongTermApplication
-          ? FormatHelper.toKstDate(now)
-          : FormatHelper.toKstDate(app.workDate);
-      final startDt = FormatHelper.kstWallClockInstant(kstDay, app.startTime);
-      var endDt = FormatHelper.kstWallClockInstant(kstDay, app.endTime);
-      if (startDt == null || endDt == null) {
+      //   [B5] 날짜 고르기(장기 = 오늘 · 단기 = 근무일)와 자정을 넘기는 근무(23:00~01:00 → 종료 다음 날)는 공용 shiftSpanOn 한 곳.
+      final span = app.shiftSpanOn(now);
+      if (span == null && app.hasInvalidSchedule) {
+        // [B5 invalid] 시작 == 종료 약속 — 근무 중·종료·퇴근 필요를 시간으로 만들지 않는다.
+        progressLabel = WorkerCopyText.shiftTimeInvalid;
+        progressColor = AppColors.warningDark;
+      } else if (span == null) {
         // 시각을 못 읽었다 — 남은 시간을 지어내지 않는다.
         progressLabel = '출근 준비 중';
       } else {
-        // 자정을 넘기는 근무(23:00~01:00)는 종료가 다음 날이다.
-        if (!endDt.isAfter(startDt)) {
-          endDt = endDt.add(const Duration(days: 1));
-        }
+        final startDt = span.start, endDt = span.end;
         if (now.isBefore(startDt) && hasCheckedIn) {
           // [UI-4] 일찍 출근한 경우 — 제목은 `근무 중`인데 `출근까지 N분`(0%)이
           //   함께 나와 서로 다른 말을 했다(LOCAL 실측). 출근 사실을 말한다.
@@ -78,7 +76,7 @@ extension _UserHomeHero on _UserHomeScreenState {
           // [DEVICE-MISMATCH-FIX] 종료까지 지났으면 그 사실을 말한다.
           progressLabel = now.isBefore(endDt)
               ? '출근 기록이 없어요'
-              : '근무 시간이 지났어요 · 출근 기록이 없어요';
+              : WorkerCopyText.shiftEndedNoCheckIn;
           progressColor = AppColors.warningDark;
         } else if (now.isAfter(endDt)) {
           // 출근은 했고 퇴근만 남았다. 시간 경과로 퇴근을 기록하지 않는다.
@@ -118,6 +116,11 @@ extension _UserHomeHero on _UserHomeScreenState {
       // 출근을 요구하지 않는다 — 이미 처리된 상태다.
       ctaLabel = '근태 기록 확인';
       ctaIcon = Icons.info_outline_rounded;
+      ctaColor = AppColors.grey600;
+    } else if (!hasCheckedIn && app.hasInvalidSchedule) {
+      // [B5 invalid] 서버 출근이 SHIFT_TIME_INVALID 로 거절하는 약속 — `출근하기`를 권하지 않는다(목적지 화면도 안내만).
+      ctaLabel = '출퇴근 화면에서 확인';
+      ctaIcon = Icons.help_outline_rounded;
       ctaColor = AppColors.grey600;
     } else if (!hasCheckedIn && app.hasShiftEndedAt(_now())) {
       // [DEVICE-MISMATCH-FIX] 예정 시간이 끝난 근무에 `출근하기`를 권하지
@@ -711,8 +714,8 @@ extension _UserHomeHero on _UserHomeScreenState {
         if (selected == null && _todayPartialNotice)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text(TextLayout.keepWords('오늘 일정을 모두 확인하지 못했어요. 내 일정에서 확인해 주세요'),
-                semanticsLabel: '오늘 일정을 모두 확인하지 못했어요. 내 일정에서 확인해 주세요',
+            child: Text(TextLayout.keepWords('오늘 일정을 모두 불러오지 못했어요 · 내 일정에서 확인'),
+                semanticsLabel: '오늘 일정을 모두 불러오지 못했어요 · 내 일정에서 확인',
                 style: ConceptText.body(color: AppColors.textSecondary)),
           ),
         // 선택일 — 그날 내 일정(최대 2) → 그날 일자리 안내 → 「M월 D일 일자리 보기」(항상).
@@ -822,7 +825,7 @@ extension _UserHomeHero on _UserHomeScreenState {
       children.add(Padding(
         padding: const EdgeInsets.only(top: 8),
         child: Text(
-          TextLayout.keepWords(!_mainRoundDone ? '일정을 불러오고 있어요' : '일정을 확인하지 못했어요. 내 일정에서 확인해 주세요'),
+          TextLayout.keepWords(!_mainRoundDone ? '일정을 불러오고 있어요' : '일정을 불러오지 못했어요'),
           style: infoStyle,
         ),
       ));
@@ -832,13 +835,13 @@ extension _UserHomeHero on _UserHomeScreenState {
         // [판정287 C287-01] 일부만 읽음(200 건 상한) · 이전 목록 잔존(재조회 실패)에서 그날 0 은 '없다'가 아니라 '모른다'.
         children.add(Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: Text(TextLayout.keepWords('이 날짜의 일정을 모두 확인하지 못했어요. 내 일정에서 확인해 주세요'), style: infoStyle),
+          child: Text(TextLayout.keepWords('이 날짜 일정을 모두 불러오지 못했어요'), style: infoStyle),
         ));
       } else if (entries.isEmpty) {
         // 정상 조회 · 전량(상한 미만)일 때만 정상 0 을 말한다.
         children.add(Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: Text(TextLayout.keepWords('이 날짜의 확정 근무나 지원 중인 일정이 없어요'), style: infoStyle),
+          child: Text(TextLayout.keepWords('이 날짜 일정이 없어요'), style: infoStyle),
         ));
       } else {
         for (final a in entries.take(2)) {
@@ -857,8 +860,8 @@ extension _UserHomeHero on _UserHomeScreenState {
           padding: const EdgeInsets.only(top: 8),
           child: Text(
             TextLayout.keepWords(appsStale
-                ? '최신 일정이 아닐 수 있어요. 내 일정에서 확인해 주세요'
-                : '일부 일정만 보여요. 내 일정에서 모두 확인해 주세요'),
+                ? '최신 일정이 아닐 수 있어요'
+                : '일정을 일부만 불러왔어요'),
             style: infoStyle,
           ),
         ));
@@ -970,7 +973,7 @@ extension _UserHomeHero on _UserHomeScreenState {
           SizedBox(width: 7 * s),
           const Expanded(
             child: Text(
-              '최신 정보를 불러오지 못해 이전 내용을 보여드려요',
+              WorkerCopyText.staleShown,
               style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
             ),
           ),

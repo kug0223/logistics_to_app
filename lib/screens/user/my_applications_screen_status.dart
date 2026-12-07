@@ -48,7 +48,7 @@ extension _MyApplicationsStatus on _MyApplicationsScreenState {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '근무 변경 제안이 왔어요 · 확인 전까지 지금 근무 그대로예요',
+                  '근무 변경 제안 · 응답 전까지 지금 근무 유지',
                   style: ResponsiveHelper.smallStyle(context,
                       color: AppColors.brand),
                 ),
@@ -111,7 +111,7 @@ extension _MyApplicationsStatus on _MyApplicationsScreenState {
       //   관계는 아직 정리되지 않았다(퇴사 신청·확정 미지급분 정산은 그대로 열려 있다). 그 사실을 말한다.
       if (_showsContractEndedBanner(app)) {
         return _longTermBanner(Icons.event_busy_outlined, AppColors.infoDark, AppColors.infoBg,
-            '계약 기간이 끝났어요 · 연장 여부를 사업장이 정하는 중이에요');
+            '계약 기간이 끝났어요 · 사업장이 연장 검토 중');
       }
       return const SizedBox.shrink();
     }

@@ -137,15 +137,16 @@ void main() {
       }
       expect(homeParseMinutes('09:30:00'), 570);
     });
-    test('J29 야간 규칙 유지 — 23:00→02:00 = 3시간 · 09:00→24:00 = 15시간 · 같은 시각 = 24시간', () {
+    test('J29 야간 규칙 유지 — 23:00→02:00 = 3시간 · 09:00→24:00 = 15시간 · 같은 시각 = invalid([B5 · 옛 24시간])', () {
       final day = DateTime.utc(2026, 12, 4);
-      Duration len(String a, String b) {
+      Duration? len(String a, String b) {
         final sp = homeSpanFromMinutes(day, homeParseMinutes(a)!, homeParseMinutes(b, end: true)!);
-        return sp.end.difference(sp.start);
+        return sp?.end.difference(sp.start);
       }
       expect(len('23:00', '02:00'), const Duration(hours: 3));
       expect(len('09:00', '24:00'), const Duration(hours: 15));
-      expect(len('08:00', '08:00'), const Duration(hours: 24));
+      expect(len('08:00', '08:00'), isNull);
+      expect(len('00:00', '24:00'), const Duration(hours: 24), reason: '0 ≠ 1440 — invalid 아님');
     });
   });
 }

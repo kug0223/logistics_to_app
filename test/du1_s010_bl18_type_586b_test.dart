@@ -472,10 +472,10 @@ const _sigHint = '16.0/1.50/400/0.0/ffbdbdbd'; // 본문 역할 · 힌트(색 gr
 const _sigSupport = '14.0/1.45/400/0.0/ff60646f'; // 보조 · 도움말(목적 설명)
 const _sigBtn = '16.0/1.30/700/0.0/ffffffff'; // 조작(배너 단추 — 글자색 = 단추 foregroundColor 흰색)
 
-const _subA = '사업장을 등록하면 공고·계약·급여 관리를 시작할 수 있어요';
-const _subB = '운영팀이 사업장을 검토하고 있어요. 승인되면 이용할 수 있어요';
-const _guide = '새 공고와 모집은 할 수 없어요. 지난 근무의 급여·정산은 급여 탭에서, 계약은 관리 탭의 계약 관리에서 계속 처리할 수 있어요';
-const _purpose = '한 번 만들면 이후 계약에도 계속 사용할 수 있어요';
+const _subA = '사업장을 등록해 시작하세요';
+const _subB = '운영팀 검토 중 · 승인되면 이용 가능';
+const _guide = '새 공고·모집 불가 · 급여는 급여 탭, 계약은 관리 > 계약 관리에서 계속 처리해요';
+const _purpose = '한 번 만들면 계속 써요';
 
 /// 배너 설명(배너 범위의 닻) · 준비 카드 제목(카드 범위의 닻) — 사례마다.
 String _bannerSub(String id) => id == 'NOBIZ' ? _subA : (id == 'PEND' ? _subB : _guide);

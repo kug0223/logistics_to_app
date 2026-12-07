@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../models/core/application_model.dart';
 import '../../models/core/attendance_model.dart';
 import '../../models/core/wage_detail_model.dart';
+import '../../presentation/attendance_punch_text.dart';
+import '../../presentation/overtime_breakdown_text.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../utils/calendar_helper.dart';
@@ -28,11 +30,18 @@ class WageDetailScreen extends StatelessWidget {
   final ApplicationModel application;
   final AttendanceModel? attendance;
 
+  /// [P3 · 판정 §4.7] 이 상세가 말하는 근무일(KST). 장기 약속은 회차마다 날짜가 다르다 —
+  ///   없으면 그 날의 근태 근무일, 그것도 없으면 지원서 근무일(단기 = 그 날).
+  final DateTime? workDay;
+
   const WageDetailScreen({
     super.key,
     required this.application,
     this.attendance,
+    this.workDay,
   });
+
+  DateTime get _workDay => workDay ?? attendance?.workDate ?? application.workDate;
 
   double _s(BuildContext context) {
     final w = MediaQuery.sizeOf(context).width;
@@ -105,7 +114,7 @@ class WageDetailScreen extends StatelessWidget {
     final time = FormatHelper.formatTime(dt);
     // 날짜가 근무 기준일과 다를 때만 "M/D HH:mm" 형식 추가
     final day = FormatHelper.toKstDate(dt);
-    final sameDay = day == FormatHelper.toKstDate(application.workDate);
+    final sameDay = day == FormatHelper.toKstDate(_workDay);
     if (!sameDay) return '${day.month}/${day.day} $time';
     return time;
   }
@@ -120,7 +129,7 @@ class WageDetailScreen extends StatelessWidget {
     final wd = att?.displayWageDetail;
     // [SIM-WORKER-WAGE-VIEW] 근무일은 KST 자정 instant 다 — 기기 성분이 아니라
     //   KST 달력일로 읽는다(GMT 기기에서 10/17 근무가 10/16 으로 보였다).
-    final d = FormatHelper.toKstDate(app.workDate);
+    final d = FormatHelper.toKstDate(_workDay);
     const dowLabels = ['', '월', '화', '수', '목', '금', '토', '일'];
     final dateStr = '${d.month}월 ${d.day}일(${dowLabels[d.weekday]})';
     final statusInfo = _wageStatusInfo();
@@ -208,21 +217,30 @@ class WageDetailScreen extends StatelessWidget {
                   label: '예정 시간',
                   value: '${app.startTime} ~ ${app.endTime}',
                 ),
+                // [12-07 P2] 저장 시각 = 인정 시각 — 실제로 찍은 시각과 다르면 '인정 출근 02:00 (실제 01:31)'.
                 if (att?.checkInAt != null) ...[
                   SizedBox(height: 8 * s),
-                  _detailRow(
-                    s: s,
-                    label: '실제 출근',
-                    value: _formatCheckTime(att!.checkInAt),
-                  ),
+                  Builder(builder: (_) {
+                    final t = AttendancePunchText.of(
+                      isCheckIn: true,
+                      finalText: _formatCheckTime(att!.checkInAt),
+                      finalHm: att.checkIn,
+                      originalHm: att.originalCheckIn,
+                    );
+                    return _detailRow(s: s, label: t.label, value: t.value);
+                  }),
                 ],
                 if (att?.checkOutAt != null) ...[
                   SizedBox(height: 8 * s),
-                  _detailRow(
-                    s: s,
-                    label: '실제 퇴근',
-                    value: _formatCheckTime(att!.checkOutAt),
-                  ),
+                  Builder(builder: (_) {
+                    final t = AttendancePunchText.of(
+                      isCheckIn: false,
+                      finalText: _formatCheckTime(att!.checkOutAt),
+                      finalHm: att.checkOut,
+                      originalHm: att.originalCheckOut,
+                    );
+                    return _detailRow(s: s, label: t.label, value: t.value);
+                  }),
                 ],
                 // ── 시간 요약 (급여 계산이 완료된 경우만 표시) ────────
                 // WageDetailModel.workMinutes: CF가 계산한 실 근무 시간 (실 출퇴근 - 실 휴게)
@@ -442,7 +460,7 @@ class WageDetailScreen extends StatelessWidget {
   // WageDetailModel 유무에 따라 두 가지 모드:
   //
   // [wageDetail 없음] 단순 모드
-  //   총 급여 108,715원
+  //   실수령액 108,715원 (확정 · 내역 없음 — 저장 finalWage) / 예상 급여 (확정 전)
   //
   // 세부 내역 모드 — 0원 항목은 표시 안 함
   //   기본급            120,000원
@@ -466,12 +484,13 @@ class WageDetailScreen extends StatelessWidget {
     // [HB3-VISIBILITY] 확정·이체 완료 건만 세부 내역을 보인다(마감 취소 · 계산 중 건은 숨김).
     final wd = attendance?.displayWageDetail;
 
-    // WageDetailModel 없음 → 간단히 총 급여 1줄
+    // WageDetailModel 없음 → 간단히 1줄
     //   확정 금액이 없으면 지원서 기준 예상 금액이므로 '예상 급여' 라고 말한다.
+    //   [P3 · 판정 §1 Q8] 확정 금액(displayWage = finalWage)은 서버가 저장한 실수령이다 — '총 급여'(세전처럼 읽힘)가 아니라 '실수령액'.
     if (wd == null) {
       return _detailRow(
         s: s,
-        label: _hasConfirmedWage ? '총 급여' : '예상 급여',
+        label: _hasConfirmedWage ? '실수령액' : '예상 급여',
         value: _displayWage == null ? '금액 확인 필요' : FormatHelper.formatWage(_displayWage!),
         valueBold: true,
       );
@@ -514,9 +533,9 @@ class WageDetailScreen extends StatelessWidget {
         final totalExtraMins = wd.contractExcessMinutes!;
         final extra1x = wd.extraWork1xMinutes;
         final extra15x = wd.extraWork15xMinutes;
-        final buf = StringBuffer('연장 근무  ${_formatDuration(totalExtraMins)}');
-        if (extra1x > 0) buf.write('\n· 계약시간 초과 · 1배  ${_formatDuration(extra1x)}');
-        if (extra15x > 0) buf.write('\n· 8시간 초과 · 1.5배  ${_formatDuration(extra15x)}');
+        final buf = StringBuffer('${OvertimeBreakdownText.title}  ${_formatDuration(totalExtraMins)}');
+        if (extra1x > 0) buf.write('\n· ${OvertimeBreakdownText.within8h}  ${_formatDuration(extra1x)}');
+        if (extra15x > 0) buf.write('\n· ${OvertimeBreakdownText.over8h}  ${_formatDuration(extra15x)}');
         buf.write('\n= ${FormatHelper.formatWage(wd.overtimeAmount)}');
         addPayRow('연장 근무수당', wd.overtimeAmount, formula: buf.toString());
       } else {

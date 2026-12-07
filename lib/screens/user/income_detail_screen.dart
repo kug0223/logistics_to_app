@@ -11,14 +11,14 @@ import '../../theme/app_text_styles.dart';
 import '../../utils/calendar_helper.dart';
 import '../../utils/dialog_helper.dart';
 import '../../utils/format_helper.dart';
-import '../../utils/expected_daily_wage.dart';
+import '../../utils/text_layout.dart';
 import '../../utils/toast_helper.dart';
+import '../../utils/worker_earnings.dart';
 import '../../utils/worker_wage_status.dart';
 import '../../widgets/common/viewport_fill_surface.dart';
 import '../../widgets/section_header.dart';
 import 'wage_detail_screen.dart';
 import '../../time/app_clock.dart';
-import '../../time/kst.dart';
 
 /// [.6-P2] 근무 내역 한 줄.
 ///
@@ -28,8 +28,11 @@ import '../../time/kst.dart';
 ///
 /// 과거에 일했다는 사실은 근태가 갖고 있고, 지원서는 지금의 약속 상태일
 /// 뿐이다. 그래서 줄의 근거를 둘로 나눈다.
+///
+/// [P3 · 판정 §3·§4.7] 줄 = 근무 **회차**(지원서·KST 근무일). 장기 약속도 날짜마다 한 줄이고, 그 날의 근태를 붙인다
+/// (예전: 장기 지원서당 한 줄 + 날짜 없이 첫 근태). 요약과 같은 회차 집합(WorkerEarnings)이다. 검토 중 지원만 [occ] 가 없다.
 class _IncomeRow {
-  const _IncomeRow({required this.date, this.app, this.att});
+  const _IncomeRow({required this.date, this.app, this.att, this.occ});
 
   /// 줄에 찍히는 날짜. 과거 근무는 실제 일한 날, 예정은 지원서 기준일.
   final DateTime date;
@@ -39,6 +42,9 @@ class _IncomeRow {
 
   /// 실제 근무·급여의 canonical 출처. 예정 줄에는 없다.
   final AttendanceModel? att;
+
+  /// 공용 계산의 회차. 검토 중 지원 줄은 null(수입 합계 밖).
+  final EarningsOccurrence? occ;
 
 }
 
@@ -86,13 +92,8 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
   /// 0원은 "그 달에 번 돈이 없다"는 사실이고, 조회 실패는 "얼마인지 모른다"는
   /// 전혀 다른 상태다. 둘을 같은 화면으로 그리면 근로자는 일한 돈이 사라진
   /// 것으로 읽는다.
-  /// [AUD-3 M3 · 판정296] [unknownShifts] > 0 이면 부분합을 전체처럼 말하지 않는다('22,000원 + 확인 필요' · 0 이면 '확인 필요').
-  String _amountOrUnknown(int amount, {int unknownShifts = 0}) =>
-      _loadFailed ? '확인 불가' : ExpectedWageText.partialTotal(amount, unknownShifts);
-
-  /// 일했지만 금액이 아직 확정되지 않은 근무 건수 (이 달 기준).
-  int get _settlementPending => CalendarHelper.settlementPendingCount(
-      _attendances, DateTime.utc(_year, _month)); // [R6-B J27] 달 = civil 월 키
+  /// [AUD-3 M3 · 판정296] 금액 문구는 공용 표기(EarningsText — 모르는 회차가 있으면 '22,000원 + 확인 필요' · 전부 모르면 '확인 필요').
+  String _amountOrUnknown(String Function() amount) => _loadFailed ? '확인 불가' : amount();
 
   @override
   void initState() {
@@ -409,88 +410,27 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
     return CalendarHelper.getThisMonthApplications(_allApplications, focusedDay);
   }
 
-  /// 근무 완료 = 관리자 임금 확정/지급 처리된 출근기록 합계
-  int get _wageCompleted {
-    final focusedDay = DateTime.utc(_year, _month, 1); // [R6-B J27] 달 = civil 월 키
-    return CalendarHelper.getConfirmedIncome(_attendances, focusedDay);
-  }
+  /// [P3 · 판정 P3_earnings_definition_decision_1] 이 달의 수입 — 홈·내 일정과 같은 공용 회차 계산 한 벌.
+  ///   [AUD-4 H3] 지원서를 200 건 상한까지만 읽었으면 예정 일부가 빠졌을 수 있다 — 부분합을 전체처럼 말하지 않는다.
+  MonthlyEarnings get _earnings => WorkerEarnings.compute(
+        year: _year,
+        month: _month,
+        now: AppClock.now(),
+        applications: _allApplications,
+        attendances: _attendances,
+        applicationsPartial: _allApplications.length >= 200,
+      );
 
-  /// 근무 예정 = 확정된 지원서 중 아직 벌 예정인 것 (시급→일당 환산)
+  /// 근무 내역 목록 — 요약과 같은 회차(날짜 ASC) + 검토 중 지원(합계 밖 · 기존 지원 상태 안내).
   ///
-  /// [PREDEVICE-INCOME-NOSHOW] NO_SHOW·결근으로 마감된 날은 제외한다 —
-  /// 판정은 홈과 같은 CalendarHelper.isScheduledIncome을 쓴다.
-  ///
-  /// [AUD-3 M3 · 판정293 §6] 근무 1회 금액은 CalendarHelper.expectedShiftWage(하루 예상 helper 와 같은 계산).
-  ///   계산할 수 없는 근무는 합계에 0 으로 넣지 않고 [unknown] 으로 센다.
-  ({int total, int unknown}) get _wageScheduled {
-    var total = 0;
-    var unknown = 0;
-    for (final a in _monthApps
-        .where((a) => AppStatus.confirmedStatuses.contains(a.status))
-        .where((a) => CalendarHelper.isScheduledIncome(a, _attendances,
-            now: AppClock.now()))) {
-      final w = CalendarHelper.expectedShiftWage(a);
-      if (w == null) {
-        unknown++;
-      } else {
-        total += w;
-      }
-    }
-    return (total: total, unknown: unknown);
-  }
-
-  /// [.6-P2] 실제로 일한 근무인가 — 서버 ACTUAL_WORK_STATUSES 와 같은 집합.
-  ///
-  /// 노쇼·결근은 일반 근무 내역이 아니다(신뢰도 쪽이 따로 본다).
-  static bool _isActualWork(AttendanceModel a) =>
-      a.status == AttendanceModel.statusPresent ||
-      a.status == AttendanceModel.statusLate ||
-      a.status == AttendanceModel.statusEarlyLeave;
-
-  /// 이 달에 실제로 일한 근태. 지원서 상태를 보지 않는다.
-  List<AttendanceModel> get _workedThisMonth => _attendances
-      .where((a) =>
-          Kst.isInMonth(a.workDate, _year, _month) && // [R6-B J27] 근무일의 KST 달
-          _isActualWork(a))
-      .toList();
-
-  /// 근무 내역 목록 (과거 실근무 + 현재 약속, 날짜 ASC)
-  ///
-  /// [.6-P2] 과거 근무는 근태가 근거다 — 지원서가 취소됐든 조회에서 빠졌든
-  /// 일한 사실은 남는다. 앞으로의 약속만 지원서 상태로 고른다.
+  /// [.6-P2] 과거 근무는 근태가 근거다 — 지원서가 취소됐든 조회에서 빠졌든 일한 사실은 남는다(공용 계산이 보존한다).
   List<_IncomeRow> get _incomeRows {
-    final rows = <_IncomeRow>[];
-    final seenAppIds = <String>{};
-
-    // 1) 지금 유효한 약속 — 기존 규칙 그대로(장기는 달에 한 줄).
-    for (final a in _monthApps) {
-      if (!AppStatus.confirmedStatuses.contains(a.status) &&
-          a.status != AppStatus.pending) {
-        continue;
-      }
-      rows.add(_IncomeRow(date: a.workDate, app: a));
-      seenAppIds.add(a.id);
-    }
-
-    // 2) 실제로 일한 기록 — 1)에 이미 잡힌 지원서는 중복시키지 않는다.
-    //    같은 지원서의 여러 근무일은 기존 구조대로 한 줄로 묶는다
-    //    (장기 근무를 날짜별로 펼치는 것은 이번 범위가 아니다).
-    final byApp = <String, AttendanceModel>{};
-    for (final att in _workedThisMonth) {
-      if (seenAppIds.contains(att.applicationId)) continue;
-      final prev = byApp[att.applicationId];
-      if (prev == null || att.workDate.isBefore(prev.workDate)) {
-        byApp[att.applicationId] = att;
-      }
-    }
-    for (final att in byApp.values) {
-      // 지원서는 표시용 맥락일 뿐이다. 없으면 근태가 가진 것으로 그린다.
-      final app = _allApplications
-          .where((x) => x.id == att.applicationId)
-          .firstOrNull;
-      rows.add(_IncomeRow(date: att.workDate, app: app, att: att));
-    }
-
+    final rows = <_IncomeRow>[
+      for (final o in _earnings.listed)
+        _IncomeRow(date: o.day, app: o.app, att: o.att, occ: o),
+      for (final a in _monthApps)
+        if (a.status == AppStatus.pending) _IncomeRow(date: a.workDate, app: a),
+    ];
     rows.sort((a, b) => a.date.compareTo(b.date));
     return rows;
   }
@@ -506,13 +446,8 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final s = _s(context);
-    final wageCompleted = _wageCompleted;
-    final scheduled = _wageScheduled;
-    final wageScheduled = scheduled.total;
-    // [AUD-4 H3] 지원서를 200 건 상한까지만 읽었으면 근무 예정 일부가 빠졌을 수 있다 — 부분합을 전체처럼 말하지 않는다.
-    final scheduledUnknown = scheduled.unknown;
-    final valueUnknown = scheduledUnknown + (_allApplications.length >= 200 ? 1 : 0);
-    final wageTotal = wageCompleted + wageScheduled;
+    final earnings = _earnings;
+    String bucketValue(EarningsBucket b) => _amountOrUnknown(() => EarningsText.amount(earnings, b));
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -630,49 +565,43 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
                   ),
                   child: Column(
                     children: [
-                      _incomeRow(
-                        s: s,
-                        label: '근무 완료',
-                        value: _isLoading ? null : _amountOrUnknown(wageCompleted),
-                      ),
-                      SizedBox(height: 10 * s),
-                      _incomeRow(
-                        s: s,
-                        label: '근무 예정',
-                        // [AUD-3 M3 · 판정296] 부분합·0원을 전체처럼 말하지 않는다.
-                        value: _isLoading ? null : _amountOrUnknown(wageScheduled, unknownShifts: valueUnknown),
-                      ),
-                      // [AUD-3 M3] 근무 예정이지만 예상 금액을 계산할 수 없는 근무 — 합계에 넣지 않고 건수로.
-                      if (!_isLoading && !_loadFailed && scheduledUnknown > 0) ...[
-                        SizedBox(height: 10 * s),
+                      // [P3] 네 단계(서로 배타) — 홈·내 일정과 같은 이름·같은 값. 조회 실패는 0원/0건이 아니라 '확인 불가'.
+                      for (final b in EarningsBucket.values) ...[
+                        if (b != EarningsBucket.values.first) SizedBox(height: 10 * s),
                         _incomeRow(
                           s: s,
-                          label: '금액 확인 필요',
-                          value: '$scheduledUnknown건',
+                          label: (_isLoading || _loadFailed)
+                              ? EarningsText.name(b)
+                              : EarningsText.label(b, earnings.of(b).count),
+                          value: _isLoading ? null : bucketValue(b),
                         ),
                       ],
-                      // [PREDEVICE-PENDING-WAGE-VISIBILITY] 홈에서 '정산 중 N건'을
-                      //   보고 들어온 사람이 여기서 같은 사실을 확인할 수 있어야
-                      //   한다. 아래 근무 내역에 '근무 완료' 행으로 실제 건들이
-                      //   있다. 조회 실패 시에는 0건이라고 말하지 않는다.
-                      if (_isLoading || _loadFailed || _settlementPending > 0) ...[
-                        SizedBox(height: 10 * s),
-                        _incomeRow(
-                          s: s,
-                          label: '정산 중',
-                          value: _isLoading
-                              ? null
-                              : (_loadFailed ? '확인 불가' : '$_settlementPending건'),
-                        ),
-                      ],
+                      // 금액을 모르는 회차(예상 계산 불가 · 세전 누락)는 0원으로 더하지 않고 건수로 말한다.
+                      if (!_isLoading && !_loadFailed)
+                        for (final note in EarningsText.notes(earnings)) ...[
+                          SizedBox(height: 8 * s),
+                          SizedBox(
+                            width: double.infinity,
+                            child: Text(TextLayout.keepWords(note),
+                                semanticsLabel: note,
+                                style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+                          ),
+                        ],
                       SizedBox(height: 12 * s),
                       Divider(height: 1, color: AppColors.borderLight),
                       SizedBox(height: 12 * s),
                       _incomeRow(
                         s: s,
-                        label: '예상 수입',
-                        value: _isLoading ? null : _amountOrUnknown(wageTotal, unknownShifts: valueUnknown),
+                        label: EarningsText.totalTitle(_month),
+                        value: _isLoading ? null : _amountOrUnknown(() => EarningsText.total(earnings)),
                         isTotalRow: true,
+                      ),
+                      SizedBox(height: 4 * s),
+                      SizedBox(
+                        width: double.infinity,
+                        child: Text(TextLayout.keepWords(EarningsText.totalNote),
+                            semanticsLabel: EarningsText.totalNote,
+                            style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
                       ),
                     ],
                   ),
@@ -914,66 +843,54 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
     final dateStr =
         '${d.month}/${d.day.toString().padLeft(2, '0')}(${dowLabels[d.weekday]})';
 
-    // [.6-P2] 과거 줄은 자기 근태를 들고 온다. 예정 줄만 지원서로 찾는다.
-    final att = row.att ??
-        (app == null
-            ? null
-            : _attendances.where((a) => a.applicationId == app.id).firstOrNull);
+    // [P3 · 판정 §4.7] 줄은 자기 회차의 근태만 들고 온다(예전: 예정 줄이 지원서로 첫 근태를 찾았다 — 장기면 다른 날 근태).
+    final att = row.att;
+    final occ = row.occ;
 
-    // 지급 상태별 레이블 — AttendanceModel 상수 사용, 타입 프로모션 보장
-    // [AUD-3 M3] null = 예상 금액을 계산할 수 없다(약속 휴게 모름 · 월급 · 유형 모름 등) — 0원으로 말하지 않는다.
+    // [AUD-3 M3] null = 금액을 모른다(예상 계산 불가 · 세전 누락) — 0원으로 말하지 않는다.
     final int? displayWage;
     final String statusLabel;
     final Color statusColor;
+    // 확정·지급 회차의 실수령 보조줄(세전 합계와 섞지 않는다).
+    int? netWage;
+    // 금액을 모를 때의 문구 — 확정·지급은 세전 누락, 그 밖은 예상 계산 불가.
+    var unknownText = '금액 확인 필요';
 
-    // [SIM-WORKER-WAGE-VIEW] 지급 상태는 급여 상세와 **같은 판정**을 쓴다.
-    //   목록만 계좌 재확인을 보지 않아 같은 건을 '지급 예정'이라고 했고,
-    //   노쇼 0원 근무도 '지급 예정'이었다(DEV 실측). 노쇼·결근은 금액이 아니라
-    //   근태 상태로 가른다 — 정상 근무 0원은 그대로 급여 단계를 따른다.
+    // [SIM-WORKER-WAGE-VIEW] 지급 상태는 급여 상세와 **같은 판정**(WorkerWageStatus)을 쓴다 — 계좌 재확인·노쇼·결근·중간정산.
+    // [HB3-VISIBILITY] 금액은 공개 확정·이체 회차만(공용 계산이 displayWageDetail 로만 세전을 읽는다).
     final wageInfo = att == null ? null : WorkerWageStatus.of(att);
-    final isNoShowOrAbsent = att != null &&
-        (att.status == AttendanceModel.statusNoShow ||
-            att.status == AttendanceModel.statusAbsent);
-
-    // [HB3-VISIBILITY] 금액은 확정·이체 완료일 때만(displayWage). 마감 취소로
-    //   calculated 로 돌아간 건은 finalWage 가 남아 있어도 아래 '정산 중' 으로 간다.
-    if (wageInfo != null && (att!.displayWage != null || isNoShowOrAbsent)) {
-      displayWage = att.displayWage ?? 0;
+    final bucket = occ?.bucket;
+    if (occ == null) {
+      // 검토 중 지원 — 수입 합계 밖, 기존 지원 상태 안내만.
+      displayWage = app == null ? null : CalendarHelper.expectedShiftWage(app);
+      statusLabel = '검토중';
+      statusColor = AppColors.warning;
+    } else if (bucket == EarningsBucket.paid || bucket == EarningsBucket.confirmed) {
+      displayWage = occ.gross;
+      netWage = occ.net;
+      unknownText = '세전 금액 확인 필요';
+      statusLabel = wageInfo?.label ?? EarningsText.name(bucket!);
+      statusColor = wageInfo?.color ?? AppColors.textSecondary;
+    } else if (bucket == EarningsBucket.settling) {
+      displayWage = occ.gross;
+      // [DEVICE-MISMATCH-FIX] 일했고 급여는 아직 확정 전 — 요약의 '정산 중' 과 같은 이름.
+      //   지원서가 없으면 예정 일당 근거가 없다 — 없는 금액을 지어내지 않는다.
+      statusLabel = app == null ? '근무 기록 · 상세 확인 필요' : EarningsText.name(EarningsBucket.settling);
+      statusColor = AppColors.textSecondary; // 급여 미처리 → 중립 회색
+    } else if (bucket == EarningsBucket.scheduled) {
+      displayWage = occ.gross;
+      statusLabel = EarningsText.name(EarningsBucket.scheduled);
+      statusColor = AppColors.brand;
+    } else if (occ.note == EarningsNote.nonEarning && wageInfo != null) {
+      // 노쇼·결근·출근 확인 필요 — 벌 돈 0(합계 밖).
+      displayWage = 0;
       statusLabel = wageInfo.label;
       statusColor = wageInfo.color;
-    } else if (att?.checkInAt != null) {
-      // [.6-P2] 지원서가 없으면 예정 일당을 계산할 근거가 없다.
-      //   없는 금액을 지어내지 않고 모른다고 말한다.
-      displayWage = app == null ? null : CalendarHelper.expectedShiftWage(app);
-      // [DEVICE-MISMATCH-FIX] 일했고 급여는 아직 확정 전이다 — 위 요약의
-      //   `정산 중 N건`과 같은 이름으로 부른다(예전 `근무 완료`는 요약의
-      //   `근무 완료`(확정 급여)와 같은 말이라 서로 다른 뜻이 섞였다).
-      // [AUD-3 M3] 금액 자리가 '금액 확인 필요' 를 말한다(예전: '0원' + 이 라벨에 '금액 확인 필요').
-      statusLabel = '정산 중';
-      statusColor = AppColors.textSecondary; // 급여 미처리 → 중립 회색
-    } else if (app != null &&
-        AppStatus.confirmedStatuses.contains(app.status) &&
-        app.hasShiftEndedAt(AppClock.now())) {
-      // [DEVICE-MISMATCH-FIX] 출근 기록 없이 예정 시간이 끝났다 — 위 요약의
-      //   `근무 예정`에서 빠진 근무를 이 행만 `근무 예정 12,000원`으로 말하면
-      //   두 숫자가 어긋난다(DEV 실측 Zdn7). 벌 예정 금액을 말하지 않는다.
+    } else {
+      // [DEVICE-MISMATCH-FIX] 출근 기록 없이 그 날 예정 시간이 끝났다 — 예정 금액을 말하지 않는다(요약에서도 빠졌다).
       displayWage = 0;
       statusLabel = '출근 기록 없음';
       statusColor = AppColors.warningDark;
-    } else if (app != null &&
-        AppStatus.confirmedStatuses.contains(app.status)) {
-      displayWage = CalendarHelper.expectedShiftWage(app);
-      statusLabel = '근무 예정';
-      statusColor = AppColors.brand;
-    } else if (app != null) {
-      displayWage = CalendarHelper.expectedShiftWage(app);
-      statusLabel = '검토중';
-      statusColor = AppColors.warning;
-    } else {
-      // 근태만 남은 과거 근무 — 지원서를 못 찾았다. 조용히 빼지 않는다.
-      displayWage = 0;
-      statusLabel = '근무 기록 · 상세 확인 필요';
-      statusColor = AppColors.textSecondary;
     }
 
     return Column(
@@ -989,6 +906,7 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
                       builder: (_) => WageDetailScreen(
                         application: app,
                         attendance: att,
+                        workDay: occ?.day,
                       ),
                     ),
                   ),
@@ -1050,7 +968,7 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      displayWage == null ? '금액 확인 필요' : FormatHelper.formatWage(displayWage),
+                      displayWage == null ? unknownText : FormatHelper.formatWage(displayWage),
                       style: displayWage == null
                           ? TextStyle(
                               fontSize: 14,
@@ -1064,6 +982,17 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
                               letterSpacing: -0.3,
                             ),
                     ),
+                    if (netWage != null) ...[
+                      SizedBox(height: 2 * s),
+                      Text(
+                        EarningsText.net(netWage),
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
                     SizedBox(height: 2 * s),
                     Text(
                       statusLabel,

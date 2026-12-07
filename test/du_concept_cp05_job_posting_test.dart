@@ -986,7 +986,7 @@ void main() {
                 '근태 인정 기준', '준비사항', '시설 및 환경', '찾아오는 길', '근무 장소', '경기도 평택시 서정동 123',
                 '지원하기', '지원할 업무를 선택해 주세요', '지원할 업무를 선택해주세요', '지원 준비하기', '모집 인원이 찼어요',
                 '마감된 공고예요', '마감된 공고입니다', '지금 지원할 수 있는 업무가 없어요', '1개 업무 선택됨', '2개 업무 선택됨',
-                '현재 선택 가능한 근무 날짜가 없습니다.', '지원완료', '초대 수락',
+                '선택할 수 있는 날짜가 없어요', '지원완료', '초대 수락',
               ])
                 s: textRec(t, s),
               'sweep': sweepParagraphs(t, v, id),
@@ -1047,14 +1047,14 @@ void main() {
                 expectReceiver(t, d16, v, '$id 11/16 칩', onScreen: false);
               }
               if (c.state == 'ended') {
-                expect(plain('현재 선택 가능한 근무 날짜가 없습니다.'), findsOneWidget, reason: '$id 날짜 없음(오류 아님)');
-                expect(para(t, plain('현재 선택 가능한 근무 날짜가 없습니다.')).text.style?.color, AppColors.textSecondary);
+                expect(plain('선택할 수 있는 날짜가 없어요'), findsOneWidget, reason: '$id 날짜 없음(오류 아님)');
+                expect(para(t, plain('선택할 수 있는 날짜가 없어요')).text.style?.color, AppColors.textSecondary);
               }
               if (c.state == 'slotError') {
                 final err = plain('근무 일정을 불러오지 못했습니다.${String.fromCharCode(10)}잠시 후 다시 시도해주세요.');
                 expect(err, findsOneWidget, reason: '$id 조회 실패 문구(날짜 없음과 구별)');
                 expect(para(t, err).text.style?.color, AppColors.errorDark, reason: '$id 조회 실패 errorDark');
-                expect(plain('현재 선택 가능한 근무 날짜가 없습니다.'), findsNothing);
+                expect(plain('선택할 수 있는 날짜가 없어요'), findsNothing);
               }
 
               // ── 업무 카드(시간 20·요율 30/16·conceptValue) ──

@@ -13,6 +13,7 @@ import '../../../widgets/common/loading_widget.dart';
 import '../../../widgets/dialogs/styled_dialog.dart';
 import '../../../widgets/common/app_empty_state.dart';
 import '../../../time/time.dart';
+import '../../../presentation/person_name.dart';
 
 /// 퇴사 요청 관리 다이얼로그 (관리자용)
 class ResignRequestManagementDialog extends StatefulWidget {
@@ -93,7 +94,7 @@ class _ResignRequestManagementDialogState
       final user = userMap[app.uid];
       return _ResignRequestWithUser(
         application: app,
-        userName: user?.name ?? '이름 없음',
+        userName: PersonName.worker(user?.name),
         userPhone: user?.effectivePhone ?? '전화번호 없음',
       );
     }).toList();

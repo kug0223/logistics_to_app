@@ -12,6 +12,7 @@ import '../../../utils/toast_helper.dart';
 import '../../../utils/dialog_helper.dart';
 import '../../../utils/responsive_helper.dart';
 import '../../../utils/format_helper.dart';
+import '../../../utils/termination_auto_approval.dart';
 import '../../../widgets/common/loading_widget.dart';
 import '../../../widgets/dialogs/styled_dialog.dart';
 import '../../../widgets/common/app_empty_state.dart';
@@ -436,12 +437,13 @@ class _MyRequestsDialogState extends State<MyRequestsDialog> {
   // ═══════════════════════════════════════════════════════════
 
   Widget _buildTerminationCard(ApplicationModel app) {
-    final requestedAt = app.terminationRequestedAt;
-    // [설계] inDays는 floor 처리라 실제 남은 시간보다 최대 23h 59m 일찍 0이 될 수 있음.
-    // UI 표시 목적이므로 허용 범위 — 실제 자동승인은 서버(Cloud Function)에서 처리함.
-    final daysLeft = requestedAt != null
-        ? 3 - AppClock.now().difference(requestedAt).inDays
-        : 0;
+    // [B6 · 개념 지도 판정 §2] 자동 승인 일정 = 서버 경계(terminationAutoApproveAt · 없으면 같은 r 로 서버 공용식).
+    //   예전 '3 − 경과일수' 사본은 요청 시각에 따라 서버와 하루가 어긋났다.
+    final plan = TerminationAutoApproval.of(
+      autoApproveAt: app.terminationAutoApproveAt,
+      requestedAt: app.terminationRequestedAt,
+      now: AppClock.now(),
+    );
 
     return _requestCard(
       icon: Icons.warning_amber,
@@ -454,7 +456,7 @@ class _MyRequestsDialogState extends State<MyRequestsDialog> {
           _cardDetail('사유: ${app.terminationReason}', raw: true),
         SizedBox(height: ResponsiveHelper.spacing(context, 6)),
         _buildStatusChip(
-          daysLeft > 0 ? '$daysLeft일 후 자동승인' : '오늘 자동승인',
+          plan.text,
           AppColors.warningDark,
           AppColors.warningBg,
         ),

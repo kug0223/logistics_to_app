@@ -988,8 +988,8 @@ void main() {
       final label = offer ? '동의하고 제안 수락' : '동의하고 초대 수락';
       final top = offer
           // [r5] 공고 상세 원문(DU573 판 job_posting_screen _acceptInviteFromDetail · 원 업무 이름 없는 fixture)
-          ? "수락하면 제안받은 업무로 확정되고, 기존 지원은 '다른 업무로 확정됨'으로 정리돼요.\n이 정리는 노쇼로 기록되지 않아요."
-          : '이 근무 초대를 수락할까요?\n확정된 다른 근무와 시간이 겹치면 수락할 수 없어요. 수락이 완료되면 근무가 확정돼요.';
+          ? '수락하면 제안 업무로 확정돼요. 기존 지원은 정리돼요(노쇼 아님).'
+          : '수락하면 근무가 확정돼요.';
       testWidgets('S6${offer ? 'o' : 'i'} 공고 화면 수락(거울) ${c.id}', (t) async {
         final sink = _overflowSink();
       _guard(t); // [r5] 채널 · HTTP 관찰
@@ -1127,11 +1127,11 @@ void main() {
       final body = s.substring(i, s.indexOf('Future<void> _declineInviteFromDetail()', i));
       expect(body.contains('DocumentAccessConsent.inviteCard(app.businessName),'), isTrue);
       expect(body.contains("isOffer ? '동의하고 제안 수락' : '동의하고 초대 수락'"), isTrue);
-      expect(body.contains("'이 근무 초대를 수락할까요?\\n확정된 다른 근무와 시간이 겹치면 수락할 수 없어요. 수락이 완료되면 근무가 확정돼요.'"), isTrue);
+      expect(body.contains("'수락하면 근무가 확정돼요.'"), isTrue);
       // [r5] 제안 갈래(DU573 판) · 낱말 단위 위젯 · 채움 색 — 거울과 같은 값(다르면 거울을 먼저 맞춘다 · DU575 뒤 재정렬에서 다시 본다).
-      expect(body.contains("? '수락하면 제안받은 업무로 확정되고, 기존 지원'"), isTrue);
-      expect(body.contains("\"은 '다른 업무로 확정됨'으로 정리돼요.\\n\""), isTrue);
-      expect(body.contains("'이 정리는 노쇼로 기록되지 않아요.'"), isTrue);
+      expect(body.contains("? '수락하면 제안 업무로 확정돼요. 기존 '"), isTrue);
+      expect(body.contains("'지원은 정리돼요(노쇼 아님).'"), isTrue);
+      expect(body.contains("'다른 업무로 확정됨'"), isTrue);
       expect(body.contains('KeepWordsText('), isTrue);
       // [r5 g1] DU575 판 — 머리 아이콘 grey600 · 주 행동 brand · 행동 배치 helper(거울 _mirrorAcceptActions 와 같은 식)
       expect(body.contains('iconColor: AppColors.grey600,'), isTrue);

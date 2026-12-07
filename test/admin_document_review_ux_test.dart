@@ -423,7 +423,7 @@ void main() {
       ApplicantDocumentReviewService.debugOverride =
           _FakeReview([_map(matchingReady: true, state: 'READY_AUTO')]);
       await _open(t);
-      expect(_texts(t), contains('신분증 정보가 자동 대조로 일치해 확정할 수 있어요.'));
+      expect(_texts(t), contains('신분증 자동 대조 일치 · 확정할 수 있어요.'));
       expect(find.text('확인 중'), findsNothing, reason: '부가 조회를 기다리지 않는다');
       await t.tap(find.text('확정'));
       await _settle(t, 10);
@@ -461,7 +461,7 @@ void main() {
       await t.tap(find.text('다시 불러오기'));
       await _settle(t);
       expect(fake.loads, 2);
-      expect(_texts(t), contains('신분증 정보가 자동 대조로 일치해 확정할 수 있어요.'));
+      expect(_texts(t), contains('신분증 자동 대조 일치 · 확정할 수 있어요.'));
       await t.tap(find.text('확정'));
       await _settle(t, 10);
       expect(find.text('지원자 확정'), findsOneWidget, reason: 'ready 에서만 확인창');
@@ -560,7 +560,7 @@ void main() {
       expect(findVisibleText('확정'), findsNothing);
       expect(_texts(t).contains('확정할 수 있어요'), isFalse);
       expect(findVisibleText('거절'), findsNothing);
-      expect(find.text('확정·거절은 TO 관리 권한이 있는 관리자만 할 수 있어요.'),
+      expect(find.text('확정·거절: 공고 관리 권한 필요'),
           findsOneWidget);
       expect(findVisibleText('닫기'), findsOneWidget);
       await _finish(t);
@@ -572,13 +572,13 @@ void main() {
           _FakeReview([_map(matchingReady: true, state: 'READY_AUTO')]);
       await _open(t, provider: () => _SubP(PermissionCheck.unknown));
       expect(findVisibleText('확정'), findsNothing);
-      expect(_texts(t), contains('확정 권한을 확인하고 있어요.'));
+      expect(_texts(t), contains('확정 권한 확인 중'));
       expect(_texts(t).contains('확정할 수 있어요'), isFalse,
           reason: '승인이 닫혀 있는데 배너만 가능하다고 하면 안 된다');
       await t.tap(find.text('확인 중'));
       await _settle(t, 10);
       expect(findVisibleText('지원자 확정'), findsNothing);
-      expect(find.text('확정 권한을 확인하고 있어요. 잠시만 기다려 주세요.'), findsOneWidget);
+      expect(find.text('확정 권한 확인 중'), findsOneWidget);
       await _finish(t);
     });
 
@@ -586,19 +586,19 @@ void main() {
       ApplicantDocumentReviewService.debugOverride =
           _FakeReview([_map(matchingReady: true, state: 'READY_AUTO')]);
       await _open(t, provider: () => _SubP(PermissionCheck.error));
-      expect(_texts(t), contains('확정 권한을 확인하지 못했어요.'));
+      expect(_texts(t), contains('확정 권한 확인 실패'));
       expect(_texts(t).contains('확정할 수 있어요'), isFalse);
       await t.tap(findVisibleText('확정'));
       await _settle(t, 10);
       expect(findVisibleText('지원자 확정'), findsNothing);
-      expect(find.text('확정 권한을 확인하지 못해 확정할 수 없어요. 잠시 후 다시 열어 주세요.'),
+      expect(find.text('확정 권한 확인 실패 · 다시 열어 주세요'),
           findsOneWidget);
       await _finish(t);
     });
 
     for (final c in [
-      (PermissionCheck.unknown, '확정 권한을 확인하고 있어요. 잠시만 기다려 주세요.'),
-      (PermissionCheck.error, '확정 권한을 확인하지 못해 거절할 수 없어요. 잠시 후 다시 열어 주세요.'),
+      (PermissionCheck.unknown, '확정 권한 확인 중'),
+      (PermissionCheck.error, '확정 권한 확인 실패 · 다시 열어 주세요'),
     ]) {
       testWidgets('DRU-P7 확정 권한 ${c.$1.name} — 거절도 실행되지 않고 이유를 말한다',
           (t) async {

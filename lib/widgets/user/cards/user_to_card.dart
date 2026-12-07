@@ -24,7 +24,7 @@ import '../../dialogs/apply/application_relation.dart';
 import '../../../utils/action_guard.dart';
 import '../../../time/time.dart';
 import '../../../presentation/money_format.dart';
-import '../../../presentation/presentation.dart' show StatusPresentations;
+import '../../../presentation/presentation.dart' show DeadlineText, RelativeTimeText, StatusPresentations;
 
 part 'user_to_card_compact.dart';
 part 'user_to_card_expanded.dart';
@@ -176,11 +176,9 @@ class _UserTOCardState extends State<UserTOCard> {
 
   String _computeTimeAgo() {
     // 공개된 시각 기준 — 초안으로 만든 뒤 늦게 공개한 공고가 '58분 전'으로 보였다(N 스모크).
+    //   [B2] 경계·KST 절대 날짜는 공용 RelativeTimeText — postedAt 과 같은 now 를 쓴다.
     final now = AppClock.now();
-    final diff = now.difference(widget.to.postedAt(now: now));
-    if (diff.inMinutes < 60) return '${diff.inMinutes}분 전';
-    if (diff.inHours < 24) return '${diff.inHours}시간 전';
-    return '${diff.inDays}일 전';
+    return RelativeTimeText.ago(widget.to.postedAt(now: now), now) ?? '';
   }
 
   // ── 위젯 업데이트 ────────────────────────────────────
@@ -269,20 +267,16 @@ class _UserTOCardState extends State<UserTOCard> {
 
   // ── 마감 임박 ─────────────────────────────────────────
 
+  /// [B2 · 판정 §1 행1] 임박 = 열린 단위의 실제 지원 마감까지 0 이상 · 24시간 이하(DeadlineText · 절삭 비교 없음).
   bool get _isUrgent {
-    // contract TO: TO 레벨 applicationDeadline 기준
-    if (!widget.to.isFlexType) return widget.to.isDeadlineUrgent;
-    // flex TO: 로드된 슬롯 중 24시간 내 마감 슬롯 존재 여부
+    final now = _buildNow;
+    // contract TO: TO 레벨 applicationDeadline 기준(닫힘은 TOModel 공용 판정)
+    if (!widget.to.isFlexType) return widget.to.isApplyDeadlineImminent(now);
+    // flex TO: 로드된 슬롯 중 **열린** 슬롯의 마감만 본다
     final slots = widget.slots;
     if (slots == null) return false;
-    final now = _buildNow;
-    return slots.any((s) {
-      if (s.isEffectivelyClosed) return false;
-      final dl = s.applicationDeadline;
-      if (dl == null) return false;
-      final diff = dl.difference(now);
-      return diff.inSeconds > 0 && diff.inHours <= 24;
-    });
+    return DeadlineText.anyImminent(
+        slots.where((s) => !s.isEffectivelyClosed).map((s) => s.applicationDeadline), now);
   }
 
   // ── 표시 문자열 ───────────────────────────────────────
@@ -359,21 +353,21 @@ class _UserTOCardState extends State<UserTOCard> {
 
   String? get _recruitText {
     // Flex TO: 인원 합산은 의미 없음 (날짜별 인원이 다를 수 있음)
-    // → 공개된 날파 수로 표시
+    // → 공개된 날짜 수로 표시
     if (widget.to.isFlexType) {
       final slots = widget.slots;
       if (slots != null && slots.isNotEmpty) {
-        // 슬롯 로드됨: 현재 공개 + 비마감 날파 수
+        // 슬롯 로드됨: 현재 공개 + 비마감 날짜 수
         final now = AppClock.now();
         final openCount = slots.where((s) =>
           !s.isEffectivelyClosed &&
           (s.visibleFrom == null || !s.visibleFrom!.isAfter(now))
         ).length;
-        if (openCount > 0) return '$openCount개 날파';
+        if (openCount > 0) return '$openCount개 날짜';
       }
-      // 슬롯 미로드: totalSlots(전체 날파 수) fallback
+      // 슬롯 미로드: totalSlots(전체 날짜 수) fallback
       final total = widget.to.totalSlots;
-      return total > 0 ? '$total개 날파' : null;
+      return total > 0 ? '$total개 날짜' : null;
     }
     // Contract TO: 기존 N/M명 표시
     final req = widget.to.totalRequired;
@@ -384,7 +378,7 @@ class _UserTOCardState extends State<UserTOCard> {
   // ── compact 모드 전용 표시 ──────────────────────────────
 
   /// compact 모드 날짜 텍스트
-  /// flex TO 복수 날파: "8/12(수) 외 9일"
+  /// flex TO 복수 날짜: "8/12(수) 외 9일"
   /// flex TO 단일: "8/12(수)"
   /// contract TO custom: "8/12(수) ~ 9/30(화)" (고정 기간)
   /// contract TO preset 신규: "8/12(수) ~ 9/30(화)" (시작 가능기간)
@@ -452,7 +446,7 @@ class _UserTOCardState extends State<UserTOCard> {
   }
 
   /// compact 모드 모집 현황 텍스트
-  /// flex TO: null (날짜 텍스트가 날파 수 표현)
+  /// flex TO: null (날짜 텍스트가 날짜 수 표현)
   /// contract TO: "잔여 N명" / "모집 마감"
   String? get _compactRecruitText {
     if (widget.to.isFlexType) return null;
@@ -736,7 +730,7 @@ class _UserTOCardState extends State<UserTOCard> {
       ],
       if (_isUrgent) ...[
         SizedBox(width: ResponsiveHelper.spacing(context, 6)),
-        _pill(context, '마감임박', AppColors.warningDark, AppColors.textOnDark),
+        _pill(context, DeadlineText.imminentLabel, AppColors.warningDark, AppColors.textOnDark),
       ],
     ];
   }

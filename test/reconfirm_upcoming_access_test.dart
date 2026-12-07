@@ -188,7 +188,7 @@ void main() {
         // [DEVICE-MISMATCH-FIX] 어제 야간(18일 23:00~19일 07:00)은 출근 기록 없이
         //   이미 끝났다(시계 19일 21:05) — 목록에는 남되 출근 요청은 닫힌다.
         expect(_checkInButtons(t).length, 1, reason: '아직 끝나지 않은 오늘 근무만 출근 요청 영역을 가진다');
-        expect(findVisibleText('근무 시간이 지났어요 · 출근 기록이 없어요'), findsOneWidget);
+        expect(findVisibleText('근무 시간 지남 · 출근 기록 없음'), findsOneWidget);
       });
 
       testWidgets('RA-3 응답 → 1회 호출 → 다시 읽으면 카드가 사라진다', (t) async {

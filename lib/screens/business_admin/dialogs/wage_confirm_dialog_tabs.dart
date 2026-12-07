@@ -47,14 +47,14 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
           ),
           Tab(
             child: AppTabLabel(
-              label: '확정내역',
+              label: '확정',
               count: _calculatedWorkers.length,
               badgeColor: theme.primaryColor,
             ),
           ),
           Tab(
             child: AppTabLabel(
-              label: '마감내역',
+              label: '마감',
               count: _transferredWorkers.length,
               badgeColor: AppColors.grey500,
             ),
@@ -70,8 +70,8 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
     if (_pendingWorkers.isEmpty) {
       return const AppEmptyState(
         icon: Icons.check_circle_outline,
-        title: '미확정 인원이 없습니다',
-        subtitle: '당일명단 → 확인탭에서 출근 처리한 근무자가\n퇴근 완료 후 여기에 표시됩니다',
+        title: '미확정 급여 없음',
+        subtitle: '퇴근한 근무자가 여기에 보여요',
       );
     }
 
@@ -104,11 +104,12 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
     if (_calculatedWorkers.isEmpty) {
       return const AppEmptyState(
         icon: Icons.receipt_long_outlined,
-        title: '급여 확정된 인원이 없습니다',
-        subtitle: '미확정 탭에서 급여를 계산·확정하면\n여기에 표시됩니다',
+        title: '확정된 급여 없음',
+        subtitle: '미확정 탭에서 확정하면 여기에 보여요',
       );
     }
 
+    final mixedTypes = _calculatedWorkers.map((a) => a.selectedWorkType).toSet().length > 1;
     return _WageTabColumn(
       children: [
         _buildSelectionBar(context, theme, _calculatedWorkers, _calculatedSelectedIds, false),
@@ -120,30 +121,14 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
               final app = _calculatedWorkers[index];
               final attendance = widget.attendanceMap[app.id];
               final isConfirmed = attendance?.wageStatus == AttendanceModel.wageConfirmed;
-              return RepaintBoundary(child: Stack(
-                children: [
-                  _buildWorkerCard(context, theme, app, _calculatedSelectedIds, false, isSelectable: !isConfirmed),
-                  if (isConfirmed)
-                    Positioned(
-                      top: 10,
-                      right: 10,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: AppColors.success,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          '최종확정',
-                          style: ResponsiveHelper.tinyStyle(context).copyWith(
-                            color: AppColors.textOnDark,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ));
+              // [12-07] '최종확정'은 카드 위에 겹쳐 띄우지 않고 접힌 줄 안에 둔다(금액과 겹치지 않게).
+              return RepaintBoundary(
+                child: _buildWorkerCard(context, theme, app, _calculatedSelectedIds, false,
+                    isSelectable: !isConfirmed,
+                    showWorkType: mixedTypes,
+                    // presentation-ok: 이 대화상자의 단계 이름(최종확정 · 송금완료) — 마감 탭 머리 줄과 같은 낱말
+                    status: isConfirmed ? (label: '최종확정', color: AppColors.success) : null),
+              );
             },
           ),
         ),
@@ -157,8 +142,8 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
     if (_transferredWorkers.isEmpty) {
       return const AppEmptyState(
         icon: Icons.done_all,
-        title: '마감된 내역이 없습니다',
-        subtitle: '확정내역 탭에서 마감하면\n최종 확정되어 여기에 표시됩니다',
+        title: '마감 내역 없음',
+        subtitle: '확정 탭에서 마감하면 여기에 표시돼요',
       );
     }
 
@@ -170,6 +155,7 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
     final transferredCount = _transferredWorkers.length - confirmedCount;
     final isAllSelected = confirmedIds.isNotEmpty &&
         _transferredSelectedIds.containsAll(confirmedIds);
+    final mixedTypes = _transferredWorkers.map((a) => a.selectedWorkType).toSet().length > 1;
 
     return _WageTabColumn(
       children: [
@@ -213,158 +199,19 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
             itemCount: _transferredWorkers.length,
             itemBuilder: (context, index) {
               final app = _transferredWorkers[index];
-              final user = widget.userMap[app.uid];
-              final attendance = widget.attendanceMap[app.id];
-              final wage = _calculatedWages[app.id];
-
-              final name = user?.name ?? '이름 없음';
-              final workTime = '${Kst.trimToHm(attendance?.checkIn) ?? '-'} ~ ${Kst.trimToHm(attendance?.checkOut) ?? '-'}';
-              final workHours = wage?.workHours.toStringAsFixed(1) ?? '-';
-              final netWage = wage != null
-                  ? FormatHelper.formatWage(wage.effectiveNetWage)
-                  : '계산 정보 없음';
-              final isTransferred =
-                  attendance?.wageStatus == AttendanceModel.wageTransferred;
-              final isConfirmed =
-                  attendance?.wageStatus == AttendanceModel.wageConfirmed;
-              final isSelected = _transferredSelectedIds.contains(app.id);
-
-              return RepaintBoundary(child: GestureDetector(
-                onTap: () => _showWageDetailDialog(app, isCalculated: true),
-                child: Container(
-                  margin: EdgeInsets.only(bottom: ResponsiveHelper.spacing(context, 10)),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: isSelected ? AppColors.brand : AppColors.grey200,
-                      width: isSelected ? 1.5 : 1,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.shadow04,
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: Padding(
-                    padding: ResponsiveHelper.cardPadding(context),
-                    // [DU630b] 카드 안 폭이 200 × 글자 배율보다 좁으면 상태 배지 · 금액을 이름 블록 아래로(세로 Flex · 표시 휴리스틱).
-                    child: LayoutBuilder(builder: (context, c) {
-                    final wide = TextLayout.fits(context, c.maxWidth, 200);
-                    return Flex(
-                      direction: wide ? Axis.horizontal : Axis.vertical,
-                      crossAxisAlignment: wide ? CrossAxisAlignment.center : CrossAxisAlignment.start,
-                      children: [
-                        // 체크박스 (wageConfirmed만)
-                        if (isConfirmed) ...[
-                          AppCheckbox(
-                            value: isSelected,
-                            activeColor: AppColors.brand,
-                            onTap: () {
-                              setState(() {
-                                if (isSelected) {
-                                  _transferredSelectedIds.remove(app.id);
-                                } else {
-                                  _transferredSelectedIds.add(app.id);
-                                }
-                              });
-                            },
-                          ),
-                          SizedBox(width: ResponsiveHelper.spacing(context, 8)),
-                        ],
-                        // 좌측: 이름 + 파트 + 시간
-                        Expanded(
-                          flex: wide ? 1 : 0,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  // [TEXT-LAYOUT-CONSUMER.29] 이름은 말줄임하지 않는다.
-                                  Flexible(
-                                    child: Text(
-                                      TextLayout.identity(name),
-                                      semanticsLabel: name,
-                                      style: ResponsiveHelper.bodyStyle(context)
-                                          .copyWith(fontWeight: FontWeight.bold),
-                                    ),
-                                  ),
-                                  SizedBox(width: ResponsiveHelper.spacing(context, 6)),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.grey100,
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: Text(
-                                      app.selectedWorkType,
-                                      style: ResponsiveHelper.tinyStyle(context).copyWith(
-                                        color: AppColors.grey600,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
-                                      maxLines: 1,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              SizedBox(height: ResponsiveHelper.spacing(context, 5)),
-                              Row(
-                                children: [
-                                  Icon(Icons.schedule_outlined, size: 13, color: AppColors.grey400),
-                                  SizedBox(width: ResponsiveHelper.spacing(context, 3)),
-                                  // 출퇴근 시각·시간은 임금 근거 — 자르지 않고 줄바꿈.
-                                  Flexible(
-                                    child: Text(
-                                      '$workTime (${workHours}h)',
-                                      style: ResponsiveHelper.smallStyle(context, color: AppColors.grey500),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              // 근무자가 실제로 누른 시각 — 적용 시각과 다를 때만
-                              _buildPunchDivergenceRow(context, attendance),
-                            ],
-                          ),
-                        ),
-                        SizedBox(width: ResponsiveHelper.spacing(context, 12), height: ResponsiveHelper.spacing(context, 6)),
-                        // 우측: 배지 + 금액
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: (isTransferred ? AppColors.info : AppColors.success)
-                                    .withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                isTransferred ? '송금완료' : '최종확정',
-                                style: ResponsiveHelper.tinyStyle(context).copyWith(
-                                  color: isTransferred ? AppColors.info : AppColors.success,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                            SizedBox(height: ResponsiveHelper.spacing(context, 6)),
-                            Text(
-                              netWage,
-                              style: ResponsiveHelper.subtitleStyle(context).copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.grey700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    );
-                    }),
-                  ),
-                ),
-              ));
+              final isConfirmed = confirmedIds.contains(app.id);
+              // [12-07] 다른 두 탭과 같은 접힘 카드 — 체크박스는 최종확정만(마감 취소 대상) · 휴게 칩 없음(읽기 전용).
+              return RepaintBoundary(
+                child: _buildWorkerCard(context, theme, app, _transferredSelectedIds, false,
+                    isSelectable: isConfirmed,
+                    showWorkType: mixedTypes,
+                    showBreakChip: false,
+                    // presentation-ok: 이 대화상자의 단계 이름(최종확정 · 송금완료) — 마감 탭 머리 줄과 같은 낱말
+                    status: isConfirmed ? (label: '최종확정', color: AppColors.success) : (label: '송금완료', color: AppColors.info),
+                    onSelect: () => setState(() {
+                          if (!_transferredSelectedIds.remove(app.id)) _transferredSelectedIds.add(app.id);
+                        })),
+              );
             },
           ),
         ),
@@ -513,334 +360,307 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
     );
   }
 
-  /// 근무자 카드
-  Widget _buildWorkerCard(BuildContext context, ThemeData theme, ApplicationModel app, Set<String> selectedIds, bool isPending, {bool isSelectable = true}) {
+  /// 근무자 카드 — [12-07 대표] 100명이면 목록이 끝없이 길어졌다. 기본은 **접힌 한 줄**:
+  ///   선택 · 이름 · (업무 — 목록에 업무가 섞일 때만) · 적용 시각 · 근태 표시 · 금액.
+  ///   줄(체크박스 제외)을 누르면 펼쳐서 실제 출퇴근 · 계산식 · 공제 · 휴게 · 명세를 본다. 선택 동작은 그대로다.
+  Widget _buildWorkerCard(
+    BuildContext context,
+    ThemeData theme,
+    ApplicationModel app,
+    Set<String> selectedIds,
+    bool isPending, {
+    bool isSelectable = true,
+    bool showWorkType = false,
+    bool showBreakChip = true,
+    ({String label, Color color})? status,
+    VoidCallback? onSelect,
+  }) {
     final user = widget.userMap[app.uid];
     final attendance = widget.attendanceMap[app.id];
     final wage = _calculatedWages[app.id];
     final isSelected = selectedIds.contains(app.id);
-
-    final name = user?.name ?? '이름 없음';
-    final genderAge = _formatGenderAge(user);
-    final workTime = '${Kst.trimToHm(attendance?.checkIn) ?? '-'} ~ ${Kst.trimToHm(attendance?.checkOut) ?? '-'}';
-    final workHours = wage?.workHours.toStringAsFixed(1) ?? '-';
-    final hasDeductions = wage != null &&
-        wage.taxDeductionType != InsuranceRateModel.typeNone &&
-        wage.totalInsuranceDeduction > 0;
-    final totalAmount = hasDeductions
-        ? wage.formattedNetWage
-        : (wage?.formattedTotal ?? '계산 중...');
+    final isExpanded = _expandedWorkerIds.contains(app.id);
     final accentColor = theme.primaryColor;
+    double sp(double v) => ResponsiveHelper.spacing(context, v);
+
+    final name = PersonName.worker(user?.name);
+    final inTime = Kst.trimToHm(attendance?.checkIn) ?? '-';
+    final outTime = Kst.trimToHm(attendance?.checkOut) ?? '-';
+    // [12-07 대표] 금액 = 이 근무의 실수령(effectiveNetWage · 공제가 없으면 세전과 같다) — 아래 '선택 합계'와 같은 값.
+    //   옆에 붙던 '시급' 칩은 단가의 이름이지 금액의 이름이 아니었다. 임금 형태·단가는 펼친 계산식 줄에 둔다.
+    final amount = wage?.formattedNetWage ?? (_isInitializing ? '계산 중' : '계산 정보 없음');
+    final flags = _wageFlags(app);
+
+    // [Phase 3.1] 휴게 확인 필요 — 확정 전에 처리할 일이라 접힌 상태에서도 보인다.
+    final scheduledBreakMins = _getScheduledBreakMinutes(app);
+    final needsReview = _workerBreakReviewRequired[app.id] == true && _workerBreakReviewed[app.id] != true && isPending;
+
+    // 체크박스 — 터치 영역 44dp. 이 영역 탭은 선택만 하고 펼치지 않는다.
+    final Widget lead = isSelectable
+        ? GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onSelect ?? () => _handleWorkerCheckboxTap(app, selectedIds),
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Center(child: AppCheckbox(value: isSelected, activeColor: accentColor)),
+            ),
+          )
+        : SizedBox(width: sp(12), height: 44);
+
+    final info = Wrap(
+      spacing: sp(6),
+      runSpacing: sp(2),
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        // [TEXT-LAYOUT-CONSUMER.29] 이름은 말줄임하지 않는다.
+        Text(
+          TextLayout.identity(name),
+          semanticsLabel: name,
+          style: ResponsiveHelper.bodyStyle(context).copyWith(fontWeight: FontWeight.bold),
+        ),
+        if (showWorkType) _buildCardChip(context, app.selectedWorkType, accentColor),
+        // 급여에 적용되는 시각(계산 기준) — 자르지 않는다.
+        Text(
+          TextLayout.range(inTime, outTime),
+          semanticsLabel: '$inTime ~ $outTime',
+          style: ResponsiveHelper.smallStyle(context, color: AppColors.grey500),
+        ),
+        if (flags.isNotEmpty) _buildFlagSummary(context, flags),
+        if (status != null) _buildCardChip(context, status.label, status.color),
+      ],
+    );
+
+    Widget amountText() => Text(
+          amount,
+          style: ResponsiveHelper.subtitleStyle(context).copyWith(
+            fontWeight: FontWeight.bold,
+            color: status != null ? AppColors.grey700 : accentColor,
+          ),
+        );
+    final chevron = Icon(
+      isExpanded ? Icons.expand_less : Icons.expand_more,
+      color: AppColors.grey400,
+      size: ResponsiveHelper.iconSize(context, 20),
+    );
+
+    final head = InkWell(
+      onTap: () => setState(() {
+        if (!_expandedWorkerIds.remove(app.id)) _expandedWorkerIds.add(app.id);
+      }),
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: EdgeInsets.only(right: sp(8)),
+        // 금액 + 펼침 표시가 이름 줄 옆에 들어가지 않으면(좁은 폭 · 큰 글자) 아래 줄 오른쪽으로 내린다.
+        child: LayoutBuilder(builder: (context, c) {
+          if (TextLayout.fits(context, c.maxWidth, 240)) {
+            return Row(children: [
+              lead,
+              Expanded(child: Padding(padding: EdgeInsets.symmetric(vertical: sp(4)), child: info)),
+              SizedBox(width: sp(8)),
+              amountText(),
+              chevron,
+            ]);
+          }
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              lead,
+              Expanded(child: Padding(padding: EdgeInsets.symmetric(vertical: sp(4)), child: info)),
+            ]),
+            Padding(
+              padding: EdgeInsets.only(bottom: sp(6)),
+              child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                Flexible(child: amountText()),
+                chevron,
+              ]),
+            ),
+          ]);
+        }),
+      ),
+    );
+
+    return Container(
+      margin: EdgeInsets.only(bottom: sp(8)),
+      decoration: isSelected
+          ? CommonWidgets.compactCardDecoration().copyWith(border: Border.all(color: accentColor, width: 2))
+          : CommonWidgets.compactCardDecoration(),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            head,
+            if (needsReview) _buildBreakReviewStrip(context, app, scheduledBreakMins),
+            if (isExpanded)
+              _buildCardDetail(context, app, attendance, wage, isPending, accentColor,
+                  showBreakChip: showBreakChip),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 작은 글자 칩(업무 · 단계).
+  Widget _buildCardChip(BuildContext context, String label, Color color) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          label,
+          style: ResponsiveHelper.tinyStyle(context).copyWith(color: color, fontWeight: FontWeight.w600),
+        ),
+      );
+
+  /// 휴게 확인 필요 — 접혀 있어도 보인다(확정 전에 할 일). 누르면 휴게 시트.
+  Widget _buildBreakReviewStrip(BuildContext context, ApplicationModel app, int scheduledBreakMins) {
+    return GestureDetector(
+      onTap: () => _showBreakReviewSheet(context, app),
+      child: Container(
+        margin: EdgeInsets.fromLTRB(
+            ResponsiveHelper.spacing(context, 10), 0, ResponsiveHelper.spacing(context, 10), ResponsiveHelper.spacing(context, 8)),
+        padding: EdgeInsets.symmetric(
+          horizontal: ResponsiveHelper.spacing(context, 10),
+          vertical: ResponsiveHelper.spacing(context, 6),
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.warning.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AppColors.warning.withValues(alpha: 0.4)),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, size: 14, color: AppColors.warningDark),
+            SizedBox(width: ResponsiveHelper.spacing(context, 6)),
+            Expanded(
+              child: Text(
+                '휴게 확인 필요 · 계약 ${FormatHelper.formatCompactHours(scheduledBreakMins)} 공제 예정',
+                style: ResponsiveHelper.tinyStyle(context).copyWith(
+                  color: AppColors.warningDark,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            Text(
+              '확인',
+              style: ResponsiveHelper.tinyStyle(context).copyWith(
+                color: AppColors.warningDark,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 펼친 내용 — 실제 출퇴근(다를 때만) · 계산식 · 공제 · 연장 · 휴게 칩 · 명세.
+  ///   칩·명세 밖 빈 곳을 눌러도 명세가 열린다(예전 카드 탭과 같은 길).
+  Widget _buildCardDetail(
+    BuildContext context,
+    ApplicationModel app,
+    AttendanceModel? attendance,
+    WageDetailModel? wage,
+    bool isPending,
+    Color accentColor, {
+    required bool showBreakChip,
+  }) {
+    double sp(double v) => ResponsiveHelper.spacing(context, v);
     // [Phase 3.1] 총 적용 휴게시간 — 계산 완료 후에는 wageDetail에서, 미계산 상태는 추정값
     final breakMins = wage?.breakMinutes ?? _getEffectiveBreak(app);
-    // break 상세: 계약 휴게 조정 여부 + 추가 여부
     final appliedSchedBreak = wage?.effectiveAppliedScheduledBreak ?? _getAppliedScheduledBreak(app);
     final additionalBreakMins = wage?.effectiveAdditionalBreak ?? _getAdditionalBreak(app);
     final scheduledBreakMins = _getScheduledBreakMinutes(app);
-    final hasReducedBreak = appliedSchedBreak < scheduledBreakMins && scheduledBreakMins > 0;
-    final hasAdditional = additionalBreakMins > 0;
-    final needsReview = _workerBreakReviewRequired[app.id] == true && _workerBreakReviewed[app.id] != true && isPending;
-    return Container(
-      margin: EdgeInsets.only(bottom: ResponsiveHelper.spacing(context, 10)),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isSelected ? accentColor : AppColors.grey200,
-          width: isSelected ? 2 : 1,
+    final hasBreakDetail = (appliedSchedBreak < scheduledBreakMins && scheduledBreakMins > 0) || additionalBreakMins > 0;
+    final breakText = hasBreakDetail
+        ? _formatBreakBadgeText(breakMins, appliedSchedBreak, scheduledBreakMins, additionalBreakMins)
+        : '무급휴게 ${FormatHelper.formatCompactHours(breakMins)}';
+    final deducted = wage?.totalCollectedDeduction ?? 0;
+
+    final breakChip = GestureDetector(
+      // [DU1 · 82_residual_corrections_1 §2] 칩 편집은 **미확정(pending)만**. 계산된 급여의 정정은 명세(저장값 base) 경로로만 한다.
+      onTap: isPending ? () => _showBreakReviewSheet(context, app) : null,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        decoration: BoxDecoration(
+          color: AppColors.successBg,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: AppColors.successDark.withValues(alpha: 0.2)),
         ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.shadow04,
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.pause_circle_outline, size: 11, color: AppColors.successDark),
+            SizedBox(width: sp(3)),
+            // [R7-P4.4E.6B] 휴게 문구 자체가 줄어들 수 있어야 좁은 폭에서 넘치지 않는다.
+            Flexible(
+              child: Text(
+                hasBreakDetail ? TextLayout.keepWords(breakText) : TextLayout.unit(breakText),
+                semanticsLabel: breakText,
+                style: ResponsiveHelper.tinyStyle(context).copyWith(
+                  color: AppColors.successDark,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (isPending) ...[
+              SizedBox(width: sp(3)),
+              Icon(Icons.edit_outlined, size: 10, color: AppColors.successDark.withValues(alpha: 0.6)),
+            ],
+          ],
+        ),
       ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: () => _showWageDetailDialog(app, isCalculated: !isPending),
-          borderRadius: BorderRadius.circular(14),
-          child: Padding(
-            padding: ResponsiveHelper.cardPadding(context),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // ── 상단: 체크박스 + 정보 ──────────────────────
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // 체크박스 — wageConfirmed는 Tab 1에서 read-only (isSelectable: false)
-                    if (isSelectable) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: AppCheckbox(
-                          value: isSelected,
-                          activeColor: accentColor,
-                          onTap: () => _handleWorkerCheckboxTap(app, selectedIds),
-                        ),
-                      ),
-                      SizedBox(width: ResponsiveHelper.spacing(context, 10)),
-                    ],
+    );
 
-                    // 정보 — Expanded로 전체 너비 확보
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // 이름 + 성별나이 + 배지 (한 줄)
-                          Row(
-                            children: [
-                              // [TEXT-LAYOUT-CONSUMER.29] '합성 …' 으로 이름이 잘렸다 — 이름 전체 +
-                              //   (성별, 나이)는 한 덩어리로 다음 줄. 근태 화면(.28)과 같은 규칙.
-                              Expanded(
-                                child: Text.rich(TextSpan(children: [
-                                  TextSpan(
-                                    text: TextLayout.identity(name),
-                                    semanticsLabel: name,
-                                    style: ResponsiveHelper.bodyStyle(context)
-                                        .copyWith(fontWeight: FontWeight.bold),
-                                  ),
-                                  if (genderAge.isNotEmpty)
-                                    TextSpan(
-                                      text: ' ${genderAge.replaceAll(' ', '\u00A0')}',
-                                      semanticsLabel: ' $genderAge',
-                                      style: ResponsiveHelper.tinyStyle(context,
-                                          color: AppColors.grey400),
-                                    ),
-                                ])),
-                              ),
-                              SizedBox(width: ResponsiveHelper.spacing(context, 8)),
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 80),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 7, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: accentColor.withValues(alpha: 0.1),
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: Text(
-                                    app.selectedWorkType,
-                                    style: ResponsiveHelper.tinyStyle(context)
-                                        .copyWith(
-                                      color: accentColor,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                    maxLines: 1,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          SizedBox(height: ResponsiveHelper.spacing(context, 5)),
-
-                          // 출퇴근 시간 + 실근무 시간
-                          Row(
-                            children: [
-                              Icon(Icons.schedule_outlined,
-                                  size: 13, color: AppColors.grey400),
-                              SizedBox(width: ResponsiveHelper.spacing(context, 3)),
-                              // [R7-P4.4E.6B] 출퇴근 시각과 실근무 시간은 임금
-                              //   산정 근거다. 줄어들 수 없어 넘쳤던 것을
-                              //   줄바꿈으로 풀고, 자르지 않는다(실측 68px).
-                              Expanded(
-                                child: Text(
-                                  '$workTime ${TextLayout.unit('(실근무 ${workHours}h)')}',
-                                  semanticsLabel: '$workTime (실근무 ${workHours}h)',
-                                  style: ResponsiveHelper.smallStyle(context,
-                                      color: AppColors.grey500),
-                                ),
-                              ),
-                            ],
-                          ),
-
-                          // 근무자가 실제로 누른 시각 — 급여 적용 시각과 다를 때만
-                          _buildPunchDivergenceRow(context, attendance),
-
-                          // 상태 배지 (지각/조퇴/연장/심야)
-                          Builder(builder: (context) {
-                            final flagBadges = _buildWageFlagBadges(app);
-                            if (flagBadges.isEmpty) return const SizedBox.shrink();
-                            return Padding(
-                              padding: EdgeInsets.only(top: ResponsiveHelper.spacing(context, 5)),
-                              child: Row(children: flagBadges),
-                            );
-                          }),
-
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-
-                // ── 구분선 ─────────────────────────────────────
+    return InkWell(
+      onTap: () => _showWageDetailDialog(app, isCalculated: !isPending),
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(sp(12), 0, sp(12), sp(10)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Divider(height: 1, color: AppColors.grey100),
+            SizedBox(height: sp(6)),
+            // 근무자가 실제로 누른 시각 — 급여 적용 시각과 다를 때만
+            _buildPunchDivergenceRow(context, attendance),
+            if (wage != null) ...[
+              Padding(
+                padding: EdgeInsets.only(top: sp(4)),
+                child: _buildWageFormulaLine(context, wage, accentColor),
+              ),
+              // 금액이 실수령일 때만 세전·공제를 함께 — 공제가 없으면 금액 = 세전이라 쓰지 않는다.
+              if (deducted != 0)
                 Padding(
-                  padding: EdgeInsets.symmetric(
-                      vertical: ResponsiveHelper.spacing(context, 10)),
-                  child: Divider(height: 1, color: AppColors.grey100),
-                ),
-
-                // ── 계산식 한 줄 ────────────────────────────────
-                if (wage != null)
-                  Padding(
-                    padding: EdgeInsets.only(bottom: ResponsiveHelper.spacing(context, 6)),
-                    child: _buildWageFormulaLine(context, wage, accentColor),
+                  padding: EdgeInsets.only(top: sp(3)),
+                  child: Text(
+                    '세전 ${wage.formattedTotal} · 공제 ${FormatHelper.formatWage(deducted)}',
+                    style: ResponsiveHelper.tinyStyle(context, color: AppColors.grey500),
                   ),
-
-                // ── [Phase 6] 추가 근무 canonical breakdown ──────────
-                if (wage != null) _buildCanonicalOvertimeSection(context, wage),
-
-                // ── [Phase 3.1] 휴게 확인 필요 배너 ─────────────────
-                if (needsReview) ...[
-                  GestureDetector(
-                    onTap: () => _showBreakReviewSheet(context, app),
-                    child: Container(
-                      width: double.infinity,
-                      margin: EdgeInsets.only(bottom: ResponsiveHelper.spacing(context, 8)),
-                      padding: EdgeInsets.symmetric(
-                        horizontal: ResponsiveHelper.spacing(context, 10),
-                        vertical: ResponsiveHelper.spacing(context, 7),
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.warning.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppColors.warning.withValues(alpha: 0.4)),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.warning_amber_rounded, size: 14, color: AppColors.warningDark),
-                          SizedBox(width: ResponsiveHelper.spacing(context, 6)),
-                          Expanded(
-                            child: Text(
-                              '휴게시간 확인 필요 · 계약 ${FormatHelper.formatCompactHours(scheduledBreakMins)} 공제 예정',
-                              style: ResponsiveHelper.tinyStyle(context).copyWith(
-                                color: AppColors.warningDark,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            '확인 →',
-                            style: ResponsiveHelper.tinyStyle(context).copyWith(
-                              color: AppColors.warningDark,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-
-                // ── 하단: 휴게 배지 + 급여 금액 ─────────────────
-                // [TEXT-LAYOUT-CONSUMER.29] 배지와 금액이 서로 Flexible 로 줄어들어 392dp·1.0 에서도
-                //   '무급휴 / 게 0h' 로 갈렸다. 두 덩어리(휴게 배지 · 임금 형태+금액)로 두고 들어가면 양 끝,
-                //   모자라면 금액 덩어리가 다음 줄로 간다. 휴게·금액 모두 숨기거나 줄이지 않는다.
-                // 부모 Column 이 왼쪽 정렬이라 Wrap 이 내용 폭만 차지하면 양 끝 정렬이 안 된다 — 전체 폭을 준다.
-                SizedBox(
-                  width: double.infinity,
-                  child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  runSpacing: ResponsiveHelper.spacing(context, 6),
-                  children: [
-                    // [Phase 3.1] 배지 탭으로 휴게 조정 — [DU1 · 82_residual_corrections_1 §2] **미확정(pending)만**.
-                    //   계산된·확정·이체 행에서 이 칩은 화면 미리보기만 다시 계산해 저장 모델(expectedCurrent 기준)을
-                    //   대신할 수 있었다. 계산된 급여의 정정은 명세(저장값 base) 경로로만 한다 — 여기서는 읽기 전용 표시.
-                    GestureDetector(
-                      onTap: isPending ? () => _showBreakReviewSheet(context, app) : null,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: AppColors.successBg,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: AppColors.successDark.withValues(alpha: 0.2)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.pause_circle_outline,
-                                size: 11, color: AppColors.successDark),
-                            SizedBox(width: ResponsiveHelper.spacing(context, 3)),
-                            // [Phase 3.1] breakdown이 있으면 상세 표시
-                            // [R7-P4.4E.6B] 배지를 Flexible 로 묶어도 이 안쪽
-                            //   Row 가 경직되어 있으면 줄어들지 않는다. 휴게
-                            //   문구 자체가 줄어들 수 있어야 한다.
-                            if ((hasReducedBreak || hasAdditional) && !needsReview)
-                              Flexible(
-                                child: Text(
-                                  TextLayout.keepWords(_formatBreakBadgeText(breakMins, appliedSchedBreak, scheduledBreakMins, additionalBreakMins)),
-                                  semanticsLabel: _formatBreakBadgeText(breakMins, appliedSchedBreak, scheduledBreakMins, additionalBreakMins),
-                                  style: ResponsiveHelper.tinyStyle(context).copyWith(
-                                    color: AppColors.successDark,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              )
-                            else
-                              // 한 덩어리 — 줄 하나 전체보다 길 때만(아주 큰 글자) 강제로 끊긴다. 넘치지 않는다.
-                              Flexible(
-                                child: Text(
-                                  TextLayout.unit('무급휴게 ${FormatHelper.formatCompactHours(breakMins)}'),
-                                  semanticsLabel: '무급휴게 ${FormatHelper.formatCompactHours(breakMins)}',
-                                  style: ResponsiveHelper.tinyStyle(context).copyWith(
-                                    color: AppColors.successDark,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            if (isPending) ...[
-                              SizedBox(width: ResponsiveHelper.spacing(context, 3)),
-                              Icon(Icons.edit_outlined,
-                                  size: 10, color: AppColors.successDark.withValues(alpha: 0.6)),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                    Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (wage?.wageTypeLabel != null) ...[
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: accentColor.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          wage!.wageTypeLabel,
-                          style: ResponsiveHelper.tinyStyle(context).copyWith(
-                            color: accentColor,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: ResponsiveHelper.spacing(context, 8)),
-                    ],
-                    // 금액은 자르지 않는다 — 덩어리째 다음 줄로 가고, 줄 하나보다 길 때만 줄을 바꾼다.
-                    Flexible(
-                      child: Text(
-                        totalAmount,
-                        style: ResponsiveHelper.subtitleStyle(context).copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: accentColor,
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: ResponsiveHelper.spacing(context, 2)),
-                    Icon(Icons.chevron_right,
-                        color: AppColors.grey300,
-                        size: ResponsiveHelper.iconSize(context, 18)),
-                    ]),
-                  ],
                 ),
+              SizedBox(height: sp(6)),
+              // [Phase 6] 추가 근무 canonical breakdown
+              _buildCanonicalOvertimeSection(context, wage),
+            ],
+            SizedBox(height: sp(2)),
+            Row(
+              children: [
+                Expanded(
+                  child: showBreakChip
+                      ? Align(alignment: Alignment.centerLeft, child: breakChip)
+                      : const SizedBox.shrink(),
                 ),
+                Text(
+                  '명세',
+                  style: ResponsiveHelper.smallStyle(context, color: AppColors.grey600)
+                      .copyWith(fontWeight: FontWeight.w600),
+                ),
+                Icon(Icons.chevron_right, color: AppColors.grey400, size: ResponsiveHelper.iconSize(context, 18)),
               ],
             ),
-          ),
+          ],
         ),
       ),
     );

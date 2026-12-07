@@ -61,20 +61,32 @@ void main() {
 
     test('원본과 적용 시각이 다를 때만 그린다', () {
       expect(flat.contains('Widget _buildPunchDivergenceRow('), true);
-      expect(flat.contains('if (parts.isEmpty) return const SizedBox.shrink();'),
+      // [B9 · 12-07] 비교·문구는 공용 AttendancePunchText.actualLine(출근·퇴근 각각 differs) — 관리자 근태 창과 같은 한 곳.
+      expect(flat.contains('AttendancePunchText.actualLine('), true);
+      expect(flat.contains('if (actualText == null) return const SizedBox.shrink();'),
           true, reason: '같은 값을 두 줄로 반복하지 않는다');
-      expect(flat.contains("rawIn != appliedIn"), true);
-      expect(flat.contains("rawOut != appliedOut"), true,
+      final punch = _flat(_codeOf(_src('lib/presentation/attendance_punch_text.dart')));
+      expect(punch.contains('differs(finalHm: checkIn, originalHm: originalCheckIn)'), true);
+      expect(punch.contains('differs(finalHm: checkOut, originalHm: originalCheckOut)'), true,
           reason: '연장 clamp도 같은 방식으로 드러나야 한다');
     });
 
-    test('근무자 목록의 두 표시 지점 모두에 붙는다', () {
+    test('근무자 목록의 모든 탭에 붙는다', () {
+      // [12-07 대표 · 카드 접힘] 세 탭(미확정 · 확정 · 마감)이 같은 카드(_buildWorkerCard → 펼친 내용)를 쓴다 —
+      //   예전 두 표시 지점(공용 카드 + 마감 탭 전용 카드)이 하나로 합쳐졌다. 표시 지점이 하나라 빠지는 탭이 없다.
       expect('_buildPunchDivergenceRow(context, attendance)'.allMatches(flat).length,
-          2, reason: '한 곳만 고치면 다른 목록에서는 여전히 보이지 않는다');
+          1, reason: '카드 표시 지점이 다시 갈라지면 한쪽 목록에서 보이지 않게 된다');
+      expect('_buildWorkerCard(context, theme, app, _transferredSelectedIds,'.allMatches(flat).length, 1,
+          reason: '마감 탭도 같은 카드를 쓴다');
+      expect('_buildWorkerCard(context, theme, app, _calculatedSelectedIds,'.allMatches(flat).length, 1,
+          reason: '확정 탭도 같은 카드를 쓴다');
     });
 
     test('적용 시각이 기준이라는 사실을 흐리지 않는다', () {
-      expect(code.contains('사업장 근태 기준 시간으로 계산'), true);
+      // [12-07 대표] 설명 어구 대신 '실제' 이름으로 적용 시각(위 줄)과 구분한다.
+      expect(_codeOf(_src('lib/presentation/attendance_punch_text.dart')).contains("'실제 출퇴근 \$rawIn ~ \$rawOut'"), true);
+      expect(code.contains('사업장 근태 기준 시간으로 계산'), false);
+      expect(code.contains("'근무자 기록 "), false);
       // 법적 정당성을 주장하는 문구를 쓰지 않는다.
       expect(code.contains('법적으로'), false);
       expect(code.contains('법정'), false);
@@ -135,31 +147,40 @@ void main() {
       );
     });
 
-    test('금액을 어느 합계에도 더하지 않는다 — 건수만', () {
+    // [P3 · 2026-12-07 핀 갱신] 판정 P3_earnings_definition_decision_1: 정산 중은 '정산 중 N건 · 예상 금액'으로 보이고,
+    //   월 합계는 'N월 수입(세전)' + '예정·정산 중 예상액 포함' 으로 예상액을 포함한다고 밝힌다(옛 '건수만 · 합계 제외' 대체).
+    //   사라지지 않게 한다는 뜻(정산 중이 0건으로 숨거나 실패를 0건이라 말하지 않음)은 그대로 고정한다.
+    test('정산 중은 건수와 예상 금액으로 보이고, 합계는 예상액 포함을 밝힌다', () {
       final home = _flat(_codeOf(_src(_homePath)));
-      expect(home.contains('final wageTotal = wageCompleted + wageScheduled;'),
-          true, reason: '정산 중 금액이 합계에 섞이면 확정 금액처럼 읽힌다');
-      expect(home.contains("value: '\$settlementPending건'"), true);
+      final shared = _flat(_codeOf(_src('lib/utils/worker_earnings.dart')));
+      expect(home.contains('for (final b in EarningsBucket.values)'), true);
+      expect(home.contains('EarningsText.label(b, earnings.of(b).count)'), true);
+      expect(home.contains('EarningsText.amount(earnings, b)'), true);
+      expect(home.contains('EarningsText.totalNote'), true);
+      expect(shared.contains("static const String totalNote = '예정·정산 중 예상액 포함';"), true);
     });
 
-    test('0건이면 줄을 만들지 않는다', () {
+    test('정산 중 행은 0건이어도 사라지지 않는다(네 단계 고정)', () {
       final home = _flat(_codeOf(_src(_homePath)));
-      expect(home.contains('if (!_isLoadingData && settlementPending > 0)'), true);
+      expect(home.contains('if (!_isLoadingData && settlementPending > 0)'), false);
+      expect(home.contains('for (final b in EarningsBucket.values)'), true);
     });
 
     test('홈에서 본 사실을 수입 상세에서도 확인할 수 있다', () {
       final income = _flat(_codeOf(_src(_incomePath)));
-      expect(income.contains("label: '정산 중'"), true);
-      expect(income.contains('int get _settlementPending =>'), true);
+      expect(income.contains('for (final b in EarningsBucket.values)'), true);
+      expect(income.contains('EarningsText.label(b, earnings.of(b).count)'), true);
+      expect(income.contains('WorkerEarnings.compute('), true);
     });
 
     test('조회 실패를 0건이라고 말하지 않는다', () {
       final income = _flat(_codeOf(_src(_incomePath)));
       expect(
-        income.contains("(_loadFailed ? '확인 불가' : '\$_settlementPending건')"),
+        income.contains('(_isLoading || _loadFailed) ? EarningsText.name(b) : EarningsText.label(b, earnings.of(b).count)'),
         true,
         reason: 'ERROR를 0건으로 바꾸면 앞선 수정이 무의미해진다',
       );
+      expect(income.contains("_loadFailed ? '확인 불가' : amount()"), true);
     });
   });
 }

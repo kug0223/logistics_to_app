@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../utils/format_helper.dart';
 import '../../time/time.dart';
+import '../../presentation/relative_time_text.dart';
 
 /// 알림 카테고리 — 수신 맥락 기반 (account role이 아닌 이벤트별 결정)
 /// 같은 type도 수신자(관리자/근로자)에 따라 다른 category로 저장 가능.
@@ -649,23 +650,8 @@ class NotificationModel {
     }
   }
 
-  /// 상대 시간 텍스트
-  String get timeAgo {
-    final now = AppClock.now();
-    final diff = now.difference(createdAt);
-
-    if (diff.inMinutes < 1) {
-      return '방금 전';
-    } else if (diff.inMinutes < 60) {
-      return '${diff.inMinutes}분 전';
-    } else if (diff.inHours < 24) {
-      return '${diff.inHours}시간 전';
-    } else if (diff.inDays < 7) {
-      return '${diff.inDays}일 전';
-    } else {
-      return '${createdAt.month}/${createdAt.day}';
-    }
-  }
+  /// 상대 시간 텍스트 — [B2 · 판정 §1 행2] 공용 RelativeTimeText(경계 1분/1시간/24시간/168시간 · 절대 날짜는 KST).
+  String get timeAgo => RelativeTimeText.ago(createdAt, AppClock.now()) ?? '';
 
   // ── Static Helper ──
 

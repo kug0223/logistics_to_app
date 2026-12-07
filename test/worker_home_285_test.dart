@@ -315,7 +315,7 @@ void main() {
     await _settle(t);
     expect(t.getSemantics(_cell('11월 28일 토요일')), containsSemantics(isSelected: true));
     expect(findVisibleText('11월 28일 내 일정'), findsOneWidget);
-    expect(findVisibleText('이 날짜의 확정 근무나 지원 중인 일정이 없어요'), findsOneWidget);
+    expect(findVisibleText('이 날짜 일정이 없어요'), findsOneWidget);
     // [판정286 갱신 2026-11-26] 공고 안내·버튼은 일자리 섹션 한 곳 — 날짜 영역에는 0.
     expect(find.descendant(of: _jobs, matching: findVisibleText('이 날짜에 표시할 일자리가 없어요')), findsOneWidget);
     expect(find.descendant(of: _jobs, matching: findVisibleText('다른 날짜도 골라 보세요')), findsOneWidget);
@@ -408,7 +408,7 @@ void main() {
     await t.tap(_cell('11월 29일 일요일'));
     await _settle(t);
     expect(findVisibleText('지원 중 · 13:00–22:00'), findsOneWidget);
-    expect(findVisibleText('이 날짜의 확정 근무나 지원 중인 일정이 없어요'), findsNothing);
+    expect(findVisibleText('이 날짜 일정이 없어요'), findsNothing);
     expect(nav.pushes, 0);
     sem.dispose();
   });
@@ -433,7 +433,7 @@ void main() {
     // 휴무일 선택 — 확정 근무로 보이지 않는다(점·본문 같은 projection)
     await t.tap(_cell('11월 27일 금요일'));
     await _settle(t);
-    expect(findVisibleText('이 날짜의 확정 근무나 지원 중인 일정이 없어요'), findsOneWidget);
+    expect(findVisibleText('이 날짜 일정이 없어요'), findsOneWidget);
     // 확정+지원 중 같은 날(11/30)
     await t.tap(_cell('11월 30일 월요일'));
     await _settle(t);
@@ -448,8 +448,8 @@ void main() {
     expect(findVisibleText('오늘 확정된 근무가 없어요'), findsNothing);
     await t.tap(_cell('11월 27일 금요일'));
     await _settle(t);
-    expect(findVisibleText('일정을 확인하지 못했어요. 내 일정에서 확인해 주세요'), findsOneWidget);
-    expect(findVisibleText('이 날짜의 확정 근무나 지원 중인 일정이 없어요'), findsNothing);
+    expect(findVisibleText('일정을 불러오지 못했어요'), findsOneWidget);
+    expect(findVisibleText('이 날짜 일정이 없어요'), findsNothing);
     expect(findVisibleText('내 일정에서 보기'), findsOneWidget);
     expect(find.descendant(of: _jobs, matching: findVisibleText('이 날짜에 표시할 일자리가 없어요')), findsOneWidget,
         reason: '공고 조회는 성공 — 일정 실패를 공고로 옮기지 않는다'); // [판정286 갱신 2026-11-26]
@@ -462,7 +462,7 @@ void main() {
     // [판정286 갱신 2026-11-26] 공고 실패 안내는 일자리 섹션의 기존 실패 카드(재시도 = 별개 복구 행동).
     expect(find.descendant(of: _jobs, matching: findVisibleText('공고를 불러오지 못했어요')), findsOneWidget);
     expect(findVisibleText('이 날짜에 표시할 일자리가 없어요'), findsNothing);
-    expect(findVisibleText('이 날짜의 확정 근무나 지원 중인 일정이 없어요'), findsOneWidget);
+    expect(findVisibleText('이 날짜 일정이 없어요'), findsOneWidget);
     expect(findVisibleText('11월 27일 일자리 보기'), findsOneWidget, reason: '실패여도 버튼 유지');
 
     // 200 건 상한 — 일부만 읽었을 수 있다
@@ -470,11 +470,11 @@ void main() {
     final many = [for (var i = 0; i < 200; i++) _short('x$i', _k(12, 25), AppStatus.pending)];
     final (rec200, _) = await _pumpHome(t, _reads(apps: many));
     expect(findVisibleText('오늘 확정된 근무가 없어요'), findsNothing, reason: 'partial 오늘 0 단정 0');
-    expect(findVisibleText('오늘 일정을 모두 확인하지 못했어요. 내 일정에서 확인해 주세요'), findsOneWidget);
+    expect(findVisibleText('오늘 일정을 모두 불러오지 못했어요 · 내 일정에서 확인'), findsOneWidget);
     await t.tap(_cell('11월 27일 금요일'));
     await _settle(t);
-    expect(findVisibleText('이 날짜의 확정 근무나 지원 중인 일정이 없어요'), findsNothing, reason: 'partial 선택일 0 단정 0');
-    expect(findVisibleText('이 날짜의 일정을 모두 확인하지 못했어요. 내 일정에서 확인해 주세요'), findsOneWidget);
+    expect(findVisibleText('이 날짜 일정이 없어요'), findsNothing, reason: 'partial 선택일 0 단정 0');
+    expect(findVisibleText('이 날짜 일정을 모두 불러오지 못했어요'), findsOneWidget);
     expect(findVisibleText('내 일정에서 보기'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('내 일정에서 보기'));
     await _settle(t);
@@ -489,8 +489,8 @@ void main() {
     await t.tap(_cell('11월 28일 토요일'));
     await _settle(t);
     expect(findVisibleText('확정 · 10:00–15:00'), findsOneWidget);
-    expect(findVisibleText('일부 일정만 보여요. 내 일정에서 모두 확인해 주세요'), findsOneWidget);
-    expect(findVisibleText('이 날짜의 일정을 모두 확인하지 못했어요. 내 일정에서 확인해 주세요'), findsNothing);
+    expect(findVisibleText('일정을 일부만 불러왔어요'), findsOneWidget);
+    expect(findVisibleText('이 날짜 일정을 모두 불러오지 못했어요'), findsNothing);
   });
 
   testWidgets('WH-4b 잔존 목록 — 비어 있지 않은 이전 목록 뒤 재조회 실패 + 선택일 0 ≠ 정상0', (t) async {
@@ -526,8 +526,8 @@ void main() {
     expect(findVisibleText('오늘 확정된 근무가 없어요'), findsNothing, reason: '재조회 실패면 오늘 0 단정 0(기존)');
     await t.tap(_cell('11월 27일 금요일'));
     await _settle(t);
-    expect(findVisibleText('이 날짜의 확정 근무나 지원 중인 일정이 없어요'), findsNothing, reason: 'stale 선택일 0 단정 0');
-    expect(findVisibleText('이 날짜의 일정을 모두 확인하지 못했어요. 내 일정에서 확인해 주세요'), findsOneWidget);
+    expect(findVisibleText('이 날짜 일정이 없어요'), findsNothing, reason: 'stale 선택일 0 단정 0');
+    expect(findVisibleText('이 날짜 일정을 모두 불러오지 못했어요'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('내 일정에서 보기'));
     await _settle(t);
     expect(rec.scheduleDates, [_k(11, 27)]);
@@ -535,7 +535,7 @@ void main() {
     await t.tap(_cell('11월 29일 일요일'));
     await _settle(t);
     expect(findVisibleText('지원 중 · 13:00–22:00'), findsOneWidget);
-    expect(findVisibleText('최신 일정이 아닐 수 있어요. 내 일정에서 확인해 주세요'), findsOneWidget);
+    expect(findVisibleText('최신 일정이 아닐 수 있어요'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
@@ -736,8 +736,8 @@ void main() {
     final overlapA = _flex('O1', '겹치는 공고 하나', '2026-11-28');
     final overlapB = _flex('O2', '겹치는 공고 둘', '2026-11-28');
     final night = _flex('N1', '야간 공고', '2026-11-28', work: _wdNight);
-    const shownNote = '확정된 근무 시간과 겹치는 일자리 2개는 빼고 보여 드려요';
-    const emptyNote = '확정된 근무 시간과 겹치는 일자리 2개는 뺐어요';
+    const shownNote = '확정 근무와 겹치는 일자리 2개 제외';
+    const emptyNote = '확정 근무와 겹치는 일자리 2개 제외';
     Future<void> pick(WidgetTester t) async {
       await t.ensureVisible(_cell('11월 28일 토요일'));
       await t.tap(_cell('11월 28일 토요일'));

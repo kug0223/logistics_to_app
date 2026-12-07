@@ -154,7 +154,7 @@ class WageCalculator {
     if (wageType == 'daily') {
       final s = Kst.parseMinutesLoose(startTime), e0 = Kst.parseMinutesLoose(endTime);
       if (s == null || e0 == null) return null;
-      final e = e0 < s ? e0 + 1440 : e0;
+      final e = Kst.shiftEndMinutes(s, e0, overnightWhenEqual: false); // [B5] 같은 시각 = 0분(옛 규칙 그대로)
       final work = e - s - breakMinutes;
       // [MW-52] 소정근로시간을 못 구하면 판정 불가 — 통과가 아니다(서버 후보와 같음).
       if (work <= 0) return '일급 근무시간(시작·종료·휴게)으로 소정근로시간을 확인할 수 없어 최저임금을 판정할 수 없습니다.';

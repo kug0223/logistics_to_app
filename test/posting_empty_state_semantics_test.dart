@@ -125,7 +125,7 @@ void main() {
           _bodyOf(_src(_listPath), 'Widget _buildEmptyState(')));
       expect(
           body.contains("_PostingEmptyKind.root => ( '등록된 공고가 없습니다', "
-              "'상단 + 버튼에서 새 공고를 등록할 수 있습니다', ),"),
+              "'상단 + 버튼으로 등록', ),"),
           true);
     });
   });
@@ -322,7 +322,7 @@ void main() {
           _bodyOf(_src(_listPath), 'Widget _buildEmptyState(')));
       expect(
           body.contains("? ( '진행중인 공고가 없습니다', "
-              "'마감된 공고는 마감됨 탭에서 확인할 수 있습니다', )"),
+              "'마감됨 탭에서 확인', )"),
           true);
     });
   });
@@ -348,7 +348,7 @@ void main() {
           _bodyOf(_src(_listPath), 'Widget _buildEmptyState(')));
       expect(
           body.contains(": ( '마감된 공고가 없습니다', "
-              "'진행 중인 공고는 진행중 탭에서 확인할 수 있습니다', ),"),
+              "'진행중 탭에서 확인', ),"),
           true);
     });
 

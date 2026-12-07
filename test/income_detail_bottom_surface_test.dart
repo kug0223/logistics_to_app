@@ -339,8 +339,15 @@ void main() {
       await pumpScreen(t, size: Size(360, h));
       expect(find.text('아직 이번 달 수입이 없어요'), findsOneWidget);
       // 예전에는 각각 24.9 / 164.9 / 184.9px 가 남았다.
-      expect(surfaceBottom(t), closeTo(navTop(t), 0.5),
-          reason: '화면 높이 ${h.toStringAsFixed(0)} 에서 면이 탭바까지 이어져야 한다');
+      // [P3 핀 갱신] 요약이 네 단계 + 세전 합계 + 안내 줄로 길어져 640 높이에서는 내용이 화면보다 길다(스크롤) —
+      //   그때 면은 탭바 아래로 이어진다(회색 띠 없음 = 면 아래 끝 ≥ 탭바 위). 내용이 짧은 높이는 예전처럼 정확히 맞닿는다.
+      if (h == 640.0) {
+        expect(surfaceBottom(t), greaterThanOrEqualTo(navTop(t) - 0.5),
+            reason: '화면 높이 640 에서 면이 탭바까지 이어져야 한다');
+      } else {
+        expect(surfaceBottom(t), closeTo(navTop(t), 0.5),
+            reason: '화면 높이 ${h.toStringAsFixed(0)} 에서 면이 탭바까지 이어져야 한다');
+      }
       expect(t.takeException(), isNull);
     }
   });

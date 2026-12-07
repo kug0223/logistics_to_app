@@ -133,20 +133,20 @@ extension _MyScheduleSections on _MyScheduleScreenState {
     //   `dates` + 거주 도시로 공고 알림을 보낸다(active consumer, 호출부 4곳).
     //   날짜를 지우면 그 알림까지 잃는다 — 두 효과를 갈라서 말한다.
     final inviteState = _invitePref?.state;
-    const kMatchAlert = '등록한 날 내 지역에 새 공고가 열리면 알림을 받아요.';
+    const kMatchAlert = '그 날 내 지역 새 공고 알림을 받아요.';
     final String descText;
     if (count == 0) {
       // 아직 등록 전 — 두 이득을 함께 말한다(약속이 아니라 안내다).
-      descText = '가능일을 등록하면 그 날 새 공고 알림을 받고, '
-          '\'초대 받을 지역\'까지 설정하면 사업장의 근무 제안도 받을 수 있어요.';
+      descText = '등록하면 그 날 새 공고 알림을 받아요. '
+          '\'초대 받을 지역\'도 설정하면 근무 제안도 받아요.';
     } else {
       descText = switch (inviteState) {
         InvitePreferenceState.on =>
-          '$kMatchAlert 조건이 맞는 사업장이 먼저 제안할 수도 있어요.',
+          '$kMatchAlert 사업장 제안도 받을 수 있어요.',
         InvitePreferenceState.unset =>
-          '$kMatchAlert 사업장이 먼저 제안하게 하려면 아래 \'초대 받을 지역\'을 설정하세요.',
+          '$kMatchAlert 제안도 받으려면 아래 \'초대 받을 지역\'을 설정하세요.',
         InvitePreferenceState.off =>
-          '$kMatchAlert 지금은 초대를 받지 않도록 설정돼 있어 사업장의 제안은 오지 않아요.',
+          '$kMatchAlert 초대가 꺼져 있어 제안은 오지 않아요.',
         _ => '$kMatchAlert 초대 설정은 확인하지 못했어요.',
       };
     }
@@ -285,14 +285,14 @@ extension _MyScheduleSections on _MyScheduleScreenState {
       child: Column(
         children: [
           Text(
-            '등록한 날 내 지역에 새 공고가 열리면 알림을 받아요.\n'
-            "사업장이 먼저 제안하게 하려면 '초대 받을 지역'도 설정하세요.",
+            '그 날 내 지역 새 공고 알림을 받아요.\n'
+            "제안도 받으려면 '초대 받을 지역'도 설정하세요.",
             style: ResponsiveHelper.tinyStyle(context, color: AppColors.grey600),
             textAlign: TextAlign.center,
           ),
           SizedBox(height: ResponsiveHelper.spacing(context, 4)),
           Text(
-            '제안을 수락해야 근무가 확정돼요 · 최대 60일, 오늘~90일 이내',
+            '제안은 수락해야 확정돼요 · 최대 60일, 오늘~90일 이내',
             // [DU463] grey500(2.68) → grey600 — 바로 위 첫 줄 · 같은 화면 작은 중립 글자와 같은 짝(4.61).
             style: ResponsiveHelper.tinyStyle(context, color: AppColors.grey600),
             textAlign: TextAlign.center,

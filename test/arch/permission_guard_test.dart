@@ -122,6 +122,60 @@ void f() {
       fixHint: 'AdminPermissions(lib/permissions/admin_permissions.dart)를 쓰세요',
     );
 
+    // ── [SAME 12-07] 판정 대기 목록(정확 개수) — not_subadmin · assigned_contains · member_perm_query ──
+    test('ARCH-6a 판정 대기 검출기 — 양성·음성', () {
+      const pos = r'''
+class S {
+  void a(UserProvider up, UserModel? user) {
+    final canSetUp = !isSubAdmin;
+    if (!up.isSubAdmin) {}
+    if (!(user?.isSubAdmin ?? false)) {}
+    if (!context.read<UserProvider>().isSubAdmin) {}
+    if (up.currentUser?.isSubAdmin == true) return;
+    if (user?.isSubAdmin != true) {}
+    final ok = user?.subAdminBusinessIds.contains(id) ?? false;
+    final p = await MemberService().getMemberPermissions(bizId, uid);
+    final f = MemberService().getMemberPermissions;
+  }
+}
+''';
+      expect(permissionPendingCounts('lib/screens/x.dart', pos),
+          {'not_subadmin': 6, 'assigned_contains': 1, 'member_perm_query': 2});
+      const neg = r'''
+// !up.isSubAdmin · subAdminBusinessIds.contains(id) · getMemberPermissions( — 주석
+class S {
+  void a(UserProvider up, UserModel user) {
+    final t = '!up.isSubAdmin';
+    if (up.isSubAdmin) { f(); }
+    final isSub = user!.isSubAdmin;
+    if (perms.isOwner) {}
+    final ids = user.subAdminBusinessIds;
+  }
+}
+''';
+      expect(permissionPendingCounts('lib/screens/x.dart', neg), isEmpty);
+      expect(permissionPendingCounts('lib/services/member_service.dart', 'f() => getMemberPermissions(a, b);'), isEmpty,
+          reason: 'lib/services 안 조회는 member_perm_query 밖');
+      expect(permissionPendingCounts(_homeFile, pos), isEmpty, reason: '판정의 집 제외');
+    });
+
+    test('ARCH-6 판정 대기 현재 지점 == baselines/permission_pending.txt(정확 · 새 지점 0 · 줄면 목록도 줄임)', () {
+      final now = <String, int>{};
+      for (final e in Directory('lib').listSync(recursive: true)) {
+        if (e is! File || !e.path.endsWith('.dart')) continue;
+        final path = e.path.replaceAll(r'\', '/');
+        permissionPendingCounts(path, e.readAsStringSync()).forEach((r, n) => now['$r|$path'] = n);
+      }
+      final dups = <String>[];
+      final listed = readCountFile('$archBaselineDir/permission_pending.txt', dups: dups);
+      expect(dups, isEmpty, reason: dups.join('\n'));
+      expect(listed, isNotEmpty, reason: '목록 파일이 없거나 비었다');
+      final r = compareExact(listed, now);
+      expect(r.added, isEmpty,
+          reason: '새 판정 대기 꼴 — AdminPermissions.isOwner · check(perm, id) 를 쓰세요:\n${r.added.join('\n')}');
+      expect(r.stale, isEmpty, reason: '줄었거나 해결된 지점이 목록에 남아 있다 — 목록을 현재 값으로 줄이세요:\n${r.stale.join('\n')}');
+    });
+
     test('ARCH-2 판정의 집이 있고 main.dart 가 등록한다', () {
       expect(File(_homeFile).existsSync(), isTrue);
       final main = File('lib/main.dart').readAsStringSync();

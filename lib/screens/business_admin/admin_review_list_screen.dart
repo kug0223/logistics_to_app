@@ -43,6 +43,7 @@ import '../../utils/text_layout.dart';
 import '../common/notification_screen.dart';
 import '../../utils/action_guard.dart';
 import '../../utils/server_reject_codes.dart';
+import '../../presentation/person_name.dart';
 
 enum _DividerMarker { expired }
 
@@ -296,11 +297,11 @@ class _AdminReviewListScreenState extends State<AdminReviewListScreen>
           final usersRaw = (response['users'] as Map?)?.cast<String, dynamic>() ?? {};
           for (final entry in usersRaw.entries) {
             final name = (entry.value as Map)['name'] as String? ?? '';
-            resolvedMap[entry.key] = name.isNotEmpty ? name : '근무자';
+            resolvedMap[entry.key] = PersonName.worker(name);
           }
         } catch (e) { debugPrint('⚠️ 근무자 이름 조회 실패: $e'); }
         for (final uid in ids) {
-          resolvedMap.putIfAbsent(uid, () => '근무자');
+          resolvedMap.putIfAbsent(uid, () => PersonName.worker(null));
         }
         if (mounted) _resolvedWorkerNames = resolvedMap;
       }
@@ -721,9 +722,8 @@ class _AdminReviewListScreenState extends State<AdminReviewListScreen>
     final theme = Theme.of(context);
     final isDeadlineSoon =
         !req.isDeadlinePassed && req.deadline.difference(now).inDays <= 3;
-    final displayName = req.workerName.isNotEmpty
-        ? req.workerName
-        : (_resolvedWorkerNames[req.workerId] ?? '근무자');
+    final displayName = PersonName.worker(
+        req.workerName.isNotEmpty ? req.workerName : _resolvedWorkerNames[req.workerId]);
     // [DU430] '임박!' 은 마감 글과 따로 항목이다(아래 Wrap) — 장식 '·' 없이.
     final deadlineText = isExpired ? '기한 만료' : '마감 ${_formatDate(req.deadline)}';
 
