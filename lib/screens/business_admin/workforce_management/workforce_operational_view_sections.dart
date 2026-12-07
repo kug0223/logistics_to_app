@@ -175,10 +175,8 @@ extension _WorkforceOperationalSections on _WorkforceOperationalViewState {
         decoration: BoxDecoration(shape: BoxShape.circle, color: color),
       );
 
-  String _weekdayLabel(int weekday) {
-    const labels = ['', '월', '화', '수', '목', '금', '토', '일'];
-    return labels[weekday];
-  }
+  // [INV1 G12] 요일 표는 Kst 한 곳 — 칸의 day 는 KST 근무일 키(주 월요일 + i)이고 weekday 는 1–7.
+  String _weekdayLabel(int weekday) => Kst.weekdaysKo[weekday - 1];
 
   // ── Summary Filter ─────────────────────────────────────────────
 

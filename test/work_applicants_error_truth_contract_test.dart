@@ -289,7 +289,7 @@ void main() {
       expect(src, contains('_canManageTo()'));
       expect(src, contains('_canManageContract()'));
       // [R6-T1b J20·J21] 옛 canForBusiness 대신 같은 대상(공고 사업장) 네 상태 판정 — AdminPermissions.check.
-      expect(src, contains('perms.check(perm, widget.toItem.to.businessId)'));
+      expect(src, contains('.check(perm, widget.toItem.to.businessId)'));
     });
 
     test('WAE-R2 정원 UNKNOWN 표면 그대로', () {

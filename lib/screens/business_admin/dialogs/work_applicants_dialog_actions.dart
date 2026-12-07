@@ -168,7 +168,7 @@ extension _WorkApplicantsActions on _WorkApplicantsDialogState {
             }
             return;
           }
-          final canSetUp = !context.read<UserProvider>().isSubAdmin;
+          final canSetUp = AdminPermissions.of(context, listen: false).isOwner; // [DECIDE1 PM-1] 준비 책임 = 소유자
           ToastHelper.showError(
               blocked.confirmBlockedNotice(canSetUp: canSetUp));
         } else {

@@ -1174,4 +1174,4 @@ export const callableCalculateAndConfirmWage = onCall(
 );
 
 // 정정 검증(wage_finalize)이 같은 규칙·같은 요율 출처를 쓰도록 내보낸다.
-export {srvApplyDeduction, srvApplyDay9Plus, srvApplyDay8Retroactive, srvRatesFromCfg, srvExpectedAdjustmentDeductions, srvInsuranceRatesUnavailableError, SRV_DEDUCTION_FIELDS, SRV_INSURANCE_RATES_BY_YEAR};
+export {srvApplyDeduction, srvApplyDay9Plus, srvApplyDay8Retroactive, srvRatesFromCfg, srvExpectedAdjustmentDeductions, srvInsuranceRatesUnavailableError, SRV_DEDUCTION_FIELDS, SRV_INSURANCE_RATES_BY_YEAR, srvWageCalculate, srvNightMinutes};

@@ -87,8 +87,8 @@ class _AdminReviewListScreenState extends State<AdminReviewListScreen>
   String? _cachedBusinessId;
 
   // 필터 상태
-  // 판정 대기 J27: 올해·나이 = 기기 시간대 기준(KST 기준 이행은 판정 뒤)
-  int _selectedYear = AppClock.now().year;
+  // [DECIDE1 DR-3] 기본 연도 = KST 올해(1/1 KST 새벽 비 KST 기기도 올해) · 나이(아래 workerAge)는 판정 대기 그대로.
+  int _selectedYear = Kst.today().year;
   int _selectedMonth = 0; // 0 = 전체
 
   // 파생 상태 (캐시) — _recomputeDerived()로 일괄 갱신
@@ -112,7 +112,7 @@ class _AdminReviewListScreenState extends State<AdminReviewListScreen>
     for (final r in _rawWritten)  { years.add(r.reviewYear); }
     for (final r in _rawReceived) { years.add(r.reviewYear); }
     for (final r in _rawPending)  { years.add(r.reviewYear); }
-    if (years.isEmpty) years.add(now.year);
+    if (years.isEmpty) years.add(Kst.today(now: now).year);
     _availableYears = (years.toList()..sort()).reversed.toList();
 
     final monthMap = <int, int>{};

@@ -44,7 +44,7 @@ void main() {
     for (final t in _admin) {
       expect(seg.contains('case NotificationType.$t:'), isTrue, reason: t);
     }
-    expect(seg.contains('requiredPermission: Perm.manageTo.flagOf'), isTrue);
+    expect(seg.contains('perm: Perm.manageTo'), isTrue);
     expect(seg.contains('_openWorkApplicantsFromNotification(context, notification)'), isTrue);
     final j = tap.indexOf('case NotificationType.confirmedReassignmentCanceled:');
     expect(j, greaterThan(-1));

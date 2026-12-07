@@ -76,27 +76,27 @@ void main() {
     final v = _flat(_codeOf(
         _bodyOf(rawNotif, 'Future<_AdminAccessResult> _validateAdminNotificationAccess(')));
 
+    // [DECIDE1 PM-2] 직접 조회(catch)를 지우고 공용 check()에 맡겼다 — 모름·오류는 공용 unknown/error 를 따른다.
+    final accessOf = _flat(_codeOf(
+        _bodyOf(rawNotif, '_AdminAccessResult _accessOf(PermissionCheck c, UserProvider up, String? businessId) {')));
+
     test('조회 실패는 permissionUnknown이다', () {
-      expect(v.contains('} catch (e) {'), true);
-      expect(v.contains('return _AdminAccessResult.permissionUnknown;'), true);
+      expect(v.contains('getMemberPermissions('), false, reason: '두 번째 구현(직접 조회) 금지');
+      expect(accessOf.contains('case PermissionCheck.unknown: case PermissionCheck.error: '
+          'return _AdminAccessResult.permissionUnknown;'), true);
     });
 
     test('조회 실패를 noPermission으로 말하지 않는다', () {
-      final catchAt = v.indexOf('} catch (e) {');
-      expect(catchAt, greaterThan(-1));
-      final unknownAt = v.indexOf('return _AdminAccessResult.permissionUnknown;', catchAt);
-      expect(unknownAt, greaterThan(catchAt), reason: 'catch가 곧바로 unknown으로 간다');
-      expect(v.substring(catchAt, unknownAt).contains('noPermission'), false);
+      final unknownAt = accessOf.indexOf('case PermissionCheck.unknown:');
+      expect(unknownAt, greaterThan(-1));
+      expect(accessOf.substring(unknownAt).contains('noPermission'), false,
+          reason: 'unknown/error 는 곧바로 permissionUnknown');
     });
 
     test('[R5.1G] 캐시 경로도 신선도를 본다', () {
-      // [R6 J20] 옛 checkCurrentBusiness → AdminPermissions.checkMember(그 사업장 · 네 상태) 뒤 검증된 값으로 판정.
-      expect(v.contains('switch (ap.checkMember(businessId)) {'), true,
+      // [DECIDE1 PM-2] 판정 = AdminPermissions.check / checkMember(그 사업장 · 네 상태) — 구독 오류 = error.
+      expect(v.contains('ap.checkMember(businessId) : ap.check(perm, businessId)'), true,
           reason: '캐시에 남은 허용이 지금 검증된 값이라는 보장이 없다');
-      expect(
-          v.contains('case PermissionCheck.error: case PermissionCheck.unknown: '
-              'return _AdminAccessResult.permissionUnknown;'),
-          true);
       expect(v.contains('if (!up.can(requiredPermission)) return _AdminAccessResult.noPermission;'),
           false, reason: 'bool 하나로는 stale allow가 통과한다');
     });
@@ -185,7 +185,7 @@ void main() {
       expect(permFlagOfField('manageTo'), 'canManageTo');
       final i = notif.indexOf('case NotificationType.newApplication:');
       final seg = notif.substring(i, i + 700);
-      expect(seg.contains('requiredPermission: Perm.manageTo.flagOf,'), true);
+      expect(seg.contains('perm: Perm.manageTo,'), true);
     });
   });
 
@@ -228,11 +228,12 @@ void main() {
       expect(permFlagOfField('manageTo'), 'canManageTo');
       final body = _flat(_codeOf(
           _bodyOf(rawNotif, 'Future<void> _openWorkApplicantsFromNotification(')));
-      expect(body.contains('targetPermissions = await MemberService().getMemberPermissions('),
+      // [DECIDE1 PM-2] 대상 = 로드된 공고의 사업장 · 공용 check(manageTo) · snapshot 주입 0.
+      expect(body.contains('final targetCheck = await _awaitAdminCheck( up, (ap) => ap.check(Perm.manageTo, to.businessId), to.businessId);'),
           true);
-      expect(
-          body.contains('if (targetPermissions == null || !Perm.manageTo.flagOf(targetPermissions)) {'),
-          true);
+      expect(body.contains('case PermissionCheck.allowed: break; case PermissionCheck.denied:'), true);
+      expect(body.contains('targetPermissions'), false);
+      expect(body.contains('getMemberPermissions('), false);
     });
 
     test('USER가 받으면 근로자 화면으로 폴백하지 않는다', () {
@@ -255,14 +256,16 @@ void main() {
     test('멤버십도 매번 다시 본다', () {
       final v = _flat(_codeOf(
           _bodyOf(rawNotif, 'Future<_AdminAccessResult> _validateAdminNotificationAccess(')));
+      // [DECIDE1 PM-2] 배정 밖 = 공용 check() 거부 → 안내만 '사업장 권한 없음'.
+      expect(v.contains('ap.check(perm, businessId)'), true);
       expect(
-          v.contains('final inList = up.currentUser?.subAdminBusinessIds.contains(businessId) '
-              '?? false; if (!inList) return _AdminAccessResult.noBusinessAccess;'),
+          notif.contains('if (businessId != null && ap.isSubAdmin && !ap.facts.assignedIds.contains(businessId)) '
+              '{ return _AdminAccessResult.noBusinessAccess; }'),
           true);
     });
 
     test('멤버 초대 결과는 SUB_ADMIN에게 열리지 않는다', () {
-      expect(notif.contains('requiredPermission: (p) => false,'), true,
+      expect(notif.contains('ownerOnly: true,'), true,
           reason: '멤버 관리는 소유자 전용이다');
     });
   });

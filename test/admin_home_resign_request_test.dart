@@ -324,7 +324,7 @@ void main() {
       expect(permFlagOfField('manageWorkers'), 'canManageWorkers');
       final notif = _src('lib/screens/common/notification_screen.dart');
       expect(notif.contains('ResignRequestManagementDialog('), isTrue);
-      expect(notif.contains('requiredPermission: Perm.manageWorkers.flagOf'), isTrue);
+      expect(notif.contains('perm: Perm.manageWorkers'), isTrue);
     });
   });
 

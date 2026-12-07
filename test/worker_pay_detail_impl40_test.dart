@@ -119,7 +119,8 @@ void main() {
     expect((chip1.weekNo, chip1.start.day), (1, 6), reason: '2026-07-01 은 수요일 → 첫 주 = 7/6');
     final w = workerPayWeekInfo([_kstMid(2026, 7, 8)]);
     expect(w.weekLabel, '7월 1주차', reason: '예전 subtract 방식은 2주차');
-    expect(w.rangeLabel, '1주차 · 7/6 ~ 7/12');
+    // [DECIDE1 W3] 범위 = 실제 포함된 근무일(월~일 주 전체가 아님).
+    expect(w.rangeLabel, '1주차 · 7/8 근무');
     final june = workerPayWeekInfo([_kstMid(2026, 7, 1)]);
     expect(june.weekLabel, '6월 5주차', reason: '월요일(6/29)이 속한 달');
     // 가장 이른 근무일 기준
@@ -147,7 +148,9 @@ void main() {
     expect(findVisibleTextContaining('7/8 (수)'), findsOneWidget);
     expect(findVisibleTextContaining('7/9 (목)'), findsOneWidget);
     expect(findVisibleTextContaining('7/10 이체'), findsOneWidget, reason: 'KST 03:30 이체는 KST 날짜');
-    expect(findVisibleTextContaining('1주차 · 7/6 ~ 7/12'), findsOneWidget);
+    // [DECIDE1 W3] 실제 근무일 범위 + 지급 예정일(이 시험 자료엔 없음 → 미정).
+    expect(findVisibleTextContaining('1주차 · 7/8 ~ 7/9 근무'), findsOneWidget);
+    expect(findVisibleTextContaining('지급 예정일 미정'), findsOneWidget);
     expect(findVisibleTextContaining('잔여 80,000원'), findsOneWidget);
   });
 

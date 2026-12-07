@@ -791,19 +791,12 @@ class _ContractCard extends StatelessWidget {
 
   /// DateTime → 'M월 D일(요일)'
   String _koreanDateTime(DateTime instant) {
-    const weekdays = ['월', '화', '수', '목', '금', '토', '일'];
     final dt = Kst.dayOf(instant); // [12-06 감사2 C1] KST 달력일(UTC 자정 달력 날짜도 같은 날로 남는다)
-    return '${dt.month}월 ${dt.day}일(${weekdays[dt.weekday - 1]})';
+    return '${dt.month}월 ${dt.day}일(${Kst.weekdayKo(dt)})';
   }
 
-  String _wageTypeLabel() {
-    return switch (contract.snapshot.wageType) {
-      'hourly'  => '시급',
-      'daily'   => '일급',
-      'monthly' => '월급',
-      _         => contract.snapshot.wageType,
-    };
-  }
+  String _wageTypeLabel() =>
+      Money.wageTypeLabelOrNull(contract.snapshot.wageType) ?? contract.snapshot.wageType;
 }
 
 // ── 상태 뱃지 ────────────────────────────────────────────────────

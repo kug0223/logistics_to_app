@@ -5,16 +5,9 @@
 #   · DR-3 기본 연도(admin_review_list 91·115 · payroll_overview 58·499 · minimum_wage_settings 53 · insurance_rate_service 103)
 #   · DR-1 worker_detail_dialog(+_actions) 리뷰 연·월 · 그 밖 기존 지점(나이 계산 user_model·day_applicants·admin_review_list 931 ·
 #     공고 날짜 표시 연도 to_date_selector · 내 정보 미지급/중간정산 연·월 settings_screen_account) — 모두 판정 대기(결과가 바뀌는 변경).
+# [DECIDE1 12-07] DR-1(worker_detail 두 곳)·DR-2(payroll_overview·home_top·admin_stats·notification_tap)·DR-3(review_list 91·115 · minimum_wage · insurance) 적용으로 지움 — 13행/42줄 → 5행/15줄. review_list 1 = 나이(931 · 판정 대기 그대로).
 clock_component|lib/models/core/user_model.dart|3
-clock_component|lib/screens/business_admin/admin_review_list_screen.dart|3
-clock_component|lib/screens/business_admin/admin_stats_screen.dart|3
-clock_component|lib/screens/business_admin/business_admin_home_top.dart|2
+clock_component|lib/screens/business_admin/admin_review_list_screen.dart|1
 clock_component|lib/screens/business_admin/dialogs/day_applicants_dialog_actions.dart|4
-clock_component|lib/screens/business_admin/payroll/payroll_overview_screen.dart|8
 clock_component|lib/screens/business_admin/to_management/widgets/to_date_selector.dart|3
-clock_component|lib/screens/common/notification_screen_tap.dart|2
 clock_component|lib/screens/common/settings_screen_account.dart|4
-clock_component|lib/screens/super_admin/minimum_wage_settings_screen.dart|1
-clock_component|lib/services/insurance_rate_service.dart|1
-clock_component|lib/widgets/dialogs/worker_detail_dialog.dart|4
-clock_component|lib/widgets/dialogs/worker_detail_dialog_actions.dart|4

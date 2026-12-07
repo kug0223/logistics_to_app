@@ -81,7 +81,7 @@ extension _NotificationTapHandling on _NotificationScreenState {
           final access = await _validateAdminNotificationAccess(
             context,
             businessId: notification.data?['businessId']?.toString(),
-            requiredPermission: Perm.manageTo.flagOf,
+            perm: Perm.manageTo,
           );
           if (!context.mounted) return;
           if (_handleAdminAccess(access)) {
@@ -110,7 +110,7 @@ extension _NotificationTapHandling on _NotificationScreenState {
           final access = await _validateAdminNotificationAccess(
             context,
             businessId: notification.data?['businessId']?.toString(),
-            requiredPermission: Perm.manageTo.flagOf,
+            perm: Perm.manageTo,
           );
           if (!context.mounted) return;
           if (_handleAdminAccess(access)) {
@@ -121,7 +121,7 @@ extension _NotificationTapHandling on _NotificationScreenState {
           final access = await _validateAdminNotificationAccess(
             context,
             businessId: notification.data?['businessId']?.toString(),
-            requiredPermission: Perm.manageContract.flagOf,
+            perm: Perm.manageContract,
           );
           if (!context.mounted) return;
           if (_handleAdminAccess(access)) _openVoidedContractsFromNotification(context, notification);
@@ -152,7 +152,7 @@ extension _NotificationTapHandling on _NotificationScreenState {
           final access = await _validateAdminNotificationAccess(
             context,
             businessId: notification.data?['businessId']?.toString(),
-            requiredPermission: Perm.manageTo.flagOf,
+            perm: Perm.manageTo,
           );
           if (!context.mounted) return;
           if (_handleAdminAccess(access)) {
@@ -216,7 +216,7 @@ extension _NotificationTapHandling on _NotificationScreenState {
           final access = await _validateAdminNotificationAccess(
             context,
             businessId: notification.data?['businessId']?.toString(),
-            requiredPermission: Perm.manageTo.flagOf,
+            perm: Perm.manageTo,
           );
           if (!context.mounted) return;
           if (_handleAdminAccess(access)) {
@@ -241,7 +241,7 @@ extension _NotificationTapHandling on _NotificationScreenState {
           final access = await _validateAdminNotificationAccess(
             context,
             businessId: schedBizId,
-            requiredPermission: Perm.manageWorkers.flagOf,
+            perm: Perm.manageWorkers,
           );
           if (!context.mounted) return;
           if (_handleAdminAccess(access)) {
@@ -289,7 +289,7 @@ extension _NotificationTapHandling on _NotificationScreenState {
             final access = await _validateAdminNotificationAccess(
               context,
               businessId: businessId,
-              requiredPermission: Perm.manageContract.flagOf,
+              perm: Perm.manageContract,
             );
             if (!context.mounted) return;
             if (_handleAdminAccess(access)) {
@@ -326,7 +326,7 @@ extension _NotificationTapHandling on _NotificationScreenState {
           final access = await _validateAdminNotificationAccess(
             context,
             businessId: notification.data?['businessId']?.toString(),
-            requiredPermission: Perm.manageContract.flagOf,
+            perm: Perm.manageContract,
           );
           if (!context.mounted) return;
           if (_handleAdminAccess(access)) _openVoidedContractsFromNotification(context, notification);
@@ -344,7 +344,7 @@ extension _NotificationTapHandling on _NotificationScreenState {
           final access = await _validateAdminNotificationAccess(
             context,
             businessId: notifBusinessId,
-            requiredPermission: Perm.manageContract.flagOf,
+            perm: Perm.manageContract,
           );
           if (!context.mounted) return;
           if (!_handleAdminAccess(access)) break;
@@ -405,7 +405,7 @@ extension _NotificationTapHandling on _NotificationScreenState {
           final access = await _validateAdminNotificationAccess(
             context,
             businessId: termBizId,
-            requiredPermission: Perm.manageWorkers.flagOf,
+            perm: Perm.manageWorkers,
           );
           if (!context.mounted) return;
           if (_handleAdminAccess(access)) {
@@ -441,7 +441,7 @@ extension _NotificationTapHandling on _NotificationScreenState {
           final access = await _validateAdminNotificationAccess(
             context,
             businessId: outcomeBizId,
-            requiredPermission: Perm.manageWorkers.flagOf,
+            perm: Perm.manageWorkers,
           );
           if (!context.mounted) return;
           if (_handleAdminAccess(access)) {
@@ -466,7 +466,7 @@ extension _NotificationTapHandling on _NotificationScreenState {
           final access = await _validateAdminNotificationAccess(
             context,
             businessId: rejBizId,
-            requiredPermission: Perm.manageWorkers.flagOf,
+            perm: Perm.manageWorkers,
           );
           if (!context.mounted) return;
           if (_handleAdminAccess(access)) {
@@ -499,7 +499,7 @@ extension _NotificationTapHandling on _NotificationScreenState {
           final access = await _validateAdminNotificationAccess(
             context,
             businessId: resignBizId,
-            requiredPermission: Perm.manageWorkers.flagOf,
+            perm: Perm.manageWorkers,
           );
           if (!context.mounted) return;
           if (_handleAdminAccess(access)) {
@@ -535,7 +535,7 @@ extension _NotificationTapHandling on _NotificationScreenState {
           final access = await _validateAdminNotificationAccess(
             context,
             businessId: contractReqBusinessId,
-            requiredPermission: Perm.manageContract.flagOf,
+            perm: Perm.manageContract,
           );
           if (!context.mounted) return;
           if (_handleAdminAccess(access)) {
@@ -576,7 +576,7 @@ extension _NotificationTapHandling on _NotificationScreenState {
           final access = await _validateAdminNotificationAccess(
             context,
             businessId: businessId,
-            requiredPermission: Perm.manageWorkers.flagOf,
+            perm: Perm.manageWorkers,
           );
           if (!context.mounted) return;
           if (_handleAdminAccess(access)) {
@@ -637,7 +637,7 @@ extension _NotificationTapHandling on _NotificationScreenState {
       // [CALLER3-PATCH] IWS → MemberManagementScreen(OWNER-ONLY).
       // 두 이벤트 모두 초대한 BUSINESS_ADMIN(OWNER)에게 발송 — member management 도메인.
       // payload: {action:"memberManagement", businessId}.
-      // requiredPermission: (p) => false → SubAdmin은 멤버십 존재 여부와 무관하게 차단.
+      // ownerOnly: 소유자만 — SubAdmin·SuperAdmin capability 로 넓히지 않는다.
       // MemberManagementScreen 자체 가드(isBusinessAdmin)와 이중 방어.
       case NotificationType.memberInvitationAccepted:
       case NotificationType.memberInvitationRejected:
@@ -645,7 +645,7 @@ extension _NotificationTapHandling on _NotificationScreenState {
           final access = await _validateAdminNotificationAccess(
             context,
             businessId: notification.data?['businessId']?.toString(),
-            requiredPermission: (p) => false,
+            ownerOnly: true, // [DECIDE1 PM-2] 소유자 전용 의도를 명시(목적지 멤버 관리도 isOwner 만)
           );
           if (!context.mounted) return;
           if (_handleAdminAccess(access)) {
@@ -689,7 +689,7 @@ extension _NotificationTapHandling on _NotificationScreenState {
           final access = await _validateAdminNotificationAccess(
             context,
             businessId: notification.data?['businessId']?.toString(),
-            requiredPermission: Perm.manageWorkers.flagOf,
+            perm: Perm.manageWorkers,
             businessIdRequired: false,
           );
           if (!context.mounted) return;
@@ -712,7 +712,7 @@ extension _NotificationTapHandling on _NotificationScreenState {
           final access = await _validateAdminNotificationAccess(
             context,
             businessId: notification.data?['businessId']?.toString(),
-            requiredPermission: Perm.manageWorkers.flagOf,
+            perm: Perm.manageWorkers,
             businessIdRequired: false,
           );
           if (!context.mounted) return;
@@ -736,13 +736,13 @@ extension _NotificationTapHandling on _NotificationScreenState {
           final access = await _validateAdminNotificationAccess(
             context,
             businessId: targetBusinessId,
-            requiredPermission: Perm.manageWage.flagOf,
+            perm: Perm.manageWage,
           );
           if (!context.mounted) return;
           if (_handleAdminAccess(access)) {
             // 중간정산 관리 canonical destination: 급여 지급 현황 대시보드 tab 3
-            // year/month: settlement tab query는 businessId 기준(month-free), AppClock.now() fallback 안전.
-            final now = AppClock.now();
+            // year/month: settlement tab query는 businessId 기준(month-free) · [DECIDE1 DR-2] 이번 달 = KST.
+            final now = Kst.today();
             final route = MaterialPageRoute<void>(
               builder: (_) => PayrollPaymentDashboardScreen(
                 businessId: targetBusinessId ?? '',
@@ -786,7 +786,7 @@ extension _NotificationTapHandling on _NotificationScreenState {
           //   02G canonical: READ = membership, MUTATION = 대상 사업장 canManageTo.
           //   여기서 canManageTo를 요구하면 membership만 있는 사업장의 만료 알림이
           //   막히는데, FCM 경로는 Jobs의 정상 READ scope로 같은 공고를 보여준다 —
-          //   entry point에 따라 결과가 갈렸다. requiredPermission을 주지 않으면
+          //   entry point에 따라 결과가 갈렸다. perm 을 주지 않으면(checkMember)
           //   SubAdmin은 멤버십만 검증되고 BUSINESS_ADMIN/SUPER_ADMIN은 그대로 통과한다.
           //   공고를 연 뒤의 mutation은 카드의 canForBusiness(canManageTo)가 계속 막는다.
           final access = await _validateAdminNotificationAccess(

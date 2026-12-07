@@ -538,8 +538,7 @@ extension _JobPostingHeader on _JobPostingScreenState {
     final isSelected = _selectedSlotDate != null &&
         FormatHelper.toKstDate(_selectedSlotDate!) == date;
 
-    final weekDays = ['월', '화', '수', '목', '금', '토', '일'];
-    final dayLabel = weekDays[date.weekday - 1];
+    final dayLabel = Kst.weekdayKo(date);
 
     // 가능한 업무 수
     final availableCount = slot.workDetails

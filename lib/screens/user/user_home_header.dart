@@ -406,7 +406,6 @@ extension _UserHomeHeader on _UserHomeScreenState {
     // [DU1 구현69 VQ-01] 시안 '오늘도, 내 일정에 맞게 / 11월 5일 목요일' — 인사 아래 오늘 날짜(KST)로 화면 맥락을 준다.
     //   인사 크기는 후속14 결정대로 확정 카드보다 낮게 둔다(날짜는 보조색).
     final today = FormatHelper.toKstDate(_now());
-    const wd = ['월', '화', '수', '목', '금', '토', '일'];
     // [CP03 Q1] 헤더 →16→ 계정 이름(14/400, 계정 메타) →4→ 큰 머리 `오늘도, 내 일정에 맞게`(24/700) →4→ KST 날짜(14/400).
     //   인사 조각은 큰 머리로 바꾸고 이름은 지우지 않고 메타로 옮긴다. 이름은 전문 그대로 자연 줄바꿈(말줄임 없음).
     //   큰 머리는 고정 문구라 낱말 사이에서만 줄을 바꾼다(의미 이름은 원문).
@@ -422,7 +421,7 @@ extension _UserHomeHeader on _UserHomeScreenState {
         Text(TextLayout.keepWords('오늘도, 내 일정에 맞게'),
             style: ConceptText.hero(), semanticsLabel: '오늘도, 내 일정에 맞게'),
         const SizedBox(height: ConceptSpace.heroToDate),
-        Text('${today.month}월 ${today.day}일 ${wd[today.weekday - 1]}요일', style: ConceptText.meta()),
+        Text('${today.month}월 ${today.day}일 ${Kst.weekdayKo(today)}요일', style: ConceptText.meta()),
       ]),
     );
   }

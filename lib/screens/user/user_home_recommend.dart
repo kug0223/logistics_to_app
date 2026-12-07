@@ -476,12 +476,11 @@ extension _UserHomeRecommend on _UserHomeScreenState {
         : activeDetails.where((d) => !HomeRecommendOverlap.clashes(sel, near, d.startTime, d.endTime)).toList();
 
     // ── 날짜 텍스트 ──────────────────────────────────────────────
-    const wd = ['', '월', '화', '수', '목', '금', '토', '일'];
     String dateText;
     if (_selectedDateChip != null) {
       // 날짜 선택 모드: "8/12(수) · 가능한 업무 N개"
       final sd = _selectedDateChip!;
-      final dayStr = '${sd.month}/${sd.day}(${wd[sd.weekday]})';
+      final dayStr = '${sd.month}/${sd.day}(${Kst.weekdayKo(sd)})';
       final count = availableDetails.length;
       dateText = count > 0
           ? '$dayStr · 업무 $count개'

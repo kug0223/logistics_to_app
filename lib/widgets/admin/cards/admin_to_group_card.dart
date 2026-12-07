@@ -72,6 +72,7 @@ import '../../../screens/business_admin/dialogs/work_detail_management_dialog.da
 import '../../../utils/staffing_clock.dart';
 import '../../../utils/server_reject_codes.dart';
 import '../../../time/kst.dart';
+import '../../../time/slot_deadline.dart';
 import '../../../presentation/deadline_text.dart';
 
 part 'admin_to_group_card_invites.dart';
@@ -232,7 +233,8 @@ class _TOGroupCardState extends State<TOGroupCard> {
     final g = widget.groupItem;
     _targetTOs = (widget.selectedDate != null && !g.isLongTerm)
         ? g.groupTOs.where((t) =>
-            DateUtils.isSameDay(t.slot?.date ?? t.to.date, widget.selectedDate!)).toList()
+            // [DECIDE1 DR-4] 같은 날 = KST 날짜 키(기기 시간대 무관 · 슬롯 날짜와 같은 축).
+            Kst.dayKey(t.slot?.date ?? t.to.date) == Kst.dayKey(widget.selectedDate!)).toList()
         : g.groupTOs;
 
     // [R7-P1-2 DEVICE.1D] 장기/단건 카드도 같은 resolver 를 거친다.
@@ -439,8 +441,7 @@ class _TOGroupCardState extends State<TOGroupCard> {
           final m = parts.m;
           if (h == null || m == null) return false;
           // [R6-B J27 · D6] 마감 = 그 KST 근무일의 시작 시각(벽시계) − N 시간.
-          final deadline = Kst.atMinutes(lastDate, h * 60 + m)
-              .subtract(Duration(hours: masterTO.hoursBeforeStart!));
+          final deadline = SlotDeadline.hoursBeforeStart(lastDate, h * 60 + m, masterTO.hoursBeforeStart!);
           return now.isAfter(deadline);
         });
       }
@@ -1098,8 +1099,7 @@ class _TOGroupCardState extends State<TOGroupCard> {
         final m = parts.m;
         if (h == null || m == null) return d;
         // [R6-B J27 · D6] 마감 = 그 KST 근무일의 시작 시각 − N 시간.
-        final deadline = Kst.atMinutes(refDate, h * 60 + m)
-            .subtract(Duration(hours: to.hoursBeforeStart!));
+        final deadline = SlotDeadline.hoursBeforeStart(refDate, h * 60 + m, to.hoursBeforeStart!);
         return d.copyWith(applicationDeadline: deadline);
       }).toList();
     }
@@ -1139,8 +1139,7 @@ class _TOGroupCardState extends State<TOGroupCard> {
       final m = parts.m;
       if (h == null || m == null) return d;
       // [R6-B J27 · D6] 마감 = 그 KST 근무일의 시작 시각 − N 시간.
-      final deadline = Kst.atMinutes(refDate, h * 60 + m)
-          .subtract(Duration(hours: to.hoursBeforeStart!));
+      final deadline = SlotDeadline.hoursBeforeStart(refDate, h * 60 + m, to.hoursBeforeStart!);
       return d.copyWith(applicationDeadline: deadline);
     }).toList();
   }
@@ -1357,7 +1356,7 @@ class _TOGroupCardState extends State<TOGroupCard> {
     
     // selectedDate가 있으면 해당 날짜 TO만 필터링 (캘린더 뷰)
     return widget.groupItem.groupTOs.where((toItem) {
-      return DateUtils.isSameDay(toItem.slot?.date ?? toItem.to.date, widget.selectedDate!);
+      return Kst.dayKey(toItem.slot?.date ?? toItem.to.date) == Kst.dayKey(widget.selectedDate!); // [DECIDE1 DR-4]
     }).toList();
   }
 }

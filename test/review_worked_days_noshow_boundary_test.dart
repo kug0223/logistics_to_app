@@ -67,6 +67,8 @@ class _AdminP extends UserProvider {
   UserModel? get currentUser => UserModel(
       uid: 'OWNER', username: 'owner', name: '관리자',
       email: 'owner@test.local', role: UserRole.BUSINESS_ADMIN,
+      // [DECIDE1 PM-2] 알림 목적지는 공용 판정 — 사장 목록 밖 사업장 = 모름(차단). 실제 소유 사업장을 둔다.
+      managedBusinessIds: const ['BIZ'],
       createdAt: DateTime(2026, 1, 1));
   @override
   String? get effectiveBusinessId => 'BIZ';

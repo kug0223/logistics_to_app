@@ -4,7 +4,6 @@ part of 'day_applicants_dialog.dart';
 extension _DayApplicantsActions on _DayApplicantsDialogState {
   Future<void> _batchCreateContracts(_GroupData g) async {
     // BATCH-CONTRACT-01: 계약서 일괄작성 권한 확인
-    final up = Provider.of<UserProvider>(context, listen: false);
     if (!_canForSelectedBiz(Perm.manageContract)) {
       ToastHelper.showWarning('계약서 관리 권한이 없습니다.');
       return;
@@ -59,17 +58,20 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
       }
       if (!sealReady) {
         if (!mounted) return;
+        // [DECIDE1 PM-1] 날인 준비는 소유자 책임 — '서브관리자 아님'이 아니라 소유자일 때만 설정으로 보낸다
+        //   (슈퍼관리자·일반 사용자·사용자 미로드는 안내만 · 서버 인가와 무관한 준비 CTA).
+        final isOwner = AdminPermissions.of(context, listen: false).isOwner;
         final goSettings = await DialogHelper.showConfirm(
           context,
           title: '사업주 날인 미등록',
-          message: up.isSubAdmin
-              ? AdminCopyText.sealRequiredStaff
-              : AdminCopyText.sealRequiredOwner,
-          confirmText: up.isSubAdmin ? '확인' : '설정으로 이동',
+          message: isOwner
+              ? AdminCopyText.sealRequiredOwner
+              : AdminCopyText.sealRequiredStaff,
+          confirmText: isOwner ? '설정으로 이동' : '확인',
           cancelText: '취소',
         );
         if (!mounted) return;
-        if (goSettings && !up.isSubAdmin) {
+        if (goSettings && isOwner) {
           Navigator.of(context, rootNavigator: true)
               .push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
         }
@@ -479,7 +481,6 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
     }
 
     // 2. 인감 확인 — SubAdmin은 사업주(ownerId) 문서에서 날인 조회
-    final up = context.read<UserProvider>();
     // [P4.4C-SIGNER-01] 계약 날인은 이 사업장의 사업주(owner) 것이다.
     // [CONTRACT-DISPATCH-B1] 서버에 있는지만 묻는다(위 일괄과 같은 판정). 모름은 미등록이 아니다.
     const String? sealBase64 = null;
@@ -495,19 +496,21 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
       if (!mounted) {
         return;
       }
+      // [DECIDE1 PM-1] 소유자만 설정으로(슈퍼관리자·일반 사용자·미로드 = 안내만).
+      final isOwner = AdminPermissions.of(context, listen: false).isOwner;
       final goSettings = await DialogHelper.showConfirm(
         context,
         title: '사업주 날인 미등록',
-        message: up.isSubAdmin
-            ? AdminCopyText.sealRequiredStaff
-            : AdminCopyText.sealRequiredOwner,
-        confirmText: up.isSubAdmin ? '확인' : '설정으로 이동',
+        message: isOwner
+            ? AdminCopyText.sealRequiredOwner
+            : AdminCopyText.sealRequiredStaff,
+        confirmText: isOwner ? '설정으로 이동' : '확인',
         cancelText: '취소',
       );
       if (!mounted) {
         return;
       }
-      if (goSettings && !up.isSubAdmin) {
+      if (goSettings && isOwner) {
         Navigator.of(context, rootNavigator: true)
             .push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
       }
@@ -821,7 +824,7 @@ extension _DayApplicantsActions on _DayApplicantsDialogState {
             }
             return;
           }
-          final canSetUp = !context.read<UserProvider>().isSubAdmin;
+          final canSetUp = AdminPermissions.of(context, listen: false).isOwner; // [DECIDE1 PM-1] 준비 책임 = 소유자
           ToastHelper.showError(
               blocked.confirmBlockedNotice(canSetUp: canSetUp));
         } else if (_isAmbiguousConfirmError(e.code)) {

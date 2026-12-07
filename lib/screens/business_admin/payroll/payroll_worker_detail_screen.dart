@@ -27,6 +27,7 @@ import '../../../services/firestore_service.dart';
 import '../../../utils/person_label.dart';
 import '../../../utils/text_layout.dart';
 import '../../../utils/settled_net_sum.dart';
+import '../../../time/kst.dart' show Kst;
 
 class PayrollWorkerDetailScreen extends StatefulWidget {
   final String businessId;
@@ -507,7 +508,7 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
     final wage = record.wageDetail;
     // [PAYROLL-DETAIL.32] workDate 는 KST 자정 instant 다 — 기기 시간대(GMT 등)로 읽으면 하루 앞 날짜가 된다.
     final workDate = FormatHelper.toKstDate(record.workDate);
-    final dateStr = '${workDate.month}/${workDate.day} (${_weekday(workDate.weekday)})';
+    final dateStr = '${workDate.month}/${workDate.day} (${Kst.weekdayKo(workDate)})';
     final netWage = record.settledNet; // [B7] null = 확정인데 금액 없음 → '확인 필요'
     final nonPayable = record.isNonPayableZero;
     return _buildRecordTileBody(context, theme, record,
@@ -780,10 +781,6 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
   String _formatAmount(int amount) =>
       amount == 0 ? '-' : FormatHelper.formatWage(amount);
 
-  String _weekday(int wd) {
-    const days = ['월', '화', '수', '목', '금', '토', '일'];
-    return days[(wd - 1) % 7];
-  }
 }
 
 // ─── 임금명세서 발행 유형/기간 선택 바텀시트 ─────────────────────────

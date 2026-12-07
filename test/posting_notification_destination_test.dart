@@ -429,42 +429,42 @@ void main() {
           _src(_notifPath), 'case NotificationType.toPostingExpiringTomorrow:')));
       expect(block.contains('_validateAdminNotificationAccess('), true,
           reason: '멤버십 검증까지 없애면 scope 밖 사업장이 열린다');
-      expect(block.contains('requiredPermission:'), false,
+      expect(block.contains('perm: Perm.'), false,
           reason: '공고를 여는 것은 READ다 — canManageTo를 요구하면 '
               'membership만 있는 사업장이 FCM과 다른 결과를 낸다');
     });
 
-    test('10-b requiredPermission이 없으면 permission 단계가 생략된다', () {
+    test('10-b perm 이 없으면 멤버 관계(checkMember)만 본다', () {
       final body = _flat(_codeOf(_bodyOf(_src(_notifPath),
           'Future<_AdminAccessResult> _validateAdminNotificationAccess(')));
-      // 멤버십은 항상 검증
-      expect(body.contains('subAdminBusinessIds.contains(businessId)'), true);
-      expect(body.contains('return _AdminAccessResult.noBusinessAccess;'), true);
-      // permission 단계는 requiredPermission이 있을 때만
-      expect(body.contains('if (requiredPermission != null &&'), true);
+      // [DECIDE1 PM-2] 멤버십은 공용 checkMember · 권한 플래그는 perm 이 있을 때만 check(perm, id).
+      expect(body.contains('perm == null ? ap.checkMember(businessId) : ap.check(perm, businessId)'), true);
+      expect(_flat(_codeOf(_src(_notifPath))).contains('return _AdminAccessResult.noBusinessAccess;'), true);
     });
 
     test('10-c BUSINESS_ADMIN / SUPER_ADMIN은 그대로 통과한다', () {
       final body = _flat(_codeOf(_bodyOf(_src(_notifPath),
           'Future<_AdminAccessResult> _validateAdminNotificationAccess(')));
-      // [R6 J22] 역할 판정 = PermissionFacts.roleOf(사업주·슈퍼 = allowed · 역할 모름 = 모름).
-      expect(body.contains('case AdminRole.owner: case AdminRole.superAdmin: return _AdminAccessResult.allowed;'),
+      // [DECIDE1 PM-2] 역할로 건너뛰지 않고 공용 check — 슈퍼관리자 = 허용 · 사업주 = 자기 사업장 허용(목록 밖 = 모름 ·
+      //   의도된 의미 교정) · 역할 모름 = 모름. 여기서는 역할 갈래가 판정을 건너뛰지 않음을 고정한다.
+      expect(body.contains('case AdminRole.owner: case AdminRole.superAdmin: case AdminRole.subAdmin: break;'),
           true);
+      expect(body.contains('case AdminRole.unknown: return _AdminAccessResult.permissionUnknown;'), true);
     });
 
     test('10-d application 계열 알림의 권한은 건드리지 않았다', () {
       final code = _flat(_codeOf(_src(_notifPath)));
       // newApplication / toInviteAccepted 등은 여전히 canManageTo를 요구한다
       expect(
-          'requiredPermission: Perm.manageTo.flagOf,'.allMatches(code).length,
+          'perm: Perm.manageTo,'.allMatches(code).length,
           greaterThanOrEqualTo(3),
           reason: 'lifecycle 외 알림의 권한 계약까지 바뀌었다');
       final invite = _flat(_codeOf(
           _caseBlock(_src(_notifPath), 'case NotificationType.toInviteAccepted:')));
-      expect(invite.contains('requiredPermission: Perm.manageTo.flagOf,'), true);
+      expect(invite.contains('perm: Perm.manageTo,'), true);
       final newApp = _flat(_codeOf(
           _caseBlock(_src(_notifPath), 'case NotificationType.newApplication:')));
-      expect(newApp.contains('requiredPermission: Perm.manageTo.flagOf,'), true);
+      expect(newApp.contains('perm: Perm.manageTo,'), true);
       // [R2-T2] 손 람다 (p) => p.canManageTo → 같은 플래그를 읽는 공용 장치.
       expect(permFlagOfField('manageTo'), 'canManageTo');
     });
@@ -549,9 +549,9 @@ void main() {
     test('07-b SubAdmin 사업장별 검증 무변경', () {
       final body = _codeOf(_bodyOf(
           _src(_notifPath), 'Future<_AdminAccessResult> _validateAdminNotificationAccess('));
-      expect(body.contains('subAdminBusinessIds.contains(businessId)'), true);
-      expect(body.contains('MemberService().getMemberPermissions(businessId, uid)'),
-          true);
+      // [DECIDE1 PM-2] 사업장별 검증 = 공용 check(perm, 그 사업장) — 직접 조회(두 번째 구현) 0.
+      expect(body.contains('ap.check(perm, businessId)'), true);
+      expect(body.contains('getMemberPermissions('), false);
     });
 
     test('07-c 카드 권한은 여전히 대상 사업장 기준 (02G.1)', () {
@@ -570,7 +570,7 @@ void main() {
       // → [BACKLOG-NOTIFICATION-READONLY-BUSINESS-BLOCKED]는 그 범위로 축소된다.
       final body = _codeOf(_bodyOf(
           _src(_notifPath), 'Future<void> _openWorkApplicantsFromNotification('));
-      expect(body.contains('Perm.manageTo.flagOf(targetPermissions)'), true);
+      expect(body.contains('ap.check(Perm.manageTo, to.businessId)'), true);
       expect(permFlagOfField('manageTo'), 'canManageTo');
     });
   });

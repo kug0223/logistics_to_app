@@ -820,72 +820,61 @@ extension _WorkerDetailActions on _WorkerDetailDialogState {
     final reviewer = context.read<UserProvider>().currentUser;
     if (reviewer == null) return;
 
-    final now = AppClock.now();
-
-    // 리뷰 기준 월: 단기는 실제 근무일, 장기는 직전 완료 달
-    int reviewYear;
-    int reviewMonth;
-    if (app.isLongTermApplication) {
-      // 장기: 당월 5일 이전이면 전달, 이후면 이번달
-      if (now.month == 1) {
-        reviewYear = now.year - 1;
-        reviewMonth = 12;
-      } else {
-        reviewYear = now.year;
-        reviewMonth = now.day < 5 ? now.month - 1 : now.month;
-      }
-    } else {
-      reviewYear = app.workDate.year;
-      reviewMonth = app.workDate.month;
-    }
-
-    final requestKey = ReviewRequestModel.generateKey(
+    // [DECIDE1 DR-1] 표시([_checkReviewWritten])와 같은 resolver 로 실제 요청·이미 쓴 리뷰의 연·월·id 를 고른다 —
+    //   '지금 기준 5일 규칙·1월=작년 12월' 사본을 지웠다. 누르는 시점에 다시 읽는다(목록·알림에서 그새 쓴 것 반영).
+    //   못 읽으면 폼을 열지 않는다(자격 보류·기작성을 모른 채 빈 폼을 열지 않음).
+    final targetsRead = await WorkerReviewTargets.load(
       businessId: widget.businessId!,
       workerId: widget.user.uid,
-      year: reviewYear,
-      month: reviewMonth,
+      isLongTerm: app.isLongTermApplication,
+      workDate: app.workDate,
     );
-    // [R6 J14] 결과형 — 못 읽으면 폼을 열지 않는다(자격 보류·기작성을 모른 채 빈 폼을 열지 않음).
-    final requestRead = await MonthlyReviewService().loadReviewRequest(requestKey);
-    if (requestRead case ApiFailure(:final error)) {
-      if (mounted) ToastHelper.showWarning(ApiErrorCopy.title(error, subject: '리뷰 요청'));
-      return;
-    }
-    final reviewRequest = requestRead.valueOrNull;
-
-    // review_request가 있으면 해당 년/월로 보정 (CF 기준이 정확)
-    if (reviewRequest != null) {
-      reviewYear = reviewRequest.reviewYear;
-      reviewMonth = reviewRequest.reviewMonth;
-    }
-
     if (!mounted) return;
-
-    // 급여 마감을 되돌린 달은 작성 폼을 열지 않는다(요청을 못 읽은 경우는 위에서 이미 멈췄다 · null = 요청 없음).
-    if (reviewRequest?.isEligibilitySuspended == true) {
-      ToastHelper.showInfo(MonthlyReviewService.eligibilitySuspendedMessage);
+    if (targetsRead case ApiFailure(:final error)) {
+      ToastHelper.showWarning(ApiErrorCopy.title(error, subject: '리뷰 요청'));
       return;
     }
+    final targets = targetsRead.valueOrNull ?? const <WorkerReviewTarget>[];
+    final written = WorkerReviewTargets.stateOf(targets) == WorkerReviewState.written;
+    if (_hasWrittenReview != written) setState(() => _hasWrittenReview = written);
 
-    // 기작성 리뷰 확인: monthly_reviews 직접 조회 (review_requests.adminStatus 갱신 여부 무관)
-    final reviewKey = MonthlyReviewModel.generateKeyForUser(
-      businessId: widget.businessId!,
-      targetUserId: widget.user.uid,
-      year: reviewYear,
-      month: reviewMonth,
-    );
-    final existingRead = await MonthlyReviewService().loadReviewById(reviewKey);
-    if (!mounted) return;
-    if (existingRead case ApiFailure(:final error)) {
-      ToastHelper.showWarning(ApiErrorCopy.title(error, subject: '작성한 리뷰'));
+    // 요청도 리뷰도 없으면 빈 폼을 열지 않는다(새 작성은 실제 요청이 있어야 저장된다) — 안내만.
+    if (targets.isEmpty) {
+      ToastHelper.showInfo(WorkerReviewTargets.noRequestMessage);
       return;
     }
-    final existingReview = existingRead.valueOrNull;
+    // 하나면 그 대상, 여러 달이면 고른다(작성할 달·이미 쓴 달을 함께 보여 준다).
+    final WorkerReviewTarget target;
+    if (targets.length == 1) {
+      target = targets.single;
+    } else {
+      final picked = await DialogHelper.showOptions<WorkerReviewTarget>(
+        context,
+        title: '어느 달 리뷰인가요?',
+        options: targets,
+        optionLabel: (t) =>
+            '${WorkerReviewTargets.monthLabel(t)} · ${t.isWritten ? '작성한 리뷰 보기' : '리뷰 작성'}',
+      );
+      if (picked == null || !mounted) return;
+      target = picked;
+    }
 
+    // 이미 쓴 리뷰 — 요청이 없어도 열람한다.
+    final existingReview = target.review;
     if (existingReview != null) {
       await showMonthlyReviewViewDialog(context, review: existingReview);
       return;
     }
+    final reviewRequest = target.request;
+    if (reviewRequest == null) return;
+
+    // 급여 마감을 되돌린 달은 작성 폼을 열지 않는다.
+    if (reviewRequest.isEligibilitySuspended) {
+      ToastHelper.showInfo(MonthlyReviewService.eligibilitySuspendedMessage);
+      return;
+    }
+    final reviewYear = target.year;
+    final reviewMonth = target.month;
 
     // 실제 근무일 수: wageStatus confirmed/transferred 출근기록 건수
     // canManageTo-only 경로: callableGetAdminAttendances → callableGetWorkerReviewSummary
@@ -926,13 +915,15 @@ extension _WorkerDetailActions on _WorkerDetailDialogState {
       workDaysInMonth: workDaysInMonth,
       normalAttendanceDays: onTimeDays,
       lateDays: lateDays,
-      requestId: reviewRequest?.id,
+      requestId: reviewRequest.id,
     );
 
     if (result == true && mounted) {
       setState(() {
         _hasChanges = true;
-        _hasWrittenReview = true;
+        // 아직 쓸 다른 달 요청이 남아 있으면 계속 '리뷰 작성'(같은 resolver 규칙).
+        _hasWrittenReview =
+            !targets.any((t) => t.isWritable && !identical(t, target));
       });
       widget.onStatusChanged?.call();
     }

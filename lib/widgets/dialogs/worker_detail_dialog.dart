@@ -35,8 +35,8 @@ import '../../utils/image_helper.dart';
 import 'monthly_review_dialog.dart';
 import 'styled_dialog.dart';
 import '../../models/core/monthly_review_model.dart';
-import '../../models/core/review_request_model.dart';
 import '../../services/monthly_review_service.dart';
+import '../../services/worker_review_targets.dart';
 import '../../widgets/common/loading_widget.dart';
 import '../../services/applicant_document_review_service.dart';
 import '../../services/tax_identity_review_service.dart';
@@ -640,33 +640,21 @@ class _WorkerDetailDialogState extends State<WorkerDetailDialog> {
   }
 
   /// [R6 J14] null = 미확인(못 읽음) — 예전엔 읽기 실패도 false('미작성')였다.
+  /// [DECIDE1 DR-1] 예전의 '지금 기준 5일 규칙·1월=작년 12월'(기기 성분) 사본을 지웠다 — 실제 요청·이미 쓴 리뷰의
+  ///   연·월·id 로 고르는 [WorkerReviewTargets] 하나를 표시와 열기([_openReviewDialog])가 같이 쓴다.
   Future<bool?> _checkReviewWritten(ApplicationModel app) async {
-    final now = AppClock.now();
-    int reviewYear;
-    int reviewMonth;
-    if (app.isLongTermApplication) {
-      if (now.month == 1) {
-        reviewYear = now.year - 1;
-        reviewMonth = 12;
-      } else {
-        reviewYear = now.year;
-        reviewMonth = now.day < 5 ? now.month - 1 : now.month;
-      }
-    } else {
-      reviewYear = app.workDate.year;
-      reviewMonth = app.workDate.month;
-    }
-    final reviewKey = MonthlyReviewModel.generateKeyForUser(
+    final read = await WorkerReviewTargets.load(
       businessId: widget.businessId!,
-      targetUserId: widget.user.uid,
-      year: reviewYear,
-      month: reviewMonth,
+      workerId: widget.user.uid,
+      isLongTerm: app.isLongTermApplication,
+      workDate: app.workDate,
     );
-    final existing = await MonthlyReviewService().loadReviewById(reviewKey);
-    return existing.when(ok: (r) => r != null, failure: (e) {
-      debugPrint('⚠️ 리뷰 작성 여부 확인 실패: $e');
-      return null;
-    });
+    return read.when(
+        ok: (t) => WorkerReviewTargets.stateOf(t) == WorkerReviewState.written,
+        failure: (e) {
+          debugPrint('⚠️ 리뷰 작성 여부 확인 실패: $e');
+          return null;
+        });
   }
 
   @override

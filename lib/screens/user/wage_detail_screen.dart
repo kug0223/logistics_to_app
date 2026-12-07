@@ -14,6 +14,7 @@ import '../../utils/transfer_export_plan.dart';
 import '../../utils/worker_wage_status.dart';
 import '../../widgets/common/viewport_fill_surface.dart';
 import '../common/document_management_screen.dart';
+import '../../time/kst.dart' show Kst;
 
 /// 급여 상세 화면
 ///
@@ -130,8 +131,7 @@ class WageDetailScreen extends StatelessWidget {
     // [SIM-WORKER-WAGE-VIEW] 근무일은 KST 자정 instant 다 — 기기 성분이 아니라
     //   KST 달력일로 읽는다(GMT 기기에서 10/17 근무가 10/16 으로 보였다).
     final d = FormatHelper.toKstDate(_workDay);
-    const dowLabels = ['', '월', '화', '수', '목', '금', '토', '일'];
-    final dateStr = '${d.month}월 ${d.day}일(${dowLabels[d.weekday]})';
+    final dateStr = '${d.month}월 ${d.day}일(${Kst.weekdayKo(d)})';
     final statusInfo = _wageStatusInfo();
 
     // ── 통상시급 ─────────────────────────────────────────────────
@@ -528,25 +528,40 @@ class WageDetailScreen extends StatelessWidget {
     }
 
     // 추가 근무수당 — [Phase 6] canonical breakdown 있으면 개선 표시, 없으면 legacy 유지
-    if (wd.overtimeAmount > 0) {
-      if (wd.hasCanonicalExtraWorkBreakdown && wd.contractExcessMinutes! > 0) {
-        final totalExtraMins = wd.contractExcessMinutes!;
-        final extra1x = wd.extraWork1xMinutes;
-        final extra15x = wd.extraWork15xMinutes;
-        final buf = StringBuffer('${OvertimeBreakdownText.title}  ${_formatDuration(totalExtraMins)}');
-        if (extra1x > 0) buf.write('\n· ${OvertimeBreakdownText.within8h}  ${_formatDuration(extra1x)}');
-        if (extra15x > 0) buf.write('\n· ${OvertimeBreakdownText.over8h}  ${_formatDuration(extra15x)}');
-        buf.write('\n= ${FormatHelper.formatWage(wd.overtimeAmount)}');
-        addPayRow('연장 근무수당', wd.overtimeAmount, formula: buf.toString());
+    // [실기기6 F6-1] 계약 초과 구성은 머리 '계약 초과 근무'(OvertimeBreakdownText.title) — 근로자 급여 명세 창과 같다.
+    //   연장수당 0원이어도 시간 구성은 보인다(명세 창 Phase 7.1 과 같음 · 금액 칸은 '0원' 대신 시간).
+    if (wd.hasCanonicalExtraWorkBreakdown && (wd.contractExcessMinutes ?? 0) > 0) {
+      final totalExtraMins = wd.contractExcessMinutes!;
+      final extra1x = wd.extraWork1xMinutes;
+      final extra15x = wd.extraWork15xMinutes;
+      final lines = [
+        if (extra1x > 0) '· ${OvertimeBreakdownText.within8h}  ${_formatDuration(extra1x)}',
+        if (extra15x > 0) '· ${OvertimeBreakdownText.over8h}  ${_formatDuration(extra15x)}',
+      ];
+      if (wd.overtimeAmount > 0) {
+        final formula = [
+          '${OvertimeBreakdownText.title}  ${_formatDuration(totalExtraMins)}',
+          ...lines,
+          '= ${FormatHelper.formatWage(wd.overtimeAmount)}',
+        ].join('\n');
+        addPayRow(OvertimeBreakdownText.title, wd.overtimeAmount, formula: formula);
       } else {
-        // legacy: 기존 표시 그대로 유지
-        final formula = wd.overtimeMinutes > 0
-            ? '연장 근무 ${_formatDuration(wd.overtimeMinutes)}\n'
-                '$suppStr × 1.5배 × ${_formulaHours(wd.overtimeMinutes)}\n'
-                '= ${FormatHelper.formatWage(wd.overtimeAmount)}'
-            : null;
-        addPayRow('연장 근무수당', wd.overtimeAmount, formula: formula);
+        if (rows.isNotEmpty) rows.add(SizedBox(height: 8 * s));
+        rows.add(_WageItemRow(
+          s: s,
+          label: OvertimeBreakdownText.title,
+          value: _formatDuration(totalExtraMins),
+          formula: lines.isEmpty ? null : lines.join('\n'),
+        ));
       }
+    } else if (wd.overtimeAmount > 0) {
+      // legacy: 기존 표시 그대로 유지
+      final formula = wd.overtimeMinutes > 0
+          ? '연장 근무 ${_formatDuration(wd.overtimeMinutes)}\n'
+              '$suppStr × 1.5배 × ${_formulaHours(wd.overtimeMinutes)}\n'
+              '= ${FormatHelper.formatWage(wd.overtimeAmount)}'
+          : null;
+      addPayRow('연장 근무수당', wd.overtimeAmount, formula: formula);
     }
 
     // 야간수당 — 22:00~06:00 구간 0.5배 가산

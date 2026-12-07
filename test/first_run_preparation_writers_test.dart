@@ -258,7 +258,8 @@ void main() {
       expect(c.contains("title: '사업주 날인 미등록'"), isTrue);
       expect(c.contains('AdminCopyText.sealRequiredStaff'), isTrue,
           reason: 'SubAdmin 은 자기가 등록할 수 없다');
-      expect(c.contains("confirmText: up.isSubAdmin ? '확인' : '설정으로 이동'"),
+      // [DECIDE1 PM-1] 날인 준비는 소유자 책임 — 소유자만 설정으로(슈퍼관리자·일반 사용자·미로드 = 안내만).
+      expect(c.contains("confirmText: isOwner ? '설정으로 이동' : '확인'"),
           isTrue);
     });
   });

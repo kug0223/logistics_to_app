@@ -373,8 +373,9 @@ void main() {
       expect(
           home
               .substring(i, i + 400)
-              .contains("currentUser?.isSubAdmin == true"),
+              .contains('!AdminPermissions.of(context, listen: false).isOwner'),
           isTrue,
+          // [DECIDE1 PM-1] 부정 역할 → isOwner(사장만 · SA·미로드도 닫힘) — 하위관리자 비소비자 계약 그대로.
           reason: '그래서 권한 합집합에 Home 을 넣지 않았다');
     });
   });

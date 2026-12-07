@@ -32,16 +32,16 @@ void main() {
     expect(tap, contains('case NotificationType.contractVoidedAdmin:'));
     final i = tap.indexOf('case NotificationType.contractVoidedAdmin:');
     final c = tap.substring(i, tap.indexOf('break;', i));
-    expect(c, contains('requiredPermission: Perm.manageContract.flagOf'));
+    expect(c, contains('perm: Perm.manageContract'));
     expect(c, contains('_openVoidedContractsFromNotification(context, notification)'));
     expect(c, isNot(contains('Perm.manageTo')));
     // 옛 applicationCanceled 문서(data.contractId)는 같은 목적지 · 같은 권한(이른 break 0)
     final k = tap.indexOf('case NotificationType.applicationCanceled:');
     final old = tap.substring(k, tap.indexOf('break;', k));
     expect(old, contains("notification.data?['contractId']"));
-    expect(RegExp(r'} else \{[\s\S]{0,300}requiredPermission: Perm\.manageContract\.flagOf[\s\S]{0,200}_openVoidedContractsFromNotification\(')
+    expect(RegExp(r'} else \{[\s\S]{0,300}perm: Perm\.manageContract[\s\S]{0,200}_openVoidedContractsFromNotification\(')
         .hasMatch(old), isTrue);
-    expect(old, contains('requiredPermission: Perm.manageTo.flagOf'), reason: '새 지원·취소는 그대로 canManageTo');
+    expect(old, contains('perm: Perm.manageTo'), reason: '새 지원·취소는 그대로 canManageTo');
     final d = _read('lib/screens/common/notification_screen_destinations.dart');
     final j = d.indexOf('void _openVoidedContractsFromNotification(');
     final b = d.substring(j, d.indexOf('\n  }\n', j));

@@ -189,7 +189,8 @@ void main() {
           true);
       expect(s.contains('if (!_canManageTo()) {'), true);
       expect(
-          s.contains('final r = perms.check(perm, widget.toItem.to.businessId);'),
+          // [DECIDE1 PM-2] snapshot 주입 제거 — 판정은 대상 사업장 AdminPermissions.check 한 줄.
+          s.contains('AdminPermissions.of(context, listen: false).check(perm, widget.toItem.to.businessId);'),
           true,
           reason: '알림·deep-link 진입은 selected와 다른 사업장이다');
       expect(permAllowedByField('manageTo'), 'canManageTo');

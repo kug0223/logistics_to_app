@@ -99,8 +99,8 @@ class InsuranceRateService {
   static InsuranceRateModel? ratesOrNull(int year) =>
       _cached?[year] ?? _localDefaults[year];
 
-  /// 현재 연도 보험료율
-  static InsuranceRateModel get current => getRates(AppClock.now().year);
+  /// 현재 연도 보험료율 — [DECIDE1 DR-3] 올해 = KST(1/1 KST 새벽 비 KST 기기도 새해).
+  static InsuranceRateModel get current => getRates(Kst.today().year);
 
   /// 슈퍼관리자: 연도별 보험료율 저장
   ///

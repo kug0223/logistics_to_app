@@ -89,7 +89,7 @@ void main() {
       expect('_refreshAfterMutation(base: true)'.allMatches(code).length,
           greaterThanOrEqualTo(4)); // 단건·차단·일괄·상세복귀×2
       // 상세화면의 mutation 은 이체 취소뿐이다
-      final detail = _sliceOf(code, 'class _WorkerPayDetailScreen', 'static const _weekdays');
+      final detail = _sliceOf(code, 'class _WorkerPayDetailScreen', 'String _payTypeLabel(');
       expect(_flat(detail), contains('_payService.cancelTransfer('));
       expect(detail.contains('approveChangeRequest'), false);
       expect(detail.contains('InterimSettlement'), false);

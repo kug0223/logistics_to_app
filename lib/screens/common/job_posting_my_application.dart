@@ -140,7 +140,6 @@ extension _JobPostingMyApplication on _JobPostingScreenState {
     // ── 날짜/시간 행 (CONFIRMED) ───────────────────────────────────────────
     Widget? dateRowWidget;
     if (showDateRow) {
-      final days = ['월', '화', '수', '목', '금', '토', '일'];
       String dateStr;
       if (app.isLongTermApplication) {
         final start = app.desiredStartDate ?? app.workDate;
@@ -152,7 +151,7 @@ extension _JobPostingMyApplication on _JobPostingScreenState {
       } else {
         // [12-06 표시 F] 근무일은 KST 달력일 — 기기 시간대가 달라도 내 지원 화면과 같은 날짜.
         final dt = FormatHelper.toKstDate(app.workDate);
-        dateStr = '${dt.month}월 ${dt.day}일(${days[dt.weekday - 1]})';
+        dateStr = '${dt.month}월 ${dt.day}일(${Kst.weekdayKo(dt)})';
         if (app.startTime.isNotEmpty && app.endTime.isNotEmpty) {
           dateStr += ' · ${app.startTime}~${app.endTime}';
         }

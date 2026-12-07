@@ -64,7 +64,6 @@ import '../../../models/core/attendance_model.dart';
 import '../../../screens/contract/contract_sign_screen.dart' show ContractTemplateWidget;
 import '../../../widgets/common/app_empty_state.dart';
 import '../../../widgets/common/loading_widget.dart';
-import '../../../models/core/business_member_model.dart';
 // [R7-P1-2 DEVICE.1E.1] 화면에서 분리한 판정들 — 실행으로 증명하기 위해서다.
 import '../../../models/ui/capacity_load_state.dart';
 import '../../../models/ui/work_capacity_reading.dart';
@@ -132,10 +131,8 @@ class WorkApplicantsDialog extends StatefulWidget {
   final String? initialApplicationId;
   /// 알림 딥링크에서 slot이 없을 때 헤더에 표시할 날짜. slot?.date가 우선한다.
   final DateTime? initialDate;
-  /// 알림 딥링크 경로에서 target business B의 실제 권한 주입.
-  /// null → 기존 UserProvider.can() 동작 유지 (non-notification 경로 / BUSINESS_ADMIN).
-  /// non-null → canManageTo UI guard를 이 객체 기준으로 평가한다 (SUB_ADMIN cross-biz 대응).
-  final MemberPermissions? targetPermissions;
+  // [DECIDE1 PM-2] 예전 `targetPermissions`(진입 시점 권한 snapshot 주입)는 지웠다 — 판정은 아래 [_permCheck]의
+  //   공용 check(대상 공고 사업장) 하나다. 모름은 모름(확인 중)으로 둔다(snapshot 으로 허용하지 않음).
 
   const WorkApplicantsDialog({
     super.key,
@@ -144,7 +141,6 @@ class WorkApplicantsDialog extends StatefulWidget {
     required this.onChanged,
     this.initialApplicationId,
     this.initialDate,
-    this.targetPermissions,
     this.debugReloadHook,
   });
 
@@ -312,15 +308,9 @@ class _WorkApplicantsDialogState extends State<WorkApplicantsDialog>
   //   갖고 있으면 그쪽이 canonical이고, 아직 UNKNOWN일 때만 snapshot으로 폴백한다.
   //   (UNKNOWN ≠ DENIED — 02G tri-state 유지)
   //   [R6 J20·J25] 판정은 AdminPermissions.check(대상 공고 사업장) — 구독 오류 = error · 사장 목록 밖 = 모름.
-  //   서브관리자 하이드레이션 전(모름)일 때만 알림 경로가 방금 읽어 넘긴 값으로 임시 판정한다.
-  PermissionCheck _permCheck(Perm perm) {
-    final perms = AdminPermissions.of(context, listen: false);
-    final r = perms.check(perm, widget.toItem.to.businessId);
-    if (r != PermissionCheck.unknown || !perms.isSubAdmin) return r;
-    final target = widget.targetPermissions;
-    if (target == null) return r;
-    return perm.allowedBy(target) ? PermissionCheck.allowed : PermissionCheck.denied;
-  }
+  //   [DECIDE1 PM-2] 하이드레이션 전 모름을 진입 snapshot 으로 허용하던 우회를 지웠다 — 모름은 모름.
+  PermissionCheck _permCheck(Perm perm) =>
+      AdminPermissions.of(context, listen: false).check(perm, widget.toItem.to.businessId);
 
   bool _permissionFor(Perm perm) => _permCheck(perm) == PermissionCheck.allowed;
 
@@ -333,8 +323,7 @@ class _WorkApplicantsDialogState extends State<WorkApplicantsDialog>
   //   `checkForBusiness` 는 **확인된 거부**와 **확인 실패**를 이미 구분한다.
   //   여기서 새 권한 상태 기계를 만들지 않고 그 판정을 그대로 쓴다.
   //
-  //   unknown 일 때만 알림 경로가 넘긴 snapshot 으로 임시 판정한다 —
-  //   `_permissionFor` 와 같은 순서다. snapshot 이 없으면 unknown 그대로 둔다.
+  //   [DECIDE1 PM-2] 알림 경로 snapshot 임시 판정은 지웠다 — unknown 은 unknown 그대로 둔다.
   //   unknown 을 denied 로 추정하지 않는다(확인 실패로 남의 권한을 지우지 않는다).
   PermissionCheck _staffingPermission() => _permCheck(Perm.manageTo);
 
@@ -360,10 +349,11 @@ class _WorkApplicantsDialogState extends State<WorkApplicantsDialog>
 
   // Seal 미등록 시 안내 메시지 — SubAdmin과 사업주 구분.
   Future<void> _showSealMissingDialog({required bool isBatchApprove}) async {
-    final up = context.read<UserProvider>();
+    // [DECIDE1 PM-1] 날인 준비는 소유자 책임 — 소유자만 설정으로(슈퍼관리자·일반 사용자·미로드 = 안내만).
+    final isOwner = AdminPermissions.of(context, listen: false).isOwner;
     final String message;
     final String confirmText;
-    if (up.isSubAdmin) {
+    if (!isOwner) {
       message = AdminCopyText.sealRequiredStaff;
       confirmText = '확인';
     } else {
@@ -379,7 +369,7 @@ class _WorkApplicantsDialogState extends State<WorkApplicantsDialog>
       cancelText: '취소',
     );
     if (!mounted) return;
-    if (go && !up.isSubAdmin) {
+    if (go && isOwner) {
       Navigator.of(context, rootNavigator: true)
           .push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
     }

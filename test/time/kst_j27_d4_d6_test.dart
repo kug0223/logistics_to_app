@@ -57,7 +57,8 @@ void main() {
       expect(edit, contains('Kst.at(targetDay, _publishTime)'));
       expect(edit, contains('Kst.dayOf(refDate).subtract(Duration(days: _publishDaysBefore))'));
       final create = _src('${b}create_to_screen.dart');
-      expect(create, contains('Kst.at(Kst.dayOfCivil(date), start)'));
+      // [INV1 G10] 마감은 SlotDeadline 한 곳 — 달력 키 성분(Kst.dayOfCivil) + 엄격 파싱 분.
+      expect(create, contains('SlotDeadline.hoursBeforeStart(Kst.dayOfCivil(date), startMin, _hoursBeforeStart)'));
       expect(create, contains('_selectedDates.map(Kst.dayOfCivil).toList()'));
       final pub = _src('${b}widgets/to_publish_section.dart');
       expect(pub, contains('Kst.at(Kst.dayOf(workDate).subtract(Duration(days: publishDaysBefore)), publishTime)'));

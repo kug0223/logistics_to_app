@@ -221,10 +221,12 @@ void main() {
       // 순수 USER / 배정 없음 / 권한 없음 / 확인 실패가 각각 다른 결과다.
       final v = _flat(_codeOf(
           _bodyOf(_src(_notif), 'Future<_AdminAccessResult> _validateAdminNotificationAccess(')));
-      expect(v.contains('if (up.isUser && !up.isSubAdmin) return _AdminAccessResult.invalidContext;'),
+      // [DECIDE1 PM-2] 역할 = 공용 AdminPermissions.role · 대상 판정 = 공용 check()(배정 밖 = 거부 · 모름/오류 = unknown).
+      expect(v.contains('case AdminRole.none: return _AdminAccessResult.invalidContext;'),
           true, reason: '순수 USER는 관리자 목적지로 가지 않는다');
-      expect(v.contains('if (!inList) return _AdminAccessResult.noBusinessAccess;'), true,
-          reason: '배정이 회수된 SUB_ADMIN은 fail-closed');
+      expect(v.contains('ap.check(perm, businessId)'), true,
+          reason: '배정이 회수된 SUB_ADMIN은 fail-closed(check 가 배정 밖을 거부)');
+      expect(_flat(_codeOf(_src(_notif))).contains('return _AdminAccessResult.noBusinessAccess;'), true);
       expect(v.contains('return _AdminAccessResult.permissionUnknown;'), true);
     });
 

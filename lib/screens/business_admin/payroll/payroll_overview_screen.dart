@@ -54,8 +54,9 @@ class _PayrollOverviewScreenState extends State<PayrollOverviewScreen> {
       widget.reads ?? PayrollOverviewReads.of();
 
   // DateTime.now를 필드에 1회만 캡처 — _buildMonthGrid build마다 재생성 방지
-  final DateTime _now = AppClock.now();
-  int _selectedYear = AppClock.now().year;
+  // [DECIDE1 DR-2/3] 이번 달·기본 연도 = KST 오늘(근무일 키 성분) — 기기 시간대가 달라도 월초·월말·1/1 이 같다.
+  final DateTime _now = Kst.today();
+  int _selectedYear = Kst.today().year;
   String? _businessId;
   /// 고른 사업장 이름 — 같은 선택(picked)에서 id 와 함께 저장한다. 새 조회는 없다.
   String? _businessName;
@@ -496,7 +497,7 @@ class _PayrollOverviewScreenState extends State<PayrollOverviewScreen> {
   void _onYearChanged(int delta) {
     if (_isLoading) return; // 로드 중 연타 방지 — race condition 예방
     final newYear = _selectedYear + delta;
-    if (newYear < 2015 || newYear > AppClock.now().year + 1) return;
+    if (newYear < 2015 || newYear > Kst.today().year + 1) return;
     setState(() => _selectedYear = newYear);
     _loadYear(newYear);
   }
@@ -623,7 +624,7 @@ class _PayrollOverviewScreenState extends State<PayrollOverviewScreen> {
               _TodayPaymentBanner(
                 count: _todayPaymentCount,
                 onTap: () async {
-                  final now = AppClock.now();
+                  final now = Kst.today(); // [DECIDE1 DR-2] KST 이번 달
                   // 배너를 센 그 목록을 넘긴다(같은 사업장 · 2분 안). 대시보드는 첫 화면에
                   //   다시 전 기간을 읽지 않는다 — 새로고침·처리 뒤 갱신은 대시보드가 평소대로 읽는다.
                   final seed = _outstandingSeed;

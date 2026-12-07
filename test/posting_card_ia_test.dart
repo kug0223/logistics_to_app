@@ -691,12 +691,8 @@ void main() {
     test('08-g work target은 기존 WorkApplicantsDialog + 권한 계약을 쓴다', () {
       final body = _flat(_codeOf(_bodyOf(src, 'Future<void> _openApplicants(')));
       expect(body.contains('WorkApplicantsDialog('), true);
-      expect(
-        body.contains(
-            'targetPermissions: context .read<UserProvider>() .permissionsForBusiness(item.to.businessId)'),
-        true,
-        reason: 'WorkDetailRow와 동일한 사업장 기준 권한',
-      );
+      // [DECIDE1 PM-2] 권한 snapshot 주입을 지웠다 — 다이얼로그가 공용 check(to.businessId)로 판정(WorkDetailRow 와 같음).
+      expect(body.contains('targetPermissions'), false, reason: 'WorkDetailRow와 동일한 사업장 기준 권한(snapshot 0)');
       expect(body.contains('WorkforceController.notifyDataChanged('), true);
     });
 

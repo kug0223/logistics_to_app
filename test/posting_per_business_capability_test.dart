@@ -453,15 +453,14 @@ void main() {
     // [POSTING-V2-03B.1] targetPermissions는 canonical에서 UNKNOWN 폴백으로 내려갔다.
     //   provider가 그 사업장 권한을 LOADED로 갖고 있으면 그쪽이 이긴다.
     //   지켜야 할 것은 "알림 경로가 넘긴 정확한 권한이 버려지지 않는다"이다.
-    test('08-a targetPermissions가 UNKNOWN 폴백으로 살아 있다', () {
+    // [DECIDE1 PM-2 · SCAN_date_range_permission_audit_1 §3] 진입 snapshot(targetPermissions) 주입과
+    //   '모름 → snapshot 허용' 우회를 지웠다 — 판정은 공용 check(대상 공고 사업장) 하나 · 모름은 모름.
+    test('08-a 진입 snapshot 없이 공용 check(대상 사업장)만 쓴다', () {
       final code = _flat(_codeOf(_src(_workPath)));
-      expect(code.contains('final MemberPermissions? targetPermissions;'), true);
-      // [R6-T1 J20] 판정 = AdminPermissions.check(대상 사업장) — 확인된 답이면 그것, 서브관리자의 '모름'일 때만 알림 snapshot.
-      final body = _flat(_codeOf(_bodyOf(_src(_workPath), 'PermissionCheck _permCheck(')));
-      expect(body.contains('final r = perms.check(perm, widget.toItem.to.businessId); '
-          'if (r != PermissionCheck.unknown || !perms.isSubAdmin) return r;'), true);
-      expect(body.contains('final target = widget.targetPermissions; if (target == null) return r; '
-          'return perm.allowedBy(target) ? PermissionCheck.allowed : PermissionCheck.denied;'), true);
+      expect(code.contains('targetPermissions'), false);
+      final body = _flat(_codeOf(_src(_workPath)));
+      expect(body.contains('PermissionCheck _permCheck(Perm perm) => '
+          'AdminPermissions.of(context, listen: false).check(perm, widget.toItem.to.businessId);'), true);
       // canManageTo / canManageContract 둘 다 같은 경로를 쓴다
       expect(code.contains('bool _canManageTo() => _permissionFor(Perm.manageTo);'),
           true);
@@ -471,22 +470,18 @@ void main() {
           true);
     });
 
-    test('08-b 공고 카드 진입도 target permissions를 주입한다', () {
+    test('08-b 공고 카드 진입도 snapshot 을 주입하지 않는다(다이얼로그가 대상 사업장 check)', () {
       final code = _flat(_codeOf(_src(_workDetailPath)));
-      expect(
-          code.contains('targetPermissions: context .read<UserProvider>() '
-              '.permissionsForBusiness(widget.toItem.to.businessId),'),
-          true);
+      expect(code.contains('WorkApplicantsDialog('), true);
+      expect(code.contains('targetPermissions'), false);
     });
 
     test('08-c 알림 경로 계약 무변경 (§53)', () {
       final notif =
           _codeOf(_src('lib/screens/common/notification_screen.dart'));
-      expect(notif.contains('targetPermissions'), true);
-      // [R6 J22] 사업주·슈퍼 = allowed(역할 판정 PermissionFacts.roleOf).
-      expect(
-          _flat(notif).contains('case AdminRole.owner: case AdminRole.superAdmin: return _AdminAccessResult.allowed;'),
-          true);
+      // [DECIDE1 PM-2] 알림 경로도 snapshot 주입 0 · 판정 대상 = 로드된 공고 사업장(to.businessId).
+      expect(notif.contains('targetPermissions'), false);
+      expect(_flat(notif).contains('ap.check(Perm.manageTo, to.businessId)'), true);
     });
   });
 

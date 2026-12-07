@@ -57,9 +57,12 @@ void main() {
       expect(src.contains('slot.date.year, slot.date.month, slot.date.day'), isFalse,
           reason: 'slot.date(기기 시간대) 성분으로 서버 저장값을 계산하면 KST 가 아닌 기기에서 하루가 밀린다');
     }
-    expect('final kstDay = FormatHelper.toKstDate(slot.date);'.allMatches(edit).length, 2, reason: '단건·일괄 두 곳');
+    // [INV1 G10] 마감은 SlotDeadline.hoursBeforeStart(slot.date, …) — 근무일을 Kst.atMinutes(KST 달력일)로 읽는다.
+    final slotDeadline = RegExp(r'SlotDeadline\.hoursBeforeStart\(\s*slot\.date,');
+    expect(slotDeadline.allMatches(edit).length, 2, reason: '단건·일괄 두 곳');
     expect(edit.contains('slotDate.year, slotDate.month, slotDate.day'), isFalse, reason: '슬롯 공개 시각(_calcSlotVisibleFrom)도 같은 꼴');
     expect(edit.contains('final kstDay = FormatHelper.toKstDate(slotDate);'), isTrue);
-    expect('final kstDay = FormatHelper.toKstDate(slot.date);'.allMatches(tf).length, 2, reason: '마감 재계산 · 공개 시각');
+    expect(slotDeadline.allMatches(tf).length, 1, reason: '마감 재계산(INV1 G10)');
+    expect('final kstDay = FormatHelper.toKstDate(slot.date);'.allMatches(tf).length, 1, reason: '공개 시각');
   });
 }

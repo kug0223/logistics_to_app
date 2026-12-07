@@ -2,6 +2,14 @@ part of 'wage_detail_dialog.dart';
 
 // 급여 상세 창 — 머리·근무 시간·지급/공제·계산 안내·수정·버튼 그리기(본 파일에서 옮김 · 동작 그대로)
 extension _WageDetailSections on _WageDetailDialogState {
+  /// [실기기6 P9] 원본 출퇴근 보조줄 — 인정과 다를 때만(공용 [AttendancePunchText.actualLine]).
+  String? get _actualPunchLine => AttendancePunchText.actualLine(
+        checkIn: widget.attendance.checkIn,
+        checkOut: widget.attendance.checkOut,
+        originalCheckIn: widget.attendance.originalCheckIn,
+        originalCheckOut: widget.attendance.originalCheckOut,
+      );
+
   // A. 헤더 — "급여 명세" 제목 / "이름 · 날짜" / 모드 상태 배지 / 닫기
   Widget _buildHeader(BuildContext context, String name) {
     // [PAYROLL-DETAIL.32] workDate 는 KST 자정 instant — 기기 시간대(GMT 등)로 읽으면 하루 앞 날짜였다.
@@ -170,13 +178,23 @@ extension _WageDetailSections on _WageDetailDialogState {
             ),
           ),
           SizedBox(height: ResponsiveHelper.spacing(context, 7)),
-          // 실제 출퇴근 — 핵심 근태 원본 (primary)
+          // 출퇴근 — 저장 시각은 인정 시각이다(PP-ATT-PUNCH).
+          // [실기기6 P9 · B9] 원본과 다르면 이름 '인정 출퇴근' + 아래 보조줄 '실제 출퇴근 01:31 ~ 03:07'(공용 AttendancePunchText).
           _buildTimeInfoRow(
             context,
-            label: '실제 출퇴근',
+            label: AttendancePunchText.pairLabel(
+              checkIn: widget.attendance.checkIn,
+              checkOut: widget.attendance.checkOut,
+              originalCheckIn: widget.attendance.originalCheckIn,
+              originalCheckOut: widget.attendance.originalCheckOut,
+            ),
             labelColor: AppColors.grey700,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
             // 출근·퇴근 한 쌍이 좁은 폭에서 넘쳤다 — Wrap 으로 줄바꿈 허용(순서·아이콘·값 그대로)
-            child: Wrap(
+            Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
               runSpacing: ResponsiveHelper.spacing(context, 2),
               children: [
@@ -199,6 +217,16 @@ extension _WageDetailSections on _WageDetailDialogState {
                   style: ResponsiveHelper.smallStyle(context, color: AppColors.grey800)
                       .copyWith(fontWeight: FontWeight.w600),
                 ),
+              ],
+            ),
+            if (_actualPunchLine != null)
+              Padding(
+                padding: EdgeInsets.only(top: ResponsiveHelper.spacing(context, 2)),
+                child: Text(
+                  _actualPunchLine!,
+                  style: ResponsiveHelper.tinyStyle(context, color: AppColors.textSecondary),
+                ),
+              ),
               ],
             ),
           ),
@@ -461,14 +489,15 @@ extension _WageDetailSections on _WageDetailDialogState {
               // Phase 7.1: canonical extra-work breakdown
               if (_wage.hasCanonicalExtraWorkBreakdown && (_wage.contractExcessMinutes ?? 0) > 0) ...[
                 const Divider(height: 1, color: AppColors.grey100),
-                // Phase 7.1: overtimeAmount=0이면 "추가 근무수당 0원" 표시 생략 (시간 breakdown은 유지)
-                if (_wage.overtimeAmount > 0)
-                  _buildWageLineItem(context,
-                      label: '연장 근무수당',
-                      subLabel: FormatHelper.formatCompactHours(_wage.contractExcessMinutes!),
-                      amount: _wage.overtimeAmount,
-                      color: AppColors.warningDark,
-                      icon: Icons.trending_up),
+                // Phase 7.1: overtimeAmount=0이면 "0원" 금액만 생략 (시간 breakdown은 유지)
+                // [실기기6 F6-1] 머리 '계약 초과 근무'는 구간 줄과 늘 함께 — 연장수당 0원이어도 '· 8시간 이내 · 1배' 줄만
+                //   남지 않게 한다(관리자 급여 확정 창 _buildCanonicalOvertimeSection 과 같은 OvertimeBreakdownText 머리).
+                _buildWageLineItem(context,
+                    label: OvertimeBreakdownText.title,
+                    subLabel: FormatHelper.formatCompactHours(_wage.contractExcessMinutes!),
+                    amount: _wage.overtimeAmount > 0 ? _wage.overtimeAmount : null,
+                    color: AppColors.warningDark,
+                    icon: Icons.trending_up),
                 if (_wage.extraWork1xMinutes > 0)
                   Padding(
                     padding: EdgeInsets.only(
@@ -1132,7 +1161,7 @@ extension _WageDetailSections on _WageDetailDialogState {
     BuildContext context, {
     required String label,
     String? subLabel,
-    required int amount,
+    required int? amount, // null = 금액 칸 없음(시간 구성만 보이는 머리 줄)
     required Color color,
     required IconData icon,
     bool isFirst = false,
@@ -1170,13 +1199,14 @@ extension _WageDetailSections on _WageDetailDialogState {
               ],
             ),
           ),
-          Text(
-            '${isDeduction ? '-' : ''}${FormatHelper.formatWage(amount)}',
-            style: ResponsiveHelper.bodyStyle(context).copyWith(
-              fontWeight: FontWeight.w800,
-              color: color,
+          if (amount != null)
+            Text(
+              '${isDeduction ? '-' : ''}${FormatHelper.formatWage(amount)}',
+              style: ResponsiveHelper.bodyStyle(context).copyWith(
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
             ),
-          ),
         ],
       ),
     );

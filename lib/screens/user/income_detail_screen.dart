@@ -19,6 +19,7 @@ import '../../widgets/common/viewport_fill_surface.dart';
 import '../../widgets/section_header.dart';
 import 'wage_detail_screen.dart';
 import '../../time/app_clock.dart';
+import '../../time/kst.dart' show Kst;
 
 /// [.6-P2] 근무 내역 한 줄.
 ///
@@ -835,13 +836,12 @@ class _IncomeDetailScreenState extends State<IncomeDetailScreen> {
   }
 
   Widget _buildWorkRecord(double s, _IncomeRow row, bool showDivider) {
-    const dowLabels = ['', '월', '화', '수', '목', '금', '토', '일'];
     final app = row.app;
     // [SIM-WORKER-WAGE-VIEW] 근무일은 KST 자정 instant — KST 달력일로 읽는다.
     //   기기 성분을 쓰면 GMT 기기에서 10/17 근무가 10/16 으로 보였다.
     final d = FormatHelper.toKstDate(row.date);
     final dateStr =
-        '${d.month}/${d.day.toString().padLeft(2, '0')}(${dowLabels[d.weekday]})';
+        '${d.month}/${d.day.toString().padLeft(2, '0')}(${Kst.weekdayKo(d)})';
 
     // [P3 · 판정 §4.7] 줄은 자기 회차의 근태만 들고 온다(예전: 예정 줄이 지원서로 첫 근태를 찾았다 — 장기면 다른 날 근태).
     final att = row.att;

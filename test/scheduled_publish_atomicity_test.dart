@@ -267,7 +267,8 @@ void main() {
       final s =
           _src('lib/screens/business_admin/to_management/edit_to_screen.dart');
       expect(s.contains('canSetUp: canSetUp'), isTrue);
-      expect(s.contains('!context.read<UserProvider>().isSubAdmin'), isTrue);
+      // [DECIDE1 PM-1] setup owner = 소유자(isOwner) — '서브관리자 아님'이 아니다(슈퍼관리자·미로드 = 설정 안내 없음).
+      expect(s.contains('final canSetUp = AdminPermissions.of(context, listen: false).isOwner;'), isTrue);
     });
 
     test('VIS-01e 다섯 이유 모두 문장이 있고 코드가 새지 않는다', () {

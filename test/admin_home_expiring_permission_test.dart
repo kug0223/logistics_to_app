@@ -188,7 +188,7 @@ void main() {
       final at = notif.indexOf('case NotificationType.contractExpiringReminder:');
       expect(at, isNot(-1));
       expect(notif.substring(at, at + 500),
-          contains('requiredPermission: Perm.manageContract.flagOf'));
+          contains('perm: Perm.manageContract'));
     });
 
     test('01-e 네 곳 어디에도 canManageWage가 없다', () {

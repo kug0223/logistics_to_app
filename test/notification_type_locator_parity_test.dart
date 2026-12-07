@@ -143,7 +143,7 @@ void main() {
       expect(i, greaterThan(-1));
       final body = router.substring(i, i + 900);
       expect(body.contains('_validateAdminNotificationAccess'), isTrue);
-      expect(body.contains('Perm.manageWorkers.flagOf'), isTrue,
+      expect(body.contains('perm: Perm.manageWorkers'), isTrue,
           reason: '현재 권한으로 다시 판정한다 — payload 를 믿지 않는다');
     });
 

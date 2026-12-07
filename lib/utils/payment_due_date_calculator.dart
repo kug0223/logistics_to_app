@@ -1,6 +1,7 @@
 // lib/utils/payment_due_date_calculator.dart
 import 'format_helper.dart';
 import '../time/time.dart';
+import '../presentation/pay_schedule_group_text.dart' show PayScheduleGroupText;
 //
 // 지급 예정일(paymentDueDate) 계산 유틸리티
 //
@@ -108,15 +109,7 @@ class PaymentDueDateCalculator {
   static int _lastDayOf(int year, int month) => Kst.lastDayOfMonth(year, month);
 
   /// payScheduleType 한국어 라벨
-  static String label(String? type) {
-    switch (type) {
-      case 'same_day': return '당일';
-      case 'next_day': return '익일';
-      case 'weekly':   return '주급';
-      case 'monthly':  return '월급';
-      default:         return '미설정';
-    }
-  }
+  static String label(String? type) => PayScheduleGroupText.scheduleTypeLabelOrNull(type) ?? '미설정';
 
   /// 지급일 그룹 정렬 순서 (당일 > 익일 > 주급 > 월급 > 미설정)
   static int sortOrder(String? type) {

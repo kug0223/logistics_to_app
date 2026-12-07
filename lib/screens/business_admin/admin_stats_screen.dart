@@ -47,7 +47,8 @@ class AdminStatsScreen extends StatefulWidget {
 class _AdminStatsScreenState extends State<AdminStatsScreen> {
   late final AdminStatsService _service = widget.service ?? AdminStatsService();
 
-  DateTime _buildNow = AppClock.now();
+  // [DECIDE1 DR-2] 이번 달·올해 = KST 오늘(근무일 키 성분) — 초기 연도(KST)와 차트 연월(예전 기기 local)이 섞이지 않게 한 축으로.
+  DateTime _buildNow = Kst.today();
   late int _selectedYear;
   String? _filterBusinessId; // null = 전체
   bool _isLoading = true;
@@ -128,12 +129,12 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
         setState(() { _staleAfterChange = true; _isLoading = false; _isFetching = false; });
         return;
       }
-      setState(() { _data = data; _hasError = false; _isLoading = false; _isFetching = false; _buildNow = AppClock.now(); _staleAfterChange = false; });
+      setState(() { _data = data; _hasError = false; _isLoading = false; _isFetching = false; _buildNow = Kst.today(); _staleAfterChange = false; });
     } catch (e) {
       debugPrint('❌ 연간 통계 로드 실패: $e');
       // stale error도 무시: 최신 request의 결과만 반영
       if (!mounted || requestId != _statsRequestId) return;
-      setState(() { if (keepOld) { _staleAfterChange = true; } else { _hasError = true; } _isLoading = false; _isFetching = false; _buildNow = AppClock.now(); });
+      setState(() { if (keepOld) { _staleAfterChange = true; } else { _hasError = true; } _isLoading = false; _isFetching = false; _buildNow = Kst.today(); });
     }
   }
 

@@ -105,15 +105,17 @@ void main() {
 
   group('권한은 알림이 아니라 지금 상태로 판정한다', () {
     test('다른 사업장 알림이면 현재 권한을 다시 읽는다', () {
-      expect(notif.contains('final perms = await MemberService().getMemberPermissions(businessId, uid);'),
+      // [DECIDE1 PM-2] 두 번째 구현(Firestore 직접 조회)을 지우고 공용 판정 — 매번 지금 provider 상태로 판정한다.
+      expect(notif.contains('final c = await _awaitAdminCheck( up, (ap) => perm == null ? ap.checkMember(businessId) : ap.check(perm, businessId), businessId);'),
           true, reason: '알림 당시 권한이 아니라 지금 권한이어야 한다');
-      expect(notif.contains('if (perms == null || !requiredPermission(perms)) { return _AdminAccessResult.noPermission; }'),
-          true);
+      expect(notif.contains('var c = q(AdminPermissions.fromUserProvider(up));'), true);
+      expect(notif.contains('getMemberPermissions('), false, reason: 'check() 두 번째 구현 금지');
     });
 
     test('사업장 소속도 다시 확인한다', () {
-      expect(notif.contains("final inList = up.currentUser?.subAdminBusinessIds.contains(businessId) ?? false; "
-          'if (!inList) return _AdminAccessResult.noBusinessAccess;'), true,
+      // [DECIDE1 PM-2] 배정 밖은 공용 check()가 거부(denied) — 안내만 '사업장 권한 없음'으로 가른다.
+      expect(notif.contains('if (businessId != null && ap.isSubAdmin && !ap.facts.assignedIds.contains(businessId)) { '
+          'return _AdminAccessResult.noBusinessAccess; }'), true,
           reason: 'payload businessId만으로 열면 소속이 끊긴 뒤에도 들어간다');
     });
 
@@ -175,7 +177,8 @@ void main() {
         final name = RegExp(r'^(\w+)').firstMatch(blocks[i])?.group(1);
         if (name == null) continue;
         // 이 case부터 다음 case 전까지에 requiredPermission이 있으면 권한 라우트다.
-        if (blocks[i].contains('requiredPermission:')) needPerm.add(name);
+        // [DECIDE1 PM-2] 인자 이름이 perm / ownerOnly 로 바뀌었다(공용 check 위임).
+        if (blocks[i].contains('perm: Perm.') || blocks[i].contains('ownerOnly: true')) needPerm.add(name);
       }
       final model = _src('lib/models/core/notification_model.dart');
       final setBlock = model.substring(
@@ -190,7 +193,7 @@ void main() {
   group('권한을 못 읽은 것과 없는 것을 구분한다', () {
     test('조회 실패는 별도 상태다', () {
       expect(notif.contains('permissionUnknown,'), true);
-      expect(notif.contains("debugPrint('[_validateAdminNotificationAccess] 권한 조회 실패: \$e'); "
+      expect(notif.contains('case PermissionCheck.unknown: case PermissionCheck.error: '
           'return _AdminAccessResult.permissionUnknown;'), true,
           reason: '못 읽은 것을 noPermission으로 합치면 멀쩡한 관리자에게 거짓말을 한다');
     });
@@ -217,16 +220,17 @@ void main() {
   // 즉 owner 전용이고, MemberManagementScreen 자체 가드와 같은 계약이다.
   group('멤버 관리는 사업주 전용이다', () {
     test('사업주는 권한 콜백 이전에 통과한다', () {
-      // [R6 J22] 역할 판정 = PermissionFacts.roleOf — 사업주·슈퍼관리자는 콜백 전에 allowed, 역할 모름은 allowed 아님.
-      expect(notif.contains('switch (PermissionFacts.roleOf(up.currentUser)) {'), true);
-      expect(notif.contains('case AdminRole.owner: case AdminRole.superAdmin: return _AdminAccessResult.allowed;'), true);
+      // [R6 J22] 역할 모름은 allowed 아님. [DECIDE1 PM-2] 소유자 전용(ownerOnly)은 isOwner 만 —
+      //   슈퍼관리자·서브관리자 capability 로 넓히지 않는다(목적지 MemberManagementScreen 과 같은 기준).
+      expect(notif.contains('switch (AdminPermissions.fromUserProvider(up).role) {'), true);
+      expect(notif.contains('return AdminPermissions.fromUserProvider(up).isOwner ? _AdminAccessResult.allowed : _AdminAccessResult.noPermission;'), true);
       expect(notif.contains('case AdminRole.unknown: return _AdminAccessResult.permissionUnknown;'), true);
     });
 
     test('서브어드민은 항상 거부된다', () {
       final i = notif.indexOf('case NotificationType.memberInvitationAccepted:');
       expect(i > 0, true);
-      expect(notif.substring(i, i + 500).contains('requiredPermission: (p) => false'), true);
+      expect(notif.substring(i, i + 500).contains('ownerOnly: true'), true);
     });
 
     test('화면 자체도 같은 기준으로 막는다', () {
@@ -484,7 +488,7 @@ void main() {
       expect(permFlagOfField('manageContract'), 'canManageContract');
       final i = notif.indexOf('case NotificationType.contractSigned:');
       expect(i > 0, true);
-      expect(notif.substring(i, i + 700).contains('requiredPermission: Perm.manageContract.flagOf'),
+      expect(notif.substring(i, i + 700).contains('perm: Perm.manageContract'),
           true);
     });
   });

@@ -651,96 +651,93 @@ extension _NotificationDestinations on _NotificationScreenState {
   // 관리자 알림 접근 검증 헬퍼
   // ══════════════════════════════════════════════════════════════════
 
-  /// 관리자 알림 탭 시 접근 권한을 3단계로 재검증한다.
+  /// 관리자 알림 탭 시 접근 권한을 재검증한다.
   ///
-  /// 검증 순서:
-  ///   1. 순수 USER(SubAdmin 아님) 차단 → invalidContext
-  ///   2. businessId 필수이나 누락 → noBusinessId
-  ///   3. BUSINESS_ADMIN → 항상 허용
-  ///   4. SubAdmin: businessId가 현재 subAdminBusinessIds에 포함되는지 → noBusinessAccess
-  ///   5. SubAdmin: 해당 사업장의 현재 MemberPermissions 확인 → noPermission
-  ///      * 현재 선택된 사업장과 일치하고 권한이 로드됐으면 캐시 사용
-  ///      * 다른 사업장이거나 캐시 미로드 → Firestore에서 직접 조회 (다중 사업장 정확도 보장)
+  /// [DECIDE1 PM-2 · SCAN_date_range_permission_audit_1 §3] 예전에는 이 함수가 권한을 **두 번째로 구현**했다
+  ///   (사장 목록 밖 무조건 허용 · 사업장 id 없으면 무조건 통과 · Firestore 멤버 권한 직접 조회). 이제 공용
+  ///   [AdminPermissions] 판정 하나에 맡긴다 — 화면 버튼과 알림 진입이 같은 답을 낸다.
   ///
-  /// [requiredPermission] null이면 멤버십만 확인하고 permission 체크 생략.
-  /// [businessIdRequired] false면 businessId 누락 시에도 허용.
+  ///   · 대상 있는 업무 = `check(perm, 실제 businessId)` · perm 없으면(읽기 진입) `checkMember` — 관계만 본다.
+  ///   · [ownerOnly] = 소유자 전용 목적지(멤버 관리) — 슈퍼관리자·서브관리자 capability 로 넓히지 않는다.
+  ///   · id 없는 목록 문맥([businessIdRequired] false) = `checkAny(perm)` — 예전의 missing-id 무조건 통과 대신 실제 권한.
+  ///   · 거부(denied)와 모름(unknown)·오류(error)를 구별한다. 서브관리자 권한이 아직 없으면(하이드레이션 전)
+  ///     그 사업장 권한 구독을 잠시 붙여 기다렸다가(기존 watchBusinessPermissions · 영구 구독 아님) 다시 판정한다.
   Future<_AdminAccessResult> _validateAdminNotificationAccess(
     BuildContext context, {
     required String? businessId,
-    bool Function(MemberPermissions p)? requiredPermission,
+    Perm? perm,
+    bool ownerOnly = false,
     bool businessIdRequired = true,
   }) async {
     final up = context.read<UserProvider>();
+    final hasId = businessId != null && businessId.isNotEmpty;
 
-    // 1. 순수 USER(SubAdmin 아님) → invalidContext
-    if (up.isUser && !up.isSubAdmin) return _AdminAccessResult.invalidContext;
-
-    // 2. businessId 필수이나 누락 → noBusinessId
-    if (businessIdRequired && (businessId == null || businessId.isEmpty)) {
-      return _AdminAccessResult.noBusinessId;
-    }
-
-    // 3. BUSINESS_ADMIN·SUPER_ADMIN → 허용 (권한 재검증 불필요)
-    //   [R6 J22] 사용자를 아직 불러오지 못했으면(역할 모름) '서브관리자 아님'으로 허용하지 않는다 — 모름(다시 시도).
-    switch (PermissionFacts.roleOf(up.currentUser)) {
+    switch (AdminPermissions.fromUserProvider(up).role) {
       case AdminRole.unknown:
+        // [R6 J22] 사용자를 아직 불러오지 못했으면 허용하지 않는다 — 모름(다시 시도).
         return _AdminAccessResult.permissionUnknown;
       case AdminRole.none:
         return _AdminAccessResult.invalidContext;
       case AdminRole.owner:
       case AdminRole.superAdmin:
-        return _AdminAccessResult.allowed;
       case AdminRole.subAdmin:
         break;
     }
 
-    // 4. SubAdmin: businessId 멤버십 재검증
-    if (businessId != null && businessId.isNotEmpty) {
-      final inList = up.currentUser?.subAdminBusinessIds.contains(businessId) ?? false;
-      if (!inList) return _AdminAccessResult.noBusinessAccess;
+    if (ownerOnly) {
+      // 초대 수락/거절 → 멤버 관리(목적지도 isOwner 만 연다).
+      if (businessIdRequired && !hasId) return _AdminAccessResult.noBusinessId;
+      return AdminPermissions.fromUserProvider(up).isOwner
+          ? _AdminAccessResult.allowed
+          : _AdminAccessResult.noPermission;
     }
 
-    // 5. SubAdmin: 해당 사업장 현재 Permission 재검증
-    if (requiredPermission != null && businessId != null && businessId.isNotEmpty) {
-      final uid = up.currentUser?.uid;
-      if (uid == null) return _AdminAccessResult.noPermission;
+    if (!hasId) {
+      if (businessIdRequired) return _AdminAccessResult.noBusinessId;
+      // 목록 문맥(사업장 파라미터 없이 여는 목록) — 어느 사업장에서든 그 일을 할 수 있는가.
+      if (perm == null) return _AdminAccessResult.allowed;
+      return _accessOf(await _awaitAdminCheck(up, (ap) => ap.checkAny(perm), null), up, null);
+    }
 
-      // 현재 선택된 사업장 = 알림 사업장이고 권한이 이미 로드됐으면 캐시 사용 (네트워크 절약)
-      //
-      // [CROSS-DOMAIN-R5.1G] 단, **지금 검증된 값**일 때만 그렇다.
-      //   선택 사업장 구독이 죽어 있으면 캐시에 남은 허용은 마지막으로 본 값일
-      //   뿐이다. 그 값으로 목적지를 열면 알림이 권한을 부여하는 셈이 된다.
-      //   확인하지 못한 상태는 거부가 아니라 permissionUnknown이다.
-      if (up.permissionsLoaded && up.selectedSubAdminBusinessId == businessId) {
-        // [R6 J20] 옛 UserProvider.checkCurrentBusiness 대신 AdminPermissions 사실(같은 판정 순서 · 검증된 값만).
-        final ap = AdminPermissions.fromUserProvider(up);
-        switch (ap.checkMember(businessId)) {
-          case PermissionCheck.allowed:
-            final p = ap.facts.byBusiness[businessId] ?? ap.facts.selectedPerms;
-            if (p == null) return _AdminAccessResult.permissionUnknown;
-            if (!requiredPermission(p)) return _AdminAccessResult.noPermission;
-          case PermissionCheck.denied:
-            return _AdminAccessResult.noPermission;
-          case PermissionCheck.error:
-          case PermissionCheck.unknown:
-            return _AdminAccessResult.permissionUnknown;
+    final c = await _awaitAdminCheck(
+        up, (ap) => perm == null ? ap.checkMember(businessId) : ap.check(perm, businessId), businessId);
+    return _accessOf(c, up, businessId);
+  }
+
+  /// 공용 판정을 읽되, 서브관리자 권한이 아직 모름이면 대상 사업장 구독을 잠시 붙여 기다린다(최대 약 3초).
+  Future<PermissionCheck> _awaitAdminCheck(
+      UserProvider up, PermissionCheck Function(AdminPermissions ap) q, String? businessId) async {
+    var c = q(AdminPermissions.fromUserProvider(up));
+    if (c != PermissionCheck.unknown) return c;
+    if (AdminPermissions.fromUserProvider(up).isSubAdmin) {
+      final release = businessId == null ? null : up.watchBusinessPermissions(businessId);
+      try {
+        for (var i = 0; i < 10 && c == PermissionCheck.unknown; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          c = q(AdminPermissions.fromUserProvider(up));
         }
-      } else {
-        // 다른 사업장이거나 캐시 미로드 → Firestore 직접 조회 (다중 사업장 정확도 보장)
-        try {
-          final perms = await MemberService().getMemberPermissions(businessId, uid);
-          if (perms == null || !requiredPermission(perms)) {
-            return _AdminAccessResult.noPermission;
-          }
-        } catch (e) {
-          // [CROSS-DOMAIN-R5.1A] 못 읽은 것을 '권한 없음'이라고 말하지 않는다.
-          debugPrint('[_validateAdminNotificationAccess] 권한 조회 실패: $e');
-          return _AdminAccessResult.permissionUnknown;
-        }
+      } finally {
+        release?.call();
       }
     }
+    return c;
+  }
 
-    return _AdminAccessResult.allowed;
+  _AdminAccessResult _accessOf(PermissionCheck c, UserProvider up, String? businessId) {
+    switch (c) {
+      case PermissionCheck.allowed:
+        return _AdminAccessResult.allowed;
+      case PermissionCheck.denied:
+        // 서브관리자가 배정 밖 사업장 알림을 누른 경우는 '사업장 권한 없음'으로 따로 말한다.
+        final ap = AdminPermissions.fromUserProvider(up);
+        if (businessId != null && ap.isSubAdmin && !ap.facts.assignedIds.contains(businessId)) {
+          return _AdminAccessResult.noBusinessAccess;
+        }
+        return _AdminAccessResult.noPermission;
+      case PermissionCheck.unknown:
+      case PermissionCheck.error:
+        return _AdminAccessResult.permissionUnknown;
+    }
   }
 
   /// 검증 결과에 따른 사용자 메시지 표시 후 접근 허용 여부 반환.
@@ -929,42 +926,28 @@ extension _NotificationDestinations on _NotificationScreenState {
         isWorkDetailLoaded: true,
       );
 
-      // [BIZCTX-PATCH] SUB_ADMIN: notification target business B 권한을 항상 fresh fetch.
-      // USER mode에서는 _memberPermissions가 null일 수 있으므로 effectiveBusinessId == B여도 skip 금지.
-      // BUSINESS_ADMIN: targetPermissions = null → dialog가 provider.can() 폴백(항상 true) 사용.
-      MemberPermissions? targetPermissions;
-      if (up.isSubAdmin) {
-        final uid = up.currentUser?.uid;
-        if (uid == null || fallbackBusinessId == null || fallbackBusinessId.isEmpty) {
+      // [DECIDE1 PM-2] 판정 대상 = **로드된 공고의 사업장**(to.businessId) — payload 의 fallback id 가 아니다.
+      //   공용 check(manageTo) 하나로 판정하고(사장 목록 밖·하이드레이션 전 = 모름 · 구독 오류 = 오류),
+      //   다이얼로그에 권한 snapshot 을 넣지 않는다(예전 snapshot 주입·unknown→snapshot 허용 우회 제거).
+      //   위 알림↔지원서 businessId 바인딩은 그대로다.
+      final targetCheck = await _awaitAdminCheck(
+          up, (ap) => ap.check(Perm.manageTo, to.businessId), to.businessId);
+      if (!context.mounted) {
+        if (navWA.mounted && navWA.canPop()) navWA.pop();
+        return;
+      }
+      switch (targetCheck) {
+        case PermissionCheck.allowed:
+          break;
+        case PermissionCheck.denied:
           if (navWA.canPop()) navWA.pop();
-          if (!context.mounted) return;
-          ToastHelper.showWarning('알림 정보를 확인할 수 없습니다.');
-          return;
-        }
-        try {
-          targetPermissions = await MemberService().getMemberPermissions(
-            fallbackBusinessId,
-            uid,
-          );
-        } catch (e) {
-          debugPrint('[BizCtxPatch] target 권한 조회 실패: $e');
-          if (navWA.canPop()) navWA.pop();
-          if (!context.mounted) return;
-          ToastHelper.showWarning('알림 정보를 확인할 수 없습니다.');
-          return;
-        }
-        // [NAVFIX] getMemberPermissions 성공 후 context unmount 시 loading dialog 정리
-        if (!context.mounted) {
-          if (navWA.mounted && navWA.canPop()) navWA.pop();
-          return;
-        }
-        // fail closed: null → 멤버십 없음, !canManageTo → 권한 없음 → 다이얼로그 차단
-        if (targetPermissions == null || !Perm.manageTo.flagOf(targetPermissions)) {
-          if (navWA.canPop()) navWA.pop();
-          if (!context.mounted) return;
           ToastHelper.showWarning('이 업무에 대한 접근 권한이 없습니다.');
           return;
-        }
+        case PermissionCheck.unknown:
+        case PermissionCheck.error:
+          if (navWA.canPop()) navWA.pop();
+          ToastHelper.showError('권한 정보를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.');
+          return;
       }
 
       if (navWA.canPop()) navWA.pop();
@@ -987,8 +970,6 @@ extension _NotificationDestinations on _NotificationScreenState {
             // 지원/지원취소 알림에서 특정 지원자를 맨 앞에 하이라이트
             initialApplicationId: applicationId,
             initialDate: initialDate,
-            // [BIZCTX-PATCH] SUB_ADMIN: target business B 권한 주입 (null = BUSINESS_ADMIN 폴백)
-            targetPermissions: targetPermissions,
           ),
         );
         // [ISG2-REFRESH] 초대만 바뀐 경우는 Home 숫자가 그대로다.

@@ -490,7 +490,7 @@ void main() {
               'case NotificationType.workReassignmentDeclined:'),
           true);
       expect(
-          s.contains('requiredPermission: Perm.manageTo.flagOf,'), true);
+          s.contains('perm: Perm.manageTo,'), true);
       expect(
           f.contains("case 'workReassignmentAccepted': "
               "case 'workReassignmentDeclined': case 'toInviteAccepted':"),

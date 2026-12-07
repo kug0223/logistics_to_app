@@ -655,9 +655,9 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
       final start = w.startTime;
       if (start == null) return false;
       // [R6 J27 D6] 선택 날짜(달력 키 성분) + KST 벽시계 시작 − 마감 시간 → 시각(기기 시간대 무관).
-      final startAt = Kst.at(Kst.dayOfCivil(date), start);
-      if (startAt == null) return false;
-      final deadline = startAt.subtract(Duration(hours: _hoursBeforeStart));
+      final startMin = Kst.parseMinutes(start);
+      if (startMin == null) return false;
+      final deadline = SlotDeadline.hoursBeforeStart(Kst.dayOfCivil(date), startMin, _hoursBeforeStart);
       return now.isAfter(deadline);
     });
   }
@@ -706,8 +706,13 @@ class _AdminCreateTOScreenState extends State<AdminCreateTOScreen> {
       if (!mounted) return;
       final targetBizId = _selectedBusiness?.id;
       // check() 가 서브관리자 배정 목록(subAdminBusinessIds) 밖 사업장을 거부한다 — 따로 contains 를 보지 않는다.
+      // [DECIDE1 SAME(a) · SAME_date_perm_cleanup_audit_1 §2] 그 동치는 **refresh 뒤에도 서브관리자일 때만** 성립한다.
+      //   refresh 중 역할이 바뀌었으면(예: 대상 사업장 소유자로 전환) 옛 contains 는 거부였다 — 같은 제출을 새 역할로
+      //   이어가지 않고 막은 뒤 사업장 선택을 다시 세운다(서버 caller/대상 검사는 그대로).
+      final refreshed = AdminPermissions.fromUserProvider(submitUp);
       final stillAllowed = targetBizId != null &&
-          (AdminPermissions.fromUserProvider(submitUp).check(Perm.manageTo, targetBizId) == PermissionCheck.allowed);
+          refreshed.isSubAdmin &&
+          refreshed.check(Perm.manageTo, targetBizId) == PermissionCheck.allowed;
       if (!stillAllowed) {
         _scrollToSection(_businessSectionKey);
         ToastHelper.showError('선택한 사업장의 공고 관리 권한이 변경되었습니다');

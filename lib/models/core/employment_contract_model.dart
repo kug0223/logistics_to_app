@@ -5,6 +5,7 @@ import 'contract_template_model.dart';
 import 'insurance_rate_model.dart';
 import '../../utils/firestore_helper.dart';
 import '../../presentation/money_format.dart' show Money;
+import '../../presentation/pay_schedule_group_text.dart' show PayScheduleGroupText;
 import '../../presentation/status_tables.dart' show StatusPresentations;
 import '../../time/kst.dart' show Kst;
 
@@ -253,15 +254,7 @@ class ContractSnapshot {
   static const _weekdayLabels = ['', '월', '화', '수', '목', '금', '토', '일'];
 
   /// payScheduleType → 지급 방식 라벨 (당일 / 익일 / 주급 / 월급)
-  String get payScheduleTypeLabel {
-    switch (payScheduleType) {
-      case 'same_day': return '당일';
-      case 'next_day': return '익일';
-      case 'weekly':   return '주급';
-      case 'monthly':  return '월급';
-      default:         return '';
-    }
-  }
+  String get payScheduleTypeLabel => PayScheduleGroupText.scheduleTypeLabelOrNull(payScheduleType) ?? '';
 
   /// payScheduleType 기반 지급 일정 표시. 없으면 wagePaymentDay 레거시 값으로 폴백.
   String get payScheduleLabel {

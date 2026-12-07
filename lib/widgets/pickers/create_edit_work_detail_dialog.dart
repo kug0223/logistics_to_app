@@ -438,9 +438,12 @@ class WorkDetailDialog {
             if (startTime != null && endTime != null) ...[
               SizedBox(height: ResponsiveHelper.spacing(context, 10)),
               Builder(builder: (_) {
-                int s = Kst.parseMinutesLooseOrThrow(startTime);
-                int e = Kst.parseMinutesLooseOrThrow(endTime);
-                if (e <= s) e += 1440;
+                // [실기기6 P8 · B5] 시작 = 종료는 24시간 근무가 아니라 무효 회차다 — 저장 차단과 같은 판정·같은 안내.
+                if (Kst.isScheduledShiftInvalid(startTime, endTime)) {
+                  return _buildShiftInvalidNotice(context);
+                }
+                final s = Kst.parseMinutesLooseOrThrow(startTime);
+                final e = Kst.scheduledEndMinutes(s, Kst.parseMinutesLooseOrThrow(endTime))!;
                 final total = (e - s - breakMinutes).clamp(0, 1440);
                 final h = total ~/ 60;
                 final m = total % 60;
@@ -482,6 +485,38 @@ class WorkDetailDialog {
           ],
         ),
       ],
+    );
+  }
+
+  /// [실기기6 P8 · B5] 시작 = 종료 회차 안내 — 시간 요약칸 자리. 저장 차단 안내(_kShiftTimeEqualMessage)와 같은 말.
+  static Widget _buildShiftInvalidNotice(BuildContext context) {
+    return Container(
+      key: const ValueKey('work-detail-shift-invalid-notice'),
+      padding: EdgeInsets.symmetric(
+        horizontal: ResponsiveHelper.spacing(context, 14),
+        vertical: ResponsiveHelper.spacing(context, 10),
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.warningBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.warningLight),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.warning_amber_rounded,
+              size: ResponsiveHelper.iconSize(context, 16), color: AppColors.warningDark),
+          SizedBox(width: ResponsiveHelper.spacing(context, 8)),
+          Expanded(
+            child: Text(
+              _kShiftTimeEqualMessage,
+              style: ResponsiveHelper.smallStyle(context).copyWith(
+                color: AppColors.warningDark,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -785,9 +820,11 @@ class WorkDetailDialog {
           ),
         ],
         // 일급: 환산시급 최저임금 충족 여부
+        // [실기기6 P8 · B5] 시작 = 종료(무효 회차)면 24시간 기준 최저임금·8시간 초과 힌트를 내지 않는다(시간 요약칸이 안내).
         if (selectedWageType == 'daily' &&
             startTime != null &&
-            endTime != null) ...[
+            endTime != null &&
+            !Kst.isScheduledShiftInvalid(startTime, endTime)) ...[
           SizedBox(height: ResponsiveHelper.spacing(context, 8)),
           ValueListenableBuilder<TextEditingValue>(
             valueListenable: wageController,
@@ -795,9 +832,8 @@ class WorkDetailDialog {
               final wage = int.tryParse(value.text.replaceAll(',', ''));
               if (wage == null || wage <= 0) return const SizedBox.shrink();
 
-              int s = Kst.parseMinutesLooseOrThrow(startTime);
-              int e = Kst.parseMinutesLooseOrThrow(endTime);
-              if (e <= s) e += 1440;
+              final s = Kst.parseMinutesLooseOrThrow(startTime);
+              final e = Kst.scheduledEndMinutes(s, Kst.parseMinutesLooseOrThrow(endTime))!;
               final workMins = (e - s - breakMinutes).clamp(1, 1440);
               final minWage = mwWage;
               // [SA-MINWAGE.51] 서버와 같은 판정(최저일급 올림). 반올림 환산시급 비교는 450분·77,399원을 통과시켰다.
@@ -1365,18 +1401,7 @@ class WorkDetailDialog {
   // ============================================================
 
   /// 급여 타입에 따른 라벨 반환
-  static String _getWageLabelFromType(String wageType) {
-    switch (wageType) {
-      case 'hourly':
-        return '시급';
-      case 'daily':
-        return '일급';
-      case 'monthly':
-        return '월급';
-      default:
-        return '급여';
-    }
-  }
+  static String _getWageLabelFromType(String wageType) => Money.wageTypeLabelOrNull(wageType) ?? '급여';
 
   /// ✨ 급여 타입 선택 버튼 — compact segmented tab
   static Widget _buildWageTypeButton({

@@ -472,7 +472,9 @@ extension _ApplyWorkContent on _ApplyWorkDialogState {
           TableCalendar(
             locale: 'ko_KR',
             firstDay: Kst.monthStartDay(startDate), // [R6-B J27] KST 그 달 1일 키
-            lastDay: DateTime.utc(Kst.dayOf(endDate).year, Kst.dayOf(endDate).month + 1, 0), // [R6-B J27] KST 그 달 말일 키
+            // [R6-B J27] KST 그 달 말일 키 · [DECIDE1 SAME(b)] 말일 사본 → 공용 Kst.lastDayOfMonth(같은 값).
+            lastDay: Kst.monthStartDay(endDate)
+                .copyWith(day: Kst.lastDayOfMonth(Kst.dayOf(endDate).year, Kst.dayOf(endDate).month)),
             focusedDay: _longTermFocusedDay ?? _desiredStartDate ?? selectableStartDate,
             calendarFormat: CalendarFormat.month,
             

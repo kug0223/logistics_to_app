@@ -575,7 +575,8 @@ void main() {
       // [R2-T2] 손 람다 (p) => p.canManageX → 같은 플래그를 그대로 읽는 공용 장치 Perm.X.flagOf.
       expect(permFlagOfField('manageTo'), 'canManageTo');
       final n = _codeOf(_src('lib/screens/common/notification_screen.dart'));
-      expect(n.contains('Perm.manageTo.flagOf(targetPermissions)'), isTrue);
+      // [DECIDE1 PM-2] 알림 deep link 도 공용 check(manageTo, 로드된 공고 사업장) — 직접 조회·snapshot 0.
+      expect(n.contains('ap.check(Perm.manageTo, to.businessId)'), isTrue);
     });
   });
 }

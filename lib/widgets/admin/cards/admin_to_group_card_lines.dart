@@ -10,7 +10,8 @@ extension _GroupCardLines on _TOGroupCardState {
         : filteredTOs.cast<TOItem?>().firstWhere(
             (ti) =>
                 ti!.slot?.date != null &&
-                DateUtils.isSameDay(ti.slot!.date, _selectedChipDate!),
+                // [DECIDE1 DR-4] 칩 선택 = KST 날짜 키 비교(양쪽 모두 slot.date · 기기 시간대 무관).
+                Kst.dayKey(ti.slot!.date) == Kst.dayKey(_selectedChipDate!),
             orElse: () => null,
           );
 
@@ -37,7 +38,7 @@ extension _GroupCardLines on _TOGroupCardState {
             children: filteredTOs.map((ti) {
               final isSelected = ti.slot?.date != null &&
                   _selectedChipDate != null &&
-                  DateUtils.isSameDay(ti.slot!.date, _selectedChipDate!);
+                  Kst.dayKey(ti.slot!.date) == Kst.dayKey(_selectedChipDate!);
               return _buildDateChip(context, theme, ti, isSelected);
             }).toList(),
           ),
@@ -300,7 +301,7 @@ extension _GroupCardLines on _TOGroupCardState {
     if (slotDate == null) return;
 
     final alreadySelected = _selectedChipDate != null &&
-        DateUtils.isSameDay(_selectedChipDate!, slotDate);
+        Kst.dayKey(_selectedChipDate!) == Kst.dayKey(slotDate); // [DECIDE1 DR-4]
 
     setState(() => _selectedChipDate = alreadySelected ? null : slotDate);
 
@@ -799,10 +800,8 @@ extension _GroupCardLines on _TOGroupCardState {
         toItem: item,
         work: work,
         onChanged: widget.onChanged,
-        // [POSTING-V2-02G.1] 권한은 이 공고가 속한 사업장 기준 — WorkDetailRow와 동일.
-        targetPermissions: context
-            .read<UserProvider>()
-            .permissionsForBusiness(item.to.businessId),
+        // [POSTING-V2-02G.1] 권한은 이 공고가 속한 사업장 기준 — 다이얼로그가 공용 check(to.businessId)로 판정한다
+        //   ([DECIDE1 PM-2] snapshot 주입 제거).
       ),
     );
     if (result != null && result.hasChanges && mounted) {

@@ -207,7 +207,8 @@ extension _AttStatusView on _AttendanceStatusDialogState {
     if ((stats['earlyArrival'] ?? 0) > 0) badges.add(_StatChip('조출', stats['earlyArrival']!, AppColors.success));
     if ((stats['late'] ?? 0) > 0)              badges.add(_StatChip('지각', stats['late']!, AppColors.warningDark));
     if ((stats['earlyLeave'] ?? 0) > 0)        badges.add(_StatChip('조퇴', stats['earlyLeave']!, AppColors.warningDark)); // [R6-B A7-22] 근태 표 warning 톤
-    if ((stats['missedCheckout'] ?? 0) > 0)    badges.add(_StatChip('미퇴근', stats['missedCheckout']!, AppColors.error));
+    // [DECIDE1 B9 · B4_B9_server_punch_name_audit_1 §1] 이름 = 공용 근태 상태표('퇴근 미확인') · 색은 그대로.
+    if ((stats['missedCheckout'] ?? 0) > 0)    badges.add(_StatChip(StatusPresentations.ofAttendance(AttendanceModel.statusMissedCheckout).label, stats['missedCheckout']!, AppColors.error));
 
     return Padding(
       padding: EdgeInsets.symmetric(

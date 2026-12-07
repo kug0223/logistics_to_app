@@ -57,6 +57,7 @@ import '../../../utils/expected_daily_wage.dart';
 import '../../../widgets/common/common_widgets.dart';
 import 'application_relation.dart';
 import 'document_access_consent.dart';
+import '../../../time/kst.dart' show Kst;
 
 // ─ 결과 타입 ──────────────────────────────────────────────────────────────────
 
@@ -583,14 +584,13 @@ class _MultiApplyConfirmSheetState extends State<MultiApplyConfirmSheet> {
   Widget _buildItemCard(BuildContext context, _ItemMeta meta) {
     final work = meta.item.work;
     final slot = meta.item.slot;
-    final weekDays = ['월', '화', '수', '목', '금', '토', '일'];
     String dateStr = '';
     if (slot != null) {
       // [SIM-B] 저장된 근무일은 KST 자정 instant 다 — 기기 local 성분으로 읽으면
       //   GMT 기기에서 10/20 근무가 10/19(월)이 된다. KST 달력일로 말한다.
       //   보내는 값(_applyOne 의 workDate)은 instant 그대로라 바꾸지 않는다.
       final d = FormatHelper.toKstDate(slot.date);
-      dateStr = '${d.month}월 ${d.day}일(${weekDays[d.weekday - 1]}) · ';
+      dateStr = '${d.month}월 ${d.day}일(${Kst.weekdayKo(d)}) · ';
     }
 
     final isDisabled = meta.status == _ItemStatus.blocked ||

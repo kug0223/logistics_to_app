@@ -50,7 +50,8 @@ class _MinimumWageSettingsScreenState extends State<MinimumWageSettingsScreen>
     with KeepContentRefreshMixin {
   /// [impl_28] 마지막으로 서버에서 읽어 보인 표 — 다시 읽는 동안 편집 중이던 값 대신 이것을 보인다(값 미리 표시 0).
   Map<int, int> _lastShownWages = const {};
-  final int _currentYear = AppClock.now().year;
+  // [DECIDE1 DR-3] 현재·다음 연도 표식 = KST 올해.
+  final int _currentYear = Kst.today().year;
 
   bool _isLoading = true;
   bool _isSaving = false;

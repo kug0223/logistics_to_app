@@ -2,3 +2,4 @@
 //   AppClock 지금(시험에서 고정) · Kst KST 근무일·자정·월·주·표시.
 export 'app_clock.dart';
 export 'kst.dart';
+export 'slot_deadline.dart';

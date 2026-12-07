@@ -470,7 +470,7 @@ class _SupportReviewQueueScreenState extends State<SupportReviewQueueScreen>
       debugPrint('[SupportReviewQueue] 승인 실패: ${e is FirebaseFunctionsException ? e.code : e.runtimeType}');
       if (!mounted) return;
       final err = ApproveReviewError.of(e,
-          canSetUp: !context.read<UserProvider>().isSubAdmin);
+          canSetUp: AdminPermissions.of(context, listen: false).isOwner); // [DECIDE1 PM-1] 준비 책임 = 소유자
       setState(() {
         _isActing = false;
         if (err.reload) _hasChanges = true;

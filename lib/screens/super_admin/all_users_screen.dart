@@ -181,7 +181,8 @@ class _AllUsersScreenState extends State<AllUsersScreen>
       // [.57] 블랙리스트 해제(callableUnblacklistUser)는 이용 제한(노쇼 자동·수동)을 건드리지 않는다(LOCAL 확인).
       //   제한이 남아 있으면 '로그인이 가능해집니다' 라고 하지 않는다.
       final left = user.restrictedUntil;
-      final stillRestricted = left != null && left.isAfter(AppClock.now());
+      //   [INV1] 판정 식은 RestrictionPolicy.isActive — 앞의 `left != null` 은 아래 문구의 null 승격용으로 남긴다.
+      final stillRestricted = left != null && RestrictionPolicy.isActive(left);
       final confirmed = await DialogHelper.showDangerConfirm(
         context,
         title: '계정 이용 차단 해제',

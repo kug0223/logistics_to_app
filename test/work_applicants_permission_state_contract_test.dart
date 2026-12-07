@@ -320,7 +320,7 @@ void main() {
     test('WAP-H3 canonical permission helper 를 재사용한다', () {
       // [R6 J20·J25] canonical 판정 장치 = AdminPermissions.check(대상 공고 사업장) — 옛 checkForBusiness 대체(같은 4상태).
       expect(src, contains('AdminPermissions.of(context, listen: false)'));
-      expect(src, contains('perms.check(perm, widget.toItem.to.businessId)'));
+      expect(src, contains('.check(perm, widget.toItem.to.businessId)'));
       expect(src, contains('PermissionCheck.denied'));
       // 새 권한 capability 를 만들지 않았다.
       expect(src, contains('Perm.manageTo'));
@@ -341,10 +341,12 @@ void main() {
       }
       // [R6 J20·J25] 공용 도우미 _permCheck 가 _staffingPermission 의 본체(같은 unknown 폴백).
       expect(src, contains('PermissionCheck _staffingPermission() => _permCheck(Perm.manageTo);'));
-      final helper = _slice(src, 'PermissionCheck _permCheck(Perm perm) {',
+      // [DECIDE1 PM-2] snapshot 폴백을 지웠다 — 공용 check 의 unknown 을 그대로 돌려준다(denied 로 바꾸지 않음).
+      final helper = _slice(src, 'PermissionCheck _permCheck(Perm perm) =>',
           'bool _permissionFor(');
-      expect(helper, contains('PermissionCheck.unknown'));
-      expect(helper, contains('widget.targetPermissions'));
+      expect(helper, contains('AdminPermissions.of(context, listen: false).check(perm, widget.toItem.to.businessId)'));
+      expect(helper, isNot(contains('targetPermissions')));
+      expect(helper, isNot(contains('PermissionCheck.denied')));
     });
   });
 

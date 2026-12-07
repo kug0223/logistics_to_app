@@ -633,6 +633,29 @@ class MonthlyReviewService {
     }
   }
 
+  /// [DECIDE1 DR-1] 이 사업장이 한 근무자에게 쓴 리뷰(ADMIN_TO_USER) 전부 — 근무자 상세의 작성 여부·열람 대상.
+  ///   목록 화면과 같은 callable(canManageWorkers 서버 재검증) · 실패는 던진다('미작성'으로 접지 않음).
+  Future<List<MonthlyReviewModel>> getAdminReviewsForWorker({
+    required String businessId,
+    required String workerId,
+  }) async {
+    final res = await AlfitApi.instance.stats.getMonthlyReviewsByBiz({
+          'businessId': businessId,
+          'reviewType': ReviewType.ADMIN_TO_USER.name,
+          'targetUserId': workerId,
+          'limit': 100,
+        }, const ApiCallOptions(timeout: Duration(seconds: 30)));
+    final raw = (res['reviews'] as List? ?? []).whereType<Map>().toList();
+    return raw
+        .map((e) {
+          final m = Map<String, dynamic>.from(e);
+          final id = m.remove('id') as String? ?? '';
+          return MonthlyReviewModel.tryFromMap(m, id);
+        })
+        .whereType<MonthlyReviewModel>()
+        .toList();
+  }
+
   /// 사업장이 받은 공개 리뷰 (USER_TO_BUSINESS) — 페이지네이션
   ///
   /// [CF 전환] businessId + reviewType + isPublished 복합 equality 필터 → PERMISSION_DENIED 우회.

@@ -105,7 +105,7 @@ void main() {
       final i = notif.indexOf('case NotificationType.newApplication:');
       expect(i, greaterThan(-1));
       final seg = notif.substring(i, i + 700);
-      expect(seg.contains('requiredPermission: Perm.manageTo.flagOf,'), true);
+      expect(seg.contains('perm: Perm.manageTo,'), true);
     });
 
     test('목적지 데이터 조회도 서버에서 같은 권한을 요구한다', () {

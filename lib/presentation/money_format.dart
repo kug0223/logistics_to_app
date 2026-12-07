@@ -31,20 +31,20 @@ abstract final class Money {
   /// 12000, '시간' → '12,000원/시간'.
   static String per(int n, String unit) => '${won(n)}/$unit';
 
-  /// 'hourly' → '시급' · 'daily' → '일급' · 'monthly' → '월급' · 'per_case' → '건당' · 그 밖 '급여'.
+  /// [INV1 G11] 임금 형태 원 값 → 라벨의 한 곳. 정확히 일치하는 값만(대소문자 구분) —
+  ///   'hourly' → '시급' · 'daily' → '일급' · 'monthly' → '월급' · 그 밖 null(폴백은 호출부가 정한다).
+  ///   구조 시험 test/arch/inv1_concept_guard_test.dart 가 이 밖의 리터럴 라벨 사본을 막는다.
+  static String? wageTypeLabelOrNull(String? wageType) => switch (wageType) {
+        'hourly' => '시급',
+        'daily' => '일급',
+        'monthly' => '월급',
+        _ => null,
+      };
+
+  /// 'hourly' → '시급' · 'daily' → '일급' · 'monthly' → '월급' · 'per_case' → '건당' · 그 밖 '급여'(대소문자 무시).
   static String wageTypeLabel(String wageType) {
-    switch (wageType.toLowerCase()) {
-      case 'hourly':
-        return '시급';
-      case 'daily':
-        return '일급';
-      case 'monthly':
-        return '월급';
-      case 'per_case':
-        return '건당';
-      default:
-        return '급여';
-    }
+    final t = wageType.toLowerCase();
+    return wageTypeLabelOrNull(t) ?? (t == 'per_case' ? '건당' : '급여');
   }
 
   /// 11000, 'hourly' → '시급 11,000원'.

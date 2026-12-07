@@ -16,8 +16,7 @@ import '../../../utils/format_helper.dart';
 import '../../../utils/toast_helper.dart';
 import '../../../utils/navigation_helper.dart';
 import '../../../utils/posting_readiness_reason.dart';
-import 'package:provider/provider.dart';
-import '../../../providers/user_provider.dart';
+import '../../../permissions/admin_permissions.dart';
 import '../../../utils/responsive_helper.dart';
 import '../../../utils/dialog_helper.dart';
 
@@ -656,10 +655,9 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
         // startTime은 항상 KST — DateTime.utc()로 생성 후 KST→UTC(-9h) 변환
         // [D296-DL-01] 근무일은 KST 달력일로 정한다 — slot.date 는 KST 자정 instant 를 기기 시간대로 읽은 값이라
         //   UTC·미국 기기에서 .day 가 하루 앞선다(마감이 하루 일찍). FormatHelper.toKstDate 는 기기 시간대와 무관하다.
-        final kstDay = FormatHelper.toKstDate(slot.date);
-        final deadline = Kst.midnightOf(kstDay.year, kstDay.month, kstDay.day)
-            .add(Duration(hours: parts.h ?? 0, minutes: parts.m ?? 0))
-            .subtract(Duration(hours: _hoursBeforeStart));
+        //   [INV1 G10] 마감 식은 SlotDeadline 한 곳(KST 근무일 00:00 + 시작 − N 시간 · 서버 calcDeadlineMs 와 같은 식).
+        final deadline = SlotDeadline.hoursBeforeStart(
+            slot.date, (parts.h ?? 0) * 60 + (parts.m ?? 0), _hoursBeforeStart);
         return work.copyWith(applicationDeadline: deadline);
       }).toList();
 
@@ -877,8 +875,8 @@ class _AdminEditTOScreenState extends State<AdminEditTOScreen> {
     final blocked =
         PostingNotReady.fromCode(widget.to.publishBlockedReason);
     if (blocked == null && slotNotice == null) return const [];
-    // setup owner 인가 — SubAdmin 은 아니다.
-    final canSetUp = !context.read<UserProvider>().isSubAdmin;
+    // setup owner 인가 — [DECIDE1 PM-1] 소유자만(서브관리자·슈퍼관리자·일반 사용자·미로드 = 설정 안내 없음).
+    final canSetUp = AdminPermissions.of(context, listen: false).isOwner;
     return [
       Container(
         padding: EdgeInsets.all(ResponsiveHelper.spacing(context, 12)),

@@ -6,6 +6,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
+import '../../presentation/pay_schedule_group_text.dart' show PayScheduleGroupText;
+
 class PaymentChangeRequestModel {
   // ── 상태 상수 ────────────────────────────────────────────────
   static const String statusPending  = 'PENDING';
@@ -60,15 +62,7 @@ class PaymentChangeRequestModel {
   });
 
   // ── 정적 라벨 헬퍼 ──────────────────────────────────────────
-  static String scheduleTypeLabel(String type) {
-    switch (type) {
-      case 'same_day': return '당일';
-      case 'next_day': return '익일';
-      case 'weekly':   return '주급';
-      case 'monthly':  return '월급';
-      default:         return type;
-    }
-  }
+  static String scheduleTypeLabel(String type) => PayScheduleGroupText.scheduleTypeLabelOrNull(type) ?? type;
 
   factory PaymentChangeRequestModel.fromFirestore(DocumentSnapshot doc) {
     final raw = doc.data();

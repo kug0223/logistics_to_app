@@ -721,18 +721,7 @@ class _SlotRow extends StatelessWidget {
 
   const _SlotRow({required this.slot});
 
-  String _wageTypeLabel(String? wageType) {
-    switch (wageType) {
-      case 'hourly':
-        return '시급';
-      case 'daily':
-        return '일급';
-      case 'monthly':
-        return '월급';
-      default:
-        return '임금';
-    }
-  }
+  String _wageTypeLabel(String? wageType) => Money.wageTypeLabelOrNull(wageType) ?? '임금';
 
   @override
   Widget build(BuildContext context) {

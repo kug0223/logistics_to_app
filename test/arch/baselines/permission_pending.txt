@@ -4,25 +4,18 @@
 #   assigned_contains = `subAdminBusinessIds.contains(…)` — check() 가 이미 보는 배정 대조
 #   member_perm_query = lib/services/ 밖 getMemberPermissions(PM-2 · 권한 출처 provider 포함)
 # 새 지점 = 실패 → AdminPermissions.isOwner · check(perm, id). 판정(PM-1·PM-2) 적용으로 줄면 이 줄을 줄이거나 지운다.
+# [DECIDE1 12-07] PM-1(준비 CTA 12곳 → isOwner)·PM-2(알림 목적지 → 공용 check · 직접 member 조회 0) 적용으로 줄임 — 22행/48 → 14행/33. notification_destinations not_subadmin 2 = 초대 수락 폴링·순수 USER 심층 방어(PM 범위 밖).
 not_subadmin|lib/business_scope/admin_business_context.dart|1
 assigned_contains|lib/providers/user_provider.dart|4
 member_perm_query|lib/providers/user_provider.dart|3
 not_subadmin|lib/providers/user_provider.dart|10
 assigned_contains|lib/providers/user_provider_session.dart|2
 member_perm_query|lib/providers/user_provider_session.dart|1
-not_subadmin|lib/screens/business_admin/business_admin_home_top.dart|3
 not_subadmin|lib/screens/business_admin/business_list_screen.dart|2
-not_subadmin|lib/screens/business_admin/dialogs/day_applicants_dialog_actions.dart|3
-not_subadmin|lib/screens/business_admin/dialogs/work_applicants_dialog.dart|2
-not_subadmin|lib/screens/business_admin/dialogs/work_applicants_dialog_actions.dart|1
 not_subadmin|lib/screens/business_admin/jobs_root_screen.dart|2
 member_perm_query|lib/screens/business_admin/payroll/payroll_payment_dashboard_reads.dart|1
-not_subadmin|lib/screens/business_admin/support_review_queue_screen.dart|1
 not_subadmin|lib/screens/business_admin/to_management/create_to_screen.dart|2
-not_subadmin|lib/screens/business_admin/to_management/edit_to_screen.dart|1
-assigned_contains|lib/screens/common/notification_screen_destinations.dart|1
-member_perm_query|lib/screens/common/notification_screen_destinations.dart|2
-not_subadmin|lib/screens/common/notification_screen_destinations.dart|3
+not_subadmin|lib/screens/common/notification_screen_destinations.dart|2
 not_subadmin|lib/screens/common/settings_screen.dart|1
 not_subadmin|lib/screens/user/user_home_header.dart|1
 not_subadmin|lib/utils/notification_audience.dart|1

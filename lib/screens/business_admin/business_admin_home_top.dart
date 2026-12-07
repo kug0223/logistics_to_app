@@ -26,7 +26,8 @@ extension _HomeTopSections on _BusinessAdminHomeScreenState {
 
     // STATE A: 사업장 없음 (SUB_ADMIN은 사업장 등록 CTA 불필요 — 소유권 없음)
     if (_businesses.isEmpty) {
-      if (up.currentUser?.isSubAdmin == true) return const SizedBox.shrink();
+      // [DECIDE1 PM-1] 사업장 등록 CTA = 소유자만(슈퍼관리자·일반 사용자·미로드 = 닫힘).
+      if (!AdminPermissions.fromUserProvider(up).isOwner) return const SizedBox.shrink();
       return _stateABanner(context, s, theme);
     }
 
@@ -202,7 +203,7 @@ extension _HomeTopSections on _BusinessAdminHomeScreenState {
       _permBlockedToast(up, Perm.manageWage, '급여 관리 권한이 없어요');
       return;
     }
-    final now = AppClock.now();
+    final now = Kst.today(); // [DECIDE1 DR-2] 이번 달 = KST
     final bizId = await _pickBizFromSummary(
       context:              context,
       sheetTitle:           sheetTitle,
@@ -371,8 +372,7 @@ extension _HomeTopSections on _BusinessAdminHomeScreenState {
   Widget _buildOpsHead(BuildContext context, UserProvider up) {
     final g = _gutter(context);
     final today = FormatHelper.toKstDate((_reads.clock ?? AppClock.now)());
-    const wd = ['월', '화', '수', '목', '금', '토', '일'];
-    final dateText = '${today.month}월 ${today.day}일 ${wd[today.weekday - 1]}요일';
+    final dateText = '${today.month}월 ${today.day}일 ${Kst.weekdayKo(today)}요일';
     const title = '오늘 운영을 한눈에';
     final actionStyle = AppTextStyles.roleAction(); // [DU555] 조작 16/1.3/700 brand(이전 14/1.3)
     final actionDisplay = '+${String.fromCharCode(0xA0)}${TextLayout.keepWords('공고 등록')}';
@@ -435,7 +435,7 @@ extension _HomeTopSections on _BusinessAdminHomeScreenState {
 
   /// 첫 공고 준비 카드를 보이는가 — 소유자 · 준비 확인 완료 · 미완료 단계 있음 · 운영 중 사업장.
   bool _showSetupCard(UserProvider up) {
-    if (up.currentUser?.isSubAdmin == true) return false;
+    if (!AdminPermissions.fromUserProvider(up).isOwner) return false; // [DECIDE1 PM-1] 소유자만
     if (!_readinessLoaded || _allBusinessesClosed) return false;
     final r = _firstPosting;
     return r != null && !r.allReady;
@@ -903,7 +903,7 @@ extension _HomeTopSections on _BusinessAdminHomeScreenState {
   ///   모르는 것을 '미완료'로 바꿔 말하지 않는다. 재시도는 같은 loader 를 그대로 쓴다(세대 가드가 겹침을 정리).
   Widget _buildReadinessFailedRow(double s, UserProvider up) {
     if (!_readinessLoaded || !_readinessFailed) return const SizedBox.shrink();
-    if (up.currentUser?.isSubAdmin == true) return const SizedBox.shrink();
+    if (!AdminPermissions.fromUserProvider(up).isOwner) return const SizedBox.shrink(); // [DECIDE1 PM-1]
     if (_allBusinessesClosed) return const SizedBox.shrink();
     return Padding(
       key: const ValueKey('admin-home-readiness-failed'),
@@ -918,7 +918,8 @@ extension _HomeTopSections on _BusinessAdminHomeScreenState {
 
   Widget _buildPostingSetupCard(BuildContext context, double s, ThemeData theme) {
     // SUB_ADMIN은 사업장 소유 설정(등록증·인감)을 수행할 수 없다 — 기존 정책 유지
-    if (context.read<UserProvider>().currentUser?.isSubAdmin == true) {
+    // [DECIDE1 PM-1] '서브관리자 아님'이 아니라 소유자일 때만(슈퍼관리자·일반 사용자·미로드 = 닫힘).
+    if (!AdminPermissions.of(context, listen: false).isOwner) {
       return const SizedBox.shrink();
     }
     if (!_readinessLoaded) return const SizedBox.shrink();

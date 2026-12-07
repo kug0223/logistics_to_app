@@ -18,6 +18,7 @@ import '../../../time/time.dart';
 import '../../../utils/wage_calculator.dart';
 import '../../../theme/app_colors.dart';
 import '../styled_dialog.dart';
+import '../../../presentation/attendance_punch_text.dart';
 import '../../../presentation/overtime_breakdown_text.dart';
 import '../../../presentation/person_name.dart';
 

@@ -424,9 +424,8 @@ extension _AttendanceCheckView on _AttendanceCheckScreenState {
   ///   조회를 붙이지 않는다. 그 근무의 출근은 당일 오늘 근무 카드에서, 기존
   ///   허용 시각(`checkInOpensAt`)부터 열린다.
   Widget _buildUpcomingReconfirmCard(ApplicationModel work) {
-    const dow = ['월', '화', '수', '목', '금', '토', '일'];
     final d = FormatHelper.toKstDate(work.workDate);
-    final dateLabel = '${d.month}월 ${d.day}일(${dow[d.weekday - 1]})';
+    final dateLabel = '${d.month}월 ${d.day}일(${Kst.weekdayKo(d)})';
     // [DU253] 근무 카드와 같은 평평한 흰 카드.
     return Card(
       margin: EdgeInsets.only(bottom: ResponsiveHelper.spacing(context, 16)),

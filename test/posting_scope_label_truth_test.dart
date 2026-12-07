@@ -187,10 +187,11 @@ void main() {
               // [12-06 감사6 N-04] 알림 기준 판정 — isUser 가 false(SUPER_ADMIN)면 관리 쪽 그대로.
               'final isUser = notificationOpensAsWorker('),
           true);
-      // [R6 J22] 역할 판정 PermissionFacts.roleOf — 슈퍼관리자는 allowed.
+      // [DECIDE1 PM-2] 역할 갈래는 판정을 건너뛰지 않고 공용 checkMember 로 — 슈퍼관리자는 공용 판정에서 allowed.
       expect(
-          _flat(notif).contains('case AdminRole.owner: case AdminRole.superAdmin: return _AdminAccessResult.allowed;'),
+          _flat(notif).contains('case AdminRole.owner: case AdminRole.superAdmin: case AdminRole.subAdmin: break;'),
           true);
+      expect(_flat(notif).contains('perm == null ? ap.checkMember(businessId)'), true);
       // SUPER_ADMIN은 알림 화면 자체에 접근한다
       final superHome =
           _codeOf(_src('lib/screens/super_admin/super_admin_home_screen.dart'));

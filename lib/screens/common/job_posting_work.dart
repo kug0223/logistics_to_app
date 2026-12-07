@@ -19,9 +19,8 @@ extension _JobPostingWork on _JobPostingScreenState {
     // 날짜 헤더 텍스트
     String sectionTitle = '업무 목록';
     if (_selectedSlotDate != null && _to!.isFlexType) {
-      final weekDays = ['월', '화', '수', '목', '금', '토', '일'];
       final d = FormatHelper.toKstDate(_selectedSlotDate!);
-      final dayStr = weekDays[d.weekday - 1];
+      final dayStr = Kst.weekdayKo(d);
       // 이 수는 '본인이 지금 지원 가능한 업무'가 아니다(기지원·확정·FULL 포함) — 범위 그대로 '업무 N개'.
       // 날짜 헤더는 공백 단위로 자연 줄바꿈된다 — keepWords(결합 문자)를 넣지 않는다(검색·읽기 문자열 보존)
       sectionTitle = '${d.month}월 ${d.day}일($dayStr) · 업무 ${workDetails.length}\u2060개'; // 숫자·단위를 떼지 않는다('1|개')

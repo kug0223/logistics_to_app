@@ -2,6 +2,15 @@ part of 'payroll_payment_dashboard_screen.dart';
 
 // 급여 지급 현황 — 계좌 확인·명세 새로고침·필터·지급일 계산·이체 처리·내보내기·정산/변경 요청 처리(본 파일에서 옮김 · 동작 그대로)
 
+/// [DECIDE1 W7 · SCAN_wage_dates_weekly_audit_1 §7] 중간정산 이체 예정일 선택기의 오늘·마지막 날(오늘+90일).
+///   오늘 = **KST** 달력일을 기기 local 날짜(civil)로 — 선택기는 local 날짜로 다룬다. 고른 값은 달력일 그대로 보낸다.
+@visibleForTesting
+({DateTime today, DateTime last}) interimTransferPickerRange({DateTime? now}) {
+  final k = Kst.today(now: now);
+  // clock-ok: 달력 선택기용 local 달력일(civil) — 성분은 KST 오늘 · 시각 계산 아님
+  return (today: DateTime(k.year, k.month, k.day), last: DateTime(k.year, k.month, k.day + 90));
+}
+
 /// [W2 12-07] 묶음 키(`uid::YYYY-MM-DD` · 날짜 = 지급 예정일의 KST 달력일) → 지급 예정일 **근무일 키**
 ///   (`DateTime.utc(y,m,d)` — `FormatHelper.toKstDate(now)`(= 오늘 키)와 같은 축이라 `==`·isBefore·difference 가 맞다).
 ///   `no_date`·형식 오류 = null.
@@ -1057,12 +1066,15 @@ extension _PayDashActions on _PayrollPaymentDashboardScreenState {
     setState(() => _isTransferring = true);
     try {
       // 1단계: 이체예정일 선택
-      final today = AppClock.now();
+      // [DECIDE1 W7 · SCAN_wage_dates_weekly_audit_1 §7] 오늘 = **KST** 달력일(기기 시간대 무관).
+      //   달력 선택기는 기기 local 날짜(civil)로 다루므로 KST 성분으로 local 날짜를 만든다. 고른 값(picked)은
+      //   사용자가 고른 달력일 그대로 보낸다(서비스의 civil 성분 → YYYY-MM-DD 계약 · Kst.dayOf 로 재해석하지 않음).
+      final range = interimTransferPickerRange();
       final picked = await showDatePicker(
         context: context,
-        initialDate: today,
-        firstDate: today,
-        lastDate: today.add(const Duration(days: 90)),
+        initialDate: range.today,
+        firstDate: range.today,
+        lastDate: range.last,
         helpText: '이체 예정일 선택',
         confirmText: '확인',
         cancelText: '취소',

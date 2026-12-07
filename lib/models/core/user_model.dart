@@ -5,6 +5,7 @@ import '../../utils/person_label.dart';
 // trust_score_helper: [5A.2A] 신뢰도 점수 시스템 폐기
 import 'user_region.dart';
 import '../../time/time.dart';
+import '../../services/auth/restriction_policy.dart';
 
 // 사용자 권한 enum
 enum UserRole {
@@ -520,9 +521,8 @@ class UserModel {
   /// 가입 거절됨 (외국인)
   bool get isRejected => accountStatus == 'rejected';
 
-  /// 현재 제재 중인지 (noShow 페널티)
-  bool get isRestricted =>
-      restrictedUntil != null && restrictedUntil!.isAfter(AppClock.now());
+  /// 현재 제재 중인지 (noShow 페널티) — [INV1] 판정 식은 RestrictionPolicy.isActive 한 곳(서버와 같은 `until > now`).
+  bool get isRestricted => RestrictionPolicy.isActive(restrictedUntil);
 
   /// 관리자 권한이 있는지 (슈퍼 또는 사업장 관리자 또는 하위 관리자)
   // [주의] SubAdmin(role==USER, subAdminOf!=null)도 포함한다.

@@ -19,6 +19,7 @@ import '../../utils/expected_daily_wage.dart';
 import '../../utils/responsive_helper.dart';
 import '../../utils/text_layout.dart';
 import '../common/keep_words_text.dart';
+import '../../time/kst.dart' show Kst;
 
 class InvitationPromiseCard extends StatelessWidget {
   final InvitationProjection projection;
@@ -252,9 +253,8 @@ class InvitationPromiseCard extends StatelessWidget {
   /// [E1-INVITE-DETAIL-KST] 근무일은 KST 자정 instant 다 — **KST 달력일**로 읽는다.
   ///   기기 성분을 쓰면 GMT 기기에서 10/19(월) 초대가 10/18(일)로 보였다(설치 앱 실측).
   String _dateLabel(ApplicationModel app) {
-    const days = ['월', '화', '수', '목', '금', '토', '일'];
     final d = FormatHelper.toKstDate(app.workDate);
-    return '${d.month}월 ${d.day}일(${days[d.weekday - 1]})';
+    return '${d.month}월 ${d.day}일(${Kst.weekdayKo(d)})';
   }
 
   /// [E1-INVITE-DETAIL-KST] 응답 기한 — 목록 카드(`~MM.dd HH:mm 만료`)와 **같은 값**.

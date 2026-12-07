@@ -340,13 +340,14 @@ void main() {
       final call = s.indexOf('return _stateABanner(context, s, theme);');
       expect(call, greaterThan(-1), reason: 'STATE A 배너 호출을 찾지 못했다');
       final before = s.substring(call - 200, call);
-      expect(before.contains('isSubAdmin == true) return const SizedBox.shrink()'),
+      // [DECIDE1 PM-1] '서브관리자 아님' 대신 소유자만(슈퍼관리자·일반 사용자·미로드도 닫힘).
+      expect(before.contains('if (!AdminPermissions.fromUserProvider(up).isOwner) return const SizedBox.shrink();'),
           isTrue,
           reason: 'SubAdmin 이 _stateABanner 에 닿으면 등록 CTA 를 본다');
       // 첫 공고 설정 카드도 통째로 빠진다.
       final p = s.indexOf('Widget _buildPostingSetupCard(');
       expect(p, greaterThan(-1));
-      expect(s.substring(p, p + 400).contains('isSubAdmin == true'), isTrue);
+      expect(s.substring(p, p + 500).contains('if (!AdminPermissions.of(context, listen: false).isOwner) {'), isTrue);
     });
 
     test('SA-FORM-07 상세 화면의 수정 버튼이 막혀 있다', () {

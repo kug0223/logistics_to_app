@@ -346,7 +346,7 @@ extension _UserHomeHero on _UserHomeScreenState {
             // [CP03 Q5] A 는 모든 폭에서 기존 날짜·시간 선행을 유지한다(DU1 구현69: 320·2.0 에서 긴 사업장명이 시간을 밀었다).
             //   상태 →12→ KST 날짜 14/400 →4→ 시간 28/700 →12→ 사업장 20/700 →4→ 업무 16/400 →4→ 요율 →16→ CTA. 없는 필드는 간격도 없다.
             Text(
-                '$dateStr(${const ['월', '화', '수', '목', '금', '토', '일'][kstDate.weekday - 1]})',
+                '$dateStr(${Kst.weekdayKo(kstDate)})',
                 style: ConceptText.meta()),
             if (hasTime) ...[
               const SizedBox(height: 4),
@@ -493,7 +493,6 @@ extension _UserHomeHero on _UserHomeScreenState {
     final hasConfirmedInStrip = schedules.values.any((v) => v.confirmed.isNotEmpty);
     final hasPendingInStrip = schedules.values.any((v) => v.pending.isNotEmpty);
     // [판정286] 띠의 공고 수(`N개`) 줄·의미 이름·폭 계산을 뺐다 — 날짜 영역은 내 일정만. 공고는 바로 아래 일자리 섹션.
-    const wd = ['월', '화', '수', '목', '금', '토', '일'];
     // [S080 T1 · 판정59] 오늘(KST · 주입 시계) — 오늘 칸은 미선택이면 brand 외곽선 · brand 숫자, 선택이면 기존 채움이 우선한다.
     //   범위(7일) 밖이면 표시하지 않는다(억지 노출 0). 오늘을 자동 선택하지 않는다.
     final todayKst = FormatHelper.toKstDate(_now());
@@ -526,7 +525,7 @@ extension _UserHomeHero on _UserHomeScreenState {
       final isToday = dayKey == todayKey;
       // [판정285 C285-01] 모든 날짜가 선택 가능 — 흐린 숫자(옛 비활성 술어)를 두지 않는다.
       final numColor = isSelected ? AppColors.textOnDark : (isToday ? AppColors.brand : AppColors.textPrimary);
-      final dowLabel = wd[day.weekday - 1];
+      final dowLabel = Kst.weekdayKo(day);
       // 의미 — 전체 날짜·오늘·선택(플래그)·확정/지원 중 존재. [판정286] 공고 수는 날짜 의미에서 뺐다.
       final semLabel = [
         '${day.month}월 ${day.day}일 $dowLabel요일',
@@ -607,7 +606,7 @@ extension _UserHomeHero on _UserHomeScreenState {
         final candidates = <double>[
           circleD,
           _oneLineWidth(context, '${d.day}', numStyle) + 4 * s,
-          _oneLineWidth(context, wd[d.weekday - 1], dowStyle),
+          _oneLineWidth(context, Kst.weekdayKo(d), dowStyle),
         ];
         for (final c in candidates) {
           if (c > w) w = c;

@@ -4,17 +4,33 @@ part of 'payroll_payment_dashboard_screen.dart';
 
 // ─── 급여 상세 화면 (공용 — 미이체/부분이체/이체완료 모두 사용) ─────────
 /// [impl_40 · AUD-4 H7] 주급 근무자 상세의 주차 — 대시보드 칩(`_calcWeekRanges` = `weeksOfMonth`)과 **같은 helper**.
-///   가장 이른 근무일(KST)의 주. 예전: '1일 이전 월요일'부터 세어(subtract · 1380행이 금지한 방식) 칩보다 1주차 컸고,
+///   예전: '1일 이전 월요일'부터 세어(subtract · 1380행이 금지한 방식) 칩보다 1주차 컸고,
 ///   기기 시간대 날짜를 썼다(UTC 기기에서 D-1).
-({String weekLabel, String rangeLabel}) workerPayWeekInfo(Iterable<DateTime> workDates) {
-  final first = workDates.reduce((a, b) => a.isBefore(b) ? a : b);
+/// [DECIDE1 W3 · SCAN_wage_dates_weekly_audit_1 §4] 이체 상세는 지급 묶음(근무자×지급 예정일)이다 — 월~일 명세 주와 다른 축.
+///   예전에는 **가장 이른 근무일의 주**를 묶음 전체에 붙여, 여러 주·혼합 지급유형도 그 한 주처럼 보였다.
+///   이제 단일 주차(weekLabel)는 [allWeekly] 이고 **모든 근무일이 같은 helper 주**일 때만 붙이고,
+///   범위(rangeLabel)는 실제로 포함된 근무일의 첫날~마지막날(KST)이다. 그룹키·선택·금액·지급일·PDF 주차는 그대로.
+({String? weekLabel, String rangeLabel}) workerPayWeekInfo(Iterable<DateTime> workDates, {bool allWeekly = true}) {
+  final days = workDates.map(Kst.dayOf).toList()..sort();
+  final first = days.first;
+  final last = days.last;
+  String md(DateTime d) => '${d.month}/${d.day}';
+  final span = first == last ? '${md(first)} 근무' : '${md(first)} ~ ${md(last)} 근무';
+  final weeks = days
+      .map(PayslipPeriodHelper.weekOfWorkDate)
+      .map((w) => (w.year, w.month, w.weekNo))
+      .toSet();
+  if (!allWeekly || weeks.length != 1) return (weekLabel: null, rangeLabel: span);
   final w = PayslipPeriodHelper.weekOfWorkDate(first);
-  final s = w.start;
-  final e = w.end;
-  return (
-    weekLabel: '${w.month}월 ${w.weekNo}주차',
-    rangeLabel: '${w.weekNo}주차 · ${s.month}/${s.day} ~ ${e.month}/${e.day}',
-  );
+  return (weekLabel: '${w.month}월 ${w.weekNo}주차', rangeLabel: '${w.weekNo}주차 · $span');
+}
+
+/// [DECIDE1 W3] 지급 예정일 표시 — 묶음의 지급 예정일(KST 달력일). 날짜가 없으면 '지급 예정일 미정'으로 구분한다.
+String workerPayDueLabel(Iterable<DateTime?> dueDates) {
+  final keys = dueDates.whereType<DateTime>().map(Kst.dayOf).toSet();
+  if (keys.isEmpty) return '지급 예정일 미정';
+  if (keys.length == 1) return '${keys.single.month}/${keys.single.day} 지급 예정';
+  return '지급 예정일 ${keys.length}개';
 }
 
 /// [impl_40] 시험용 진입 — 화면 자체는 private 이다(대시보드 3곳이 push).
@@ -138,18 +154,15 @@ class _WorkerPayDetailScreenState extends State<_WorkerPayDetailScreen> {
     }
   }
 
-  static const _weekdays = ['월', '화', '수', '목', '금', '토', '일'];
 
   String _payTypeLabel(String? type) => PayScheduleGroupText.of(type) ?? '';
 
-  // 주급 주차 + 날짜 범위 계산
-  // 예: records의 workDate 중 가장 이른 날의 월요일~일요일을 기준으로
-  //     해당 월의 몇 주차인지와 MM/DD ~ MM/DD 범위를 반환
-  ({String weekLabel, String rangeLabel})? _weekInfo() {
+  // 주급 주차 + 실제 근무일 범위 — [DECIDE1 W3] 모든 행이 주급이고 같은 주일 때만 단일 주차를 붙인다.
+  ({String? weekLabel, String rangeLabel})? _weekInfo() {
     final isWeekly = widget.records.any((r) => r.wageDetail?.payScheduleType == 'weekly');
     if (!isWeekly) return null;
-
-    return workerPayWeekInfo(widget.records.map((r) => r.workDate));
+    final allWeekly = widget.records.every((r) => r.wageDetail?.payScheduleType == 'weekly');
+    return workerPayWeekInfo(widget.records.map((r) => r.workDate), allWeekly: allWeekly);
   }
 
   Widget _buildDeductionSection(BuildContext context, List<AttendanceModel> records) {
@@ -239,10 +252,9 @@ class _WorkerPayDetailScreenState extends State<_WorkerPayDetailScreen> {
     final workerName = widget.workerName;
     final weekInfo   = _weekInfo();
     final dueDate    = records.map((r) => r.paymentDueDate).whereType<DateTime>().firstOrNull;
-    final titleSuffix = weekInfo != null
-        ? weekInfo.weekLabel
+    final titleSuffix = weekInfo?.weekLabel ??
         // 지급 예정일 instant → KST 달력 월(경계 시각에 기기 월로 읽지 않는다)
-        : (dueDate != null ? '${FormatHelper.toKstDate(dueDate).month}월' : '');
+        (dueDate != null ? '${FormatHelper.toKstDate(dueDate).month}월' : '');
 
     // [B7] 확정 실수령 = AttendanceModel.settledNet 하나 · 금액 누락은 0 으로 숨기지 않고 '부분합 · 확인 필요 N건'.
     final netSum      = SettledNetSum.of(records);
@@ -343,6 +355,8 @@ class _WorkerPayDetailScreenState extends State<_WorkerPayDetailScreen> {
                   '${records.length}일 근무',
                   '${totalMinutes ~/ 60}h',
                   if (weekInfo != null) weekInfo.rangeLabel,
+                  // [DECIDE1 W3] 이 묶음의 지급 예정일 — 근무 주와 다른 축이라 함께 보인다(없으면 미정).
+                  if (weekInfo != null) workerPayDueLabel(records.map((r) => r.paymentDueDate)),
                 ].join('  •  '),
                 style: ResponsiveHelper.bodyStyle(context, color: AppColors.grey700),
               ),
@@ -421,7 +435,7 @@ class _WorkerPayDetailScreenState extends State<_WorkerPayDetailScreen> {
               final isXfer = r.wageStatus == AttendanceModel.wageTransferred;
               // workDate = KST 자정 instant — KST 달력으로 읽는다(UTC 기기에서 D-1 이던 것). 요일도 같은 날짜로.
               final d      = FormatHelper.toKstDate(r.workDate);
-              final dayLabel   = '${d.month}/${d.day} (${_weekdays[(d.weekday - 1) % 7]})';
+              final dayLabel   = '${d.month}/${d.day} (${Kst.weekdayKo(d)})';
               final minutes    = wd?.workMinutes ?? 0;
               final payLabel   = _payTypeLabel(wd?.payScheduleType);
               final xferDate   = r.transferDate;

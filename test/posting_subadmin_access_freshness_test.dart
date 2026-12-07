@@ -393,23 +393,18 @@ void main() {
   group('FRESH-06 열린 dialog가 stale snapshot을 쓰지 않는다', () {
     test('06-a WorkApplicants: LOADED면 provider가 canonical', () {
       // [R6-T1 J20] 판정 = AdminPermissions.check(대상 사업장) — 확인된 답(하이드레이션 뒤)이면 그것이 canonical.
-      final body = _flat(
-          _codeOf(_bodyOf(_src(_workPath), 'PermissionCheck _permCheck(')));
-      expect(body.contains('final r = perms.check(perm, widget.toItem.to.businessId); '
-          'if (r != PermissionCheck.unknown || !perms.isSubAdmin) return r;'), true,
+      // [DECIDE1 PM-2] 진입 snapshot 을 지웠다 — 판정은 공용 check(대상 사업장) 하나.
+      final code = _flat(_codeOf(_src(_workPath)));
+      expect(code.contains('PermissionCheck _permCheck(Perm perm) => '
+          'AdminPermissions.of(context, listen: false).check(perm, widget.toItem.to.businessId);'), true,
           reason: '생성자 snapshot이 최신 값을 덮으면 안 된다');
     });
 
-    test('06-b UNKNOWN일 때만 알림 snapshot으로 폴백 (tri-state 유지)', () {
-      final body = _flat(
-          _codeOf(_bodyOf(_src(_workPath), 'PermissionCheck _permCheck(')));
-      final loadedIdx = body.indexOf('if (r != PermissionCheck.unknown || !perms.isSubAdmin) return r;');
-      final targetIdx = body.indexOf('final target = widget.targetPermissions;');
-      expect(loadedIdx, greaterThan(-1));
-      expect(targetIdx, greaterThan(loadedIdx),
-          reason: 'UNKNOWN ≠ DENIED — 폴백이 LOADED 판정보다 앞서면 안 된다');
-      // fail-closed 기본값: snapshot 도 없으면 모름 그대로 → 허용(allowed)이 아니면 false.
-      expect(body.contains('if (target == null) return r;'), true, reason: 'fail-closed 기본값');
+    test('06-b UNKNOWN 은 UNKNOWN 그대로 — snapshot 으로 허용하지 않는다(tri-state 유지)', () {
+      // [DECIDE1 PM-2 · SCAN_date_range_permission_audit_1 §3] 예전 'UNKNOWN 이면 알림 snapshot 으로 허용' 우회 제거.
+      final code = _flat(_codeOf(_src(_workPath)));
+      expect(code.contains('targetPermissions'), false, reason: 'UNKNOWN ≠ ALLOWED — snapshot 우회 0');
+      // fail-closed 기본값: 허용(allowed)이 아니면 false.
       expect(_flat(_codeOf(_src(_workPath))).contains(
           'bool _permissionFor(Perm perm) => _permCheck(perm) == PermissionCheck.allowed;'), true);
     });
@@ -417,9 +412,8 @@ void main() {
     test('06-c owner/super는 그대로 통과', () {
       // [R6-T1 J20] owner·superAdmin 통과는 AdminPermissions 판정표 안(슈퍼 = 허용 · 사업주 = 자기 사업장 허용) —
       //   화면은 서브관리자가 아니면 그 답을 그대로 쓴다.
-      final body = _flat(
-          _codeOf(_bodyOf(_src(_workPath), 'PermissionCheck _permCheck(')));
-      expect(body.contains('if (r != PermissionCheck.unknown || !perms.isSubAdmin) return r;'), true);
+      final code = _flat(_codeOf(_src(_workPath)));
+      expect(code.contains('AdminPermissions.of(context, listen: false).check(perm, widget.toItem.to.businessId);'), true);
       final ap = File('lib/permissions/admin_permissions.dart').readAsStringSync();
       expect(ap.contains('case AdminRole.superAdmin:\n        return PermissionCheck.allowed;'), true);
       expect(ap.contains('return facts.ownedIds.contains(businessId) ? PermissionCheck.allowed : PermissionCheck.unknown;'), true);
@@ -762,9 +756,11 @@ void main() {
       final body = _flat(_codeOf(_bodyOf(_src(_createToPath), 'Future<void> _createTO(')));
       expect(body.contains('if (submitUp.isSubAdmin) { await submitUp.refreshSubAdminAccessState();'),
           true);
+      // [DECIDE1 SAME(a)] contains 제거 동치는 refresh 뒤에도 서브관리자일 때만 — 역할이 바뀌면 막고 다시 세운다.
       expect(
           body.contains(
-              '(AdminPermissions.fromUserProvider(submitUp).check(Perm.manageTo, targetBizId) == PermissionCheck.allowed);'),
+              'final refreshed = AdminPermissions.fromUserProvider(submitUp); final stillAllowed = targetBizId != null && '
+              'refreshed.isSubAdmin && refreshed.check(Perm.manageTo, targetBizId) == PermissionCheck.allowed;'),
           true);
       // [SAME 12-07] membership 은 check() 가 본다(서브관리자 배정 밖 사업장 = denied) — 중복 contains 제거.
       expect(body.contains('subAdminBusinessIds.contains(targetBizId)'), false,

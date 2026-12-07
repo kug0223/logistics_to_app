@@ -1132,3 +1132,6 @@ export const callableUpdateWageDetail = onCall(
     return {success: true};
   }
 );
+
+// 같은 도메인·다른 도메인의 분리 파일이 쓰는 선언(index.ts 재수출 대상 아님 · 12-07 parity 시험이 읽는다).
+export {srvCalculatePaymentDueDate};
