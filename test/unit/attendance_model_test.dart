@@ -233,12 +233,13 @@ void main() {
     });
 
     // [R6-B J31 · A7 §5] 상태 이름 = 상태 표(의도된 기대 변경) — 급여 '검토중'→'정산 중' · '송금완료'→'이체 완료'(A7 §5-12·13)
-    test('calculated → 정산 중', () {
-      expect(_make(wageStatus: AttendanceModel.wageCalculated).wageStatusLabel, equals('정산 중'));
+    test('calculated → 계산 완료', () {
+      // [JUDG1 J4 · DEVICE6_followup_audit_1 §4] 관리자 calculated='계산 완료' · confirmed='마감'(의도된 기대 변경 · 근로자 P3 는 wageWorker 표)
+      expect(_make(wageStatus: AttendanceModel.wageCalculated).wageStatusLabel, equals('계산 완료'));
     });
 
-    test('confirmed → 확정', () {
-      expect(_make(wageStatus: AttendanceModel.wageConfirmed).wageStatusLabel, equals('확정'));
+    test('confirmed → 마감', () {
+      expect(_make(wageStatus: AttendanceModel.wageConfirmed).wageStatusLabel, equals('마감'));
     });
 
     test('transferred → 이체 완료', () {

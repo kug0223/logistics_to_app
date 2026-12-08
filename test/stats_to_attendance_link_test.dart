@@ -369,7 +369,8 @@ void main() {
     await _pump(tester, _detailScreen(svc, []));
     await tester.tap(find.byKey(const ValueKey('att-stat-late')));
     await _settle(tester);
-    expect(findVisibleTextContaining('급여 확정'), findsOneWidget);
+    // [JUDG1 J4] confirmed = 관리자 표 '마감'.
+    expect(findVisibleTextContaining('급여 마감'), findsOneWidget);
   });
 
   testWidgets('SA-11 연간 "미확인 N건" → 그해(월 없음) 확인 필요 근태만 · 정정 뒤 연간 조용히 갱신', (tester) async {

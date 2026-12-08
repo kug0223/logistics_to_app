@@ -277,16 +277,15 @@ class WageCalculator {
     // 조출 분 계산 (예정 시작보다 일찍 출근한 분)
     // earlyArrivalMinutes: 실제 조출 시간 (시간 표시용 — 수당 계산 시 내부에서 clamp)
     final schedStartMin = _parseTime(scheduledStart) ?? 0;
-    final actualStartMin = _parseTime(actualStart) ?? 0;
     // 자정 경계 보정 (CF 로직과 동일):
     //   예정 22~23시에 지각한 경우(예: 예정 22:00, 실제 22:30): rawDiff = -30 → 0 (지각) ✅
     //   야간 교대 조출(예: 예정 01:00, 실제 23:30): rawDiff = 60-1410 = -1350 < -720 → +1440 = 90분 ✅
     //   -720(12h) 기준: 그보다 크면 단순 지각, 그보다 작으면 자정을 넘긴 조출
-    final earlyRawDiff = schedStartMin - actualStartMin;
-    final earlyArrivalMinutes = earlyRawDiff < -720
-        ? (earlyRawDiff + 1440).clamp(0, 9999)
-        : earlyRawDiff.clamp(0, 9999);
-    
+    //   [PARITY1 G3-b · 12-07] 같은 규칙을 [_actualStartOffset] 한 곳으로 — 조출 쪽은 이전 식과 같은 값이고,
+    //   반대쪽(예정 23:00 · 실제 01:00 = 2시간 지각)을 1320분 조출로 읽던 구멍만 지각으로 바로잡는다(서버 같은 식).
+    final actualStartOffset = _actualStartOffset(scheduledStart, actualStart);
+    final int earlyArrivalMinutes = max(0, -actualStartOffset);
+
     // 3. 야간근무 계산 (휴게는 주간 구간 먼저 소진 — 야간 시간대 공제 최소화)
     int nightMinutes = 0;
     if (nightAllowanceApplied) {
@@ -294,17 +293,26 @@ class WageCalculator {
         // 일급에 야간수당 포함 → 계약 구간 내 야간분은 제외, 초과분만 적용
         // 초과분 = 연장(scheduledEnd~actualEnd) + 조출(actualStart~scheduledStart) 양쪽 포함
         if (overtimeMinutes > 0) {
-          final lateNight = _calculateNightMinutes(scheduledEnd, actualEnd);
+          // [PARITY1 G3-b · 12-07] 예정·실제 구간을 같은 축(예정 시작 = 0분)에 놓는다 — 서버 srvWageCalculate 와 같은 식.
+          //   조출 구간 = [실제 시작, min(0, 실제 끝)] · 연장 구간 = [예정 끝, 실제 끝] — 실제 끝이 예정 끝 뒤일 때만.
+          //   이전: _calculateNightMinutes(scheduledEnd, actualEnd) 가 조퇴를 익일로 해석(09–18 예정 · 07–17:30 실제 → 450분 오답).
+          final endOff = actualStartOffset + actualMinutes;
           final earlyNight = earlyArrivalMinutes > 0
-              ? _calculateNightMinutes(actualStart, scheduledStart)
+              ? _nightMinutesInSpan(schedStartMin + actualStartOffset, schedStartMin + min(0, endOff))
+              : 0;
+          final lateFrom = max(scheduledMinutes, actualStartOffset);
+          final int rawLateExtraMinutes = max(0, endOff - lateFrom);
+          final lateNight = rawLateExtraMinutes > 0
+              ? _nightMinutesInSpan(schedStartMin + lateFrom, schedStartMin + endOff)
               : 0;
           final rawExtraNightMinutes = earlyNight + lateNight;
           // ALfit 급여 정책: 무급휴게는 비야간 추가근무시간 우선 배정
           // break 발생 시간대 미저장으로 실제 야간 발생 여부 불명 — payroll convention
-          // 총 추가 raw 시간 = overtimeMinutes + additionalBreak (= earlyArrivalMinutes + lateOvertime)
+          // [PARITY1 G3-a · 12-07] 비야간 추가분 = max(0, 조출 + 양수 연장 − 추가 야간) — 서버와 같은 구간식.
+          //   이전 앱 식(overtimeMinutes + 추가휴게 = 실제−예정 총길이)은 지각분을 빼 서버보다 야간을 적게 셌다.
           final additionalBreakMins = (breakMinutes - schedBreak).clamp(0, 9999);
           final rawExtraNonNightMinutes =
-              (overtimeMinutes + additionalBreakMins - rawExtraNightMinutes)
+              (earlyArrivalMinutes + rawLateExtraMinutes - rawExtraNightMinutes)
                   .clamp(0, 9999);
           final nightAllocatedBreak =
               (additionalBreakMins - rawExtraNonNightMinutes).clamp(0, 9999);
@@ -524,6 +532,34 @@ class WageCalculator {
   // 시간 계산 유틸
   // ============================================================
   
+  /// [PARITY1 G3-b] 실제 출근이 예정 시작에서 몇 분 떨어졌나(음수 = 조출 · 양수 = 지각) — 예정 시작 = 0 축.
+  ///   자정 귀속 규칙: 차이가 12시간을 넘으면 가까운 날로 옮긴다(서버 srvActualStartOffset 과 같은 식).
+  ///   파싱 실패는 이전처럼 0분 취급.
+  static int _actualStartOffset(String scheduledStart, String actualStart) {
+    final s = _parseTime(scheduledStart) ?? 0;
+    final a = _parseTime(actualStart) ?? 0;
+    var d = a - s;
+    if (d > 720) {
+      d -= 1440;
+    } else if (d < -720) {
+      d += 1440;
+    }
+    return d;
+  }
+
+  /// [PARITY1 G3-b] 절대 분 구간 [a, b) 의 22–06시 야간분(날짜 수 제한 없음 · a ≥ b 면 0).
+  ///   일반 [_calculateNightMinutes](시각 문자열 · 자정 넘김 해석)는 그대로 두고, 같은 축에 놓은 구간에만 쓴다.
+  static int _nightMinutesInSpan(int a, int b) {
+    if (b <= a) return 0;
+    var total = 0;
+    for (var d = (a / 1440).floor() - 1; d * 1440 < b; d++) {
+      final o = d * 1440;
+      total += max(0, min(b, o + 360) - max(a, o));
+      total += max(0, min(b, o + 1440) - max(a, o + 1320));
+    }
+    return total;
+  }
+
   /// 두 시간 사이의 분(minutes) 계산
   static int _calculateMinutesBetween(String startTime, String endTime) {
     final s = _parseTime(startTime);

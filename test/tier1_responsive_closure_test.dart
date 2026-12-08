@@ -595,8 +595,9 @@ void main() {
             reason: '계산된 금액이 사라졌다');
 
         // 확인 CTA.
-        expect(find.textContaining('전체 일괄 확정'), findsOneWidget,
-            reason: '일괄 확정 CTA 가 사라졌다');
+        // [JUDG1 J4] 일괄 CTA 이름 = '전체 급여 계산'.
+        expect(find.textContaining('전체 급여 계산'), findsOneWidget,
+            reason: '일괄 계산 CTA 가 사라졌다');
       });
     }
 

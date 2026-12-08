@@ -413,7 +413,7 @@ extension _AttStatusActions on _AttendanceStatusDialogState {
   Future<void> _showWageConfirmDialog() async {
     if (_isLoading) return;
     if (_confirmedWorkers.isEmpty) {
-      ToastHelper.showWarning('급여 확정할 인원이 없습니다');
+      ToastHelper.showWarning('급여 계산할 인원이 없어요');
       return;
     }
 
@@ -820,12 +820,12 @@ extension _AttStatusActions on _AttendanceStatusDialogState {
         .toList();
 
     if (resetTargets.isEmpty) {
-      ToastHelper.showWarning('급여가 계산·확정·이체된 인원은 리셋할 수 없어요');
+      ToastHelper.showWarning('급여가 계산·마감·이체된 인원은 리셋할 수 없어요');
       return;
     }
 
     final skipMsg = wageFinalized.isNotEmpty
-        ? '\n\n⚠️ 급여 확정·이체 완료 ${wageFinalized.length}명은 제외됩니다.'
+        ? '\n\n⚠️ 급여 계산·마감·이체 완료 ${wageFinalized.length}명은 제외돼요.'
         : '';
     final names = resetTargets.map((a) => _getIdentifiedName(a.uid)).join(', ');
     final confirmed = await DialogHelper.showDangerConfirm(

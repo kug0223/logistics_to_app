@@ -262,7 +262,7 @@ extension _WageConfirmSections on _WageConfirmDialogState {
     final totalWage = _getSelectedTotal(selectedIds);
     
     final buttonColor = theme.primaryColor;
-    final buttonText = '급여 확정 (${selectedIds.length}명)';
+    final buttonText = '${WageStageText.calculate} (${selectedIds.length}명)';
     
     return Container(
       padding: ResponsiveHelper.cardPadding(context),
@@ -375,7 +375,7 @@ extension _WageConfirmSections on _WageConfirmDialogState {
                       : Icon(Icons.done_all, size: ResponsiveHelper.iconSize(context, 18), color: AppColors.brand),
                   // 좁은 폭 · 큰 글자에서 낱말 안에서 끊기지 않게 — 표시 글만 WORD JOINER 로 묶고(읽는 이름 = 원문) 줄은 공백에서만 · 높이는 글이 필요한 만큼.
                   label: Text.rich(
-                    _keepSpan(_isInitializing ? '계산 중...' : '전체 일괄 확정 (${_pendingWorkers.length}명)'),
+                    _keepSpan(_isInitializing ? '계산 중...' : '전체 ${WageStageText.calculate} (${_pendingWorkers.length}명)'),
                     style: ResponsiveHelper.bodyStyle(context).copyWith(
                       color: AppColors.brand,
                       fontWeight: FontWeight.w600,
@@ -747,11 +747,13 @@ extension _WageConfirmSections on _WageConfirmDialogState {
   /// [Phase 6] canonical 추가 근무 breakdown 표시 위젯
   ///
   /// hasCanonicalExtraWorkBreakdown == true 이고 contractExcessMinutes > 0 인 경우만 렌더.
-  /// 그 외에는 SizedBox.shrink() 반환.
+  /// 그 외(초과 0분 · 정보 없는 legacy)에는 SizedBox.shrink() 반환.
+  /// [J2 · DEVICE6 감사 §4] 연장수당 0원이어도 머리+시간+구간은 표시하고 금액 칸만 비운다
+  ///   (근로자 명세 창 F6-1 과 같은 패턴).
   Widget _buildCanonicalOvertimeSection(BuildContext context, WageDetailModel wage) {
     if (!wage.hasCanonicalExtraWorkBreakdown) return const SizedBox.shrink();
     final totalExtraMins = wage.contractExcessMinutes!;
-    if (totalExtraMins == 0 || wage.overtimeAmount <= 0) return const SizedBox.shrink();
+    if (totalExtraMins <= 0) return const SizedBox.shrink();
 
     final extra1x = wage.extraWork1xMinutes;
     final extra15x = wage.extraWork15xMinutes;
@@ -771,16 +773,19 @@ extension _WageConfirmSections on _WageConfirmDialogState {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  '${OvertimeBreakdownText.title}  ${_fmtMins(totalExtraMins)}',
-                  style: ResponsiveHelper.smallStyle(context, color: AppColors.warningDark)
-                      .copyWith(fontWeight: FontWeight.w600),
+                Flexible(
+                  child: Text(
+                    '${OvertimeBreakdownText.title}  ${_fmtMins(totalExtraMins)}',
+                    style: ResponsiveHelper.smallStyle(context, color: AppColors.warningDark)
+                        .copyWith(fontWeight: FontWeight.w600),
+                  ),
                 ),
-                Text(
-                  FormatHelper.formatWage(wage.overtimeAmount),
-                  style: ResponsiveHelper.smallStyle(context, color: AppColors.warningDark)
-                      .copyWith(fontWeight: FontWeight.w600),
-                ),
+                if (wage.overtimeAmount > 0)
+                  Text(
+                    FormatHelper.formatWage(wage.overtimeAmount),
+                    style: ResponsiveHelper.smallStyle(context, color: AppColors.warningDark)
+                        .copyWith(fontWeight: FontWeight.w600),
+                  ),
               ],
             ),
             if (extra1x > 0) ...[

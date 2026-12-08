@@ -157,10 +157,11 @@ class _WorkerPayDetailScreenState extends State<_WorkerPayDetailScreen> {
 
   String _payTypeLabel(String? type) => PayScheduleGroupText.of(type) ?? '';
 
-  // 주급 주차 + 실제 근무일 범위 — [DECIDE1 W3] 모든 행이 주급이고 같은 주일 때만 단일 주차를 붙인다.
+  // 실제 근무일 범위(+주급 주차) — [DECIDE1 W3] 모든 행이 주급이고 같은 주일 때만 단일 주차를 붙인다.
+  //   [DECIDE1 감사 §4.3] 월 지급·일 지급 상세에도 실제 근무기간과 지급 예정일을 같은 helper 로 보인다
+  //   (주급만 보이던 것은 표시 누락). 근무 기록이 없을 때만 null.
   ({String? weekLabel, String rangeLabel})? _weekInfo() {
-    final isWeekly = widget.records.any((r) => r.wageDetail?.payScheduleType == 'weekly');
-    if (!isWeekly) return null;
+    if (widget.records.isEmpty) return null;
     final allWeekly = widget.records.every((r) => r.wageDetail?.payScheduleType == 'weekly');
     return workerPayWeekInfo(widget.records.map((r) => r.workDate), allWeekly: allWeekly);
   }

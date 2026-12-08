@@ -21,6 +21,8 @@ import '../styled_dialog.dart';
 import '../../../presentation/attendance_punch_text.dart';
 import '../../../presentation/overtime_breakdown_text.dart';
 import '../../../presentation/person_name.dart';
+import '../../../presentation/status_tables.dart';
+import '../../../presentation/wage_stage_text.dart';
 
 part 'wage_detail_dialog_sections.dart';
 
@@ -61,6 +63,9 @@ class WageDetailDialog extends StatefulWidget {
   final Future<UserModel?>? userLoader;
   final Future<String?>? businessNameLoader;
 
+  /// [J4] 머리 단계 이름의 독자 — 관리자(기본)는 급여 표 이름('마감'), 근로자 일정 카드는 기존 문구 유지.
+  final bool workerView;
+
   const WageDetailDialog({
     super.key,
     required this.app,
@@ -78,6 +83,7 @@ class WageDetailDialog extends StatefulWidget {
     this.fallbackName,
     this.userLoader,
     this.businessNameLoader,
+    this.workerView = false,
   });
 
   static Future<WageDialogResult?> show({
@@ -97,6 +103,7 @@ class WageDetailDialog extends StatefulWidget {
     String? fallbackName,
     Future<UserModel?>? userLoader,
     Future<String?>? businessNameLoader,
+    bool workerView = false,
   }) {
     return showDialog<WageDialogResult>(
       context: context,
@@ -117,6 +124,7 @@ class WageDetailDialog extends StatefulWidget {
         fallbackName: fallbackName,
         userLoader: userLoader,
         businessNameLoader: businessNameLoader,
+        workerView: workerView,
       ),
     );
   }
@@ -473,11 +481,11 @@ class _WageDetailDialogState extends State<WageDetailDialog> {
 
     switch (action) {
       case 'confirm':
-        confirmTitle = '급여 확정';
+        confirmTitle = WageStageText.calculate;
         confirmMessage = hasDeductions
-            ? '$userName의 급여를 확정하시겠습니까?\n\n세전: $grossText\n실수령액: $netText'
-            : '$userName의 급여를 확정하시겠습니까?\n\n총 급여: $grossText';
-        confirmText = '확정';
+            ? '$userName의 급여를 계산할까요?\n\n세전: $grossText\n실수령액: $netText\n\n${WageStageText.closeDisclosure}'
+            : '$userName의 급여를 계산할까요?\n\n총 급여: $grossText\n\n${WageStageText.closeDisclosure}';
+        confirmText = '계산';
         break;
       case 'update':
         // 수정 즉시 pop — pop 전 unfocus
@@ -560,11 +568,14 @@ class _WageDetailDialogState extends State<WageDetailDialog> {
 
   String get _headerSubtitle {
     switch (widget.mode) {
-      case WageDialogMode.pending:    return '미확정 · 급여 확정 필요';
-      case WageDialogMode.calculated: return '급여 확정됨 · 수정 가능';
+      // [J4] 관리자 단계 이름 = 급여 표(미계산 · 계산 완료 · 마감 · 이체 완료).
+      case WageDialogMode.pending:    return '${StatusPresentations.ofWage(AttendanceModel.wagePending).label} · ${WageStageText.calculate} 필요';
+      case WageDialogMode.calculated: return '${StatusPresentations.ofWage(AttendanceModel.wageCalculated).label} · 수정 가능';
       case WageDialogMode.editOnly:   return '급여 수정';
       case WageDialogMode.confirmed:
-        return _isTransferred ? '이체 완료' : '최종 확정됨';
+        if (_isTransferred) return StatusPresentations.ofWage(AttendanceModel.wageTransferred).label;
+        // 근로자 일정 카드의 문구는 J4 범위 밖(근로자 P3 유지) — 바꾸지 않는다.
+        return widget.workerView ? '최종 확정됨' : StatusPresentations.ofWage(AttendanceModel.wageConfirmed).label;
     }
   }
 

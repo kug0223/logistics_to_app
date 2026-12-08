@@ -49,6 +49,8 @@ import '../../../time/time.dart';
 import '../../../api/alfit_api.dart';
 import 'wage_confirm_reads.dart';
 import '../../../presentation/overtime_breakdown_text.dart';
+import '../../../presentation/status_tables.dart';
+import '../../../presentation/wage_stage_text.dart';
 import '../../../presentation/attendance_punch_text.dart';
 import '../../../presentation/person_name.dart';
 
@@ -189,9 +191,9 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
   final Set<String> _workerAdditionalBreakOverridden = {};
   
   // 근무자 목록 (상태별 분리)
-  List<ApplicationModel> _pendingWorkers = [];      // 미확정 (퇴근완료, pending)
-  List<ApplicationModel> _calculatedWorkers = [];   // 급여확정 (calculated + confirmed)
-  List<ApplicationModel> _transferredWorkers = [];  // 마감완료 (transferred)
+  List<ApplicationModel> _pendingWorkers = [];      // 미계산 (퇴근완료, pending)
+  List<ApplicationModel> _calculatedWorkers = [];   // 계산 완료 (calculated · 근로자 비공개)
+  List<ApplicationModel> _transferredWorkers = [];  // 마감 (confirmed · transferred)
 
   @override
   void initState() {
@@ -357,7 +359,7 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
         padding: EdgeInsets.symmetric(
             horizontal: ResponsiveHelper.spacing(context, 16), vertical: ResponsiveHelper.spacing(context, 8)),
         child: Text(
-          TextLayout.keepWords('${widget.date.year}년 보험료·세율 기준 미등록 · 공제가 있는 급여는 등록 뒤 확정'),
+          TextLayout.keepWords('${widget.date.year}년 보험료·세율 기준 미등록 · 공제가 있는 급여는 등록 뒤 계산'),
           style: ResponsiveHelper.smallStyle(context, color: AppColors.warningDark),
         ),
       );
@@ -733,16 +735,16 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
   Future<void> _confirmWages() async {
     if (_isProcessing) return;
     if (_pendingSelectedIds.isEmpty) {
-      ToastHelper.showWarning('급여 확정할 인원을 선택해주세요');
+      ToastHelper.showWarning('급여 계산할 인원을 선택해 주세요');
       return;
     }
     setState(() => _isProcessing = true);
     try {
     final confirmed = await DialogHelper.showConfirm(
       context,
-      title: '급여 확정',
-      message: '선택한 ${_pendingSelectedIds.length}명의 급여를 확정하시겠습니까?',
-      confirmText: '확정',
+      title: WageStageText.calculate,
+      message: '선택한 ${_pendingSelectedIds.length}명의 급여를 계산할까요?\n${WageStageText.closeDisclosure}',
+      confirmText: '계산',
     );
     if (confirmed != true || !mounted) return;
 
@@ -757,7 +759,7 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
       await DialogHelper.showAlert(
         context,
         title: '휴게시간 확인 필요',
-        message: '$names\n\n카드의 휴게 확인을 마친 뒤 다시 확정해 주세요.',
+        message: '$names\n\n카드의 휴게 확인을 마친 뒤 다시 계산해 주세요.',
       );
       setState(() => _isProcessing = false);
       return;
@@ -918,7 +920,7 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
             success: false,
             appId: appId,
             wage: null as WageDetailModel?,
-            failedName: '${PersonName.worker(widget.userMap[app?.uid]?.name)} · ${wageActionErrorMessage(e, action: '급여 확정')}',
+            failedName: '${PersonName.worker(widget.userMap[app?.uid]?.name)} · ${wageActionErrorMessage(e, action: WageStageText.calculate)}',
           );
         }
       }));
@@ -953,9 +955,9 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
           return d != null && d.preview != d.server;
         }).length;
         if (differed > 0) {
-          ToastHelper.showWarning(TextLayout.keepWords('$successCount명 급여 확정 · $differed명은 서버 금액으로 확정됨(미리보기와 다름)'));
+          ToastHelper.showWarning(TextLayout.keepWords('$successCount명 급여 계산 · $differed명은 서버 금액으로 계산됨(미리보기와 다름)'));
         } else {
-          ToastHelper.showSuccess('$successCount명 급여 확정 완료');
+          ToastHelper.showSuccess('$successCount명 급여 계산 완료');
         }
 
         setState(() {
@@ -978,7 +980,7 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
       if (failCount > 0 && mounted) {
         await DialogHelper.showCustom<void>(
           context,
-          title: '일부 확정 실패',
+          title: '일부 계산 실패',
           icon: Icons.warning_amber_rounded,
           iconColor: AppColors.warning,
           content: _buildFailureContent(
@@ -995,7 +997,7 @@ class _WageConfirmDialogState extends State<WageConfirmDialog> with SingleTicker
         _hasChanges = true;
         widget.onConfirmed?.call();
       }
-      if (mounted) ToastHelper.showError(TextLayout.keepWords(wageActionErrorMessage(e, action: '급여 확정')));
+      if (mounted) ToastHelper.showError(TextLayout.keepWords(wageActionErrorMessage(e, action: WageStageText.calculate)));
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }

@@ -107,16 +107,19 @@ abstract final class StatusPresentations {
 
   // ───────────────────────── 급여 단계(attendance.wageStatus) ─────────────────────────
 
+  /// 관리자 기준. [J4 · DEVICE6 감사 §4] calculated = '계산 완료'(근로자 비공개) · confirmed = '마감'(근로자 공개).
+  ///   상태로 옮기는 작업 이름(급여 계산 · 계산 취소 · 마감 · 마감 취소)은 WageStageText.
   static const Map<String, StatusPresentation> wage = {
     AttendanceModel.wagePending: _P('미계산', _T.neutral),
-    // PP-STATUS-PAIR: 정상 정산 중 = 중립.
-    AttendanceModel.wageCalculated: _P('정산 중', _T.neutral),
-    AttendanceModel.wageConfirmed: _P('확정', _T.success),
+    // PP-STATUS-PAIR: 정상 진행 = 중립.
+    AttendanceModel.wageCalculated: _P('계산 완료', _T.neutral),
+    AttendanceModel.wageConfirmed: _P('마감', _T.neutral), // [A7 P5] '마감' = 공고 마감과 같은 톤(같은 문구 = 같은 톤)
     AttendanceModel.wageTransferred: _P('이체 완료', _T.success),
   };
 
-  /// 근로자에겐 확정 = '지급 예정'(아직 받지 않은 돈).
+  /// 근로자 기준(P3 유지) — 계산 완료는 공개 전이라 '정산 중', 마감 = '지급 예정'(아직 받지 않은 돈).
   static const Map<String, StatusPresentation> wageWorker = {
+    AttendanceModel.wageCalculated: _P('정산 중', _T.neutral),
     AttendanceModel.wageConfirmed: _P('지급 예정', _T.brand),
   };
 

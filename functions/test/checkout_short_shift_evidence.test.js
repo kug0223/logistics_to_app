@@ -138,13 +138,25 @@ t('SS1-1 조퇴는 ceil, 연장은 floor, 창 이내는 0 — 공식 그대로',
   assert.strictEqual(out(59) / 60000, 50, '59분 연장 → 50분 (floor·단위10)');
 });
 
-t('SS1-2 허용 범위(clamp)를 바꾸지 않았다', () => {
+// [PARITY1 후속1 · G1-a · 12-07] 서버 계산 범위를 앱·설정 UI 범위로 맞췄다(판정 4항) —
+//   earlyWindow 0–120 · 단위 5–60 · 유예 0–30 · 정시퇴근창 0–60 · 연장단위 5–30.
+//   이전 기대(단위 하한 1 · 유예 60 · 창 120)는 이 판정으로 바뀐 값이다.
+t('SS1-2 허용 범위(clamp)가 앱 범위와 같다', () => {
   const c = M._clampAttendanceRules({earlyWindow: 999, earlyArrivalUnit: 0,
     lateGrace: 999, lateUnit: 0, lateWindow: 999, overtimeUnit: 0,
     earlyLeaveUnit: 0});
-  assert.deepStrictEqual(c, {earlyWindow: 120, earlyArrivalUnit: 1,
-    lateGrace: 60, lateUnit: 1, lateWindow: 120, overtimeUnit: 1,
-    earlyLeaveUnit: 1});
+  assert.deepStrictEqual(c, {earlyWindow: 120, earlyArrivalUnit: 5,
+    lateGrace: 30, lateUnit: 5, lateWindow: 60, overtimeUnit: 5,
+    earlyLeaveUnit: 5});
+  const hi = M._clampAttendanceRules({earlyWindow: -1, earlyArrivalUnit: 999,
+    lateGrace: -1, lateUnit: 999, lateWindow: -1, overtimeUnit: 999,
+    earlyLeaveUnit: 999});
+  assert.deepStrictEqual(hi, {earlyWindow: 0, earlyArrivalUnit: 60,
+    lateGrace: 0, lateUnit: 60, lateWindow: 0, overtimeUnit: 30,
+    earlyLeaveUnit: 60});
+  assert.deepStrictEqual(M._clampAttendanceRules({}), {earlyWindow: 30,
+    earlyArrivalUnit: 30, lateGrace: 5, lateUnit: 30, lateWindow: 30,
+    overtimeUnit: 10, earlyLeaveUnit: 30});
 });
 
 // ═══════════════════════════════════════════════════════════
@@ -223,11 +235,12 @@ t('SS3-3 60분 근무 · 지각단위 60 · 정시퇴근 — 두 번째 원인�
   assert.ok(o.workMins >= 0);
 });
 
-t('SS3-4 120분 근무 · 지각단위 120 · 정시퇴근', () => {
+// [G1-a] 저장값 지각단위 120 은 계산에서 60 으로 — 10:06 출근은 11:00 인정, 60분 근무(역전 아님).
+t('SS3-4 120분 근무 · 저장 지각단위 120(→60) · 정시퇴근', () => {
   const o = replay({start: '10:00', end: '12:00', inAt: '10:06',
     outAt: '12:00', rules: {...BASE, lateUnit: 120}});
-  assert.strictEqual(o.reversedByPolicy, true);
-  assert.strictEqual(o.workMins, 0);
+  assert.strictEqual(o.reversedByPolicy, false);
+  assert.strictEqual(o.workMins, 60);
 });
 
 t('SS3-5 어떤 허용 조합에서도 음수 근무시간이 생기지 않는다', () => {

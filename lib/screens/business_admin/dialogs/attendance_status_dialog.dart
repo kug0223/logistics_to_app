@@ -1000,7 +1000,7 @@ class _AttendanceStatusDialogState extends State<AttendanceStatusDialog>
       final isEarly = AttendanceStatusHelper.isEarlyLeave(
           attendance.checkOut!, expectedEnd, checkIn: attendance.checkIn);
 
-      // 송금 완료 (transferred) — 최종확정보다 우선 표시
+      // 이체 완료 (transferred) — 마감보다 우선 표시
       // presentation-ok: J31/J32 문구·색 = 급여 표('이체 완료' · success) · 아이콘만 이 명단 행 전용
       if (attendance.wageStatus == AttendanceModel.wageTransferred) {
         final p = StatusPresentations.ofWage(AttendanceModel.wageTransferred);
@@ -1013,26 +1013,28 @@ class _AttendanceStatusDialogState extends State<AttendanceStatusDialog>
           'isPast': false,
         };
       }
-      // 최종 확정
-      // presentation-ok: J31 '최종확정'은 이 화면의 마감 단계 이름(급여확정→최종확정 두 단계 · A7 §5 목록 밖) · '(조퇴)' 원인 보존 · 색 = 급여 표
+      // 마감
+      // [J4 · DEVICE6 감사 §4] 이름·색 = 급여 표(관리자 '마감') · '(조퇴)' 원인 보존
       if (attendance.wageStatus == AttendanceModel.wageConfirmed) {
+        final label = StatusPresentations.ofWage(AttendanceModel.wageConfirmed).label;
         return {
           'status': 'final_confirmed',
           'color': StatusPresentations.ofWage(AttendanceModel.wageConfirmed).solid,
           'icon': Icons.verified,
-          'text': isEarly ? '최종확정(조퇴)' : '최종확정',
+          'text': isEarly ? '$label(조퇴)' : label,
           'timeText': timeText,
           'isPast': false,
         };
       }
-      // 급여 확정
-      // presentation-ok: J31 '급여확정'은 이 화면의 마감 단계 이름(마감 대기 · A7 §5 목록 밖) · '(조퇴)' 원인 보존 · 색 = 급여 표(J32 A7-23 정산 중 warning→neutral)
+      // 계산 완료
+      // [J4 · DEVICE6 감사 §4] 이름·색 = 급여 표(관리자 '계산 완료' · 근로자 비공개) · '(조퇴)' 원인 보존
       if (attendance.wageStatus == AttendanceModel.wageCalculated) {
+        final label = StatusPresentations.ofWage(AttendanceModel.wageCalculated).label;
         return {
           'status': 'wage_confirmed',
           'color': StatusPresentations.ofWage(AttendanceModel.wageCalculated).solid,
           'icon': Icons.paid,
-          'text': isEarly ? '급여확정(조퇴)' : '급여확정',
+          'text': isEarly ? '$label(조퇴)' : label,
           'timeText': timeText,
           'isPast': false,
         };
@@ -1133,9 +1135,9 @@ class _AttendanceStatusDialogState extends State<AttendanceStatusDialog>
       'checkin':         3,  // 출근 중
       'early_leave':     4,  // 조퇴
       'checkout':        5,  // 퇴근
-      'wage_confirmed':  6,  // 급여확정
-      'final_confirmed': 7,  // 최종확정
-      'transferred':     8,  // 송금완료
+      'wage_confirmed':  6,  // 계산 완료
+      'final_confirmed': 7,  // 마감
+      'transferred':     8,  // 이체 완료
       'noshow':          9,  // 노쇼
     };
     return p[status] ?? 10;

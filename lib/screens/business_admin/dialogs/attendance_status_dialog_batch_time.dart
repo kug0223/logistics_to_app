@@ -464,7 +464,7 @@ extension _AttStatusBatchTime on _AttendanceStatusDialogState {
 
       if (entries.isEmpty) {
         if (!mounted) return;
-        if (skipCount > 0) ToastHelper.showWarning('$skipCount명은 급여 확정/이체 완료로 수정 불가');
+        if (skipCount > 0) ToastHelper.showWarning('$skipCount명은 급여 마감/이체 완료로 수정 불가');
         return;
       }
 
@@ -500,9 +500,9 @@ extension _AttStatusBatchTime on _AttendanceStatusDialogState {
       if (!mounted) return;
       if (processed > 0) ToastHelper.showSuccess('$processed명 시간 조정 완료');
       // 앱이 미리 거른 건(급여 확정/이체)과 서버가 건너뛴 건(급여 확정 · 근무일이 맞지 않는 시각 등 사유 여럿)을 나눈다.
-      if (skipCount > 0) ToastHelper.showWarning('$skipCount명 처리 불가 (급여 확정/이체 완료)');
+      if (skipCount > 0) ToastHelper.showWarning('$skipCount명 처리 불가 (급여 마감/이체 완료)');
       if (skipped > 0) {
-        ToastHelper.showWarning('$skipped명 제외(급여 확정 · 근무일과 맞지 않는 시각 등) · 새로고침해 확인해 주세요');
+        ToastHelper.showWarning('$skipped명 제외(급여 마감 · 근무일과 맞지 않는 시각 등) · 새로고침해 확인해 주세요');
       }
 
       // [B4 판정 (b) · 12-07] 지각 횟수는 서버가 저장된 근태로 맞춘다(근태 쓰기 트리거) — 앱 후속 호출 0.

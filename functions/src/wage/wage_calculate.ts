@@ -396,6 +396,45 @@ function srvNightMinutes(start: string, end: string): number {
   return ov(0, 360) + ov(1320, 1440) + ov(1440, 1800);
 }
 
+/**
+ * [PARITY1 G3-b] 실제 출근 위치(예정 시작 = 0 · 음수 조출 · 양수 지각).
+ *   자정 귀속 규칙(WAGE-L1): 차이가 12시간을 넘으면 가까운 날로.
+ *   조출 쪽은 이전 식(earlyRawDiff < -720 → +1440)과 같은 값.
+ *   지각 쪽(예정 23:00 · 실제 01:00)도 같은 규칙 → 2시간 지각.
+ *   앱 WageCalculator._actualStartOffset 과 같은 식. 파싱 실패 = 0분.
+ * @param {string} scheduledStart 'HH:MM'
+ * @param {string} actualStart 'HH:MM'
+ * @return {number} -720..720 분
+ */
+function srvActualStartOffset(
+  scheduledStart: string, actualStart: string
+): number {
+  const s = srvParseTime(scheduledStart) ?? 0;
+  const a = srvParseTime(actualStart) ?? 0;
+  let d = a - s;
+  if (d > 720) d -= 1440;
+  else if (d < -720) d += 1440;
+  return d;
+}
+
+/**
+ * [PARITY1 G3-b] 절대 분 구간 [a, b) 의 22–06시 야간분(a ≥ b 면 0).
+ *   일반 srvNightMinutes(시각 문자열)는 그대로 — 같은 축 구간에만 쓴다.
+ * @param {number} a 시작(분 · 음수 허용)
+ * @param {number} b 끝(분)
+ * @return {number} 야간 분
+ */
+function srvNightMinutesInSpan(a: number, b: number): number {
+  if (!(b > a)) return 0;
+  let total = 0;
+  for (let d = Math.floor(a / 1440) - 1; d * 1440 < b; d++) {
+    const o = d * 1440;
+    total += Math.max(0, Math.min(b, o + 360) - Math.max(a, o));
+    total += Math.max(0, Math.min(b, o + 1440) - Math.max(a, o + 1320));
+  }
+  return total;
+}
+
 // [12-05 연도별 기준값 · 공용 장치 하나] 그 근무 연도(KST)의 요율만 쓴다 — 설정(settings/wage_config.insuranceRates[연도])
 //   > 내장 표[연도]. 둘 다 없거나 설정 값이 숫자가 아니면(내장으로 채울 수도 없으면) null.
 //   이전: 없는 연도는 **가장 최근 연도 표로 조용히** 계산했다(2026 이 2025 값으로 확정된 원인과 같은 꼴 · 2027 1월도 그랬을 것).
@@ -520,11 +559,12 @@ function srvWageCalculate(p: {
   }
 
   const schedStartMin = srvParseTime(p.scheduledStart) ?? 0;
-  const actualStartMin = srvParseTime(p.actualStart) ?? 0;
   // [WAGE-L1] 자정 경계 보정: 야간교대(예: 예정 00:30 / 실제 23:50) 시 rawDiff가 -720분 미만이면
   // 날짜 경계를 넘어선 조기 도착으로 판단하여 +1440 보정
-  const earlyRawDiff = schedStartMin - actualStartMin;
-  const earlyArrivalMinutes = Math.max(0, earlyRawDiff < -720 ? earlyRawDiff + 1440 : earlyRawDiff);
+  // [PARITY1 G3-b] 같은 규칙을 srvActualStartOffset 한 곳으로(조출 값 동일).
+  //   예정 23:00 · 실제 01:00 을 1320분 조출로 읽던 구멍만 지각으로.
+  const startOff = srvActualStartOffset(p.scheduledStart, p.actualStart);
+  const earlyArrivalMinutes = Math.max(0, -startOff);
 
   let nightMinutes = 0;
   if (p.nightAllowanceApplied) {
@@ -533,17 +573,28 @@ function srvWageCalculate(p: {
         // [PHASE5.2-FIX] earlyNight 추가 — nightIncluded=true 조출 야간 버그 수정
         // 기존: lateNight(srvNightMinutes(scheduledEnd, actualEnd))만 계산 → earlyNight 누락
         // 수정: earlyNight + lateNight 합산 후 break allocation
+        // [PARITY1 G3-b · 12-07] 예정·실제 구간을 같은 축(예정 시작 = 0)에.
+        //   실제 시작 = startOff(자정 귀속) · 실제 끝 = 시작 + 실제 길이.
+        //   조출 = [실제 시작, min(0, 실제 끝)) ·
+        //   연장 = [예정 끝, 실제 끝) — 실제 끝이 예정 끝 뒤일 때만.
+        //   이전: night/minutesBetween(scheduledEnd, actualEnd)가 조퇴를
+        //   익일로 읽었다(09–18 · 07–17:30 → 480분/65,000원 오답).
+        const endOff = startOff + actualMinutes;
+        const base = schedStartMin;
         const earlyNight = earlyArrivalMinutes > 0
-          ? srvNightMinutes(p.actualStart, p.scheduledStart)
+          ? srvNightMinutesInSpan(base + startOff, base + Math.min(0, endOff))
           : 0;
-        const lateNight = srvNightMinutes(p.scheduledEnd, p.actualEnd);
+        const lateFrom = Math.max(scheduledMinutes, startOff);
+        const rawLateExtraMinutes = Math.max(0, endOff - lateFrom);
+        // 실제 끝 ≤ lateFrom 이면 구간이 비어 0(srvNightMinutesInSpan a ≥ b → 0).
+        const lateNight = srvNightMinutesInSpan(base + lateFrom, base + endOff);
         const rawExtraNightMinutes = earlyNight + lateNight;
 
         // ALfit 급여 정책: 무급휴게는 비야간 근무시간에 우선 배정.
         // 비야간 초과시간을 소진한 후에도 남는 휴게만 야간 근무시간에서 차감.
         // (break 발생 시간대 미저장으로 실제 야간 발생 여부 불명 — payroll convention)
+        // 비야간 추가 = max(0, 조출 + 양수 연장 − 추가 야간) — 앱 같은 식.
         const rawEarlyExtraMinutes = earlyArrivalMinutes;
-        const rawLateExtraMinutes = srvMinutesBetween(p.scheduledEnd, p.actualEnd);
         const rawExtraNonNightMinutes = Math.max(
           0,
           rawEarlyExtraMinutes + rawLateExtraMinutes - rawExtraNightMinutes
@@ -1174,4 +1225,4 @@ export const callableCalculateAndConfirmWage = onCall(
 );
 
 // 정정 검증(wage_finalize)이 같은 규칙·같은 요율 출처를 쓰도록 내보낸다.
-export {srvApplyDeduction, srvApplyDay9Plus, srvApplyDay8Retroactive, srvRatesFromCfg, srvExpectedAdjustmentDeductions, srvInsuranceRatesUnavailableError, SRV_DEDUCTION_FIELDS, SRV_INSURANCE_RATES_BY_YEAR, srvWageCalculate, srvNightMinutes};
+export {srvApplyDeduction, srvApplyDay9Plus, srvApplyDay8Retroactive, srvRatesFromCfg, srvExpectedAdjustmentDeductions, srvInsuranceRatesUnavailableError, SRV_DEDUCTION_FIELDS, SRV_INSURANCE_RATES_BY_YEAR, srvWageCalculate, srvNightMinutes, srvActualStartOffset, srvNightMinutesInSpan};

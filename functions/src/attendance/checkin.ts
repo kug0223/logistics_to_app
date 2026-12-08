@@ -953,18 +953,25 @@ export const callableBatchCheckOut = onCall(
 );
 
 
-/** [MEDIUM-1] 클램핑 — 상한(극단값 DoS) + 하한(음수로 즉시 overtime·late 판정 조작) 모두 적용 */
+/** [MEDIUM-1] 클램핑 — 상한(극단값 DoS) + 하한(음수로 즉시 overtime·late 판정 조작) 모두 적용
+ *
+ * [PARITY1 G1-a · 12-07] 범위 = 앱 AttendanceRules.fromMap·설정 슬라이더.
+ *   earlyWindow 0–120 · 조출/지각/조퇴 단위 5–60 · 유예 0–30 ·
+ *   정시퇴근창 0–60 · 연장단위 5–30 · 기본값 그대로.
+ *   이전(단위 하한 1 · 유예 0–60 · 창 0–120)은 범위 밖 저장값에서
+ *   자가(서버)·관리자(앱) 경로 시각이 갈렸다. 저장값은 바꾸지 않는다.
+ */
 function _clampAttendanceRules(rules: AttendanceRulesData): AttendanceRulesData {
-  // *Unit 필드: 0 입력 시 division-by-zero → Invalid Date 저장 방지로 하한 1 강제
+  // *Unit 필드: 0 입력 시 division-by-zero 방지 — 하한 5(앱과 같음)
   // *Window/*Grace: 음수 허용 시 즉시 overtime / 어떤 도착도 late 로 판정 오작동 → 하한 0 강제
   return {
     earlyWindow:      Math.max(0, Math.min(rules.earlyWindow ?? 30, 120)),
-    earlyArrivalUnit: Math.max(1, Math.min(rules.earlyArrivalUnit ?? 30, 120)),  // [M-06-FIX]
-    lateGrace:        Math.max(0, Math.min(rules.lateGrace ?? 5, 60)),
-    lateUnit:         Math.max(1, Math.min(rules.lateUnit ?? 30, 120)),           // [M-06-FIX]
-    lateWindow:       Math.max(0, Math.min(rules.lateWindow ?? 30, 120)),
-    overtimeUnit:     Math.max(1, Math.min(rules.overtimeUnit ?? 10, 60)),        // [M-06-FIX]
-    earlyLeaveUnit:   Math.max(1, Math.min(rules.earlyLeaveUnit ?? 30, 60)),      // [S7-FIX]+[M-06-FIX]
+    earlyArrivalUnit: Math.max(5, Math.min(rules.earlyArrivalUnit ?? 30, 60)),  // [M-06-FIX]
+    lateGrace:        Math.max(0, Math.min(rules.lateGrace ?? 5, 30)),
+    lateUnit:         Math.max(5, Math.min(rules.lateUnit ?? 30, 60)),           // [M-06-FIX]
+    lateWindow:       Math.max(0, Math.min(rules.lateWindow ?? 30, 60)),
+    overtimeUnit:     Math.max(5, Math.min(rules.overtimeUnit ?? 10, 30)),       // [M-06-FIX]
+    earlyLeaveUnit:   Math.max(5, Math.min(rules.earlyLeaveUnit ?? 30, 60)),     // [S7-FIX]+[M-06-FIX]
   };
 }
 

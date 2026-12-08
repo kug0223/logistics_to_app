@@ -587,7 +587,7 @@ extension _AttStatusBatchProcess on _AttendanceStatusDialogState {
         final workerName = PersonName.worker(_userMap[app.uid]?.name);
         if (attendance.wageStatus == AttendanceModel.wageConfirmed || // presentation-ok: 수정 불가 업무 규칙(확정·이체 건 차단) — 표시 갈래 아님
             attendance.wageStatus == AttendanceModel.wageTransferred) {
-          failMessages.add('$workerName: 급여 확정/이체 완료 건은 수정 불가');
+          failMessages.add('$workerName: 급여 마감/이체 완료 건은 수정 불가');
           continue;
         }
         // 출근 기록 없음 — 예정 시작으로 메우지 않는다.
@@ -698,7 +698,7 @@ extension _AttStatusBatchProcess on _AttendanceStatusDialogState {
     final confirmed = await DialogHelper.showConfirm(
       context,
       title: '마감취소 (${targets.length}명)',
-      message: '$names\n\n위 근무자들의 마감을 취소하시겠습니까?\n급여확정 상태로 되돌아가며, 지원자에게 급여가 숨겨집니다.',
+      message: '$names\n\n위 근무자들의 마감을 취소하시겠습니까?\n계산 완료 상태로 되돌아가며, 근로자에게 급여가 숨겨집니다.',
       confirmText: '마감취소', confirmColor: AppColors.errorDark,
     );
     if (!confirmed || !mounted) return;

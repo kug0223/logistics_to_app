@@ -504,7 +504,7 @@ String wageBatchSkipReasonLabel(String reason) {
     case 'otherBusiness':
       return '다른 사업장의 근무예요';
     case 'notCalculated':
-      return '급여 확정 전이라 마감할 수 없어요';
+      return '급여 계산 전이라 마감할 수 없어요';
     case 'no_due_date':
       return '지급 예정일을 정하지 못했어요';
     case 'settlementLocked':

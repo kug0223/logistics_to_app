@@ -1012,7 +1012,7 @@ extension _WageDetailSections on _WageDetailDialogState {
       case WageDialogMode.pending:
         return _buildTwoButtons(context, theme,
             cancelLabel: '취소',
-            confirmLabel: '급여 확정',
+            confirmLabel: WageStageText.calculate,
             confirmColor: AppColors.brand,
             confirmIcon: Icons.check,
             onConfirm: () => _onAction('confirm'));

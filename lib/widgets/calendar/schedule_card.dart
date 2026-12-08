@@ -416,6 +416,7 @@ class ScheduleCard extends StatelessWidget {
       wage: attendance!.wageDetail!,
       mode: WageDialogMode.confirmed,
       scheduledBreakMinutes: attendance!.wageDetail!.scheduledBreakMinutes,
+      workerView: true,
     );
   }
 

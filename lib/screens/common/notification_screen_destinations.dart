@@ -1,6 +1,46 @@
 part of 'notification_screen.dart';
 
 // [R2-T2] notification_screen.dart 에서 옮긴 알림 목적지 열기 · 관리자 접근 재검증(동작 동일 · 파일 1,500줄 상한).
+
+/// [DECIDE1 PM-2] 알림 탭 권한 판정이 모름·오류일 때 사용자 문서(사업장 목록)를 새로 읽는 최대 횟수 — 첫 읽기 1 + 재시도 1.
+const int adminScopeRefreshAttempts = 2;
+
+/// 알림 탭의 관리자 권한 판정. 허용/거부가 바로 나오면 그대로 쓴다.
+///
+/// [DECIDE1 감사 §4.1 PM-2] 모름·오류면 메모리의 사업장 목록(managedBusinessIds · 배정)이 낡았을 수 있다 —
+///   기존 [UserProvider.refreshAdminScopeState]로 사용자 문서를 **한 번** 새로 읽고 같은 공용 판정으로 다시 본다.
+///   서브관리자는 대상 사업장 구독을 붙이고(죽은 구독은 기존 재시도 API로 다시 붙임) 응답을 잠시 기다린다(최대 약 3초).
+///   그래도 모름·오류면(읽기 실패를 포함) **1회만** 더 읽고 재판정한다 — 무한 재시도 · unknown 임시 허용 · 새 권한 체계 없음.
+///   기다리는 동안 계정이 바뀌면(uid 변경) 이전 판단을 쓰지 않고 모름으로 끝낸다.
+Future<PermissionCheck> awaitAdminCheckWithScopeRefresh(
+  UserProvider up, PermissionCheck Function(AdminPermissions ap) q, String? businessId) async {
+  var c = q(AdminPermissions.fromUserProvider(up));
+  if (c == PermissionCheck.allowed || c == PermissionCheck.denied) return c;
+  final uid = up.currentUser?.uid;
+  final isSubAdmin = AdminPermissions.fromUserProvider(up).isSubAdmin;
+  final watchId = isSubAdmin && businessId != null && businessId.isNotEmpty ? businessId : null;
+  final release = watchId == null ? null : up.watchBusinessPermissions(watchId);
+  try {
+    for (var attempt = 0; attempt < adminScopeRefreshAttempts; attempt++) {
+      if (watchId != null) up.retryBusinessPermissionWatch(watchId);
+      await up.refreshAdminScopeState();
+      if (up.currentUser?.uid != uid) return PermissionCheck.unknown;
+      c = q(AdminPermissions.fromUserProvider(up));
+      if (isSubAdmin) {
+        for (var i = 0; i < 10 && c == PermissionCheck.unknown; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          if (up.currentUser?.uid != uid) return PermissionCheck.unknown;
+          c = q(AdminPermissions.fromUserProvider(up));
+        }
+      }
+      if (c == PermissionCheck.allowed || c == PermissionCheck.denied) break;
+    }
+  } finally {
+    release?.call();
+  }
+  return c;
+}
+
 extension _NotificationDestinations on _NotificationScreenState {
   /// 알림에서 계약서 서명 화면 열기 (근무자용)
   Future<void> _openContractSignFromNotification(
@@ -704,24 +744,10 @@ extension _NotificationDestinations on _NotificationScreenState {
     return _accessOf(c, up, businessId);
   }
 
-  /// 공용 판정을 읽되, 서브관리자 권한이 아직 모름이면 대상 사업장 구독을 잠시 붙여 기다린다(최대 약 3초).
+  /// 공용 판정을 읽는다 — 모름·오류면 사업장 목록을 새로 읽고 재판정([awaitAdminCheckWithScopeRefresh]).
   Future<PermissionCheck> _awaitAdminCheck(
-      UserProvider up, PermissionCheck Function(AdminPermissions ap) q, String? businessId) async {
-    var c = q(AdminPermissions.fromUserProvider(up));
-    if (c != PermissionCheck.unknown) return c;
-    if (AdminPermissions.fromUserProvider(up).isSubAdmin) {
-      final release = businessId == null ? null : up.watchBusinessPermissions(businessId);
-      try {
-        for (var i = 0; i < 10 && c == PermissionCheck.unknown; i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 300));
-          c = q(AdminPermissions.fromUserProvider(up));
-        }
-      } finally {
-        release?.call();
-      }
-    }
-    return c;
-  }
+          UserProvider up, PermissionCheck Function(AdminPermissions ap) q, String? businessId) =>
+      awaitAdminCheckWithScopeRefresh(up, q, businessId);
 
   _AdminAccessResult _accessOf(PermissionCheck c, UserProvider up, String? businessId) {
     switch (c) {

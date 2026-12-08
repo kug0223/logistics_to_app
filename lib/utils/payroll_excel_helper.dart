@@ -24,6 +24,7 @@ import 'toast_helper.dart';
 import 'transfer_export_plan.dart';
 import 'person_label.dart';
 import 'off_main.dart';
+import '../presentation/pay_schedule_group_text.dart';
 
 /// 엑셀에 쓰는 근로자 이름·사람 번호(uid → 값).
 typedef WorkerProfiles = ({Map<String, String> names, Map<String, String> personNos});
@@ -146,7 +147,7 @@ class PayrollExcelHelper {
 
   // ══════════════════════════════════════════════════════════
   // 이체현황 탭 — 회계/세무용 건별 상세 시트
-  // 컬럼: 이름 | 사업장 | 업무 | 근무시간 | 급여형태 | 근무일 | 세전금액 |
+  // 컬럼: 이름 | 사업장 | 업무 | 근무시간 | 지급 주기 | 근무일 | 세전금액 |
   //        국민연금 | 건강보험 | 장기요양 | 고용보험 |
   //        세후금액 | 이체상태 | 이체일
   // 행 단위: 근무 건별 1행 + 합계 행
@@ -205,7 +206,7 @@ class PayrollExcelHelper {
 
     // 헤더
     final headers = [
-      PersonLabel.fieldLabel, '근로자명', '사업장', '업무', '근무시간', '급여형태', '근무일',
+      PersonLabel.fieldLabel, '근로자명', '사업장', '업무', '근무시간', payrollExcelPayScheduleHeader, '근무일',
       '세전금액',
       for (final id in dedIds) WageDeductionLine.columnLabel(id),
       '공제합계', '세후금액', '이체상태', '이체일',
@@ -401,13 +402,16 @@ class PayrollExcelHelper {
         : CellStyle(bold: bold, fontSize: fontSize);
   }
 
-  static String _payTypeLabel(String? type) => switch (type) {
-    'monthly'                  => '월급',
-    'weekly'                   => '주급',
-    'same_day' || 'next_day'   => '일급',
-    _                          => '',
-  };
+  // [INV1 감사 §판정 · CONCEPT_INVENTORY 결정] payScheduleType(지급 시점)은 임금 형태(시급/일급)가 아니다 —
+  //   묶음 이름 정본 PayScheduleGroupText(일 지급 · 주 지급 · 월 지급)를 쓴다.
+  static String _payTypeLabel(String? type) => payrollExcelPayScheduleLabel(type);
 }
+
+/// [INV1] 이체현황 시트의 지급 주기 열 이름.
+const String payrollExcelPayScheduleHeader = '지급 주기';
+
+/// [INV1] 이체현황 시트의 지급 주기 값 — 'same_day'·'next_day' = 일 지급 · 'weekly' = 주 지급 · 'monthly' = 월 지급 · 그 밖 ''.
+String payrollExcelPayScheduleLabel(String? type) => PayScheduleGroupText.of(type) ?? '';
 
 /// [12-06 감사8 F9] 급여 엑셀 '이체' 칸 — 보낼 돈이 없는 건(0원)·중간정산으로 나가는 건을 '미이체'(보내야 할 돈)로 적지 않는다.
 // presentation-ok: 엑셀 지급 칸 문장(화면 상태 표가 아님)

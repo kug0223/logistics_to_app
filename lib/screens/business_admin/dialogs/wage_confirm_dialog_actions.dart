@@ -60,7 +60,7 @@ extension _WageConfirmActions on _WageConfirmDialogState {
       debugPrint('⚠️ 월별 근무일수 CF 조회 실패: $e');
       prevDays = 0;
       if (mounted) {
-        ToastHelper.showWarning('근무일수 확인 실패 · 미리보기에 8일차 소급 공제를 넣지 못했어요(확정 때 서버가 계산)');
+        ToastHelper.showWarning('근무일수 확인 실패 · 미리보기에 8일차 소급 공제를 넣지 못했어요(급여 계산 때 서버가 반영)');
       }
     }
 
@@ -152,7 +152,7 @@ extension _WageConfirmActions on _WageConfirmDialogState {
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          '확정하면 근로자에게 알림이 가요',
+                          '계산하면 근로자에게 소급 공제 알림이 가요',
                           style: ResponsiveHelper.smallStyle(ctx, color: AppColors.warningDark),
                         ),
                       ),
@@ -284,7 +284,7 @@ extension _WageConfirmActions on _WageConfirmDialogState {
       final reloaded = await _reloadSavedWage(app);
       if (!mounted) return;
       if (!reloaded) {
-        ToastHelper.showWarning(TextLayout.keepWords('확정된 명세(실수령액 ${FormatHelper.formatWage(differ.server)})를 '
+        ToastHelper.showWarning(TextLayout.keepWords('계산된 명세(실수령액 ${FormatHelper.formatWage(differ.server)})를 '
             '불러오지 못했습니다. 잠시 후 다시 눌러 주세요'));
         return;
       }
@@ -351,7 +351,7 @@ extension _WageConfirmActions on _WageConfirmDialogState {
       await DialogHelper.showAlert(
         context,
         title: '휴게시간 확인 필요',
-        message: '$name · 카드의 휴게 확인을 마친 뒤 다시 확정해 주세요.',
+        message: '$name · 카드의 휴게 확인을 마친 뒤 다시 계산해 주세요.',
       );
       return;
     }
@@ -467,8 +467,8 @@ extension _WageConfirmActions on _WageConfirmDialogState {
       final diff = _serverDiffers[app.id];
       if (mounted) {
         diff == null || diff.preview == diff.server
-            ? ToastHelper.showSuccess('${PersonName.worker(user?.name)} 급여 확정 완료')
-            : ToastHelper.showWarning(TextLayout.keepWords('${PersonName.worker(user?.name)} 급여 확정 완료 · 서버 확정 실수령액 ${FormatHelper.formatWage(diff.server)}'
+            ? ToastHelper.showSuccess('${PersonName.worker(user?.name)} 급여 계산 완료')
+            : ToastHelper.showWarning(TextLayout.keepWords('${PersonName.worker(user?.name)} 급여 계산 완료 · 서버 계산 실수령액 ${FormatHelper.formatWage(diff.server)}'
                 '(미리보기 ${FormatHelper.formatWage(diff.preview)}와 다름)'));
       }
     } catch (e) {
@@ -478,7 +478,7 @@ extension _WageConfirmActions on _WageConfirmDialogState {
         _hasChanges = true;
         widget.onConfirmed?.call();
       }
-      if (mounted) ToastHelper.showError(TextLayout.keepWords(wageActionErrorMessage(e, action: '급여 확정')));
+      if (mounted) ToastHelper.showError(TextLayout.keepWords(wageActionErrorMessage(e, action: WageStageText.calculate)));
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
@@ -646,14 +646,14 @@ extension _WageConfirmActions on _WageConfirmDialogState {
         });
       }
 
-      if (showToast && mounted) ToastHelper.showSuccess('${PersonName.worker(user?.name)} 급여 확정 취소');
+      if (showToast && mounted) ToastHelper.showSuccess('${PersonName.worker(user?.name)} ${WageStageText.cancelCalculate} 완료');
     } catch (e) {
       debugPrint('❌ 급여 취소 실패: $e');
       if (wageActionMayHaveApplied(e)) {
         _hasChanges = true;
         widget.onConfirmed?.call();
       }
-      if (mounted) ToastHelper.showError(TextLayout.keepWords(wageActionErrorMessage(e, action: '급여 취소')));
+      if (mounted) ToastHelper.showError(TextLayout.keepWords(wageActionErrorMessage(e, action: WageStageText.cancelCalculate)));
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
@@ -671,9 +671,9 @@ extension _WageConfirmActions on _WageConfirmDialogState {
       final count = _calculatedSelectedIds.length;
       final confirmed = await DialogHelper.showDangerConfirm(
         context,
-        title: '급여 확정 되돌리기',
-        message: '$count명 급여 확정을 되돌릴까요?\n미확정으로 돌아가요.',
-        confirmText: '되돌리기',
+        title: WageStageText.cancelCalculate,
+        message: '$count명 급여 계산을 취소할까요?\n미계산으로 돌아가요.',
+        confirmText: WageStageText.cancelCalculate,
       );
       if (!confirmed || !mounted) return;
 
@@ -683,7 +683,7 @@ extension _WageConfirmActions on _WageConfirmDialogState {
           .where((id) => widget.attendanceMap[id]?.wageStatus == AttendanceModel.wageCalculated)
           .toList();
       if (ids.isEmpty) {
-        ToastHelper.showWarning('취소할 수 있는 급여 확정 내역이 없습니다');
+        ToastHelper.showWarning('계산 취소할 수 있는 급여가 없어요');
         return;
       }
       final appSnapshots = <String, ApplicationModel>{};
@@ -714,7 +714,7 @@ extension _WageConfirmActions on _WageConfirmDialogState {
           outcome.failWith(appId,
               name: nameOf(appId),
               error: e,
-              message: (e) => wageActionErrorMessage(e, action: '급여 취소'),
+              message: (e) => wageActionErrorMessage(e, action: WageStageText.cancelCalculate),
               mayHaveAppliedOf: wageActionMayHaveApplied);
         }
       }));
@@ -728,7 +728,7 @@ extension _WageConfirmActions on _WageConfirmDialogState {
           _hasChanges = true;
           widget.onConfirmed?.call();
         }
-        await _showBatchFailureDialog('급여 확정 취소 실패', outcome);
+        await _showBatchFailureDialog('${WageStageText.cancelCalculate} 실패', outcome);
         return;
       }
 
@@ -765,7 +765,7 @@ extension _WageConfirmActions on _WageConfirmDialogState {
         ToastHelper.showWarning('${successIds.length}명 취소 완료, $failCount명 실패');
         await _showBatchFailureDialog('일부 취소 실패', outcome);
       } else {
-        ToastHelper.showSuccess('${successIds.length}명 급여 확정 취소 완료');
+        ToastHelper.showSuccess('${successIds.length}명 ${WageStageText.cancelCalculate} 완료');
       }
     } catch (e) {
       debugPrint('❌ 일괄 급여 취소 실패: $e');
@@ -773,7 +773,7 @@ extension _WageConfirmActions on _WageConfirmDialogState {
         _hasChanges = true;
         widget.onConfirmed?.call();
       }
-      if (mounted) ToastHelper.showError(wageActionErrorMessage(e, action: '급여 취소'));
+      if (mounted) ToastHelper.showError(wageActionErrorMessage(e, action: WageStageText.cancelCalculate));
     } finally {
       if (mounted) setState(() => _isProcessing = false);
     }
@@ -813,9 +813,9 @@ extension _WageConfirmActions on _WageConfirmDialogState {
     try {
       final confirmed = await DialogHelper.showConfirm(
         context,
-        title: '마감',
-        message: '선택한 ${targetPairs.length}명을 마감하시겠습니까?\n이체·중간정산 승인 전에는 마감 취소로 되돌릴 수 있어요.',
-        confirmText: '마감',
+        title: WageStageText.close,
+        message: '선택한 ${targetPairs.length}명을 마감할까요?\n${WageStageText.closeDisclosure}.\n이체·중간정산 승인 전에는 마감 취소로 되돌릴 수 있어요.',
+        confirmText: WageStageText.close,
       );
       if (confirmed != true || !mounted) {
         // 확인 다이얼로그 취소 시 _isProcessing 고착 방지
@@ -947,9 +947,9 @@ extension _WageConfirmActions on _WageConfirmDialogState {
     try {
       final confirmed = await DialogHelper.showConfirm(
         context,
-        title: '마감 취소',
-        message: '${targetIds.length}명을 확정 탭으로 되돌릴까요?',
-        confirmText: '마감 취소',
+        title: WageStageText.cancelClose,
+        message: '${targetIds.length}명을 계산 완료 탭으로 되돌릴까요?\n근로자에게 더 이상 보이지 않아요.',
+        confirmText: WageStageText.cancelClose,
         confirmColor: AppColors.errorDark,
       );
       if (confirmed != true || !mounted) {

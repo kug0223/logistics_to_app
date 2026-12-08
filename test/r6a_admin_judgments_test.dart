@@ -58,9 +58,12 @@ void main() {
       expect(s.contains("'송금완료'"), isFalse);
       expect(s.contains('AppColors.teal'), isFalse);
       expect(s.contains('StatusPresentations.ofWage(AttendanceModel.wageCalculated).solid'), isTrue);
-      // 단계 이름·원인 보존(presentation-ok) — '급여확정(조퇴)' · '최종확정(조퇴)'.
-      expect(s.contains("isEarly ? '급여확정(조퇴)' : '급여확정'"), isTrue);
-      expect(s.contains("isEarly ? '최종확정(조퇴)' : '최종확정'"), isTrue);
+      // [JUDG1 J4] 단계 이름 = 급여 표(계산 완료 · 마감) · '(조퇴)' 원인 보존.
+      expect(s.contains("isEarly ? '\$label(조퇴)' : label"), isTrue);
+      expect(s.contains('StatusPresentations.ofWage(AttendanceModel.wageCalculated).label'), isTrue);
+      expect(s.contains('StatusPresentations.ofWage(AttendanceModel.wageConfirmed).label'), isTrue);
+      expect(s.contains("'최종확정"), isFalse);
+      expect(s.contains("'급여확정"), isFalse);
     });
 
     test('A-32 근무 탭 결근 칩 = 근태 표 error 짝(A7-21 · PP-STATUS-PAIR)', () {

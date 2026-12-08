@@ -60,14 +60,14 @@ const parseHm = (s) => { const [h, m] = s.split(':').map(Number); return h * 60 
 const APP_RANGE = {earlyWindow: [0, 120], earlyArrivalUnit: [5, 60], lateGrace: [0, 30], lateUnit: [5, 60],
   lateWindow: [0, 60], overtimeUnit: [5, 30], earlyLeaveUnit: [5, 60]};
 const DEF = {earlyWindow: 30, earlyArrivalUnit: 30, lateGrace: 5, lateUnit: 30, lateWindow: 30, overtimeUnit: 10, earlyLeaveUnit: 30};
-/** 참조 규칙 — 저장 값이 앱 범위 안이면 그대로(서버 범위 ⊃ 앱 범위). 밖이면 정답이 정의되지 않는다(null). */
+/** 참조 규칙 — [PARITY1 후속1 · G1-a] 판정: 계산 범위 = 앱·설정 UI 범위(서버 클램프도 같게 교정).
+ *   없으면 기본값, 범위 밖이면 범위 끝으로(저장값은 그대로 · 계산만). 이전 측정은 범위 밖을 '정답 미정의(null)'로 두었다. */
 function refRules(raw) {
   const r = {};
   for (const k of Object.keys(DEF)) {
     const v = raw[k] === undefined ? DEF[k] : raw[k];
     const [lo, hi] = APP_RANGE[k];
-    if (v < lo || v > hi) return null;
-    r[k] = v;
+    r[k] = v < lo ? lo : (v > hi ? hi : v);
   }
   return r;
 }
@@ -245,6 +245,75 @@ function serverG3(inp) {
   if (inp.baseHourlyWage != null) p.baseHourlyWage = inp.baseHourlyWage;
   return pickG3(WC.srvWageCalculate(p));
 }
+// [PARITY1 후속1 · G3-a/G3-b] 독립 참조식 — 서버·앱 원문을 부르지 않고 **분 단위로 구간을 훑어** 센다.
+//   축: 예정 시작 = 0분. 예정 구간 [0, Ls) · 실제 구간 [d, d+La) — d 는 실제 출근의 예정 시작 대비 위치(12시간 넘으면
+//   가까운 날로 = 자정 귀속 규칙). 조출 구간 = [d, min(0, 실제 끝)) · 연장 구간 = [max(Ls, d), 실제 끝) — 실제 끝이 예정 끝
+//   뒤일 때만 생긴다. 야간 = 시계 22:00–06:00. 일급·야간포함: 추가 야간 = 조출·연장 구간의 야간분, 비야간 추가분 =
+//   조출 + 연장 − 추가 야간, 추가휴게 = max(0, 실제휴게 − 예정휴게) 를 비야간에 먼저 배정하고 남는 만큼 야간에서 뺀다.
+//   금액은 정책 식(시급: 8h 초과 1.5배 · 야간 0.5배 / 일급: 소정 미달 비례 · 연장 8h 안 1배·밖 1.5배 · 야간 0.5배 · 원 반올림).
+const REF_NIGHT = (clockMin) => { const c = ((clockMin % 1440) + 1440) % 1440; return c < 360 || c >= 1320; };
+function refCount(s0, a, b, pred) { let n = 0; for (let m = a; m < b; m++) if (pred(s0 + m)) n++; return n; }
+function refG3(i) {
+  const ss = parseHm(i.scheduledStart); const se = parseHm(i.scheduledEnd);
+  const as = parseHm(i.actualStart); const ae = parseHm(i.actualEnd);
+  const Ls = ((se - ss) % 1440 + 1440) % 1440;
+  const La = ((ae - as) % 1440 + 1440) % 1440;
+  let d = as - ss; if (d > 720) d -= 1440; else if (d < -720) d += 1440;
+  const end = d + La;
+  const sb = i.scheduledBreakMinutes; const br = i.breakMinutes;
+  const work = Math.max(0, La - br);
+  const schedWork = Math.max(0, Ls - sb);
+  const ot = i.wageType === 'hourly' ? Math.max(0, work - 480) : Math.max(0, work - schedWork);
+  const early = Math.max(0, -d);
+  let night = 0;
+  if (i.nightAllowanceApplied) {
+    if (i.wageType === 'daily' && i.nightIncluded) {
+      if (ot > 0) {
+        const earlyNight = refCount(ss, d, Math.min(0, end), REF_NIGHT);
+        const lateFrom = Math.max(Ls, d);
+        const lateExtra = Math.max(0, end - lateFrom);
+        const lateNight = refCount(ss, lateFrom, end, REF_NIGHT);
+        const extraNight = earlyNight + lateNight;
+        const nonNight = Math.max(0, early + lateExtra - extraNight);
+        const addBreak = Math.max(0, br - sb);
+        night = Math.max(0, extraNight - Math.max(0, addBreak - nonNight));
+      }
+    } else {
+      const rawNight = refCount(ss, d, end, REF_NIGHT);
+      const day = La - rawNight;
+      night = Math.max(0, rawNight - Math.max(0, br - day));
+    }
+  }
+  const r = {scheduledMinutes: Ls, actualMinutes: La, workMinutes: work, overtimeMinutes: ot, earlyArrivalMinutes: early,
+    nightMinutes: night, baseAmount: 0, overtimeAmount: 0, earlyArrivalAmount: 0, nightAmount: 0, totalAmount: 0,
+    appliedMinimumWage: i.minimumWage, appliedSupplementWage: 0,
+    contractExcessMinutes: Math.max(0, work - schedWork), premiumOvertimeMinutes: Math.max(0, work - 480)};
+  if (i.wageType === 'hourly') {
+    const w = i.baseWage;
+    r.appliedSupplementWage = w;
+    r.baseAmount = Math.round((work - ot) * w / 60);
+    r.overtimeAmount = ot > 0 ? Math.round(ot * w * 1.5 / 60) : 0;
+    r.nightAmount = i.nightAllowanceApplied && night > 0 ? Math.round(night * w * 0.5 / 60) : 0;
+  } else {
+    const ord = schedWork > 0 ? Math.round(i.baseWage / schedWork * 60) : 0;
+    const sw = i.baseHourlyWage != null ? i.baseHourlyWage : Math.max(ord, i.minimumWage);
+    r.appliedSupplementWage = sw;
+    r.baseAmount = (schedWork === 0 || work >= schedWork) ? i.baseWage : Math.round(i.baseWage * work / schedWork);
+    const effEarly = Math.min(early, ot);
+    if (ot > 0 && schedWork > 0) {
+      const over8 = Math.max(0, work - 480);
+      const in8 = Math.max(0, ot - over8);
+      r.overtimeAmount = Math.round(in8 * sw / 60) + (over8 > 0 ? Math.round(Math.min(over8, ot) * sw * 1.5 / 60) : 0);
+      const eIn8 = Math.min(effEarly, in8);
+      const eOver8 = Math.max(0, effEarly - eIn8);
+      r.earlyArrivalAmount = Math.round(eIn8 * sw / 60) + (eOver8 > 0 ? Math.round(eOver8 * sw * 1.5 / 60) : 0);
+    }
+    r.nightAmount = i.nightAllowanceApplied && night > 0 ? Math.round(night * sw * 0.5 / 60) : 0;
+  }
+  r.totalAmount = r.baseAmount + r.overtimeAmount + r.nightAmount + i.additionalAmount;
+  return r;
+}
+
 function g3Cases() {
   const out = [];
   const scheds = [
@@ -276,7 +345,7 @@ function g3Cases() {
           additionalAmount: 0, baseHourlyWage: null};
         const id = `g3-${sc.n}-${ds}_${de}_${xb}-${md.w}-na${md.na ? 1 : 0}ni${md.ni ? 1 : 0}`;
         const server = serverG3(inp);
-        out.push({id, input: inp, expected: server, server});
+        out.push({id, input: inp, expected: refG3(inp), server});
       }
     }
   }
@@ -287,7 +356,7 @@ function g3Cases() {
         actualStart: '07:30', actualEnd: '23:00', breakMinutes: 90, scheduledBreakMinutes: 60,
         nightAllowanceApplied: true, nightIncluded: false, additionalAmount: 5000, baseHourlyWage: bh};
       const server = serverG3(inp);
-      out.push({id: `g3-extra-${y}-bh${bh}`, input: inp, expected: server, server});
+      out.push({id: `g3-extra-${y}-bh${bh}`, input: inp, expected: refG3(inp), server});
     }
   }
   // 손 계산 사례(독립 기대값)
@@ -323,8 +392,73 @@ function g3Cases() {
       baseAmount: 87500, overtimeAmount: 0, earlyArrivalAmount: 0, nightAmount: 0, totalAmount: 87500, appliedMinimumWage: 10320,
       appliedSupplementWage: 12500, contractExcessMinutes: 0, premiumOvertimeMinutes: 0}},
   ];
-  for (const h of hand) out.push({id: h.id, handChecked: true, input: h.input, expected: h.exp, server: serverG3(h.input)});
+  for (const h of hand) {
+    assert.deepStrictEqual(refG3(h.input), h.exp, `손 계산 ${h.id} ≠ 독립 참조식`);
+    out.push({id: h.id, handChecked: true, input: h.input, expected: h.exp, server: serverG3(h.input)});
+  }
+  for (const c of g3NightIncludedHand()) out.push(c);
   return out;
+}
+
+/**
+ * [PARITY1 후속1 · 3항] 일급 130,000 · 야간포함 · 야간수당 적용 · 2026(최저 10,320) 손 계산 사례.
+ *   hand = 손으로 구간 산술한 핵심 값(야간분·야간액 등). 생성기는 hand ⊂ refG3(input) 를 단언하고 expected = refG3 전체.
+ *   기초시급: 소정 480분 → round(130000/480×60)=16,250 · 소정 420분 → round(130000/420×60)=18,571 · 소정 780분 → max(10,000, 10,320)=10,320.
+ *   야간액 = round(야간분 × 기초시급 × 0.5 / 60).
+ */
+function g3NightIncludedHand() {
+  const H = [
+    // G3-b 원 예 — 예정 09–18(540·휴게60) · 실제 07:00–17:30(630·휴게90): 실제 시작 −120 · 실제 끝 510 < 예정 끝 540 → 연장 구간 없음.
+    //   조출 07–09 야간 0. 근무 540 − 소정 480 = 연장 60 > 0 이지만 추가 야간 0 → 0분/0원(이전 서버 480/65,000 · 앱 450/60,938 오답).
+    //   연장 60 은 8h 초과분 → round(60×16250×1.5/60)=24,375 · 총액 130,000+24,375 = 154,375.
+    ['b-early-earlyleave-1', '09:00', '18:00', 60, '07:00', '17:30', 90, {nightMinutes: 0, nightAmount: 0, overtimeMinutes: 60, totalAmount: 154375}],
+    // 조출+조퇴 — 09–18 · 06:00–17:00 휴게120: 시작 −180 · 끝 480 < 540 · 조출 06–09 야간 0(06:00 은 주간) → 0.
+    ['b-early-earlyleave-2', '09:00', '18:00', 60, '06:00', '17:00', 120, {nightMinutes: 0, nightAmount: 0, totalAmount: 154375}],
+    // 4시간 근무 조출+조퇴 — 09–13 휴게0 · 07:00–12:30 휴게30: 시작 −120 · 끝 210 < 240 → 0(이전 서버 480/130,000).
+    ['b-early-earlyleave-short', '09:00', '13:00', 0, '07:00', '12:30', 30, {nightMinutes: 0, nightAmount: 0}],
+    // 조출+계약 끝과 같은 시각 퇴근 — 09–18 · 07:00–18:00 휴게60: 끝 540 = 예정 끝 → 연장 구간 0 · 조출 야간 0 → 0.
+    ['b-early-ontime', '09:00', '18:00', 60, '07:00', '18:00', 60, {nightMinutes: 0, nightAmount: 0, overtimeMinutes: 120}],
+    // 조출 구간에 실제 야간 — 09–18 · 05:00–18:00 휴게60: 조출 05–09 중 05–06 = 60 야간 · 비야간 추가 240−60=180 · 추가휴게 0 → 60분 · 8,125원.
+    ['b-early-real-night', '09:00', '18:00', 60, '05:00', '18:00', 60, {nightMinutes: 60, nightAmount: 8125}],
+    // 정상 연장(주간) — 09–18 · 09:00–20:00: 연장 18–20 야간 0 → 0.
+    ['b-normal-ot', '09:00', '18:00', 60, '09:00', '20:00', 60, {nightMinutes: 0, nightAmount: 0}],
+    // 지각+연장(주간) — 09–18 · 10:00–20:00 휴게60: 시작 +60 · 끝 660 · 연장 18–20 · 야간 0 → 0.
+    ['b-late-ot-day', '09:00', '18:00', 60, '10:00', '20:00', 60, {nightMinutes: 0, nightAmount: 0, overtimeMinutes: 60}],
+    // 실제 익일 연장 — 14–23 · 14:00–01:00 휴게60: 연장 23–01 = 120 전부 야간 · 추가휴게 0 → 120분 · round(120×16250×0.5/60)=16,250.
+    ['b-nextday-ot-break0', '14:00', '23:00', 60, '14:00', '01:00', 60, {nightMinutes: 120, nightAmount: 16250}],
+    // 같은 근무 · 추가휴게 일부(30) — 비야간 추가 0 → 30 전부 야간에서 → 90분 · 12,188원(12,187.5 반올림).
+    ['b-nextday-ot-break30', '14:00', '23:00', 60, '14:00', '01:00', 90, {nightMinutes: 90, nightAmount: 12188}],
+    // 같은 근무 · 추가휴게 90 — 근무 510 · 연장 30 > 0 · 야간 120 − 90 = 30분 · 4,063원(4,062.5 반올림).
+    ['b-nextday-ot-break90', '14:00', '23:00', 60, '14:00', '01:00', 150, {nightMinutes: 30, nightAmount: 4063}],
+    // 밤샘 연장 — 22–06 · 22:00–07:00 휴게60: 연장 06–07(주간) → 0.
+    ['b-overnight-ot', '22:00', '06:00', 60, '22:00', '07:00', 60, {nightMinutes: 0, nightAmount: 0}],
+    // 밤샘 조출+조퇴 — 22–06 · 20:00–05:30 휴게90: 시작 −120 · 끝 450 < 480 · 조출 20–22 야간 0 → 0(이전 서버 450 · 앱 420).
+    ['b-overnight-earlyleave', '22:00', '06:00', 60, '20:00', '05:30', 90, {nightMinutes: 0, nightAmount: 0}],
+    // Codex 지정 — 00:30–08:30 휴게60 · 전날 21:30–07:30 휴게120: 시작 −180(자정 귀속) · 끝 420 < 480 · 조출 21:30–00:30 중
+    //   22:00–00:30 = 150 야간 · 비야간 추가 180−150=30 · 추가휴게 60 → 30 은 비야간, 30 은 야간에서 → 120분 · round(120×18571×0.5/60)=18,571.
+    ['b-codex-0030', '00:30', '08:30', 60, '21:30', '07:30', 120, {nightMinutes: 120, nightAmount: 18571, earlyArrivalMinutes: 180}],
+    // 자정 넘어 지각 — 23–07 · 01:00–09:30 휴게60: 시작 +120(지각 · 이전 식은 1320분 조출로 읽음) · 끝 630 · 연장 07–09:30 주간 → 0.
+    ['b-late-past-midnight', '23:00', '07:00', 60, '01:00', '09:30', 60, {nightMinutes: 0, nightAmount: 0, earlyArrivalMinutes: 0}],
+    // G3-a 원 보고 4행(정답 180/120/150/120 · 24,375/16,250/20,313/10,320):
+    //   12–21 · 13:00–01:00 휴게120: 시작 +60 · 끝 780 · 연장 21–01 = 240 중 야간 22–01 = 180 · 비야간 60 · 추가휴게 60 → 0 야간 공제 → 180.
+    ['a-row1', '12:00', '21:00', 60, '13:00', '01:00', 120, {nightMinutes: 180, nightAmount: 24375}],
+    //   12–21 · 13:00–00:00 휴게120: 연장 21–24 = 180 · 야간 120 · 비야간 60 · 추가휴게 60 → 120.
+    ['a-row2', '12:00', '21:00', 60, '13:00', '00:00', 120, {nightMinutes: 120, nightAmount: 16250}],
+    //   12–21 · 13:00–01:00 휴게150: 야간 180 · 비야간 60 · 추가휴게 90 → 30 야간 공제 → 150 · 20,312.5 → 20,313.
+    ['a-row3', '12:00', '21:00', 60, '13:00', '01:00', 150, {nightMinutes: 150, nightAmount: 20313}],
+    //   06–20 · 07:00–00:00 휴게150: 연장 20–24 = 240 · 야간 120 · 비야간 120 · 추가휴게 90 → 0 → 120 · 기초시급 10,320 → 10,320.
+    ['a-row4', '06:00', '20:00', 60, '07:00', '00:00', 150, {nightMinutes: 120, nightAmount: 10320}],
+    //   추가휴게 0 · 지각+연장 — 12–21 · 13:00–01:00 휴게60: 야간 180 · 공제 0 → 180.
+    ['a-late-ot-break0', '12:00', '21:00', 60, '13:00', '01:00', 60, {nightMinutes: 180, nightAmount: 24375}],
+  ];
+  return H.map(([id, s, e, sb, as, ae, br, hand]) => {
+    const input = {wageType: 'daily', baseWage: 130000, year: 2026, minimumWage: 10320, scheduledStart: s, scheduledEnd: e,
+      actualStart: as, actualEnd: ae, breakMinutes: br, scheduledBreakMinutes: sb, nightAllowanceApplied: true, nightIncluded: true,
+      additionalAmount: 0, baseHourlyWage: null};
+    const ref = refG3(input);
+    for (const [k, v] of Object.entries(hand)) assert.strictEqual(ref[k], v, `손 계산 g3-ni-${id}.${k}: 손=${v} 참조식=${ref[k]}`);
+    return {id: `g3-ni-${id}`, handChecked: true, hand, input, expected: ref, server: serverG3(input)};
+  });
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -441,6 +575,12 @@ const LABEL = {
 };
 
 function main() {
+  // [PARITY1 후속1 · 5항] 이전 사례표에서 knownMismatch 였다가 이번에 해소된 사례는 이전 앱·서버 값을 resolvedFrom 으로 남긴다(오답 이력).
+  const prevById = {};
+  if (fs.existsSync(OUT)) {
+    const prev = JSON.parse(fs.readFileSync(OUT, 'utf8'));
+    for (const sec of ['g1', 'g4', 'g3', 'g9s', 'g9a']) for (const c of prev[sec] || []) prevById[`${sec}/${c.id}`] = c;
+  }
   const doc = build();
   for (const c of doc.g3) if (c.handChecked) assert.deepStrictEqual(c.server, c.expected, `손 계산 ${c.id} ≠ 서버`);
   const dumpPath = process.argv[2];
@@ -455,6 +595,16 @@ function main() {
         if (c.expected === null && js(a) === js(c.server)) { c.expected = c.server; c.expectedSource = 'app==server(참조 미정의)'; }
         const same = js(a) === js(c.server) && c.expected !== null && js(a) === js(c.expected);
         if (!same) { c.knownMismatch = LABEL[sec](c); c.app = a; }
+      }
+    }
+  }
+  for (const sec of ['g1', 'g4', 'g3', 'g9s', 'g9a']) {
+    for (const c of doc[sec]) {
+      const p = prevById[`${sec}/${c.id}`];
+      if (!p || c.knownMismatch) continue;
+      if (p.resolvedFrom) c.resolvedFrom = p.resolvedFrom;
+      else if (p.knownMismatch) {
+        c.resolvedFrom = {knownMismatch: p.knownMismatch, at: '2026-12-07 PARITY1 후속1', app: p.app, server: p.server, expectedBefore: p.expected};
       }
     }
   }

@@ -1,7 +1,13 @@
 part of 'wage_confirm_dialog.dart';
 
-// 급여 확정 대화상자 — 머리 · 탭 · 탭별 목록 · 선택 막대 · 근무자 카드.
+// 급여 관리 대화상자(미계산 · 계산 완료 · 마감) — 머리 · 탭 · 탭별 목록 · 선택 막대 · 근무자 카드.
 extension _WageConfirmTabs on _WageConfirmDialogState {
+  /// [J4] 카드 상태 칩 — 이름·색은 급여 표(관리자) 정본.
+  ({String label, Color color}) _wageStageChip(String wageStatus) {
+    final p = StatusPresentations.ofWage(wageStatus);
+    return (label: p.label, color: p.solid);
+  }
+
   /// 헤더
   Widget _buildHeader(BuildContext context, ThemeData theme, String dateStr) {
     return AppModalHeader(
@@ -39,7 +45,7 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
         tabs: [
           Tab(
             child: AppTabLabel(
-              label: '미확정',
+              label: StatusPresentations.ofWage(AttendanceModel.wagePending).label,
               count: _pendingWorkers.length,
               badgeColor: AppColors.warning,
               urgent: _pendingWorkers.isNotEmpty,
@@ -47,14 +53,14 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
           ),
           Tab(
             child: AppTabLabel(
-              label: '확정',
+              label: StatusPresentations.ofWage(AttendanceModel.wageCalculated).label,
               count: _calculatedWorkers.length,
               badgeColor: theme.primaryColor,
             ),
           ),
           Tab(
             child: AppTabLabel(
-              label: '마감',
+              label: StatusPresentations.ofWage(AttendanceModel.wageConfirmed).label,
               count: _transferredWorkers.length,
               badgeColor: AppColors.grey500,
             ),
@@ -65,12 +71,12 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
     );
   }
 
-  /// 미확정 탭 — 파트+시간대별 그룹 레이아웃
+  /// 미계산 탭 — 파트+시간대별 그룹 레이아웃
   Widget _buildPendingTab(BuildContext context, ThemeData theme) {
     if (_pendingWorkers.isEmpty) {
       return const AppEmptyState(
         icon: Icons.check_circle_outline,
-        title: '미확정 급여 없음',
+        title: '미계산 급여 없음',
         subtitle: '퇴근한 근무자가 여기에 보여요',
       );
     }
@@ -99,13 +105,13 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
     );
   }
 
-  /// 급여확정 탭 (calculated + confirmed 통합)
+  /// 계산 완료 탭 (calculated · 근로자 비공개)
   Widget _buildCalculatedTab(BuildContext context, ThemeData theme) {
     if (_calculatedWorkers.isEmpty) {
       return const AppEmptyState(
         icon: Icons.receipt_long_outlined,
-        title: '확정된 급여 없음',
-        subtitle: '미확정 탭에서 확정하면 여기에 보여요',
+        title: '계산 완료된 급여 없음',
+        subtitle: '미계산 탭에서 급여를 계산하면 여기에 보여요',
       );
     }
 
@@ -121,13 +127,12 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
               final app = _calculatedWorkers[index];
               final attendance = widget.attendanceMap[app.id];
               final isConfirmed = attendance?.wageStatus == AttendanceModel.wageConfirmed;
-              // [12-07] '최종확정'은 카드 위에 겹쳐 띄우지 않고 접힌 줄 안에 둔다(금액과 겹치지 않게).
+              // [12-07] 상태 칩은 카드 위에 겹쳐 띄우지 않고 접힌 줄 안에 둔다(금액과 겹치지 않게).
               return RepaintBoundary(
                 child: _buildWorkerCard(context, theme, app, _calculatedSelectedIds, false,
                     isSelectable: !isConfirmed,
                     showWorkType: mixedTypes,
-                    // presentation-ok: 이 대화상자의 단계 이름(최종확정 · 송금완료) — 마감 탭 머리 줄과 같은 낱말
-                    status: isConfirmed ? (label: '최종확정', color: AppColors.success) : null),
+                    status: isConfirmed ? _wageStageChip(AttendanceModel.wageConfirmed) : null),
               );
             },
           ),
@@ -137,13 +142,13 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
     );
   }
 
-  /// 마감내역 탭 (wageConfirmed = 최종확정, wageTransferred = 송금완료)
+  /// 마감내역 탭 (wageConfirmed = 마감, wageTransferred = 이체 완료 · 이름은 급여 표)
   Widget _buildTransferredTab(BuildContext context, ThemeData theme) {
     if (_transferredWorkers.isEmpty) {
       return const AppEmptyState(
         icon: Icons.done_all,
         title: '마감 내역 없음',
-        subtitle: '확정 탭에서 마감하면 여기에 표시돼요',
+        subtitle: '계산 완료 탭에서 마감하면 여기에 보여요',
       );
     }
 
@@ -159,7 +164,7 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
 
     return _WageTabColumn(
       children: [
-        // 안내 바: 최종확정 N명 / 송금완료 N명 + 전체선택
+        // 안내 바: 마감 N명 / 이체 완료 N명 + 전체선택
         Container(
           padding: ResponsiveHelper.symmetricPadding(context, horizontal: 16, vertical: 10),
           color: AppColors.grey50,
@@ -184,8 +189,8 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
               Expanded(
                 child: Text(
                   [
-                    if (confirmedCount > 0) '최종확정 $confirmedCount명',
-                    if (transferredCount > 0) '송금완료 $transferredCount명',
+                    if (confirmedCount > 0) '${StatusPresentations.ofWage(AttendanceModel.wageConfirmed).label} $confirmedCount명',
+                    if (transferredCount > 0) '${StatusPresentations.ofWage(AttendanceModel.wageTransferred).label} $transferredCount명',
                   ].join(' · '),
                   style: ResponsiveHelper.smallStyle(context, color: AppColors.grey500),
                 ),
@@ -200,14 +205,14 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
             itemBuilder: (context, index) {
               final app = _transferredWorkers[index];
               final isConfirmed = confirmedIds.contains(app.id);
-              // [12-07] 다른 두 탭과 같은 접힘 카드 — 체크박스는 최종확정만(마감 취소 대상) · 휴게 칩 없음(읽기 전용).
+              // [12-07] 다른 두 탭과 같은 접힘 카드 — 체크박스는 마감만(마감 취소 대상).
+              // [J5 · DEVICE6 감사 §4] 휴게 칩은 마감 탭에도 0분 포함 같은 방식으로 보인다 — 직접 편집은 미계산만
+              //   (isPending=false → 칩 탭은 명세 열기 · 편집 표시 없음 · 마감 명세는 읽기 전용).
               return RepaintBoundary(
                 child: _buildWorkerCard(context, theme, app, _transferredSelectedIds, false,
                     isSelectable: isConfirmed,
                     showWorkType: mixedTypes,
-                    showBreakChip: false,
-                    // presentation-ok: 이 대화상자의 단계 이름(최종확정 · 송금완료) — 마감 탭 머리 줄과 같은 낱말
-                    status: isConfirmed ? (label: '최종확정', color: AppColors.success) : (label: '송금완료', color: AppColors.info),
+                    status: _wageStageChip(isConfirmed ? AttendanceModel.wageConfirmed : AttendanceModel.wageTransferred),
                     onSelect: () => setState(() {
                           if (!_transferredSelectedIds.remove(app.id)) _transferredSelectedIds.add(app.id);
                         })),
@@ -371,7 +376,6 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
     bool isPending, {
     bool isSelectable = true,
     bool showWorkType = false,
-    bool showBreakChip = true,
     ({String label, Color color})? status,
     VoidCallback? onSelect,
   }) {
@@ -493,8 +497,7 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
             head,
             if (needsReview) _buildBreakReviewStrip(context, app, scheduledBreakMins),
             if (isExpanded)
-              _buildCardDetail(context, app, attendance, wage, isPending, accentColor,
-                  showBreakChip: showBreakChip),
+              _buildCardDetail(context, app, attendance, wage, isPending, accentColor),
           ],
         ),
       ),
@@ -564,9 +567,8 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
     AttendanceModel? attendance,
     WageDetailModel? wage,
     bool isPending,
-    Color accentColor, {
-    required bool showBreakChip,
-  }) {
+    Color accentColor,
+  ) {
     double sp(double v) => ResponsiveHelper.spacing(context, v);
     // [Phase 3.1] 총 적용 휴게시간 — 계산 완료 후에는 wageDetail에서, 미계산 상태는 추정값
     final breakMins = wage?.breakMinutes ?? _getEffectiveBreak(app);
@@ -648,9 +650,7 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
             Row(
               children: [
                 Expanded(
-                  child: showBreakChip
-                      ? Align(alignment: Alignment.centerLeft, child: breakChip)
-                      : const SizedBox.shrink(),
+                  child: Align(alignment: Alignment.centerLeft, child: breakChip),
                 ),
                 Text(
                   '명세',

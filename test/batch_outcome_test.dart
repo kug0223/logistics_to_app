@@ -114,7 +114,8 @@ void main() {
     final cancel = File('lib/screens/business_admin/dialogs/wage_confirm_dialog_actions.dart').readAsStringSync();
     final reject = File('lib/screens/business_admin/dialogs/work_applicants_dialog_batch.dart').readAsStringSync();
     final extend = File('lib/screens/business_admin/dialogs/fixed_worker_management_dialog.dart').readAsStringSync();
-    expect(cancel.contains("_showBatchFailureDialog('급여 확정 취소 실패', outcome)"), isTrue);
+    // [JUDG1 J4] 작업 이름 '계산 취소'(WageStageText) — 건별 실패 목록 창 계약은 그대로.
+    expect(cancel.contains("_showBatchFailureDialog('\${WageStageText.cancelCalculate} 실패', outcome)"), isTrue);
     expect(cancel.contains("_showBatchFailureDialog('일부 취소 실패', outcome)"), isTrue);
     expect(cancel.contains("ToastHelper.showError('급여 확정 취소에 실패했습니다')"), isFalse);
     expect(reject.contains('DialogHelper.showBatchFailures('), isTrue);

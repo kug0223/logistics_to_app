@@ -99,12 +99,7 @@ const Allow g11Allowed = {
     "addRow('임금 형태', d.wageDetail.wageType == 'hourly' ? '시급제' : '일급제');": 1,
     "final wageLabel = wd.wageType == 'hourly' ? '시급' : '일급';": 1,
   },
-  // 판정 필요 — 지급 주기 same_day/next_day 를 '일급'으로(임금 형태와 다른 개념).
-  'lib/utils/payroll_excel_helper.dart': {
-    "'monthly'                  => '월급',": 1,
-    "'weekly'                   => '주급',": 1,
-    "'same_day' || 'next_day'   => '일급',": 1,
-  },
+  // [JUDG1 · INV1 감사 :71] 엑셀 지급 주기는 PayScheduleGroupText 정본으로 교정 — 허용 줄 제거(사본 0).
   // 판정 필요 — '…제' 표기 · 모르는 값 '다른 급여 기준'.
   'lib/widgets/dialogs/alternative_work_offer_sheet.dart': {
     "? '일급제'": 1,

@@ -18,6 +18,7 @@ import '../../utils/wage_calculation_lines.dart';
 import 'payslip_period_helper.dart';
 import '../../utils/off_main.dart';
 import '../../presentation/money_format.dart';
+import '../../presentation/overtime_breakdown_text.dart';
 import '../../time/kst.dart' show Kst;
 
 /// 임금명세서 생성에 필요한 데이터 묶음
@@ -341,12 +342,13 @@ class PayslipPdfBuilder {
     // 연장 근무 — canonical 분기
     if (wd.hasCanonicalExtraWorkBreakdown && (wd.contractExcessMinutes ?? 0) > 0) {
       // CANONICAL PATH: 전체 초과 + 세부 breakdown
-      addRow('연장 근무', _fmtMin(wd.contractExcessMinutes!));
+      // [J1 · DEVICE6 감사 §4] 머리·구간 이름 = 화면과 같은 OvertimeBreakdownText.
+      addRow(OvertimeBreakdownText.title, _fmtMin(wd.contractExcessMinutes!));
       if (wd.extraWork1xMinutes > 0) {
-        addRow('계약시간 초과 (1배)', _fmtMin(wd.extraWork1xMinutes));
+        addRow('· ${OvertimeBreakdownText.within8h}', _fmtMin(wd.extraWork1xMinutes));
       }
       if (wd.extraWork15xMinutes > 0) {
-        addRow('8시간 초과 (1.5배)', _fmtMin(wd.extraWork15xMinutes));
+        addRow('· ${OvertimeBreakdownText.over8h}', _fmtMin(wd.extraWork15xMinutes));
       }
     } else if (wd.overtimeMinutes > 0) {
       // LEGACY PATH
@@ -365,7 +367,8 @@ class PayslipPdfBuilder {
           border: pw.TableBorder.all(
               color: PdfColor.fromHex('#E0E0E0'), width: 0.5),
           columnWidths: {
-            0: const pw.FixedColumnWidth(65),
+            // [J1] 공용 구간 이름('· 8시간 초과 · 1.5배')이 한 줄에 들어가게 65 → 90.
+            0: const pw.FixedColumnWidth(90),
             1: const pw.FlexColumnWidth(1),
           },
           children: rows,
@@ -410,9 +413,17 @@ class PayslipPdfBuilder {
       // CANONICAL PATH: 세부 시간 breakdown만 표시
       // overtimeAmount는 HOURLY/DAILY mixed semantic이므로 "연장 근무수당 전체"로 오해되는
       // 단일 합계 행 표시 금지. 시간 breakdown이 상세 내역을 대체함.
+      // [J1 · DEVICE6 감사 §4] 공용 머리(금액 공란 · 비고 = 전체 초과 시간) + 공용 구간 이름.
+      rows.add(_payRow(
+        OvertimeBreakdownText.title,
+        '',
+        _fmtMin(wd.contractExcessMinutes!),
+        ts,
+        fontSize: 9.0,
+      ));
       if (wd.extraWork1xMinutes > 0) {
         rows.add(_payRow(
-          '계약시간 초과 (1배)',
+          '· ${OvertimeBreakdownText.within8h}',
           '',
           _fmtMin(wd.extraWork1xMinutes),
           ts,
@@ -421,7 +432,7 @@ class PayslipPdfBuilder {
       }
       if (wd.extraWork15xMinutes > 0) {
         rows.add(_payRow(
-          '8시간 초과 (1.5배)',
+          '· ${OvertimeBreakdownText.over8h}',
           '',
           _fmtMin(wd.extraWork15xMinutes),
           ts,

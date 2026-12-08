@@ -49,7 +49,8 @@ void main() {
           "처리하지 못했습니다'); _warnDayMismatch(result);".allMatches(s).length, 2);
       expect(s, contains('final note = attendanceDayMismatchNote(data).trim(); if (note.isNotEmpty) ToastHelper.showWarning(note);'));
       expect(s.contains("ToastHelper.showWarning('\$totalSkip명 처리 불가 (급여 확정/이체 완료)')"), isFalse);
-      expect(s, contains('명 제외(급여 확정 · 근무일과 맞지 않는 시각 등)'));
+      // [JUDG1 J4] 종결 단계 이름 '마감'(사유를 하나로 단정하지 않는 계약은 그대로).
+      expect(s, contains('명 제외(급여 마감 · 근무일과 맞지 않는 시각 등)'));
     });
   });
 

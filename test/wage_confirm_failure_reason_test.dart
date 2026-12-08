@@ -21,7 +21,8 @@ void main() {
     final i = confirm.indexOf("debugPrint('❌ 급여 확정 실패 (\$appId): \$e');");
     expect(i, greaterThan(-1));
     final blk = confirm.substring(i, confirm.indexOf('}));', i));
-    expect(blk.contains("wageActionErrorMessage(e, action: '급여 확정')"), isTrue);
+    // [JUDG1 J4] 작업 이름 = WageStageText.calculate('급여 계산').
+    expect(blk.contains('wageActionErrorMessage(e, action: WageStageText.calculate)'), isTrue);
     expect(blk.contains('wageActionMayHaveApplied(e)'), isTrue);
   });
 
