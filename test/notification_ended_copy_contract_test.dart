@@ -41,7 +41,7 @@ void main() {
       expect(ended.contains('확인 중인 연장 제안'), isFalse,
           reason: '보낼 때의 상태를 얼려 단정하면 읽는 시점에 거짓이 된다');
       for (final asserting in <String>[
-        '검토 중인 연장', '대기 중인 연장 제안이 있습니다', '연장 제안이 진행 중',
+        '검토 중인 연장', '대기 중인 연장 제안이 있습니다', '대기 중인 연장 제안이 있어요', '연장 제안이 진행 중',
       ]) {
         expect(ended.contains(asserting), isFalse, reason: asserting);
       }
@@ -49,6 +49,7 @@ void main() {
 
     test('B 제안을 처리할 수 있다고 단정하지 않는다', () {
       expect(ended.contains('별도로 처리할 수 있습니다'), isFalse);
+      expect(ended.contains('별도로 처리할 수 있어요'), isFalse); // [NOTI1] 해요체 전환 뒤에도 같은 단정 금지
       for (final action in <String>[
         '수락하', '거절하', '지금 응답', '여기서 처리',
       ]) {
@@ -66,14 +67,14 @@ void main() {
     });
 
     test('C2 대신 현재 상태를 다시 보게 한다', () {
-      expect(ended.contains('연장 제안이 있는 경우'), isTrue,
+      expect(ended.contains('연장 제안이 있다면'), isTrue,
           reason: '있다/없다를 단정하지 않는 조건부 서술');
-      expect(ended.contains('현재 상태는 앱에서 확인할 수 있습니다'), isTrue);
+      expect(ended.contains('현재 상태는 앱에서 확인할 수 있어요'), isTrue);
     });
 
     test('C3 일어난 일 자체는 그대로 말한다', () {
       expect(ended.contains('기존 계약기간이'), isTrue);
-      expect(ended.contains('종료되었습니다'), isTrue);
+      expect(ended.contains('종료됐어요'), isTrue);
     });
   });
 
@@ -121,7 +122,7 @@ void main() {
 
     test('G2 세 갈래 구조가 유지된다', () {
       expect(ended.contains('app.renewalDecision === "EXTEND"'), isTrue);
-      expect(ended.contains('새로운 근무 일정이 확정되면 다시 안내드립니다'), isTrue);
+      expect(ended.contains('새로운 근무 일정이 확정되면 다시 알려 드릴게요'), isTrue);
     });
   });
 
@@ -169,9 +170,9 @@ void main() {
 
     test('J3 인접 두 알림 문구는 건드리지 않았다', () {
       // 종료 예정 — 단정도 행동 암시도 없다(원래부터).
-      expect(cf.contains('연장 여부가 결정되면 별도로 안내됩니다'), isTrue);
+      expect(cf.contains('연장 여부가 정해지면 따로 알려 드릴게요'), isTrue);
       // 종료 완료(관리자 결정 경로).
-      expect(cf.contains('계약이 종료되었습니다. 이용해 주셔서 감사합니다'), isTrue);
+      expect(cf.contains('계약이 종료됐어요. 그동안 함께해 주셔서 감사해요'), isTrue);
     });
   });
 }

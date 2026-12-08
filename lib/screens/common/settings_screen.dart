@@ -1303,7 +1303,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Icons.rate_review_outlined
             ),
             (UserModel.notifContractAlert, '계약 알림', Icons.description_outlined),
-            (UserModel.notifWageAlert, '임금 확정 알림', Icons.payments_outlined),
+            (UserModel.notifWageAlert, '급여 알림', Icons.payments_outlined),
           ]
         : [
             (UserModel.notifWorkReminder, '근무 리마인더', Icons.schedule_outlined),
@@ -1318,7 +1318,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Icons.rate_review_outlined
             ),
             (UserModel.notifContractAlert, '계약 알림', Icons.description_outlined),
-            (UserModel.notifWageAlert, '임금 확정 알림', Icons.payments_outlined),
+            (UserModel.notifWageAlert, '급여 알림', Icons.payments_outlined),
             (
               UserModel.notifToMatchAlert,
               '새 일자리 알림',

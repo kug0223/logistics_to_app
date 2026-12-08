@@ -65,7 +65,7 @@ test('ISR-1 사업장명·근무자명은 서버가 채운다', async () => {
   if (OLD) { assert.strictEqual(r.workerName, '', '음성 대조: 이전 원문은 빈 이름 저장'); return; }
   assert.strictEqual(r.workerName, '김근무');
   assert.strictEqual(r.businessName, '평택물류');
-  assert.ok(jobBody().includes('[평택물류] 김근무 님이'));
+  assert.ok(jobBody().includes('김근무님이 ') && jobBody().includes('사업장: 평택물류'), jobBody());
 });
 
 test('ISR-2 지원서 이름 없으면 users.name', async () => {

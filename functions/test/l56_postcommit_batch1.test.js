@@ -182,7 +182,7 @@ if (NEW) {
     assert.ok(job > 0 && commit > job);
     assert.ok(b.includes('notificationId: `application_confirmed_${applicationId}`,'));
     for (const k of ['type: "applicationConfirmed",', 'title: "지원 확정",', 'screen: "applicationDetail",',
-      'body: `[${businessName}] ${selectedWorkType ?? ""} 지원이 확정되었습니다.`,']) assert.ok(b.includes(k), k);
+      'body: `${businessName}의 ${selectedWorkType ?? ""} 지원이 확정됐어요.`,']) assert.ok(b.includes(k), k);
     assert.ok(!/srvPersistNotification(WithId)?\(/.test(b), '확정 본문에 직접 알림 쓰기가 남았다');
   });
   test('B1-S2 사업주 서명: 두 거래(새 계약 · 기존 계약) 모두 같은 거래에서 작업 · 커밋 뒤 재읽기·직접 쓰기 0', () => {
@@ -190,7 +190,7 @@ if (NEW) {
     assert.strictEqual(b.split('tx.create(signJobRef, srvNotificationJobDoc("direct", {').length - 1, 2);
     assert.ok(b.indexOf('tx.set(contractRef, data);') < b.indexOf('tx.create(signJobRef'));
     for (const k of ['type: "contractSignRequested",', 'title: "근로계약서 서명 요청",', 'screen: "contractSign",',
-      '`[${notifBizName}] 근로계약서를 확인하고 서명해 주세요.`']) assert.ok(b.includes(k), k);
+      '`${notifBizName}에서 근로계약서를 보냈어요. 확인하고 서명해 주세요.`']) assert.ok(b.includes(k), k);
     assert.ok(!/srvPersistNotification(WithId)?\(/.test(b));
     assert.ok(!b.includes('const notifSnap = await contractRef.get();'));
   });

@@ -295,7 +295,7 @@ void main() {
     });
 
     test('근로자에게 다음에 할 일을 알린다', () {
-      expect(review, contains('다시 등록해주세요'));
+      expect(review, contains('다시 등록해 주세요'));
       expect(review, contains('type: "documentReviewed"'));
     });
   });

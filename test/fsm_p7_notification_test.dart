@@ -106,8 +106,9 @@ void main() {
     final rr = term.indexOf('type: "resignRequested",');
     expect(term.substring(rr, rr + 120), contains('category: "admin",'));
     final sch = _read('functions/src/notification/scheduler_contract.ts');
-    for (final title in ['"계약해지 자동 승인됨"', '"퇴사 요청 자동 승인됨"']) {
-      final i = sch.indexOf('title: $title');
+    // [NOTI1] 관리자 사본 제목이 근로자 사본과 같아졌다('~됨' 제거) — 관리자 사본은 각 쌍의 뒤쪽(lastIndexOf)이다.
+    for (final title in ['"계약해지 자동 승인",', '"퇴사 요청 자동 승인",']) {
+      final i = sch.lastIndexOf('title: $title');
       expect(sch.substring(i - 160, i), contains('category: "admin",'), reason: title);
     }
     for (final title in ['"계약해지 자동 승인",', '"퇴사 요청 자동 승인",']) {

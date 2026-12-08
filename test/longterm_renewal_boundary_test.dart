@@ -387,7 +387,7 @@ void main() {
       expect(scheduler.contains('.where("renewalDecision", "==", "TERMINATE")'),
           true);
       expect(scheduler.contains('type: "contractTerminating"'), true);
-      expect(scheduler.contains('계약 종료 완료'), true);
+      expect(scheduler.contains('계약이 종료됐어요. 그동안 함께해 주셔서 감사해요'), true);
     });
 
     test('05-i D-15 리마인더는 그대로다', () {

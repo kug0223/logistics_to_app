@@ -235,7 +235,7 @@ class OcrVerificationDialog {
                     if (reason != null) ...[
                       SizedBox(height: ResponsiveHelper.spacing(context, 12)),
                       Text(
-                        '$reason',
+                        reason,
                         style: ResponsiveHelper.smallStyle(
                           context,
                           color: AppColors.grey700,

@@ -107,7 +107,7 @@ void main() {
     test('CN-30 타입·문구가 그대로다', () {
       expect(hf, contains('type: "contractSigned"'));
       expect(hf, contains('title: "계약서 서명 완료"'));
-      expect(hf, contains(r'body: `${workerName}님이 근로계약서 서명을 완료했습니다.`'));
+      expect(hf, contains(r'body: `${workerName}님이 근로계약서 서명을 완료했어요.`'));
       expect(hf, contains('category: "admin"'));
       expect(hf, contains('isRead: false'));
     });

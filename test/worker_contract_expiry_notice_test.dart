@@ -136,7 +136,7 @@ void main() {
 
     test('03-f 문구는 기간만 말한다', () {
       expect(expiring, contains('title: "계약 종료 예정"'));
-      expect(expiring, contains('연장 여부가 결정되면 별도로 안내됩니다.'));
+      expect(expiring, contains('연장 여부가 정해지면 따로 알려 드릴게요.'));
     });
   });
 
@@ -151,20 +151,20 @@ void main() {
     });
 
     test('04-b G 나중 시작 연장은 공백과 시작일을 말한다', () {
-      expect(ended, contains('새 계약은 \${srvKstMd(newStart.toDate())}부터 시작됩니다.'));
+      expect(ended, contains('새 계약은 \${srvKstMd(newStart.toDate())}부터 시작돼요.'));
     });
 
     test('04-c B 응답 대기 제안이 있으면 그 사실을 함께 말한다', () {
       // [R5-F] 분기는 그대로지만 문구는 단정하지 않는다. 알림은 보낼 때의
       //   상태를 얼리므로, 읽는 시점에는 제안이 이미 끝나 있을 수 있다.
       //   게다가 이 알림에는 proposalId 가 없어 제안으로 갈 수도 없다.
-      expect(ended, contains('연장 제안이 있는 경우 현재 상태는 앱에서 확인할 수 있습니다.'));
+      expect(ended, contains('연장 제안이 있다면 현재 상태는 앱에서 확인할 수 있어요.'));
       expect(ended, isNot(contains('확인 중인 연장 제안')));
       expect(ended, contains('waiting.has(doc.id)'));
     });
 
     test('04-d A/C/D/E 미결정·만료·거절·취소는 평범한 종료 안내', () {
-      expect(ended, contains('새로운 근무 일정이 확정되면 다시 안내드립니다.'));
+      expect(ended, contains('새로운 근무 일정이 확정되면 다시 알려 드릴게요.'));
     });
 
     test('04-e H TERMINATE 는 제외된다', () {

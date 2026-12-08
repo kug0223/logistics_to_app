@@ -47,8 +47,8 @@ void main() {
       expect(RegExp('type:\\s+"$t"').hasMatch(ts), isTrue, reason: t);
     }
     expect(ts.contains('screen: "interimSettlement"'), isTrue);
-    // 이체 완료 알림(wageTransferred · '중간정산 완료')도 screen 으로 같은 분기에 닿는다
-    final k = ts.indexOf('title: "중간정산 완료"');
+    // 이체 완료 알림(wageTransferred · '중간정산 이체 완료')도 screen 으로 같은 분기에 닿는다
+    final k = ts.indexOf('title: "중간정산 이체 완료"');
     expect(k, greaterThan(-1));
     expect(ts.substring(k - 200, k).contains('type: "wageTransferred"'), isTrue);
     expect(ts.substring(k, k + 400).contains('screen: "interimSettlement"'), isTrue);

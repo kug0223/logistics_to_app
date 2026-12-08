@@ -101,7 +101,7 @@ test('R2 근로자 이름 읽기 실패 — 성공 · 알림 본문은 기본 �
   assert.strictEqual(F.get('applications/a1').resignStatus, 'PENDING');
   if (OLD) return;
   assert.deepStrictEqual(recipients(), ['own1', 'sub1']);
-  assert.ok(jobs().every((j) => j.payload.body.startsWith('근무자님이 퇴사를 요청했습니다.')));
+  assert.ok(jobs().every((j) => j.payload.body.startsWith('근무자님이 퇴사를 요청했어요.')));
 });
 
 test('R3 부관리자 조회 실패 — 성공 · 관리자에게만', async () => {

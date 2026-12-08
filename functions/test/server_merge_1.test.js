@@ -406,7 +406,7 @@ test('EXT-03 createNotification 관계 증명 — 다른 사람 지원서를 가
   assert.strictEqual(bad.reason, 'APPLICATION_MISMATCH');
   const ok = await X.srvNotifRelationProof(Object.assign({}, base, {recipientUid: 'wr', data: {applicationId: 'n1'}}));
   assert.strictEqual(ok.reason, 'OK');
-  assert.ok(ok.composed.body.includes('가게N의 홀 지원이 승인되었습니다') && ok.composed.body.includes('근무일: 11/27'), ok.composed.body);
+  assert.ok(ok.composed.body.includes('가게N의 홀 지원이 승인됐어요') && ok.composed.body.includes('근무일: 11/27'), ok.composed.body);
   const sys = await X.srvNotifRelationProof(Object.assign({}, base, {type: 'systemNotice', recipientUid: 'wr', data: {}}));
   assert.strictEqual(sys.reason, 'RESERVED_TYPE');
 });
@@ -523,7 +523,7 @@ test('M3-01 원문 배선 — BatchSetNoShow id 경로 근무일 판정 · 일�
   const ds = bodyOf('callableGetDayStaffingDetail');
   assert.ok(ds.includes('if (!srvLongTermEligibleOnDay(ad, dsDayNum, dsDayWkd).eligible) continue;') && ds.includes('rawWDs.length > 1 && dsAnyWdId'));
   assert.ok(bodyOf('callableGetAdminAttendances').includes('return await srvAttachWageDayCandidate(callerUid, request.data, docs, baseResponse);'));
-  assert.ok(bodyOf('callableMarkTransferredBatch').includes('급여 이체 처리가 등록됐어요. 내역을 확인해 주세요.'));
+  assert.ok(bodyOf('callableMarkTransferredBatch').includes('급여 이체가 등록됐어요. 내역은 앱에서 확인해 보세요.'));
 });
 
 test('WD-01 wage_day_projection — opt-in 조건 · 관계 검증 · projection 필드(DEV 모듈과 같은 판정)', () => {

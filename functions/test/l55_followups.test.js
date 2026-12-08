@@ -79,7 +79,7 @@ test('L1 대기 본인 취소 — 정리 + 운영진 알림 작업', async () =>
   assert.strictEqual(j.notificationId, `applicationCanceled_${APP}_g1`);
   assert.strictEqual(j.payload.type, 'applicationCanceled');
   assert.strictEqual(j.payload.title, '지원 취소');
-  assert.strictEqual(j.payload.body, '김근로님이 피킹 지원을 취소했습니다.\n근무일: 12/10');
+  assert.strictEqual(j.payload.body, '김근로님이 피킹 지원을 취소했어요.\n근무일: 12/10');
   assert.strictEqual(j.payload.data.applicationId, APP);
   assert.strictEqual(j.payload.data.action, 'applicantDetail');
   assert.strictEqual(j.payload.data.toId, 't1');
@@ -132,7 +132,7 @@ test('L4 초대 거절 — 초대자 알림 1 · 재전달 1 · 운영진 아니
   assert.deepStrictEqual(jobs(), ['notification_jobs/direct__memberInvitationRejected__i1']);
   const j = F.get(jobs()[0]);
   assert.strictEqual(j.recipientUid, 'own1');
-  assert.strictEqual(j.payload.body, '김근로님이 평택센터 관리자 초대를 거절했습니다.');
+  assert.strictEqual(j.payload.body, '김근로님이 평택센터 관리자 초대를 거절했어요.');
   assert.strictEqual(j.payload.data.action, 'memberManagement');
 
   base();

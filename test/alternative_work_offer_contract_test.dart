@@ -403,7 +403,7 @@ void main() {
           decline.contains('type: declineIsReassign ? '
               '"workReassignmentDeclined" : "toInviteDeclined",'),
           true);
-      expect(decline.contains('"기존 지원은 그대로 대기 중입니다."'), true);
+      expect(decline.contains('"기존 지원은 그대로 대기 중이에요."'), true);
     });
   });
 

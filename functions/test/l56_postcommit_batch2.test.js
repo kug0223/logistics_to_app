@@ -192,7 +192,7 @@ if (NEW) {
   test('B2-S 무거운 세 writer: 같은 거래 작업 · 직접 쓰기 0 · 본문 필드 · 결정적 id', () => {
     const acc = body('callableAcceptTOInvitation');
     assert.ok(acc.includes('tx.create(accJobRef, srvNotificationJobDoc("direct", {'));
-    for (const k of ['"workReassignmentAccepted" : "toInviteAccepted"', '"제안한 업무로 확정됐습니다" : "초대를 수락했습니다 ✅"',
+    for (const k of ['"workReassignmentAccepted" : "toInviteAccepted"', '"업무 제안 수락" : "근무 초대 수락"',
       'action: "applicationDetail",']) assert.ok(acc.includes(k), k);
     const inv = body('callableInviteWorker');
     assert.ok(inv.includes('invTx.create(invJobRef, srvNotificationJobDoc("direct", {'));

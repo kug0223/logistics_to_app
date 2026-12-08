@@ -117,12 +117,12 @@ async function srvNotifyWageEvent(
     const when = r.workDateMs ? srvKstMonthDay(r.workDateMs) : "";
     const head = `${businessName} ${when} 근무`;
     const body = kind === "wageConfirmed" ?
-      `${head} 급여가 지급 예정이에요. 금액은 앱에서 확인해 보세요.` :
-      `${head} 급여를 다시 정산하고 있어요. 정산이 끝나면 다시 알려 드릴게요.`;
+      `${head} 급여 내역이 공개되었습니다. 앱에서 금액과 지급 상태를 확인하세요.` :
+      `${head} 급여가 정산 중으로 변경되었습니다. 급여 조정 후 다시 안내드릴 예정입니다.`;
     return srvPersistNotificationWithId(r.userId, `${idPrefix}_${r.attendanceId}_${r.userId}`, {
       userId: r.userId,
       type: kind,
-      title: kind === "wageConfirmed" ? "급여 지급 예정" : "급여 다시 정산 중",
+      title: kind === "wageConfirmed" ? "급여 내역 공개" : "급여 재정산 안내",
       body,
       data: {
         attendanceId: r.attendanceId,

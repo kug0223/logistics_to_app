@@ -1266,8 +1266,8 @@ class NotificationModel {
       id: '',
       userId: userId,
       type: NotificationType.wageCancelConfirmed,
-      title: '급여 다시 정산 중',
-      body: '$businessName ${FormatHelper.formatDateShort(workDate)} 근무 급여를 다시 정산하고 있어요. 정산이 끝나면 다시 알려 드릴게요.',
+      title: '급여 재정산 안내',
+      body: '$businessName ${FormatHelper.formatDateShort(workDate)} 근무 급여가 정산 중으로 변경되었습니다. 급여 조정 후 다시 안내드릴 예정입니다.',
       data: {
         'attendanceId': attendanceId,
         'businessId': businessId,

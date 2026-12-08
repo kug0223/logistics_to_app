@@ -29,9 +29,9 @@ test("NP7S-3 양방향 type 관리자 사본 category", () => {
   assert.match(t, /type: "resignRequested",\s*\n\s*category: "admin",/);
   assert.match(t, /type: "resignApproved",\s*\n\s*category: "personal",/);
   const s = rd("notification/scheduler_contract.ts");
-  assert.match(s, /category: "admin",[^\n]*\n\s*title: "계약해지 자동 승인됨"/);
+  assert.match(s, /category: "admin",[^\n]*\n\s*title: "계약해지 자동 승인",/);
   assert.match(s, /category: "personal",[^\n]*\n\s*title: "계약해지 자동 승인",/);
-  assert.match(s, /category: "admin",[^\n]*\n\s*title: "퇴사 요청 자동 승인됨"/);
+  assert.match(s, /category: "admin",[^\n]*\n\s*title: "퇴사 요청 자동 승인",/);
   assert.match(s, /category: "personal",[^\n]*\n\s*title: "퇴사 요청 자동 승인",/);
 });
 

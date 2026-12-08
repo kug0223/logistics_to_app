@@ -46,6 +46,10 @@ const Map<String, int> _dataEmojiAllowlist = {
   'lib/models/core/monthly_review_model.dart': 1,
   // 제목 앞 이모지를 걷어 내는 정규식(표시 방어 장치) — 문구 아님
   'lib/services/tooltip_service.dart': 1,
+  // 내장 다음 주소 검색 HTML 문자열 안의 JS 주석('// ✨ …') — 화면에 나오지 않음
+  'lib/widgets/inputs/daum_address_search_mobile.dart': 1,
+  // 내장 카카오맵 HTML 문자열 안의 JS 주석·console.log — 화면에 나오지 않음
+  'lib/widgets/maps/kakao_map_widget.dart': 1,
 };
 
 const Set<String> _logCallees = {'debugPrint', 'print', 'log', 'assert', 'debugPrintStack'};

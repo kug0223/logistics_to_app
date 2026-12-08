@@ -44,8 +44,8 @@ test('NP-1 중간정산 반려 알림 본문', async () => {
   const p = jobs[0][1].payload;
   if (OLD) { assert.strictEqual(p.title, undefined, '음성 대조: 이전 원문은 title 없음'); return; }
   assert.strictEqual(p.userId, 'w1');
-  assert.strictEqual(p.title, '중간정산 반려됨');
-  assert.ok(p.body.includes('[평택물류] 12/3~12/5 '), p.body);
+  assert.strictEqual(p.title, '중간정산 반려');
+  assert.ok(p.body.includes('평택물류 12/3~12/5 '), p.body);
   assert.ok(p.body.includes('사유: 근태 확인 필요'), p.body);
   assert.strictEqual(p.data.screen, 'interimSettlement');
   assert.strictEqual(p.data.settlementRequestId, 'r1');

@@ -66,7 +66,7 @@ test('I1 요청 — 같은 근태 3번이어도 금액·저장 목록·알림 �
   assert.strictEqual(d.requestedAmount, 100000);
   assert.strictEqual(d.netAmount, 90000);
   assert.deepStrictEqual(d.attendanceIds, ['x1']);
-  assert.ok(jobBodies().every((b) => !b || b.includes(' 1건 중간정산')), '관리자 알림 건수 = 고유 1');
+  assert.ok(jobBodies().every((b) => !b || b.includes(' 1건의 중간정산')), '관리자 알림 건수 = 고유 1');
 });
 
 test('I2 요청 — 고유 입력은 이전과 같은 결과(동치)', async () => {

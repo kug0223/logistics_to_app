@@ -79,7 +79,7 @@ test('N1 공고 삭제가 뒤에서 막혀도(부분 취소) — 이미 취소�
   const jobs = jobsFor('u_a1');
   assert.strictEqual(jobs.length, 1);
   assert.ok(/_a1_g\d+$/.test(jobs[0][0]), '사건_지원서_세대 id');
-  assert.ok(/취소되었습니다/.test(jobs[0][1].payload.body));
+  assert.ok(/취소됐어요/.test(jobs[0][1].payload.body));
   const c = F.W.commits.find((x) => x.writes.some((w) => w.path === 'applications/a1' && w.data && w.data.status === 'AUTO_CANCELED'));
   assert.ok(c.writes.some((w) => w.path === jobs[0][0]), '취소와 같은 커밋');
 });

@@ -190,9 +190,9 @@ void main() {
 
   group('CN2-6 — 문구·목적지 parity', () {
     test('CN2-60 확정취소 문구가 그대로다', () {
-      expect(ch, contains('title: "확정 취소"'));
-      expect(ch, contains(r'`${a.businessName}의 ${a.workType} 확정이 취소되었습니다.`'));
-      expect(ch, contains(r'`${workerName}님이 ${a.workType} 확정 근무를 취소했습니다.${dateLine}`'));
+      expect(ch, contains('title: "확정 근무 취소"'));
+      expect(ch, contains(r'`${a.businessName}의 ${a.workType} 근무 확정이 취소됐어요.`'));
+      expect(ch, contains(r'`${workerName}님이 ${a.workType} 확정 근무를 취소했어요.${dateLine}`'));
       expect(ch, contains(r'const reasonLine = a.cancelReason ? `\n사유: ${a.cancelReason}` : "";'));
     });
 
@@ -204,8 +204,8 @@ void main() {
     });
 
     test('CN2-62 무효화 문구가 그대로다', () {
-      expect(vh, contains('title: "계약서 무효 처리"'));
-      expect(vh, contains(r'`${a.businessName}의 근로계약서가 무효 처리되었습니다. `'));
+      expect(vh, contains('title: "근로계약서 무효"'));
+      expect(vh, contains(r'`${a.businessName}의 근로계약서가 무효 처리됐어요. `'));
     });
 
     test('CN2-63 FCM 은 여전히 트리거가 보낸다', () {

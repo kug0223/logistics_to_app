@@ -776,7 +776,7 @@ void main() {
     test('notification semantics 변경 없음', () {
       final fn = _codeOf(_src(_fnPath));
       expect(fn.contains('type:      "toInvite",'), isTrue);
-      expect(fn.contains('title:     "업무 초대가 도착했어요! 🎉",'), isTrue);
+      expect(fn.contains('title:     "근무 초대",'), isTrue);
     });
 
     test('P1-2 ERROR != ZERO 는 이번에 수정하지 않았다', () {
