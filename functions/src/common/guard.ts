@@ -331,7 +331,7 @@ const APPLICANT_REVIEW_ALLOWED = new Set([
   "totalPenaltyDays", "consecutiveDays",
   // 업무 경험 — 이번 근무에 맞는지
   "totalWorkDays", "totalWorkHours", "workTypeStats",
-  "preferredWorkTypes", "skills", "badges",
+  "preferredWorkTypes", "skills",
   "isAvailable", "availableFrom", "unavailableReason",
   // 품질
   "averageRating", "reviewCount", "rehireRate",

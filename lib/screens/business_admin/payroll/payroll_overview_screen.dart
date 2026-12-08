@@ -32,7 +32,7 @@ import '../../../widgets/common/app_search_bar.dart';
 import '../../../widgets/common/app_empty_state.dart';
 import '../../../utils/business_picker_helper.dart';
 import '../../../utils/text_layout.dart';
-import '../../../widgets/common/amount_text.dart';
+import '../../../widgets/admin/gross_net_total.dart';
 import '../../../time/time.dart';
 import '../../../api/api_code.dart';
 import '../../../presentation/admin_copy_text.dart';
@@ -304,6 +304,9 @@ class _PayrollOverviewScreenState extends State<PayrollOverviewScreen> {
         notTransferredCount: ntCount,
         workers: existing.workers,
         updatedAt: existing.updatedAt,
+        // [LABOR1] 세전은 서버 요약 그대로(옛 문서면 null = '세전 확인 필요').
+        totalGross: existing.totalGross,
+        grossMissingCount: existing.grossMissingCount,
       );
     }
     if (pCount == 0 && ntCount == 0 && tCount == 0) {
@@ -316,6 +319,9 @@ class _PayrollOverviewScreenState extends State<PayrollOverviewScreen> {
       year: year,
       month: month,
       totalPayout: c?.payout ?? 0,
+      // [LABOR1] 원장으로 센 달 — 원장 세전(모르면 null = '세전 확인 필요').
+      totalGross: c?.gross,
+      grossMissingCount: c?.grossMissing ?? 0,
       confirmedCount: ntCount + tCount,
       workerCount: c?.workerCount ?? 0,
       pendingCount: pCount,
@@ -903,9 +909,12 @@ class _PayrollOverviewScreenState extends State<PayrollOverviewScreen> {
             else ...[
               // [UI-INTEGRATION.33] 대량 사업장(12억대·1,234명·12,345건) — 금액을 말줄임하지 않는다.
               //   카드 높이는 내용이 정하므로(위 _buildMonthGrid) 쉼표 뒤에서 줄을 바꾼다.
-              AmountText(
-                summary.formattedTotalPayout,
-                style: ResponsiveHelper.smallStyle(context).copyWith(
+              // [LABOR1 · 대표 12-08] 세전·실수령 두 줄(공용 GrossNetTotal) — 세전 필드가 없는 옛 요약은 '확인 필요'(0 아님).
+              GrossNetTotal(
+                sum: summary.pay,
+                format: FormatHelper.formatWage,
+                labelStyle: ResponsiveHelper.tinyStyle(context, color: AppColors.textSecondary),
+                amountStyle: ResponsiveHelper.smallStyle(context).copyWith(
                   fontWeight: FontWeight.bold,
                   color: AppColors.successDark,
                 ),

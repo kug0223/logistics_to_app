@@ -263,7 +263,9 @@ void main() {
 
     test('S-2 지표 이름에 단위가 붙어 있다', () {
       expect(st.contains(r"'${data.totalWorkCount}건'"), isTrue);
-      expect(st.contains("Text('확정 급여(실수령)'"), isTrue);
+      // [LABOR1] 제목 '확정 급여' + 세전·실수령 두 줄(단위는 줄 이름이 말한다).
+      expect(st.contains("Text('확정 급여',"), isTrue);
+      expect(st.contains('GrossNetTotal('), isTrue);
     });
 
     test('S-3 근무일은 고유 날짜 수다 (건수로 대체하지 않는다)', () {

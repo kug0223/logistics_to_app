@@ -213,6 +213,9 @@ class _PayrollMonthScreenState extends State<PayrollMonthScreen> {
               : ledger.notTransferred,
           workers: base.workers,
           updatedAt: base.updatedAt,
+          // [LABOR1] 세전은 금액(totalPayout)과 같은 출처 — 서버 요약 그대로(옛 문서면 null = '세전 확인 필요').
+          totalGross: base.totalGross,
+          grossMissingCount: base.grossMissingCount,
         );
         // 원장을 실제로 받았을 때만 모름이 풀린다.
         if (ledger != null) _countsUnknown = false;
@@ -738,8 +741,9 @@ class _PayrollMonthScreenState extends State<PayrollMonthScreen> {
               Icon(Icons.payments_outlined, size: 16, color: AppColors.successDark),
               SizedBox(width: ResponsiveHelper.spacing(context, 6)),
               Expanded(
-                child: Text(TextLayout.keepWords('총 지급액'),
-                    semanticsLabel: '총 지급액',
+                // [LABOR1] 세전·실수령 둘 다 보이므로 '급여 합계'(지급액 = 실수령만 가리키는 말이었다).
+                child: Text(TextLayout.keepWords('급여 합계'),
+                    semanticsLabel: '급여 합계',
                     style: ResponsiveHelper.smallStyle(context, color: AppColors.grey700)),
               ),
               SizedBox(width: ResponsiveHelper.spacing(context, 6)),
@@ -747,9 +751,12 @@ class _PayrollMonthScreenState extends State<PayrollMonthScreen> {
             ],
           ),
           SizedBox(height: ResponsiveHelper.spacing(context, 4)),
-          AmountText.total(
-            _liveSummary.formattedTotalPayout,
-            style: ResponsiveHelper.titleStyle(context, color: AppColors.textPrimary),
+          // [LABOR1 · 대표 12-08] 세전·실수령 두 줄(공용 GrossNetTotal) — 옛 요약(세전 필드 없음)은 '확인 필요'.
+          GrossNetTotal(
+            sum: _liveSummary.pay,
+            format: FormatHelper.formatWage,
+            labelStyle: ResponsiveHelper.smallStyle(context, color: AppColors.grey700),
+            amountStyle: ResponsiveHelper.titleStyle(context, color: AppColors.textPrimary),
           ),
           SizedBox(height: ResponsiveHelper.spacing(context, 8)),
           const Divider(height: 1, color: AppColors.grey200),
@@ -875,8 +882,14 @@ class _PayrollMonthScreenState extends State<PayrollMonthScreen> {
                 );
                 // [AMOUNT-LAYOUT.34] 목록 행은 .33 배치 유지(기기 비교: 1.0 에서 금액을 늘 아래로 내리면 행이 길어져 훑기 어렵다).
                 //   한 줄에 들어가면 오른쪽, 아니면 이름 아래 — 공통 AmountText.list(기본 15→13 범위).
-                final Widget amountText = AmountText.list(FormatHelper.formatWage(worker.totalPayout),
-                        style: amountStyle);
+                // [LABOR1 · 대표 12-08] 사람 행도 세전·실수령 두 줄(공용 GrossNetTotal) — 옛 행(세전 없음)은 '확인 필요'.
+                Widget amountText({required bool end}) => GrossNetTotal(
+                      sum: worker.pay,
+                      format: FormatHelper.formatWage,
+                      alignEnd: end,
+                      labelStyle: ResponsiveHelper.tinyStyle(context, color: AppColors.grey500),
+                      amountStyle: amountStyle,
+                    );
                 final chevron = Icon(Icons.chevron_right,
                     size: ResponsiveHelper.iconSize(context, 16),
                     color: AppColors.grey300);
@@ -911,7 +924,7 @@ class _PayrollMonthScreenState extends State<PayrollMonthScreen> {
                             ),
                             if (!oneLine) ...[
                               SizedBox(height: ResponsiveHelper.spacing(context, 4)),
-                              amountText,
+                              amountText(end: false),
                             ],
                           ],
                         ),
@@ -921,7 +934,7 @@ class _PayrollMonthScreenState extends State<PayrollMonthScreen> {
                           crossAxisAlignment: CrossAxisAlignment.end,
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            amountText,
+                            amountText(end: true),
                             SizedBox(height: ResponsiveHelper.spacing(context, 2)),
                             chevron,
                           ],

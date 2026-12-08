@@ -134,7 +134,8 @@ void main() {
     expect(findVisibleText('1건'), findsWidgets, reason: '서버 srvPayrollContribution 과 같은 수');
     expect(findVisibleText('2건'), findsNothing, reason: '노쇼 0원을 확정 근무로 세지 않는다');
     expect(findVisibleTextContaining('노쇼·결근 1건 · 지급 없음'), findsOneWidget);
-    expect(findVisibleText('0원'), findsNWidgets(2), reason: "'-'(모름)이 아니라 0원");
+    // [LABOR1] 행 2 + 머리 합계 세전·실수령 2 — 확정(마감) 합이 알려진 0 이면 머리도 '-' 가 아니라 0원(B7 '알려진 0 = 0원').
+    expect(findVisibleText('0원'), findsNWidgets(4), reason: "'-'(모름)이 아니라 0원");
     expect(findVisibleText('노쇼 · 지급 없음'), findsOneWidget);
     expect(findVisibleText('미이체'), findsNWidgets(2), reason: '머리말 라벨 + 확정 0원(z1) 배지 — 노쇼는 미이체가 아니다');
     expect(findVisibleText('9/16 (수) · 분류'), findsOneWidget);
@@ -151,10 +152,10 @@ void main() {
     };
     await _pumpDetail(t);
     expect(findVisibleText('데이터를 불러오지 못했습니다'), findsOneWidget);
-    expect(findVisibleText('실수령 합계'), findsNothing, reason: '실패를 0원·- 합계로 보이지 않는다');
+    expect(findVisibleText('급여 합계'), findsNothing, reason: '실패를 0원·- 합계로 보이지 않는다'); // [LABOR1] 라벨
     await t.tap(findVisibleText('다시 시도'));
     await t.pump(const Duration(milliseconds: 50));
-    expect(findVisibleText('실수령 합계'), findsNothing, reason: '불러오는 중 임시 합계 없음');
+    expect(findVisibleText('급여 합계'), findsNothing, reason: '불러오는 중 임시 합계 없음');
     expect(findVisibleTextContaining('원'), findsNothing);
     second.complete([_att('a', 10, 'confirmed', 80000)]);
     for (var i = 0; i < 5; i++) {

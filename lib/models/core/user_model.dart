@@ -206,7 +206,6 @@ class UserModel {
   final String? ceoName;                 // 대표자명
   // ── 신뢰도 시스템 — [5A.2A] storedTrustScore 제거 ──
   final double rehireRate;               // 재고용 희망률 (0.0~1.0)
-  final List<String> badges;             // 배지 ID 목록
   final DateTime? lastRestartAt;         // 마지막 재시작 프로그램 일시
   final String? signatureBase64;         // 사전 등록 서명 이미지 (base64)
   final String? sealBase64;             // 사업주 날인 이미지 (base64, 전역)
@@ -320,7 +319,6 @@ class UserModel {
     this.ceoName,
     // ── 신뢰도 시스템 ──
     this.rehireRate = 0.0,
-    this.badges = const [],
     this.lastRestartAt,
     this.signatureBase64,
     this.sealBase64,
@@ -682,7 +680,6 @@ class UserModel {
       ceoName: map['ceoName'],
       // ── 신뢰도 시스템 — [5A.2A] storedTrustScore 제거 (Firestore의 trustScore 필드는 읽지 않음)
       rehireRate: (map['rehireRate'] as num?)?.toDouble() ?? 0.0,
-      badges: map['badges'] != null ? List<String>.from(map['badges']) : [],
       lastRestartAt: _parseDateTime(map['lastRestartAt']),
       signatureBase64: map['signatureBase64'],
       sealBase64: map['sealBase64'],
@@ -784,7 +781,6 @@ class UserModel {
       'ceoName': ceoName,
       // ── 신뢰도 시스템 — [5A.2A] trustScore write 제거
       'rehireRate': rehireRate,
-      'badges': badges,
       'lastRestartAt': lastRestartAt != null
           ? Timestamp.fromDate(lastRestartAt!)
           : null,
@@ -904,7 +900,6 @@ class UserModel {
     String? ceoName,
     // ── 신뢰도 시스템 ──
     double? rehireRate,
-    List<String>? badges,
     DateTime? lastRestartAt,
     String? signatureBase64,
     bool clearSignature = false,
@@ -998,7 +993,6 @@ class UserModel {
       ceoName: ceoName ?? this.ceoName,
       // ── 신뢰도 시스템 ──
       rehireRate: rehireRate ?? this.rehireRate,
-      badges: badges ?? this.badges,
       lastRestartAt: lastRestartAt ?? this.lastRestartAt,
       signatureBase64: clearSignature ? null : (signatureBase64 ?? this.signatureBase64),
       sealBase64: clearSeal ? null : (sealBase64 ?? this.sealBase64),

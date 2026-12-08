@@ -17,6 +17,7 @@ import '../../utils/responsive_helper.dart';
 import '../../utils/toast_helper.dart';
 import '../../screens/common/notification_screen.dart';
 import '../../utils/navigation_helper.dart';
+import '../../widgets/admin/gross_net_total.dart';
 import '../../widgets/common/app_empty_state.dart';
 import '../../widgets/common/app_page_scaffold.dart';
 import '../../widgets/common/loading_widget.dart';
@@ -678,20 +679,23 @@ class _AdminMonthDetailScreenState extends State<AdminMonthDetailScreen> {
                   total: total,
                   onTap: () => _openBucket(StatsAttendanceBucket.absent),
                 ),
+              // [ADMIN-STATS-CLOSEOUT · LABOR1] 확정 근무가 있는데 합이 0원이면 '0원' — '-' 는 확정 근무가 없을 때만.
+              //   세전·실수령 두 줄(공용 GrossNetTotal · SettledPaySum).
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    // [ADMIN-STATS-CLOSEOUT] 확정 근무가 있는데 합이 0원이면 '0원' — '-' 는 확정 근무가 없을 때만.
-                    data.totalWage == 0 && data.settledCount > 0
-                        ? '0원'
-                        : Money.wonOrDash(data.totalWage, zeroAsDash: true),
-                    style: ResponsiveHelper.bodyStyle(context)
-                        .copyWith(fontWeight: FontWeight.bold),
-                  ),
-                  Text('확정 급여(실수령)', // [B7] 실수령 합
+                  Text('확정 급여',
                       style: ResponsiveHelper.tinyStyle(context,
                           color: AppColors.textSecondary)),
+                  GrossNetTotal(
+                    sum: data.pay,
+                    format: Money.won,
+                    alignEnd: true,
+                    labelStyle: ResponsiveHelper.tinyStyle(context, color: AppColors.textSecondary),
+                    amountStyle: ResponsiveHelper.bodyStyle(context)
+                        .copyWith(fontWeight: FontWeight.bold),
+                  ),
                 ],
               ),
             ],

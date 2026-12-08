@@ -271,7 +271,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     // 금액은 압축 표기(1.3억), 근무는 건 — 단위가 서로 바뀌지 않는다.
-    expect(findVisibleText('확정 급여(실수령)'), findsWidgets);
+    expect(findVisibleText('확정 급여'), findsWidgets); // [LABOR1] 아래 세전·실수령 두 줄
     expect(findVisibleText('1.3억'), findsOneWidget);
     expect(_label('마감·이체 완료 근무'), findsOneWidget);
     expect(findVisibleText('1472건'), findsOneWidget);

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 
 import '../api/alfit_api.dart';
 import '../models/core/attendance_model.dart';
+import '../utils/settled_pay_sum.dart';
 import '../time/time.dart';
 import 'firestore_service.dart';
 import '../presentation/person_name.dart';
@@ -216,13 +217,32 @@ class MonthlyTrend {
   final int workCount;
   final int totalWage;
   final int workerCount;
+  /// [LABOR1] 그 달 확정 급여 세전·실수령 합(SettledPaySum). 없으면(옛 생성자) 세전 모름.
+  final SettledPaySum? paySum;
   const MonthlyTrend({
     required this.year,
     required this.month,
     required this.workCount,
     required this.totalWage,
     required this.workerCount,
+    this.paySum,
   });
+
+  SettledPaySum get pay => paySum ?? SettledPaySum(count: totalWage > 0 ? 1 : 0, netKnown: totalWage, grossKnown: null);
+
+  /// [LABOR1 · _54 교정] 월별 막대 툴팁 문구 — 세전·실수령 + 일부 누락이면 공용 부분합 안내(grossNote/netNote).
+  ///   화면은 이 문구를 그대로 쓴다(툴팁을 화면에서 따로 조립하지 않는다).
+  String tooltipText(String Function(int) format) {
+    final p = pay;
+    return [
+      '$month월',
+      '${SettledPaySum.grossLabel} ${p.grossText(format)}',
+      '${SettledPaySum.netLabel} ${p.netText(format)}',
+      if (p.grossNote != null) p.grossNote!,
+      if (p.netNote != null) p.netNote!,
+      '전체 근태 $workCount건',
+    ].join('\n');
+  }
 }
 
 class WorkerException {
@@ -319,7 +339,15 @@ class AnnualStatsData {
     this.reviewStatsState = ReviewStatsState.noData,
     this.attendanceStatsState = AttendanceStatsState.available,
     this.prevAttendanceStatsState = AttendanceStatsState.available,
+    this.paySum,
   });
+
+  /// [LABOR1 · 대표 12-08] 올해 확정 급여 세전·실수령 합(SettledPaySum.of). [totalWage] = 그 실수령 알려진 합(전년 대비·정렬용).
+  final SettledPaySum? paySum;
+
+  /// 화면이 읽는 합 — 서비스는 늘 [paySum] 을 채운다. 없으면(옛 생성자) 실수령만 알고 세전은 모름.
+  SettledPaySum get pay => paySum ??
+      SettledPaySum(count: totalWorkCount > 0 ? totalWorkCount : (totalWage > 0 ? 1 : 0), netKnown: totalWage, grossKnown: null);
 
   double get wageDeltaPct {
     if (prevYearTotalWage == 0) return 0;
@@ -435,7 +463,15 @@ class MonthDetailData {
     required this.userInfoMap,
     this.reviewStatsState = ReviewStatsState.noData,
     this.attendanceStatsState = AttendanceStatsState.available,
+    this.paySum,
   });
+
+  /// [LABOR1 · 대표 12-08] 그 달 확정 급여 세전·실수령 합(SettledPaySum.of). [totalWage] = 실수령 알려진 합.
+  final SettledPaySum? paySum;
+
+  /// 화면이 읽는 합 — 서비스는 늘 [paySum] 을 채운다. 없으면(옛 생성자) 실수령만 알고 세전은 모름.
+  SettledPaySum get pay => paySum ??
+      SettledPaySum(count: settledCount > 0 ? settledCount : (totalWage > 0 ? 1 : 0), netKnown: totalWage, grossKnown: null);
 
   int get totalAttendanceCount =>
       presentCount + lateCount + absentCount + missedCheckoutCount + unconfirmedCount;
@@ -568,22 +604,25 @@ class AdminStatsService {
     final monthlyTrends = List.generate(12, (i) {
       final m = i + 1; // 1~12, 위 trendMap 키 범위와 일치 — !안전
       final records = trendMap[m]!;
-      // [B7] 확정 급여(실수령) — AttendanceModel 공용 getter(isWageSettled · settledNet).
-      final wage = records.fold<int>(0, (acc, r) => acc + (r.settledNet ?? 0));
+      // [B7 · LABOR1] 확정 급여 세전·실수령 — 공용 합(SettledPaySum: isWageSettled · settledGross · settledNet).
+      final pay = SettledPaySum.of(records);
       final workerIds = records.map((r) => r.userId).toSet().length;
       return MonthlyTrend(
         year: year,
         month: m,
         workCount: records.length,
-        totalWage: wage,
+        totalWage: pay.netKnown,
         workerCount: workerIds,
+        paySum: pay,
       );
     });
 
-    // 연간 KPI — [B7] 확정 급여(실수령) 합(confirmed+transferred · '지급 완료액' 아님).
+    // 연간 KPI — [B7 · LABOR1] 확정 급여 세전·실수령 합(confirmed+transferred · '지급 완료액' 아님).
+    //   전년 대비는 실수령 기준 그대로(LABOR1 Q3).
     bool isPaid(AttendanceModel r) => r.isWageSettled;
-    final totalWage = thisYearAtt.fold<int>(0, (acc, r) => acc + (r.settledNet ?? 0));
-    final prevYearWage = prevYearAtt.fold<int>(0, (acc, r) => acc + (r.settledNet ?? 0));
+    final yearPay = SettledPaySum.of(thisYearAtt);
+    final totalWage = yearPay.netKnown;
+    final prevYearWage = SettledPaySum.of(prevYearAtt).netKnown;
     final workerIds = thisYearAtt.map((r) => r.userId).toSet().length;
 
     // 출근율
@@ -691,6 +730,7 @@ class AdminStatsService {
       reviewStatsState: reviewStatsState,
       attendanceStatsState: attendanceStatsState,
       prevAttendanceStatsState: prevAttendanceStatsState,
+      paySum: yearPay,
     );
   }
 
@@ -838,7 +878,9 @@ class AdminStatsService {
       ..sort((a, b) => b.totalDays.compareTo(a.totalDays));
 
     // 근태 합계 (직원별 집계와 동일 기준: dedupedAttendance + earlyLeave = present)
-    int tp = 0, tl = 0, ta = 0, tm = 0, tu = 0, tw = 0, ts = 0;
+    int tp = 0, tl = 0, ta = 0, tm = 0, tu = 0;
+    // [B7 · LABOR1] 확정 급여 세전·실수령 합 — 공용 합(SettledPaySum). 확정 건수 = pay.count.
+    final monthPay = SettledPaySum.of(dedupedAttendance);
     for (final a in dedupedAttendance) {
       switch (bucketOf(a)) {
         case StatsAttendanceBucket.present:
@@ -852,10 +894,6 @@ class AdminStatsService {
         case StatsAttendanceBucket.unconfirmed:
           tu++;
       }
-      if (a.isWageSettled) { // [B7]
-        tw += a.settledNet ?? 0;
-        ts++;
-      }
     }
 
     return MonthDetailData(
@@ -866,8 +904,9 @@ class AdminStatsService {
       absentCount: ta,
       missedCheckoutCount: tm,
       unconfirmedCount: tu,
-      totalWage: tw,
-      settledCount: ts,
+      totalWage: monthPay.netKnown,
+      settledCount: monthPay.count,
+      paySum: monthPay,
       workers: workers,
       avgRating: avgRating,
       rehireCount: rehireCount,

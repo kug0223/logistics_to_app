@@ -7,9 +7,16 @@
 //     B1-02 lib 코드(주석 제외)에 배지 기능 이름 · 언제나 비던 점수 분포 필드 0 · 지운 파일 import 0
 //     B1-03 main.dart 에 배지 provider 등록 0
 //     B1-04 lib 화면 문자열(주석 · 로그 제외)에 '신뢰도' · '신뢰점수' 0 — 예외는 법무 HOLD 인 legal_terms_model.dart 의 약관 원문 1 곳뿐
-//   유지(이 시험이 막지 않음): Firestore 데이터 · UserModel.badges 파싱 · 서버 · rules · ReviewTagsModel · TrustSettingsModel(후보).
+//   유지(이 시험이 막지 않음): rules · ReviewTagsModel · TrustSettingsModel(후보).
+//
+//   [BADGE2 · 2026-12-08] 대표 「신뢰도 배지데이터완전히 지우고」 — 배지 데이터 경로도 걷었다.
+//     B2-01 UserModel 코드(주석 제외)에 badges 0 · fromMap 은 남은 DEV 필드를 무시 · toMap 에 badges 키 0
+//     B2-02 서버 지원자 조회 allowlist(guard.ts APPLICANT_REVIEW_ALLOWED)에 badges 0
+//     B2-03 DEV 데이터 정리 스크립트(scripts/remove-badges-dev.js)가 있다 · DEV 프로젝트 가드 · 기본 dry-run
+//   남긴 쓰기 차단(후보): user_firestore.dart 보호 목록 'badges' · firestore.rules 사용자 쓰기 denylist · match /badges.
 import 'dart:io';
 
+import 'package:ALfit/models/core/user_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'arch/noti1_emoji_guard_test.dart' show userStringLiterals;
@@ -135,5 +142,32 @@ void f() { debugPrint('신뢰점수 로그'); }
     final found = trustTextIn(ui);
     expect(found.length, 1, reason: found.join(' | '));
     expect(found.single.contains('노쇼는 신뢰도에 영향'), isTrue);
+  });
+
+  test('B2-01 UserModel 에 badges 필드가 없다 — 남은 DEV 필드는 읽지 않고 쓰지도 않는다', () {
+    final code = _codeOnly(File('lib/models/core/user_model.dart').readAsStringSync());
+    expect(code.contains('class UserModel'), isTrue, reason: '앵커');
+    expect(RegExp(r'\bbadges\b').hasMatch(code), isFalse);
+    final u = UserModel.fromMap({'name': '가', 'badges': ['b1', 'b2']}, 'u1');
+    expect(u.name, '가');
+    expect(u.toMap().containsKey('badges'), isFalse);
+    expect(u.copyWith(name: '나').toMap().containsKey('badges'), isFalse);
+  });
+
+  test('B2-02 서버 지원자 조회 allowlist 에 badges 가 없다', () {
+    final g = File('functions/src/common/guard.ts').readAsStringSync();
+    final start = g.indexOf('const APPLICANT_REVIEW_ALLOWED = new Set([');
+    expect(start, greaterThan(0), reason: '앵커');
+    final body = g.substring(start, g.indexOf(']);', start));
+    expect(body.contains('"skills"'), isTrue, reason: '앵커 — 같은 줄의 이웃 필드');
+    expect(body.contains('"badges"'), isFalse);
+  });
+
+  test('B2-03 DEV 배지 데이터 정리 스크립트 — DEV 가드 · 기본 dry-run · 개인정보 출력 0', () {
+    final js = File('scripts/remove-badges-dev.js').readAsStringSync();
+    expect(js.contains("const EXPECTED_DEV_PROJECT = 'alfit-89567';"), isTrue);
+    expect(js.contains("argv.includes('--execute')"), isTrue);
+    expect(js.contains("collection('badges')"), isTrue);
+    expect(js.contains('FieldValue.delete()'), isTrue);
   });
 }

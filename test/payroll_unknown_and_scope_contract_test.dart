@@ -199,15 +199,16 @@ void main() {
       final norm = ov.replaceAll('\r\n', '\n');
       // [AMOUNT-LAYOUT.34] 라벨·버튼 줄(라벨 Expanded) 다음에 금액 전용 줄 — 금액과 버튼이 한 줄에서 다투지 않는다.
       final head = norm.indexOf('Widget _buildSummaryHeader(');
-      final labelAt = norm.indexOf("TextLayout.keepWords('총 지급액')", head);
+      // [LABOR1] 라벨 '급여 합계' · 금액 줄 = 세전·실수령 두 줄(공용 GrossNetTotal · 안의 금액은 AmountText).
+      final labelAt = norm.indexOf("TextLayout.keepWords('급여 합계')", head);
       final buttonAt = norm.indexOf('payButton,', head);
-      final amountAt = norm.indexOf('AmountText.total(', head);
+      final amountAt = norm.indexOf('GrossNetTotal(', head);
       expect([labelAt, buttonAt, amountAt].every((i) => i > head), isTrue);
       expect(labelAt < buttonAt && buttonAt < amountAt, isTrue,
-          reason: '총 지급액·지급 현황 줄 다음에 금액 줄');
+          reason: '급여 합계·지급 현황 줄 다음에 금액 줄');
       // [AMOUNT-LAYOUT.34] 공통 금액 부품(AmountText)으로 — 말줄임 없음·쉼표 뒤 줄바꿈은 부품이 지킨다.
-      expect(RegExp(r'AmountText(\.total)?\(\s*_liveSummary\.formattedTotalPayout').hasMatch(norm), isTrue,
-          reason: '총액을 말줄임하지 않는다');
+      expect(RegExp(r'GrossNetTotal\(\s*sum:\s*_liveSummary\.pay').hasMatch(norm), isTrue,
+          reason: '총액을 말줄임하지 않는다(GrossNetTotal 안 AmountText)');
       final statusAt = ov.indexOf('// ── 2행: 이체완료 | 미이체 상태');
       expect(statusAt, greaterThan(-1));
       expect(ov.substring(statusAt, statusAt + 900).contains('Wrap('), isTrue);

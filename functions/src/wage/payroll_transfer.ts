@@ -34,6 +34,7 @@ import {
   srvWageAccountBlockReason,
   srvWageSnapshotStaleReason,
   srvWriteMoneyAudit,
+  srvSettledGrossOf,
 } from "./shared";
 import {
   srvPayrollActorForBlock,
@@ -756,15 +757,26 @@ export const callableRepairPayrollSummaries = onCall(
     ));
 
     // userId별 집계
-    const byWorker: Record<string, {name: string; totalPayout: number; workDays: number}> = {};
+    // [LABOR1 · 공용] 세전 = shared.srvSettledGrossOf(트리거와 같은 함수 하나). 모름은 건수로 남긴다.
+    const byWorker: Record<string, {
+      name: string; totalPayout: number; workDays: number; totalGross: number; grossMissingCount: number;
+    }> = {};
+    let totalGross = 0; let grossMissingCount = 0;
     for (const d of docs) {
       const data = d.data();
       const uid = data.userId as string | undefined;
       if (!uid) continue;
       const wage = (data.finalWage as number | undefined) ?? 0;
-      if (!byWorker[uid]) byWorker[uid] = {name: "", totalPayout: 0, workDays: 0};
+      if (!byWorker[uid]) byWorker[uid] = {name: "", totalPayout: 0, workDays: 0, totalGross: 0, grossMissingCount: 0};
       byWorker[uid].totalPayout += wage;
       byWorker[uid].workDays += 1;
+      // root 세전도 totalPayout 과 같은 모집단(userId 있는 행 = byWorker 합)으로 센다.
+      const g = srvSettledGrossOf(data);
+      if (g === null) {
+        byWorker[uid].grossMissingCount += 1; grossMissingCount += 1;
+      } else {
+        byWorker[uid].totalGross += g; totalGross += g;
+      }
     }
 
     // 근무자 이름 보완 (최대 20명 병렬)
@@ -796,6 +808,8 @@ export const callableRepairPayrollSummaries = onCall(
         confirmedCount,
         notTransferredCount,
         workerCount,
+        totalGross,
+        grossMissingCount,
         updatedAt: now,
         repairedAt: now,
       }, {merge: true});
@@ -805,6 +819,8 @@ export const callableRepairPayrollSummaries = onCall(
           name: w.name,
           totalPayout: w.totalPayout,
           workDays: w.workDays,
+          totalGross: w.totalGross,
+          grossMissingCount: w.grossMissingCount,
           updatedAt: now,
         });
       }

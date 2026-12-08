@@ -27,6 +27,8 @@ import '../../../services/firestore_service.dart';
 import '../../../utils/person_label.dart';
 import '../../../utils/text_layout.dart';
 import '../../../utils/settled_net_sum.dart';
+import '../../../utils/settled_pay_sum.dart';
+import '../../../widgets/admin/gross_net_total.dart';
 import '../../../time/kst.dart' show Kst;
 
 class PayrollWorkerDetailScreen extends StatefulWidget {
@@ -197,7 +199,8 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
   }
 
   // 빌드마다 재계산 방지 — 레코드 로드 후 한 번만 계산
-  int _totalPayout      = 0;
+  /// [LABOR1 · 대표 12-08] 이 달 확정 급여 세전·실수령 합(공용 SettledPaySum) — 누락은 '확인 필요'/부분합.
+  SettledPaySum _pay = SettledPaySum.empty;
   int _totalWorkMinutes = 0;
   int _transferredAmount = 0; // 송금 완료 금액
   int _pendingAmount     = 0; // 미송금 금액 (확정됐지만 아직 미이체)
@@ -206,16 +209,11 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
   int _payableCount = 0;
   int _nonPayableCount = 0;
 
-  /// [B7] 확정인데 금액이 없는 건 — 합계에 0 으로 숨기지 않고 '부분합 · 확인 필요 N건'으로 보인다.
-  String? _netMissingNote;
-
   void _computeTotals(List<AttendanceModel> records) {
     _nonPayableCount = records.where((r) => r.isNonPayableZero).length;
     _payableCount = records.length - _nonPayableCount;
-    // [B7] 확정 실수령 = AttendanceModel.settledNet 하나(SettledNetSum).
-    final all = SettledNetSum.of(records);
-    _totalPayout      = all.known;
-    _netMissingNote   = all.missingNote;
+    // [B7 · LABOR1] 합계 = 세전·실수령(SettledPaySum) · 이체 완료/미이체 = 보내는 돈이라 실수령(SettledNetSum).
+    _pay = SettledPaySum.of(records);
     _totalWorkMinutes = records.fold(0, (acc, r) => acc + (r.wageDetail?.workMinutes ?? 0));
     _transferredAmount = SettledNetSum.of(records
         .where((r) => r.wageStatus == AttendanceModel.wageTransferred)).known;
@@ -323,26 +321,26 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
                 color: AppColors.grey700, fontWeight: FontWeight.w600),
           ),
           SizedBox(height: ResponsiveHelper.spacing(context, 6)),
-          // ── 1행: 실수령 합계(히어로) + 명세서 버튼
-          // [PAYROLL-DETAIL.32] 큰 글자에서 한 줄로 넘치지 않게 Wrap — 금액과 라벨은 한 덩어리.
+          // ── 1행: 급여 합계(세전·실수령 히어로) + 명세서 버튼
+          // [PAYROLL-DETAIL.32 · LABOR1] 큰 글자에서 한 줄로 넘치지 않게 Wrap — 두 줄 금액은 공용 GrossNetTotal.
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.payments_outlined, size: 16, color: AppColors.successDark),
+            SizedBox(width: ResponsiveHelper.spacing(context, 6)),
+            Text('급여 합계',
+                style: ResponsiveHelper.tinyStyle(context, color: AppColors.grey700)),
+          ]),
+          SizedBox(height: ResponsiveHelper.spacing(context, 4)),
           Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: ResponsiveHelper.spacing(context, 8),
+            spacing: ResponsiveHelper.spacing(context, 12),
             runSpacing: ResponsiveHelper.spacing(context, 6),
             children: [
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.payments_outlined, size: 16, color: AppColors.successDark),
-              SizedBox(width: ResponsiveHelper.spacing(context, 6)),
-              Text(_formatAmount(_totalPayout),
-                  style: ResponsiveHelper.titleStyle(context,
-                      color: AppColors.textPrimary)),
-            ]),
-            SizedBox(width: ResponsiveHelper.spacing(context, 6)),
-            Text('실수령 합계',
-                style: ResponsiveHelper.tinyStyle(context, color: AppColors.grey700)),
-            if (_netMissingNote != null)
-              Text(_netMissingNote!,
-                  style: ResponsiveHelper.tinyStyle(context, color: AppColors.warningDark, fontWeight: FontWeight.w600)),
+            GrossNetTotal(
+              sum: _pay,
+              format: FormatHelper.formatWage,
+              labelStyle: ResponsiveHelper.tinyStyle(context, color: AppColors.grey700),
+              amountStyle: ResponsiveHelper.titleStyle(context, color: AppColors.textPrimary),
+            ),
             // [W1] 달력 월에 기록이 없어도 이 달 주차(다음 달로 넘어간 날)에 있으면 주간 명세서를 낼 수 있다.
             if (_records.isNotEmpty || _weekRecords.isNotEmpty)
               OutlinedButton.icon(

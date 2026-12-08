@@ -612,7 +612,7 @@ async function sendWorkReminders(now: Timestamp): Promise<void> {
             notifBody =
               `${d.businessName}에서 내일 ${d.selectedWorkType} ` +
               `근무가 있어요.\n시간: ${d.startTime}~${d.endTime}`;
-            fcmBody = `${d.businessName} ${d.startTime} 출근`;
+            fcmBody = `${d.businessName}에서 내일 ${d.startTime}에 근무가 있어요.`;
           } else {
             notifBody =
               `내일 근무가 ${jobs.length}건 있어요.\n` +

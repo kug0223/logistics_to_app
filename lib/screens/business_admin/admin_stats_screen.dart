@@ -18,6 +18,7 @@ import '../../utils/text_layout.dart';
 import '../../models/core/attendance_model.dart';
 import '../../screens/common/notification_screen.dart';
 import '../../utils/navigation_helper.dart';
+import '../../widgets/admin/gross_net_total.dart';
 import '../../widgets/common/app_empty_state.dart';
 import '../../widgets/common/app_page_scaffold.dart';
 import '../../widgets/common/loading_widget.dart';
@@ -652,7 +653,9 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
                 spacing: ResponsiveHelper.spacing(context, 8),
                 runSpacing: ResponsiveHelper.spacing(context, 2),
                 children: [
-                  Text('확정 급여(실수령)', // [B7 · 개념 지도 판정 §1] 실수령 합 — 세전/사업주 부담 '인건비'가 아니다
+                  // [LABOR1 · 대표 12-08 '세전 세후 둘 다'] 제목은 '확정 급여' — 단위는 아래 두 줄(세전 · 실수령)이 말한다.
+                  //   사업주 부담 보험료는 넣지 않는다(LABOR1 Q1). 전년 대비 배지는 실수령 기준(Q3).
+                  Text('확정 급여',
                       style: ResponsiveHelper.smallStyle(context,
                           color: AppColors.textSecondary)), // [DU329] 지표 제목
                   Wrap(
@@ -672,15 +675,14 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
                 ],
               ),
               SizedBox(height: ResponsiveHelper.spacing(context, 6)),
-              Text(
-                // [ADMIN-STATS-CLOSEOUT] 확정 근무가 있는데 합이 0원이면 '0원'(노쇼 확정 등) — '-' 는 확정 근무 0건일 때만.
-                attOk
-                    ? (data.totalWage == 0 && data.totalWorkCount > 0
-                        ? '0원'
-                        : _fmtWage(data.totalWage))
-                    : '확인 불가',
-                style: TextStyle(
-                  fontSize: ResponsiveHelper.titleStyle(context).fontSize! * 1.6,
+              // [ADMIN-STATS-CLOSEOUT · LABOR1] 확정 근무가 있는데 합이 0원이면 '0원'(노쇼 확정 등) — '-' 는 확정 근무 0건일 때만.
+              //   세전·실수령 두 줄은 공용 GrossNetTotal · 합은 SettledPaySum(누락은 '확인 필요'/부분합).
+              GrossNetTotal(
+                sum: data.pay,
+                format: _fmtWage,
+                unavailable: !attOk,
+                amountStyle: TextStyle(
+                  fontSize: ResponsiveHelper.titleStyle(context).fontSize! * 1.3,
                   fontWeight: FontWeight.w800,
                   color: attOk ? theme.primaryColor : AppColors.textTertiary, // [DU329] '확인 불가' 큰 값
                   letterSpacing: -0.5,
@@ -953,8 +955,9 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
                             getTooltipItem: (group, gi, rod, ri) {
                               final t = trends[gi];
                               if (t.totalWage == 0) return null;
+                              // [LABOR1 · _54] 막대는 실수령 1계열 · 툴팁 문구 = MonthlyTrend.tooltipText(공용 합·부분합 안내 포함).
                               return BarTooltipItem(
-                                '${t.month}월\n${_fmtWage(t.totalWage)}\n전체 근태 ${t.workCount}건',
+                                t.tooltipText(_fmtWage),
                                 ResponsiveHelper.tinyStyle(context)
                                     .copyWith(color: AppColors.textOnDark),
                               );

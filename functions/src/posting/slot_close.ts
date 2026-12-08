@@ -623,7 +623,7 @@ export const callableDeleteSlots = onCall(
         const wk = kstWall(workDate.getTime());
         const md = `${wk.month}/${wk.day}`;
         if (CONFIRMED_STATUSES.includes(status)) {
-          return {userId: d.uid, type: "workCanceled", title: "공고 취소",
+          return {userId: d.uid, type: "workCanceled", title: "확정 근무 취소",
             body: `${toBusinessName}의 "${toTitle}" 공고 날짜가 삭제되어 확정된 근무가 취소됐어요.\n근무일: ${md}`,
             data: {businessId: toBusinessId, applicationId: appId, action: "toList", reason: "SLOT_DELETED"},
             isRead: false, createdAt: admin.firestore.FieldValue.serverTimestamp()};

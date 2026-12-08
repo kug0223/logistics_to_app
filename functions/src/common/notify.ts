@@ -32,8 +32,8 @@ async function _sendReviewRequestNotification(
     const title = "리뷰 작성 요청";
     const body =
       role === "admin" ?
-        `${counterpartName}님에 대한 ${year}년 ${month}월 리뷰를 작성해주세요.` :
-        `${counterpartName}에 대한 ${year}년 ${month}월 리뷰를 작성해주세요.`;
+        `${counterpartName}님에 대한 ${year}년 ${month}월 리뷰를 작성해 주세요.` :
+        `${counterpartName}에 대한 ${year}년 ${month}월 리뷰를 작성해 주세요.`;
 
     // admin role: targetId = businessId → adminIds 배열 전체에 발송 (ownerId fallback)
     if (role === "admin") {

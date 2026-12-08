@@ -30,6 +30,8 @@ class MonthLedgerCounts {
     required this.transferred,
     required this.payout,
     required this.workerCount,
+    this.gross,
+    this.grossMissing = 0,
   });
 
   final int pending;
@@ -38,9 +40,14 @@ class MonthLedgerCounts {
   final int payout;
   final int workerCount;
 
+  /// [LABOR1] 세전 합(wageDetail.totalAmount · 숫자로 있을 때만 — 서버 srvSettledGrossOf 와 같은 식).
+  ///   null = 이 경로로는 세전을 모름(서버 월 집계 응답에는 세전이 없다) → 화면 '세전 확인 필요'.
+  final int? gross;
+  final int grossMissing;
+
   /// 원장 문서들에서 [month](1~12) 하나를 센다. 다른 달·형식이 틀린 행은 세지 않는다.
   factory MonthLedgerCounts.fromItems(Iterable<Map<String, dynamic>> items, int month) {
-    var pending = 0, notTransferred = 0, transferred = 0, payout = 0;
+    var pending = 0, notTransferred = 0, transferred = 0, payout = 0, gross = 0, grossMissing = 0;
     final workers = <String>{};
     for (final data in items) {
       final ym = data['yearMonth'] as String?;
@@ -60,12 +67,20 @@ class MonthLedgerCounts {
           transferred++;
         }
         payout += (data['finalWage'] as num?)?.toInt() ?? 0;
+        final wd = data['wageDetail'];
+        final t = wd is Map ? wd['totalAmount'] : null;
+        if (t is num && t.isFinite) {
+          gross += t.toInt();
+        } else {
+          grossMissing++;
+        }
         final uid = data['userId'] as String?;
         if (uid != null) workers.add(uid);
       }
     }
     return MonthLedgerCounts(pending: pending, notTransferred: notTransferred,
-        transferred: transferred, payout: payout, workerCount: workers.length);
+        transferred: transferred, payout: payout, workerCount: workers.length,
+        gross: gross, grossMissing: grossMissing);
   }
 
   /// 서버 월 집계 응답. 끝까지 세지 못했거나(`complete != true`) 형식이 틀리면 null.

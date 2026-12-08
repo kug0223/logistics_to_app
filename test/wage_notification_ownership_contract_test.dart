@@ -210,8 +210,8 @@ void main() {
   group('CN3-6 — 문구·목적지 parity', () {
     test('CN3-60 급여 문구가 그대로다', () {
       expect(wh, contains('title: kind === "wageConfirmed" ? "급여 내역 공개" : "급여 재정산 안내"'));
-      expect(wh, contains(r'`${head} 급여 내역이 공개되었습니다. 앱에서 금액과 지급 상태를 확인하세요.`'));
-      expect(wh, contains(r'`${head} 급여가 정산 중으로 변경되었습니다. 급여 조정 후 다시 안내드릴 예정입니다.`'));
+      expect(wh, contains(r'`${head} 급여 내역이 공개됐어요. 금액과 지급 상태는 앱에서 확인해 보세요.`'));
+      expect(wh, contains(r'`${head} 급여가 정산 중으로 바뀌었어요. 급여 조정 후 다시 알려 드릴게요.`'));
       expect(wh, contains('action: "wageDetail"'));
       expect(wh, contains('category: "personal"'));
     });

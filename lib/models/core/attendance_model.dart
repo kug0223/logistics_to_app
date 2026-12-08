@@ -609,6 +609,18 @@ class AttendanceModel {
     return wageDetail?.effectiveNetWage ?? finalWage;
   }
 
+  /// [LABOR1 · 대표 12-08 '세전·세후 둘 다'] 확정 급여 **세전**(wageDetail.totalAmount · 공제 전 · 수동 추가공제 반영 후).
+  ///   확정 전이면 null. 원천에 세전이 숫자로 있을 때만 값이다([WageDetailModel.totalAmountKnown]).
+  ///   노쇼·결근 0원 마감([isNonPayableZero])은 세전도 0. 그 밖(옛 finalWage-only 확정)은 null = 세전 확인 필요 —
+  ///   실수령으로 세전을 만들지 않는다. 서버 payroll_summaries 세전 합(srvSettledGrossOf)과 같은 원천이다.
+  int? get settledGross {
+    if (!isWageSettled) return null;
+    final wd = wageDetail;
+    if (wd != null && wd.totalAmountKnown) return wd.totalAmount;
+    if (isNonPayableZero) return 0;
+    return null;
+  }
+
   /// 지금 지급(이체) 대상인가 — [isPayableForTransfer] 이고 승인된 중간정산이 잡지 않은 건.
   ///   서버 홈 미이체(admin_home srvHomeUnpaidWage)·이체 목록과 같은 대상 계약. 역사 실수령 합에는 영향 없음.
   bool get isPayableNow =>

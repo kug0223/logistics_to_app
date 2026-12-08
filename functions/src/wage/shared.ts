@@ -178,6 +178,19 @@ function srvWageAccountBlockReason(
   return null;
 }
 
+/**
+ * [LABOR1 · 대표 12-08 '세전·세후 둘 다'] 한 근태의 세전 — 앱 AttendanceModel.settledGross 와 같은 원천(wageDetail.totalAmount).
+ *   숫자로 있을 때만 값이다. 없으면 null — 실수령(finalWage)으로 세전을 만들지 않는다.
+ * @param {Record<string, unknown>} d attendance 문서 데이터
+ * @return {number|null} 세전 또는 모름
+ */
+function srvSettledGrossOf(d: Record<string, unknown>): number | null {
+  const wd = d["wageDetail"];
+  if (!wd || typeof wd !== "object") return null;
+  const t = (wd as Record<string, unknown>)["totalAmount"];
+  return typeof t === "number" && Number.isFinite(t) ? Math.trunc(t) : null;
+}
+
 // 같은 도메인·다른 도메인의 분리 파일이 쓰는 선언(index.ts 재수출 대상 아님).
 export {
   srvWriteMoneyAudit,
@@ -186,4 +199,5 @@ export {
   XFER_SNAPSHOT_PROVENANCE_UNKNOWN,
   srvWageSnapshotStaleReason,
   srvWageAccountBlockReason,
+  srvSettledGrossOf,
 };

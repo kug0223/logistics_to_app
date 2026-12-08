@@ -258,7 +258,7 @@ class _WorkerPayDetailScreenState extends State<_WorkerPayDetailScreen> {
         (dueDate != null ? '${FormatHelper.toKstDate(dueDate).month}월' : '');
 
     // [B7] 확정 실수령 = AttendanceModel.settledNet 하나 · 금액 누락은 0 으로 숨기지 않고 '부분합 · 확인 필요 N건'.
-    final netSum      = SettledNetSum.of(records);
+    final netSum      = SettledNetSum.of(records); // 이체/잔여 분리용 실수령(보내는 돈)
     final totalNet    = netSum.known;
     final xferRecs    = records.where((r) => r.wageStatus == AttendanceModel.wageTransferred).toList();
     final pendRecs    = records.where((r) => r.wageStatus != AttendanceModel.wageTransferred).toList();
@@ -312,23 +312,20 @@ class _WorkerPayDetailScreenState extends State<_WorkerPayDetailScreen> {
                 ),
               ),
               const SizedBox(height: 14),
-              // 총액
+              // 총액 — [LABOR1 · 대표 12-08] 세전·실수령 두 줄(공용 GrossNetTotal · SettledPaySum).
+              //   이체/잔여 금액(아래)은 보내는 돈이라 실수령(SettledNetSum) 그대로.
               Text(
-                FormatHelper.formatWage(totalNet),
-                style: ResponsiveHelper.titleStyle(context,
-                    color: pending > 0 ? AppColors.warningDark : AppColors.successDark)
-                    .copyWith(fontSize: 30, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                isPartial ? '실수령 합계 (중간정산 포함)' : '실수령 합계',
+                isPartial ? '급여 합계 (중간정산 포함)' : '급여 합계',
                 style: ResponsiveHelper.smallStyle(context, color: AppColors.grey600),
               ),
-              if (netSum.missingNote != null)
-                Text(
-                  netSum.missingNote!,
-                  style: ResponsiveHelper.smallStyle(context, color: AppColors.warningDark, fontWeight: FontWeight.w600),
-                ),
+              const SizedBox(height: 4),
+              GrossNetTotal(
+                sum: SettledPaySum.of(records),
+                format: FormatHelper.formatWage,
+                amountStyle: ResponsiveHelper.titleStyle(context,
+                    color: pending > 0 ? AppColors.warningDark : AppColors.successDark)
+                    .copyWith(fontSize: 26, fontWeight: FontWeight.w800),
+              ),
               // 부분이체일 때만 이체/잔여 분리 표시
               if (isPartial) ...[
                 const SizedBox(height: 10),

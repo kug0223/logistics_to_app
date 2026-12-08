@@ -1,5 +1,5 @@
 // [B6·B7 · 개념 지도 판정 · 2026-12-07] 사본 재발 방지 구조 가드.
-//   G1 '총 인건비' 문자열 리터럴 0(실수령 합의 라벨은 '확정 급여(실수령)').
+//   G1 '총 인건비' 문자열 리터럴 0(합계 라벨은 '확정 급여' + 세전·실수령 두 줄 · LABOR1 12-08).
 //   G2 계약해지 자동 승인 '3 − …' 카운트다운 사본 0 — TerminationAutoApproval(서버 경계) 하나.
 //      [FU 2026-12-07] 관리자 배너 사본(fixed_worker_management_cards.dart)도 교체 → 임시 허용 0.
 //   G3 관리자 통계 서비스의 확정 판정·실수령 식 인라인 0 — AttendanceModel.isWageSettled/settledNet.
@@ -48,6 +48,7 @@ void main() {
     final s = _code(File('lib/services/admin_stats_service.dart').readAsStringSync());
     expect(s.contains('wageStatus == AttendanceModel.wageConfirmed'), isFalse);
     expect(s.contains('effectiveNetWage ??'), isFalse);
-    expect(RegExp(r'settledNet').allMatches(s).length, greaterThanOrEqualTo(5));
+    // [LABOR1] 합계(월별·올해·전년·월 상세)는 공용 SettledPaySum(settledNet·settledGross) — 업무별·사람별 행은 settledNet.
+    expect(RegExp(r'settledNet|SettledPaySum\.of\(').allMatches(s).length, greaterThanOrEqualTo(5));
   });
 }

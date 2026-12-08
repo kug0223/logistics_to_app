@@ -194,7 +194,7 @@ class _HelpFaqManagementScreenState extends State<HelpFaqManagementScreen>
     final confirmed = await DialogHelper.showConfirm(
       context,
       title: '항목 삭제',
-      message: '"${item.isHeader ? item.category : item.question}"을(를) 삭제할까요?',
+      message: '"${item.isHeader ? faqCategoryLabel(item.category) : item.question}"을(를) 삭제할까요?',
       confirmText: '삭제',
       confirmColor: AppColors.errorDark,
     );
@@ -480,7 +480,7 @@ class _FaqRowItem extends StatelessWidget {
               ),
         // [.65] 버튼 4개 옆 좁은 칸에서 '지/원하나요?'처럼 음절이 끊겼다 — 낱말 단위로 줄바꿈.
         title: Text(
-          TextLayout.keepWords(isHeader ? item.category : item.question),
+          TextLayout.keepWords(isHeader ? faqCategoryLabel(item.category) : item.question),
           style: ResponsiveHelper.bodyStyle(context).copyWith(
             fontWeight: isHeader ? FontWeight.w700 : FontWeight.w500,
             // [DU510] 비활성 질문도 읽히게(grey400 2.6:1 → textSecondary) — 상태 구분은 아이콘 · 면 · 토글.
@@ -722,7 +722,7 @@ class _EditSheetState extends State<_EditSheet> {
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
-                            cat,
+                            faqCategoryLabel(cat),
                             style: ResponsiveHelper.smallStyle(context,
                                 color: selected
                                     ? AppColors.textOnDark
@@ -810,4 +810,12 @@ class _EditSheetState extends State<_EditSheet> {
       ),
     );
   }
+}
+
+/// [NOTI2 C3 · 2026-12-08] FAQ 분류 이름의 **표시용** 글자 — 앞에 붙은 이모지·기호·공백만 뗀다.
+///   DEV 에 남은 옛 분류 원값(앞에 그림 문자가 붙은 '공고 & 지원' 등)을 그대로 두고(그룹 키 · 선택 비교 · 입력 칸 · 저장은 원값) 화면에만 깔끔히 보인다.
+///   글자·숫자·여는 괄호부터는 남긴다. 다 떼면 비는 값은 원문 그대로.
+String faqCategoryLabel(String raw) {
+  final stripped = raw.replaceFirst(RegExp(r'^[^\p{L}\p{N}(\[「]+', unicode: true), '');
+  return stripped.isEmpty ? raw.trim() : stripped.trimRight();
 }

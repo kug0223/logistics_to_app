@@ -29,7 +29,7 @@ import {
 import type {SrvPayrollReadiness} from "../common/payroll";
 import {srvRestoreReviewEligibility} from "../common/reviews";
 import {CONFIRMED_STATUSES} from "../common/statuses";
-import {srvPayrollCorrectionId} from "./shared";
+import {srvPayrollCorrectionId, srvSettledGrossOf} from "./shared";
 import {authorizeBusiness} from "../common/guard";
 import {kstMonthRangeMs, kstWall} from "../common/kst";
 
@@ -395,10 +395,12 @@ export const onWageConfirmed = onDocumentUpdated(
 /** payroll_summaries 에 한 attendance 가 기여하는 몫. */
 type SrvPayrollContribution = {
   count: number; workDays: number; payout: number; notTransferred: number;
+  /** [LABOR1] 세전 = wageDetail.totalAmount(숫자로 있을 때만). null = 세전 모름(옛 finalWage-only 기록) — 0 으로 접지 않는다. */
+  gross: number | null;
 };
 
 const SRV_ZERO_CONTRIBUTION: SrvPayrollContribution =
-  {count: 0, workDays: 0, payout: 0, notTransferred: 0};
+  {count: 0, workDays: 0, payout: 0, notTransferred: 0, gross: 0};
 
 /**
  * [.6-P1] before/after 를 **같은 식**으로 계산한다.
@@ -425,6 +427,7 @@ function srvPayrollContribution(
     workDays: 1,
     payout: wage ?? 0,
     notTransferred: ws === "confirmed" ? 1 : 0,
+    gross: srvSettledGrossOf(d),
   };
 }
 
@@ -474,15 +477,19 @@ async function srvReadPayrollMonthInTx(
   const summarySnap = await tx.get(summaryRef);
   const workerSnaps = await Promise.all(focusUserIds.map((u) => tx.get(summaryRef.collection("workers").doc(u))));
   let totalPayout = 0; let confirmedCount = 0; let notTransferredCount = 0;
-  const byWorker = new Map<string, {payout: number; days: number}>();
+  // [LABOR1] 세전 합(알려진 것만) + 세전 모름 건수 — 모름을 0 으로 숨기지 않는다. totalPayout 등 기존 필드는 그대로.
+  let totalGross = 0; let grossMissingCount = 0;
+  const byWorker = new Map<string, {payout: number; days: number; gross: number; grossMissing: number}>();
   for (const d of ledger.docs) {
     const c = srvPayrollContribution(d.data());
     if (c.count === 0) continue;
     totalPayout += c.payout; confirmedCount += c.count; notTransferredCount += c.notTransferred;
+    if (c.gross === null) grossMissingCount += c.count; else totalGross += c.gross;
     const uid = d.get("userId");
     if (typeof uid !== "string" || uid.length === 0) continue;
-    const w = byWorker.get(uid) ?? {payout: 0, days: 0};
+    const w = byWorker.get(uid) ?? {payout: 0, days: 0, gross: 0, grossMissing: 0};
     w.payout += c.payout; w.days += c.workDays;
+    if (c.gross === null) w.grossMissing += c.count; else w.gross += c.gross;
     byWorker.set(uid, w);
   }
   const apply = (): void => {
@@ -490,6 +497,7 @@ async function srvReadPayrollMonthInTx(
     tx.set(summaryRef, {
       businessId: k.businessId, yearMonth: k.yearMonth, year: k.year, month: k.month,
       totalPayout, confirmedCount, workerCount: byWorker.size, notTransferredCount,
+      totalGross, grossMissingCount,
       ...(summarySnap.exists ? {} : {createdAt: now}), updatedAt: now,
     }, {merge: true});
     focusUserIds.forEach((uid, i) => {
@@ -500,7 +508,8 @@ async function srvReadPayrollMonthInTx(
         return;
       }
       const prevName = (workerSnaps[i].data()?.name as string | undefined) ?? "";
-      tx.set(ref, {name: nameOf(uid) || prevName, totalPayout: w.payout, workDays: w.days, updatedAt: now});
+      tx.set(ref, {name: nameOf(uid) || prevName, totalPayout: w.payout, workDays: w.days,
+        totalGross: w.gross, grossMissingCount: w.grossMissing, updatedAt: now});
     });
   };
   return {totalPayout, confirmedCount, apply};
