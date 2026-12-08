@@ -338,7 +338,7 @@ List<MonthlyTrend> _trends(bool withWage) => [
 /// 업무 3(금액 서로 다름 · 내림차순 = 홀서빙 → 주방 보조 → 배송 분류) · 신뢰점수 5명(등급 5개 하나씩).
 const _wtNames = ['홀서빙', '주방 보조', '배송 분류'];
 const _grades = ['최우수', '우수', '보통', '주의', '경고'];
-const _kpiLabels = ['급여 확정 근무', '출근율', '노쇼율', '재고용률'];
+const _kpiLabels = ['마감·이체 완료 근무', '출근율', '노쇼율', '재고용률'];
 
 AnnualStatsData? _dataOf(String id) {
   switch (id) {

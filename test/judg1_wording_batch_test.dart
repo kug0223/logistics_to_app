@@ -190,6 +190,14 @@ void main() {
       expect(findVisibleTextContaining('일괄 확정'), findsNothing);
     });
 
+    // [F7-1 · 기기 7차] 계산 완료 탭 되돌리기 버튼 글자가 '취소' 로 남아 있었다 — 짝 = 마감 탭 '마감 취소'.
+    testWidgets('J4-3b 계산 완료 탭 되돌리기 버튼 = 계산 취소 (맨 \'취소\' 없음)', (tester) async {
+      await _pumpDialog(tester, _att(AttendanceModel.wageCalculated));
+      await _openTab(tester, '계산 완료');
+      expect(findVisibleText(WageStageText.cancelCalculate), findsOneWidget);
+      expect(findVisibleText('취소'), findsNothing);
+    });
+
     testWidgets('J4-4 마감 탭 머리 줄·칩 = 마감 (최종확정·송금완료 없음)', (tester) async {
       await _pumpDialog(tester, _att(AttendanceModel.wageConfirmed));
       await _openTab(tester, '마감');

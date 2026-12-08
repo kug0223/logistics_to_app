@@ -16,11 +16,13 @@ import '../../../utils/text_layout.dart';
 import '../../../utils/wage_calculation_lines.dart';
 import '../../../time/time.dart';
 import '../../../utils/wage_calculator.dart';
+import '../../../utils/worker_wage_status.dart';
 import '../../../theme/app_colors.dart';
 import '../styled_dialog.dart';
 import '../../../presentation/attendance_punch_text.dart';
 import '../../../presentation/overtime_breakdown_text.dart';
 import '../../../presentation/person_name.dart';
+import '../../../presentation/status_presentation.dart';
 import '../../../presentation/status_tables.dart';
 import '../../../presentation/wage_stage_text.dart';
 
@@ -495,8 +497,8 @@ class _WageDetailDialogState extends State<WageDetailDialog> {
       case 'final_confirm':
         confirmTitle = '최종 확정';
         confirmMessage = hasDeductions
-            ? '$userName의 급여를 최종 확정하시겠습니까?\n\n세전: $grossText\n실수령액: $netText\n\n⚠️ 최종 확정 후에는 수정이 불가합니다.'
-            : '$userName의 급여를 최종 확정하시겠습니까?\n\n총 급여: $grossText\n\n⚠️ 최종 확정 후에는 수정이 불가합니다.';
+            ? '$userName의 급여를 최종 확정하시겠습니까?\n\n세전: $grossText\n실수령액: $netText\n\n최종 확정 후에는 수정이 불가합니다.'
+            : '$userName의 급여를 최종 확정하시겠습니까?\n\n총 급여: $grossText\n\n최종 확정 후에는 수정이 불가합니다.';
         confirmText = '최종 확정';
         break;
       case 'cancel':
@@ -562,9 +564,16 @@ class _WageDetailDialogState extends State<WageDetailDialog> {
       case WageDialogMode.calculated:
       case WageDialogMode.editOnly:   return AppColors.info;
       case WageDialogMode.confirmed:
+        final worker = _workerStatus;
+        if (worker != null) return worker.color;
         return _isTransferred ? AppColors.info : AppColors.success;
     }
   }
+
+  /// [WORD2 · G3B_JUDG1 §4 근로자 명세 머리] 근로자 명세 머리 = 근로자 지급 상태 한 벌(WorkerWageStatus) —
+  ///   정상 마감 = 지급 예정 · 이체 = 이체 완료 · 지급정보 확인/중간정산/노쇼·결근 예외를 그대로 따른다.
+  ({String label, Color color})? get _workerStatus =>
+      widget.workerView ? WorkerWageStatus.of(widget.attendance) : null;
 
   String get _headerSubtitle {
     switch (widget.mode) {
@@ -573,9 +582,12 @@ class _WageDetailDialogState extends State<WageDetailDialog> {
       case WageDialogMode.calculated: return '${StatusPresentations.ofWage(AttendanceModel.wageCalculated).label} · 수정 가능';
       case WageDialogMode.editOnly:   return '급여 수정';
       case WageDialogMode.confirmed:
+        final worker = _workerStatus;
+        if (worker != null) return worker.label;
         if (_isTransferred) return StatusPresentations.ofWage(AttendanceModel.wageTransferred).label;
-        // 근로자 일정 카드의 문구는 J4 범위 밖(근로자 P3 유지) — 바꾸지 않는다.
-        return widget.workerView ? '최종 확정됨' : StatusPresentations.ofWage(AttendanceModel.wageConfirmed).label;
+        return StatusPresentations.ofWage(AttendanceModel.wageConfirmed,
+                audience: widget.workerView ? StatusAudience.worker : StatusAudience.admin)
+            .label;
     }
   }
 

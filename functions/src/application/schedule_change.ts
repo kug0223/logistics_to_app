@@ -159,8 +159,8 @@ function srvScheduleDecisionNotice(
   const dateStr = `${targetDateKST.month}월 ${targetDateKST.day}일`;
   const title = action === "APPROVED" ? "스케줄 변경 승인" : "스케줄 변경 거절";
   const body = action === "APPROVED"
-    ? `${dateStr} 스케줄 변경 요청이 승인되었습니다.`
-    : `${dateStr} 스케줄 변경 요청이 거절되었습니다.${rejectReason ? ` 사유: ${rejectReason}` : ""}`;
+    ? `${dateStr} 스케줄 변경 요청이 승인됐어요.`
+    : `${dateStr} 스케줄 변경 요청이 거절됐어요.${rejectReason ? `\n사유: ${rejectReason}` : ""}`;
   return {title, body};
 }
 
@@ -536,8 +536,8 @@ export const callableCreateScheduleChangeRequest = onCall(
         const dateStr = `${targetDateKST.month}월 ${targetDateKST.day}일`;
         const typeLabel = requestType === "EXTRA_WORK" ? "추가 근무" : "휴무";
         const notifBody = reason
-          ? `${dateStr} ${typeLabel} 요청이 도착했습니다. 사유: ${reason}`
-          : `${dateStr} ${typeLabel} 요청이 도착했습니다.`;
+          ? `${dateStr} ${typeLabel} 요청이 도착했어요.\n사유: ${reason}`
+          : `${dateStr} ${typeLabel} 요청이 도착했어요.`;
         {
           const scrJobRef = db.collection(NOTIF_JOB_COL).doc();
           tx.create(scrJobRef, srvNotificationJobDoc("direct", {

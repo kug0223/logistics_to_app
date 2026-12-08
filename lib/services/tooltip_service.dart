@@ -266,7 +266,7 @@ class TooltipContents {
     TooltipService.showOnce(
       context,
       key: TooltipService.firstApplication,
-      title: '💡 첫 지원이시네요!',
+      title: '첫 지원이시네요',
       message: '지원 후 관리자가 확정하면\n알림이 옵니다.',
       tips: [
         '확정 후 무단 불참(노쇼)은 신뢰도에 큰 영향을 줘요!',
@@ -281,7 +281,7 @@ class TooltipContents {
     TooltipService.showOnce(
       context,
       key: TooltipService.firstReview,
-      title: '⭐ 첫 리뷰 작성이시네요!',
+      title: '첫 리뷰 작성이시네요',
       // [.64] '작성 후 3일 뒤 공개'는 실제 계약이 아니었다. 공개는 onReviewCreated(양쪽 제출 즉시) 또는
       //   자정 만료 처리(review_requests.deadline = 요청을 만든 근무일 + 14일)다.
       message: '양쪽이 모두 작성하면 바로 함께 공개돼요.\n지원자가 작성하지 않으면 리뷰 요청이 온 근무일로부터 14일이 지난 뒤 공개돼요.',

@@ -250,7 +250,7 @@ export const callableRequestTermination = onCall(
             category: "personal", // [Phase 2] 근무자에게 발송 → personal
             userId: workerUid,
             title: "계약해지 요청",
-            body: `${businessName}에서 계약해지를 요청했습니다.\n해지 예정일: ${tdStr}`,
+            body: `${businessName}에서 계약해지를 요청했어요.\n해지 예정일: ${tdStr}`,
             data: {applicationId, businessId: bId, action: "terminationDetail"},
             isRead: false,
             createdAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -477,7 +477,7 @@ export const callableApproveTermination = onCall(
         const dKST = kstWall(terminationEffectiveDate);
         return `${dKST.month}/${dKST.day}`;
       })();
-      const taBody = `${(d.businessName as string | undefined) ?? ""}과의 계약이 해지되었습니다.\n해지일: ${taDateStr}`;
+      const taBody = `${(d.businessName as string | undefined) ?? ""}과의 계약이 해지됐어요.\n해지일: ${taDateStr}`;
       const taTargets: Array<{uid: string; data: Record<string, unknown>}> = [];
       if (taWorker && taWorker.length > 0) {
         taTargets.push({uid: taWorker, data: {applicationId, businessId, action: "terminationDetail"}});
@@ -644,7 +644,7 @@ export const callableApproveResignation = onCall(
               category: "personal", // [12-06 FSM P7 N09]
               userId: arUid,
               title: "퇴사 승인",
-              body: `${(d.businessName as string) ?? ""}에서 퇴사 요청을 승인했습니다.${rdStr ? `\n퇴사일: ${rdStr}` : ""}`,
+              body: `${(d.businessName as string) ?? ""}에서 퇴사 요청을 승인했어요.${rdStr ? `\n퇴사일: ${rdStr}` : ""}`,
               data: {applicationId, businessId, action: "resignDetail"},
               isRead: false,
               createdAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -766,7 +766,7 @@ export const callableRejectTermination = onCall(
             type: "terminationRejected",
             category: adminRequested ? "admin" : "personal", // [12-06 FSM P7 N09] 양방향 type
             title: "계약해지 거절",
-            body: `${(data.businessName as string) ?? ""}의 계약해지 요청이 거절되었습니다.${rejectReason ? `\n사유: ${rejectReason}` : ""}`,
+            body: `${(data.businessName as string) ?? ""}의 계약해지 요청이 거절됐어요.${rejectReason ? `\n사유: ${rejectReason}` : ""}`,
             data: adminRequested ?
               {applicationId, businessId, screen: "fixedWorker"} :
               {applicationId, businessId, action: "terminationDetail"},
@@ -949,7 +949,7 @@ export const callableRequestResignation = onCall(
               type: "resignRequested",
               category: "admin", // [12-06 FSM P7 N09]
               title: "퇴사 요청",
-              body: `${resignWorkerName}님이 퇴사를 요청했습니다.\n사업장: ${businessName}\n퇴사 예정일: ${month}/${day}`,
+              body: `${resignWorkerName}님이 퇴사를 요청했어요.\n사업장: ${businessName}\n퇴사 예정일: ${month}/${day}`,
               data: {applicationId, businessId, action: "resignDetail"},
               isRead: false,
               createdAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -1037,7 +1037,7 @@ export const callableRejectResignation = onCall(
             userId: rjWorker,
             type: "resignRejected",
             title: "퇴사 요청 거절",
-            body: `${(data.businessName as string) ?? ""}의 퇴사 요청이 거절되었습니다.${rejectReason ? `\n사유: ${rejectReason}` : ""}`,
+            body: `${(data.businessName as string) ?? ""}의 퇴사 요청이 거절됐어요.${rejectReason ? `\n사유: ${rejectReason}` : ""}`,
             data: {applicationId, businessId, action: "resignDetail"},
             isRead: false,
             createdAt: admin.firestore.FieldValue.serverTimestamp(),

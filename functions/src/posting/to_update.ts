@@ -1052,10 +1052,10 @@ export const callableDeleteTO = onCall(
           if (typeof fd.uid !== "string") return null;
           const wd = fd.workDate as admin.firestore.Timestamp | undefined;
           const dKST = wd ? kstWall(wd) : null;
-          const statusText = CONFIRMED_STATUSES.includes(prior) ? "확정된 근무" : "지원";
+          const statusText = CONFIRMED_STATUSES.includes(prior) ? "확정된 근무가" : "지원이";
           return {
             userId: fd.uid, type: "workCanceled", title: "공고 취소",
-            body: `${businessName}의 "${toTitle}" 공고가 삭제되어 ${statusText}이(가) 취소되었습니다.` +
+            body: `${businessName}의 "${toTitle}" 공고가 삭제되어 ${statusText} 취소됐어요.` +
               (dKST ? `\n근무일: ${dKST.month}/${dKST.day}` : ""),
             data: {businessId, applicationId: appId, action: "toList", reason: "TO_DELETED"},
             isRead: false, createdAt: admin.firestore.FieldValue.serverTimestamp(),

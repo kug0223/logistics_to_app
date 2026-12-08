@@ -160,7 +160,7 @@ void main() {
       // 한쪽으로 통일하지 않는다 — 서로 다른 사실이다.
       final s = _flat(_codeOf(_src('lib/utils/payroll_excel_helper.dart')));
       expect(s.contains("'근로자명(현재)'"), isTrue);
-      expect(s.contains("'예금주(급여확정시)'"), isTrue);
+      expect(s.contains("'예금주(마감 시)'"), isTrue);
     });
 
     test('PNO-52 근태 Excel 은 인력번호를 넣고 성별·연락처를 뺐다', () {

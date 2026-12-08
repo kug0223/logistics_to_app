@@ -806,11 +806,11 @@ export const callableAcceptTOInvitation = onCall(
           userId:    invitedBy,
           type:      acceptIsReassign ? "workReassignmentAccepted" : "toInviteAccepted",
           title:     acceptIsReassign ?
-            "제안한 업무로 확정됐습니다" : "초대를 수락했습니다 ✅",
+            "업무 제안 수락" : "근무 초대 수락",
           body:      acceptIsReassign ?
-            `${workerName}님이 '${acceptOfferedWorkType}' 업무 제안을 수락했습니다. ` +
-              "기존 지원은 자동으로 정리됐습니다." :
-            `${workerName}님이 '${toTitle}' 근무 초대를 수락했습니다.`,
+            `${workerName}님이 '${acceptOfferedWorkType}' 업무 제안을 수락했어요. ` +
+              "기존 지원은 자동으로 정리됐어요." :
+            `${workerName}님이 '${toTitle}' 근무 초대를 수락했어요.`,
           data: {
             applicationId,
             businessId: appData.businessId,
@@ -940,11 +940,11 @@ export const callableDeclineTOInvitation = onCall(
           userId:    invitedBy,
           type:      declineIsReassign ? "workReassignmentDeclined" : "toInviteDeclined",
           title:     declineIsReassign ?
-            "제안한 업무를 거절했습니다" : "초대를 거절했습니다",
+            "업무 제안 거절" : "근무 초대 거절",
           body:      declineIsReassign ?
-            `${workerName}님이 '${declineOfferedWorkType}' 업무 제안을 거절했습니다. ` +
-              "기존 지원은 그대로 대기 중입니다." :
-            `${workerName}님이 '${toTitle}' 근무 초대를 거절했습니다.`,
+            `${workerName}님이 '${declineOfferedWorkType}' 업무 제안을 거절했어요. ` +
+              "기존 지원은 그대로 대기 중이에요." :
+            `${workerName}님이 '${toTitle}' 근무 초대를 거절했어요.`,
           data: {
             applicationId,
             businessId: appData.businessId,
@@ -1191,8 +1191,8 @@ export const callableCancelTOInvitation = onCall(
         const bizName   = (appData.businessName as string | undefined) ?? "";
         if (targetUid) {
           const body = bizName
-            ? `${bizName}에서 '${toTitle}' 근무 초대를 취소했습니다.`
-            : `'${toTitle}' 근무 초대가 취소되었습니다.`;
+            ? `${bizName}에서 '${toTitle}' 근무 초대를 취소했어요.`
+            : `'${toTitle}' 근무 초대가 취소됐어요.`;
           {
             const canJobRef = db.collection(NOTIF_JOB_COL).doc();
             cTx.create(canJobRef, srvNotificationJobDoc("direct", {
@@ -1203,7 +1203,7 @@ export const callableCancelTOInvitation = onCall(
               payload: {
             userId:    targetUid,
             type:      "toInviteCanceled",
-            title:     "초대가 취소되었습니다",
+            title:     "근무 초대 취소",
             body,
             data:      {businessId, action: "myApplications"},
             isRead:    false,

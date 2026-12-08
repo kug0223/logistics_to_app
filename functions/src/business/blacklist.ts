@@ -182,7 +182,7 @@ async function srvSanctionRelationCleanup(uid: string): Promise<{terminated: num
             // 관리자 알림 유형 중 '확정 근무자 확인 필요' — 새 유형을 만들지 않는다.
             type: "reconfirmAdminWarning",
             title: "확정 근무 확인 필요",
-            body: `${wName}님이 이용 제한되었습니다. 확정된 근무 ${appIds.length}건을 확인해 주세요. (근무·급여 기록은 그대로입니다)`,
+            body: `${wName}님의 이용이 제한됐어요. 확정된 근무 ${appIds.length}건을 확인해 주세요. 근무·급여 기록은 그대로 남아요.`,
             // [12-06 FSM P7 · A-2 ⑤] applicationIds(배열)는 푸시에서 문자열로 바뀌어 역추적이 안 된다 — 단일 focus applicationId 를 함께 싣는다.
             data: {businessId: bid, applicationId: appIds[0], applicationIds: appIds.slice(0, 20), reason: "WORKER_SANCTIONED"},
             category: "admin",

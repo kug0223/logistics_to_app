@@ -624,14 +624,14 @@ export const callableDeleteSlots = onCall(
         const md = `${wk.month}/${wk.day}`;
         if (CONFIRMED_STATUSES.includes(status)) {
           return {userId: d.uid, type: "workCanceled", title: "공고 취소",
-            body: `${toBusinessName}의 "${toTitle}" 공고 날짜가 삭제되어 확정된 근무이(가) 취소되었습니다.\n근무일: ${md}`,
+            body: `${toBusinessName}의 "${toTitle}" 공고 날짜가 삭제되어 확정된 근무가 취소됐어요.\n근무일: ${md}`,
             data: {businessId: toBusinessId, applicationId: appId, action: "toList", reason: "SLOT_DELETED"},
             isRead: false, createdAt: admin.firestore.FieldValue.serverTimestamp()};
         }
         if (status === "PENDING") {
           return {userId: d.uid, type: "applicationRejected", title: "지원 거절",
-            body: `${(d.businessName as string) ?? toBusinessName}의 ${(d.selectedWorkType as string) ?? ""} 지원이 거절되었습니다.\n` +
-              `사유: 공고 슬롯이 삭제되었습니다\n근무일: ${md}`,
+            body: `${(d.businessName as string) ?? toBusinessName}의 ${(d.selectedWorkType as string) ?? ""} 지원이 거절됐어요.\n` +
+              `사유: 공고 날짜 삭제\n근무일: ${md}`,
             data: {applicationId: appId, businessId: (d.businessId as string) ?? toBusinessId, action: "applicationDetail"},
             isRead: false, createdAt: admin.firestore.FieldValue.serverTimestamp()};
         }
@@ -1132,8 +1132,8 @@ async function srvCloseSlotsCleanupFlow(
       title: "지원 거절",
       body:
         `${(d.businessName as string) ?? ""}의 ` +
-        `${(d.selectedWorkType as string) ?? ""} 지원이 거절되었습니다.\n` +
-        `사유: 공고 슬롯이 마감되었습니다\n근무일: ${workDateKST.month}/${workDateKST.day}`,
+        `${(d.selectedWorkType as string) ?? ""} 지원이 거절됐어요.\n` +
+        `사유: 공고 날짜 모집 마감\n근무일: ${workDateKST.month}/${workDateKST.day}`,
       data: {applicationId: f.id, businessId: (d.businessId as string) ?? businessId, action: "applicationDetail"},
       isRead: false,
       createdAt: admin.firestore.FieldValue.serverTimestamp(),

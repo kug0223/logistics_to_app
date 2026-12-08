@@ -145,8 +145,8 @@ async function srvNsDeliverPendingAlert(pref: FirebaseFirestore.DocumentReferenc
     if (isBlocked) { suppressed.add(sa); r = "SUPPRESSED"; }
     else {
       const payload = {
-        title: "노쇼 원장 보류 — 건별 심사 필요",
-        body: `사용자 ${String(v?.["uid"] ?? "-")}의 노쇼 기록을 자동으로 판정할 수 없어 보류했습니다(${String(v?.["reason"] ?? "-")}). 오늘 안에 확인해 주세요.`,
+        title: "노쇼 판정 보류",
+        body: `사용자 ${String(v?.["uid"] ?? "-")}의 노쇼 기록을 자동으로 판정하지 못해 보류했어요(${String(v?.["reason"] ?? "-")}). 오늘 안에 확인해 주세요.`,
         type: "noShowLedgerPending", isRead: false,
         data: {pendingId: pref.id, occurrence: occ, uid: v?.["uid"] ?? null, reason: v?.["reason"] ?? null},
         createdAt: admin.firestore.FieldValue.serverTimestamp(),

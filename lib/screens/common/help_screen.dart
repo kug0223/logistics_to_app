@@ -243,7 +243,7 @@ class _HelpScreenState extends State<HelpScreen> {
       return Icons.schedule_outlined;
     }
     if (t.contains('계약서')) return Icons.description_outlined;
-    if (t.contains('급여') || t.contains('임금') || t.contains('💳')) {
+    if (t.contains('급여') || t.contains('임금')) {
       return Icons.payments_outlined;
     }
     if (t.contains('노쇼 & 이용 제한')) return Icons.warning_amber_outlined;
@@ -257,7 +257,7 @@ class _HelpScreenState extends State<HelpScreen> {
   // 지원자(근로자) FAQ — 로컬 폴백
   // ────────────────────────────────────────────────────────────
   static final _userFaqs = [
-    _FaqItem.header('📋 공고 & 지원'),
+    _FaqItem.header('공고 & 지원'),
     _FaqItem(
       question: '공고에 어떻게 지원하나요?',
       answer: '홈 화면의 "지금 지원 가능한 일자리" 목록에서 공고를 선택하거나, '
@@ -278,7 +278,7 @@ class _HelpScreenState extends State<HelpScreen> {
           '② 기기 설정에서 ALfit 알림 권한이 "허용"인지 확인하세요.\n'
           '③ "내 정보" 탭 → "설정" → 알림 세부 설정에서 "지원 현황 알림"이 활성화되어 있는지 확인하세요.',
     ),
-    _FaqItem.header('⏰ 출퇴근 체크'),
+    _FaqItem.header('출퇴근 체크'),
     _FaqItem(
       question: '출근 체크가 안 돼요.',
       answer: '① 근무지 근처(GPS 반경 내)에 있는지 확인하세요.\n'
@@ -297,7 +297,7 @@ class _HelpScreenState extends State<HelpScreen> {
       answer: '예정 퇴근 시간 이후부터 퇴근 체크가 가능합니다. '
           '연장 근무 시 실제 퇴근 시간을 기록하면 추가 근무가 반영됩니다.',
     ),
-    _FaqItem.header('✍️ 근로계약서'),
+    _FaqItem.header('근로계약서'),
     _FaqItem(
       question: '계약서 서명 요청이 왔어요. 어떻게 하나요?',
       answer: '화면 하단에 나타나는 "미서명 계약서 N건" 배너를 탭하거나, '
@@ -313,12 +313,12 @@ class _HelpScreenState extends State<HelpScreen> {
           '등록하지 않아도 계약서 화면에서 직접 서명할 수 있습니다. '
           '"변경"으로 언제든지 업데이트할 수 있습니다.',
     ),
-    _FaqItem.header('💰 급여 & 임금명세서'),
+    _FaqItem.header('급여 & 임금명세서'),
     _FaqItem(
       question: '임금명세서는 어디서 확인하나요?',
       answer: '"내 일정" 탭에서 근무 카드의 명세서 아이콘을 누른 뒤 "임금명세서 보기"를 누르면 '
           'PDF로 확인하고 인쇄·공유할 수 있어요.\n'
-          '명세서 아이콘은 관리자가 급여를 확정한 뒤에 보여요.',
+          '명세서 아이콘은 관리자가 급여를 마감한 뒤에 보여요.',
     ),
     _FaqItem(
       question: '급여가 예상과 다르게 계산됐어요.',
@@ -326,7 +326,7 @@ class _HelpScreenState extends State<HelpScreen> {
           '야간 식대나 특정 공제가 적용됐을 수 있습니다. '
           '이상이 있으면 관리자에게 직접 문의하세요.',
     ),
-    _FaqItem.header('📊 노쇼 & 이용 제한'),
+    _FaqItem.header('노쇼 & 이용 제한'),
     _FaqItem(
       question: '노쇼 기록은 어디서 확인하나요?',
       answer: '설정(MY → 설정) 화면 상단 통계 카드에서 '
@@ -337,7 +337,7 @@ class _HelpScreenState extends State<HelpScreen> {
       answer: '최근 90일 동안 노쇼 기록이 3회 이상이 되면 24시간 동안 새 지원·초대 수락 같은 새 근무를 잡을 수 없어요(로그인과 이미 확정된 근무의 출근·퇴근은 그대로 돼요).\n'
           '24시간이 지나면 제한이 자동으로 풀려요.',
     ),
-    _FaqItem.header('👤 계정 & 서류'),
+    _FaqItem.header('계정 & 서류'),
     _FaqItem(
       question: '본인인증은 언제 하나요?',
       answer: '회원가입 시 휴대폰 본인인증(KG이니시스)을 완료하면 가입이 완료됩니다. '
@@ -354,7 +354,7 @@ class _HelpScreenState extends State<HelpScreen> {
   // 관리자(BUSINESS_ADMIN / SubAdmin 관리자 모드) FAQ — 로컬 폴백
   // ────────────────────────────────────────────────────────────
   static final _adminFaqs = [
-    _FaqItem.header('📢 공고 등록 & 관리'),
+    _FaqItem.header('공고 등록 & 관리'),
     _FaqItem(
       question: '공고는 어떻게 등록하나요?',
       answer: '홈 화면 우측 상단 "+" 버튼 → 필요 정보(업종, 날짜, 시간, 인원, 시급)를 입력 → '
@@ -373,7 +373,7 @@ class _HelpScreenState extends State<HelpScreen> {
           '이미 확정된 지원자가 있으면 날짜·시간 수정이 제한되며, '
           '삭제 시 확정된 지원자에게 취소 알림이 전송됩니다.',
     ),
-    _FaqItem.header('📋 근로계약서'),
+    _FaqItem.header('근로계약서'),
     _FaqItem(
       question: '계약서는 어떻게 발송하나요?',
       answer: '지원자 확정 후, 지원자 카드에서 "계약서 발송" 버튼을 누르세요. '
@@ -391,7 +391,7 @@ class _HelpScreenState extends State<HelpScreen> {
           '해당 지원자 카드에서 서명 대기 상태를 볼 수 있습니다. '
           '근무자에게 직접 안내하거나, 알림이 자동 발송됩니다.',
     ),
-    _FaqItem.header('📅 당일 출퇴근 관리'),
+    _FaqItem.header('당일 출퇴근 관리'),
     _FaqItem(
       question: '당일 근무 현황은 어디서 보나요?',
       answer: '홈 달력 → 해당 날짜 → 공고 카드 → "당일명단" 버튼을 누르세요. '
@@ -409,12 +409,12 @@ class _HelpScreenState extends State<HelpScreen> {
           '노쇼로 처리하면 그 근무자에게 노쇼 기록이 1회 남아요.\n'
           '최근 90일 동안 노쇼 기록이 3회 이상이 되면 그 근무자는 24시간 동안 새 지원·초대 수락 같은 새 근무를 잡을 수 없어요(로그인과 이미 확정된 근무의 출근·퇴근은 그대로 돼요).',
     ),
-    _FaqItem.header('💳 급여 관리'),
+    _FaqItem.header('급여 관리'),
     _FaqItem(
-      question: '급여 확정은 어떻게 하나요?',
+      question: '급여 계산과 마감은 어떻게 하나요?',
       answer: '홈 → "급여 관리" → 해당 월 선택 → 근무자별 "급여 확인"에서 '
-          '공제 항목을 검토한 뒤 "급여 확정"을 누르세요. '
-          '확정 후 근무자 앱에 임금명세서가 공개됩니다.',
+          '공제 항목을 검토한 뒤 "급여 계산"을 누르세요(계산 완료 · 근무자에게는 아직 안 보여요). '
+          '금액을 확인하고 "마감"을 누르면 근무자 앱에 임금명세서가 공개돼요.',
     ),
     _FaqItem(
       question: '식대(야식) 공제는 어떻게 적용하나요?',
@@ -428,7 +428,7 @@ class _HelpScreenState extends State<HelpScreen> {
           '은행 일괄이체용 엑셀 파일이 생성됩니다. '
           '이름·은행명·계좌번호·이체금액이 포함됩니다.',
     ),
-    _FaqItem.header('👥 근무자 & 멤버 관리'),
+    _FaqItem.header('근무자 & 멤버 관리'),
     _FaqItem(
       question: '고정 근무자를 등록하려면?',
       answer: '장기 공고에서 지원자를 확정하면 고정 근무자 명단에 들어가요.\n'
@@ -441,7 +441,7 @@ class _HelpScreenState extends State<HelpScreen> {
           '서브관리자로 초대하고 권한(공고 관리/근무자 관리/급여 관리/계약서 관리)을 '
           '개별 설정할 수 있습니다.',
     ),
-    _FaqItem.header('⚙️ 사업장 설정'),
+    _FaqItem.header('사업장 설정'),
     _FaqItem(
       question: '업무 유형은 어디서 추가·관리하나요?',
       answer: '"관리" 탭 → 사업장 관리 → "업무 관리"에서 업종별 업무 유형을 추가하고 '

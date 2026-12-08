@@ -161,7 +161,7 @@ Future<void> _pump(
 }
 
 const _emptyTitle = '정산 가능한 출근기록이 없습니다';
-const _emptyReason = '급여 확정된 근무일이 없거나\n이미 모두 정산 처리되었습니다.';
+const _emptyReason = '지급 예정인 근무일이 없거나\n이미 모두 정산 처리되었습니다.';
 const _errorTitle = '정산 가능한 근무를 확인하지 못했습니다';
 
 void main() {

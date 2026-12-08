@@ -83,7 +83,7 @@ function srvAppCanceledContent(app: FirebaseFirestore.DocumentData, applicantNam
   if (wt) data.workType = wt;
   if (wd) data.workDate = wd.toDate().toISOString();
   data.action = "applicantDetail";
-  return {title: "지원 취소", body: `${applicantName}님이 ${wt} 지원을 취소했습니다.\n근무일: ${day}`, data};
+  return {title: "지원 취소", body: `${applicantName}님이 ${wt} 지원을 취소했어요.\n근무일: ${day}`, data};
 }
 
 /**
@@ -201,8 +201,8 @@ export const onMemberInvitationRejectedFollowup = onDocumentUpdated(
         doc: srvNotificationJobDoc("direct", {
           sourceKind: "memberInvitationRejected", sourceId: invitationId, recipientUid: invitedBy,
           notificationId: srvInvRejectedNotificationId(invitationId),
-          payload: {userId: invitedBy, type: "memberInvitationRejected", title: "초대 거절됨",
-            body: `${name}님이 ${bizName} 관리자 초대를 거절했습니다.`,
+          payload: {userId: invitedBy, type: "memberInvitationRejected", title: "관리자 초대 거절",
+            body: `${name}님이 ${bizName} 관리자 초대를 거절했어요.`,
             data: {businessId, action: "memberManagement"}, category: "admin", isRead: false,
             createdAt: admin.firestore.FieldValue.serverTimestamp()},
         }),

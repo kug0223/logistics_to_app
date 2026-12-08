@@ -926,7 +926,7 @@ class NotificationModel {
       userId: userId,
       type: NotificationType.idCardAccessRequested,
       title: '신분증 열람 요청',
-      body: '$businessName에서 신분증 열람을 요청했습니다.\n사유: $reason',
+      body: '$businessName에서 신분증 열람을 요청했어요.\n사유: $reason',
       data: {
         'requestId': requestId,
         'businessId': businessId,
@@ -951,7 +951,7 @@ class NotificationModel {
       userId: userId,
       type: NotificationType.applicationConfirmed,
       title: '지원 승인',
-      body: '$businessName의 $workType 지원이 승인되었습니다. 관리자가 곧 계약서를 발송할 예정입니다.\n근무일: ${FormatHelper.formatDateShort(workDate)}',
+      body: '$businessName의 $workType 지원이 승인됐어요. 근로계약서가 오면 서명해 주세요.\n근무일: ${FormatHelper.formatDateShort(workDate)}',
       data: {
         'applicationId': applicationId,
         'businessId': businessId,
@@ -977,7 +977,7 @@ class NotificationModel {
       userId: userId,
       type: NotificationType.applicationRejected,
       title: '지원 거절',
-      body: '$businessName의 $workType 지원이 거절되었습니다.${rejectReason != null ? '\n사유: $rejectReason' : ''}\n근무일: ${FormatHelper.formatDateShort(workDate)}',
+      body: '$businessName의 $workType 지원이 거절됐어요.${rejectReason != null ? '\n사유: $rejectReason' : ''}\n근무일: ${FormatHelper.formatDateShort(workDate)}',
       data: {
         'applicationId': applicationId,
         'businessId': businessId,
@@ -1004,7 +1004,7 @@ class NotificationModel {
       userId: userId,
       type: NotificationType.applicationCanceled,
       title: '지원 취소',
-      body: '$applicantName님이 $workType 지원을 취소했습니다.\n근무일: ${FormatHelper.formatDateShort(workDate)}',
+      body: '$applicantName님이 $workType 지원을 취소했어요.\n근무일: ${FormatHelper.formatDateShort(workDate)}',
       data: {
         'applicationId': applicationId,
         'businessId': businessId,
@@ -1035,8 +1035,8 @@ class NotificationModel {
       id: '',
       userId: userId,
       type: NotificationType.confirmationCanceled,
-      title: '확정 취소',
-      body: '$workerName님이 $workType 확정 근무를 취소했습니다.\n근무일: ${FormatHelper.formatDateShort(workDate)}',
+      title: '확정 근무 취소',
+      body: '$workerName님이 $workType 확정 근무를 취소했어요.\n근무일: ${FormatHelper.formatDateShort(workDate)}',
       data: {
         'applicationId': applicationId,
         'businessId': businessId,
@@ -1065,8 +1065,8 @@ class NotificationModel {
       id: '',
       userId: userId,
       type: NotificationType.confirmationCanceled,
-      title: '확정 취소',
-      body: '$businessName의 $workType 확정이 취소되었습니다.${cancelReason != null ? '\n사유: $cancelReason' : ''}\n근무일: ${FormatHelper.formatDateShort(workDate)}',
+      title: '확정 근무 취소',
+      body: '$businessName의 $workType 근무 확정이 취소됐어요.${cancelReason != null ? '\n사유: $cancelReason' : ''}\n근무일: ${FormatHelper.formatDateShort(workDate)}',
       data: {
         'applicationId': applicationId,
         'businessId': businessId,
@@ -1113,7 +1113,7 @@ class NotificationModel {
       userId: userId,
       type: NotificationType.scheduleChangeRequested,
       title: '$typeText 요청',
-      body: '$requesterName님이 ${targetDate.month}/${targetDate.day} $typeText을(를) 요청했습니다.${reason != null ? '\n사유: $reason' : ''}',
+      body: '$requesterName님이 ${targetDate.month}/${targetDate.day} $typeText을(를) 요청했어요.${reason != null ? '\n사유: $reason' : ''}',
       data: {
         'requestId': requestId,
         'businessId': businessId,
@@ -1139,7 +1139,7 @@ class NotificationModel {
       userId: userId,
       type: NotificationType.contractSigned,
       title: '계약서 서명 완료',
-      body: '$workerName님이 근로계약서 서명을 완료했습니다.',
+      body: '$workerName님이 근로계약서 서명을 완료했어요.',
       data: {
         'contractId': contractId,
         'applicationId': applicationId,
@@ -1164,8 +1164,8 @@ class NotificationModel {
       id: '',
       userId: userId,
       type: NotificationType.contractVoided,
-      title: '계약서 무효 처리',
-      body: '$businessName의 근로계약서가 무효 처리되었습니다. 계약서 목록을 확인해 주세요.',
+      title: '근로계약서 무효',
+      body: '$businessName의 근로계약서가 무효 처리됐어요. 계약서 목록을 확인해 주세요.',
       data: {
         'contractId': contractId,
         'businessId': businessId,
@@ -1193,7 +1193,7 @@ class NotificationModel {
       userId: userId,
       type: NotificationType.confirmationCanceled,  // 기존 타입 재사용
       title: '지원 자동 취소',
-      body: '$businessName $workType 지원이 시간 충돌로 자동 취소되었습니다.\n확정된 근무: $conflictingBusinessName ($conflictingTime)',
+      body: '$businessName $workType 지원이 시간이 겹쳐 자동 취소됐어요.\n확정된 근무: $conflictingBusinessName ($conflictingTime)',
       data: {
         'applicationId': applicationId,
         'businessId': businessId,
@@ -1219,7 +1219,7 @@ class NotificationModel {
       userId: userId,
       type: NotificationType.contractRenewed,
       title: '계약 연장 확정',
-      body: '$businessName과의 계약이 ${newEndDate.month}/${newEndDate.day}까지 연장되었습니다.',
+      body: '$businessName과의 계약이 ${newEndDate.month}/${newEndDate.day}까지 연장됐어요.',
       data: {
         'applicationId': applicationId,
         'businessId': businessId,
@@ -1242,8 +1242,8 @@ class NotificationModel {
       id: '',
       userId: userId,
       type: NotificationType.contractTerminating,
-      title: '계약 종료 통보',
-      body: '$businessName과의 계약이 ${endDate.month}/${endDate.day}에 종료됩니다.',
+      title: '계약 종료 안내',
+      body: '$businessName과의 계약이 ${endDate.month}/${endDate.day}에 종료돼요.',
       data: {
         'applicationId': applicationId,
         'businessId': businessId,
@@ -1266,8 +1266,8 @@ class NotificationModel {
       id: '',
       userId: userId,
       type: NotificationType.wageCancelConfirmed,
-      title: '급여 확정 취소',
-      body: '$businessName ${FormatHelper.formatDateShort(workDate)} 근무 급여 확정이 취소되었습니다. 급여 조정 후 다시 안내드릴 예정입니다.',
+      title: '급여 다시 정산 중',
+      body: '$businessName ${FormatHelper.formatDateShort(workDate)} 근무 급여를 다시 정산하고 있어요. 정산이 끝나면 다시 알려 드릴게요.',
       data: {
         'attendanceId': attendanceId,
         'businessId': businessId,
@@ -1291,7 +1291,7 @@ class NotificationModel {
       userId: targetUid,
       type: NotificationType.memberInvitationReceived,
       title: '관리자 초대',
-      body: '$invitedByName님이 $businessName의 관리자로 초대했습니다.',
+      body: '$invitedByName님이 $businessName의 관리자로 초대했어요.',
       data: {
         'invitationId': invitationId,
         'businessId': businessId,
@@ -1313,8 +1313,8 @@ class NotificationModel {
       id: '',
       userId: adminUid,
       type: NotificationType.memberInvitationRejected,
-      title: '초대 거절됨',
-      body: '$rejectedName님이 $businessName 관리자 초대를 거절했습니다.',
+      title: '관리자 초대 거절',
+      body: '$rejectedName님이 $businessName 관리자 초대를 거절했어요.',
       data: {'action': 'memberManagement', 'businessId': businessId},
       category: NotificationCategory.admin,
       createdAt: AppClock.now(),

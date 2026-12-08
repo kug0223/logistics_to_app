@@ -169,7 +169,7 @@ async function srvNotifyRenewalProposal(a: {
       type: "renewalProposal",
       title: "계약 연장 제안",
       body: `${a.businessName}에서 ${md(a.effectiveStartMs)}~` +
-        `${md(a.effectiveEndMs)} 계약 연장을 제안했습니다.`,
+        `${md(a.effectiveEndMs)} 계약 연장을 제안했어요.`,
       data: {
         proposalId: a.proposalId,
         businessId: a.businessId,
@@ -214,8 +214,8 @@ async function srvNotifyRenewalResponse(
         type,
         title: accepted ? "연장 제안 수락" : "연장 제안 거절",
         body: accepted ?
-          `${name}님이 계약 연장 제안을 수락했습니다.` :
-          `${name}님이 계약 연장 제안을 거절했습니다.`,
+          `${name}님이 계약 연장 제안을 수락했어요.` :
+          `${name}님이 계약 연장 제안을 거절했어요.`,
         data: {
           applicationId: a.oldApplicationId,
           businessId: a.businessId,
@@ -263,7 +263,7 @@ async function srvNotifyContractRenewed(a: {
       userId: a.workerUid,
       type: "contractRenewed",
       title: "계약 연장 확정",
-      body: `${a.businessName}과의 계약이 ${md}까지 연장되었습니다.`,
+      body: `${a.businessName}과의 계약이 ${md}까지 연장됐어요.`,
       data: {
         applicationId: a.applicationId,
         businessId: a.businessId,

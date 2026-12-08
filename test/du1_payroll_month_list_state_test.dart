@@ -1,7 +1,7 @@
 // ignore_for_file: depend_on_referenced_packages
 // [DU1 SubAdmin §5] 급여 월 근무자 목록 — 빈 이유 분리(LOCAL RENDER).
 //   ML-1 부모 없음 → 하위 목록을 읽지 않는다 + 원장 확정 전 N건 문장
-//   ML-2 부모 없음 + 원장 0(끝까지 셈) → 기존 '확정된 급여가 없습니다'
+//   ML-2 부모 없음 + 원장 0(끝까지 셈) → 기존 '마감된 급여가 없습니다'
 //   ML-3 부모 없음 + 건수 모름 → '확인하지 못했어요'(0 이라고 말하지 않는다)
 //   ML-4 하위 거부 + CF 거부 → 권한 없음(다시 시도 없음)
 //   ML-5 하위 거부 + CF 에 그 달 있음 → 권한 확인 불가 + 다시 시도 / CF 에 없음 → 부모 없음 문장
@@ -143,16 +143,16 @@ void main() {
     final c = _Calls();
     await _pump(t, PayrollMonthScreen(summary: _summary(pending: 2), reads: _reads(c), summaryDocExists: false));
     expect(c.workers, 0, reason: '부모 없는 달의 하위 목록은 rule 상 권한이 있어도 거부된다');
-    expect(findVisibleText('확정 전 급여 2건이 있어요'), findsOneWidget);
+    expect(findVisibleText('마감 전 급여 2건이 있어요'), findsOneWidget);
     expect(findVisibleText('근무자 목록을 불러오지 못했습니다'), findsNothing);
     expect(findVisibleText('집계 데이터 복원'), findsNothing);
   });
 
-  testWidgets('ML-2 부모 없음 + 원장 0(끝까지 셈) → 확정된 급여가 없습니다', (t) async {
+  testWidgets('ML-2 부모 없음 + 원장 0(끝까지 셈) → 마감된 급여가 없습니다', (t) async {
     final c = _Calls();
     await _pump(t, PayrollMonthScreen(summary: _summary(), reads: _reads(c), summaryDocExists: false));
     expect(c.workers, 0);
-    expect(findVisibleText('확정된 급여가 없습니다'), findsOneWidget);
+    expect(findVisibleText('마감된 급여가 없습니다'), findsOneWidget);
   });
 
   testWidgets('ML-3 부모 없음 + 건수 모름 → 0 이라고 말하지 않는다', (t) async {
@@ -160,7 +160,7 @@ void main() {
     await _pump(t, PayrollMonthScreen(
         summary: _summary(), reads: _reads(c), summaryDocExists: false, countsUnknown: true));
     expect(findVisibleText('이 달 급여 건수를 확인하지 못했어요'), findsOneWidget);
-    expect(findVisibleText('확정된 급여가 없습니다'), findsNothing);
+    expect(findVisibleText('마감된 급여가 없습니다'), findsNothing);
   });
 
   testWidgets('ML-3b 부모 없음 + 원장 확정분 있음 → 기존 집계 누락·복원 분기', (t) async {
@@ -200,7 +200,7 @@ void main() {
     await _pump(t, PayrollMonthScreen(
         summary: _summary(pending: 1),
         reads: _reads(c, workers: () => Future.error(_denied()), summaries: () async => const [])));
-    expect(findVisibleText('확정 전 급여 1건이 있어요'), findsOneWidget);
+    expect(findVisibleText('마감 전 급여 1건이 있어요'), findsOneWidget);
     expect(findVisibleText('권한을 확인하지 못했어요'), findsNothing);
   });
 
@@ -236,6 +236,6 @@ void main() {
     await _pump(t, PayrollMonthScreen(summary: _summary(confirmed: 2), reads: PayrollOverviewReads.of(firestore: db)));
     expect(findVisibleText('근무자 목록을 불러오지 못했습니다'), findsOneWidget);
     expect(findVisibleText('집계 데이터 복원'), findsNothing);
-    expect(findVisibleText('확정된 급여가 없습니다'), findsNothing);
+    expect(findVisibleText('마감된 급여가 없습니다'), findsNothing);
   });
 }

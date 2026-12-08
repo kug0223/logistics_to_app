@@ -282,7 +282,7 @@ void main() {
             must('직원 행 배치 확인', layout != 'none');
             final days = await colorOfText('근무일', (p) => p == (stacked ? '근무일 1일' : '1일'));
             final hdr = layout == 'table' ? await colorOfText('표 머리', (p) => p == '출결 현황') : 'na';
-            final unset = await colorOfText('미확정', (p) => p == '미확정');
+            final unset = await colorOfText('마감 급여 없음', (p) => p == '마감 급여 없음');
             _out('D426 $tok att text scope=$scope total=$total stat=$stat sort=$sort chip=$chip pno=$pno days=$days unset=$unset layout=$layout hdr=$hdr');
             _out('D426 $tok att review shown=$review rating=$rating rehire=$rehire cnt=$cnt');
             if (!_before) {

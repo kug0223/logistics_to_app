@@ -497,8 +497,8 @@ async function _dispatchToMatchNotifications(
           const pr = await srvPersistNotificationWithId(uid, `toMatch_${toId}`, {
             userId: uid,
             type: "toMatch",
-            title: "근무 가능한 날에 새 일자리가 있어요",
-            body: `${dateLabel} · ${businessName}에서 확인해보세요.`,
+            title: "근무 가능일 새 일자리",
+            body: `${dateLabel} · ${businessName} 공고가 올라왔어요.`,
             data: {
               toId,
               businessId,

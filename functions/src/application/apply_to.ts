@@ -1188,7 +1188,7 @@ export const callableApplyToTO = onCall(
         // workDateMs = KST 자정 UTC ms → KST 변환 후 날짜 파생
         const workDateKST = kstWall(workDateMs);
         const workDateStr = kstDayKey(workDateMs);
-        const notifBody = `${applyNoticeApplicantName}님이 ${selectedWorkType}에 지원했습니다.\n근무일: ${workDateKST.month}/${workDateKST.day}`;
+        const notifBody = `${applyNoticeApplicantName}님이 ${selectedWorkType}에 지원했어요.\n근무일: ${workDateKST.month}/${workDateKST.day}`;
         for (const adminId of applyNoticeRecipients) {
           const naJobRef = db.collection(NOTIF_JOB_COL).doc();
           tx.create(naJobRef, srvNotificationJobDoc("direct", {

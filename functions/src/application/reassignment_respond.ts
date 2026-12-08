@@ -569,8 +569,8 @@ export const callableAcceptConfirmedReassignment = onCall(
         `cr_superseded_${proposalId}`,
         {
           type: "confirmedReassignmentSuperseded",
-          title: "업무 변경 제안이 진행되지 못했습니다",
-          body: "조건이 변경되어 기존 근무가 그대로 유지됩니다.",
+          title: "근무 변경 제안 종료",
+          body: "조건이 바뀌어 제안이 종료됐어요. 기존 근무는 그대로 유지돼요.",
           data: {
             proposalId, sourceApplicationId: acSourceId,
             businessId: acBizId, reasonCode: acResult.code,
@@ -614,9 +614,9 @@ export const callableAcceptConfirmedReassignment = onCall(
       `cr_accepted_${proposalId}`,
       {
         type: "confirmedReassignmentAccepted",
-        title: "업무 변경을 수락했습니다",
+        title: "근무 변경 수락",
         body: `${acAcceptorName}님이 ` +
-          "제안한 업무로 변경을 수락했습니다.",
+          "제안한 업무로 변경을 수락했어요.",
         data: {
           proposalId, applicationId: acTargetAppId,
           sourceApplicationId: acSourceId, businessId: acBizId,
@@ -674,8 +674,8 @@ export const callableDeclineConfirmedReassignment = onCall(
         `cr_declined_${proposalId}`,
         {
           type: "confirmedReassignmentDeclined",
-          title: "업무 변경 제안이 거절됐습니다",
-          body: "근로자가 기존 근무 조건을 유지하기로 했습니다.",
+          title: "근무 변경 거절",
+          body: "근로자가 기존 근무 조건을 유지하기로 했어요.",
           data: {
             proposalId, applicationId: dcSourceId,
             sourceApplicationId: dcSourceId,
@@ -729,8 +729,8 @@ export const callableCancelConfirmedReassignment = onCall(
         `cr_canceled_${proposalId}`,
         {
           type: "confirmedReassignmentCanceled",
-          title: "업무 변경 제안이 철회됐습니다",
-          body: "기존 근무가 그대로 유지됩니다.",
+          title: "근무 변경 제안 철회",
+          body: "기존 근무가 그대로 유지돼요.",
           data: {
             proposalId, applicationId: ccSourceId,
             sourceApplicationId: ccSourceId,

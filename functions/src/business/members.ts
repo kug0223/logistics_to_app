@@ -272,8 +272,8 @@ export const callableAcceptInvitation = onCall(
               payload: {
             userId: adminUid,
             type: "memberInvitationAccepted",
-            title: "초대 수락됨",
-            body: `${inv.targetName ?? "근무자"}님이 ${inv.businessName ?? ""}${inv.businessName ? " " : ""}관리자 초대를 수락했습니다.`,
+            title: "관리자 초대 수락",
+            body: `${inv.targetName ?? "근무자"}님이 ${inv.businessName ?? ""}${inv.businessName ? " " : ""}관리자 초대를 수락했어요.`,
             data: {action: "memberManagement", businessId},
             isRead: false,
             createdAt: admin.firestore.Timestamp.now(),

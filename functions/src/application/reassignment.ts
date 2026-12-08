@@ -215,10 +215,10 @@ export const callableOfferAlternativeWork = onCall(
         await srvPersistNotificationWithId(offerUid, `work_reassignment_offered_${committedOfferId}`, {
           userId: offerUid,
           type: "workReassignmentOffered",
-          title: "다른 업무 제안이 도착했어요",
+          title: "다른 업무 제안",
           body: `${(srcData.businessName as string | undefined) ?? ""}에서 ` +
-            `'${targetWD["workType"] as string}' 업무를 제안했습니다. ` +
-            "조건을 확인하고 수락해주세요.",
+            `'${targetWD["workType"] as string}' 업무를 제안했어요. ` +
+            "조건을 확인하고 수락해 주세요.",
           data: {
             offerId: committedOfferId,
             applicationId: targetAppId,
@@ -1058,10 +1058,10 @@ export const callableProposeConfirmedReassignment = onCall(
     // ── 10. 근로자 알림 — POST_COMMIT_IDEMPOTENT_RECONCILABLE ───────────────
     await srvWriteCrNotification(crUid, `cr_proposed_${crProposalId}`, {
       type: "confirmedReassignmentProposed",
-      title: "근무 변경 제안이 도착했어요",
+      title: "근무 변경 제안",
       body: `${(crSrcData.businessName as string | undefined) ?? "사업장"}에서 ` +
         `'${(crTargetWD["workType"] as string | undefined) ?? "다른"}' 업무로 ` +
-        "변경을 제안했습니다. 조건을 확인해주세요.",
+        "변경을 제안했어요. 조건을 확인해 주세요.",
       data: {
         proposalId: crProposalId,
         sourceApplicationId,

@@ -267,7 +267,7 @@ export const callableRequestInterimSettlement = onCall(
             userId: adminUid,
             type: "interimSettlementRequested",
             title: "중간정산 요청",
-            body: `[${businessName}] ${workerName} 님이 ${periodText} ${reqIds.length}건 중간정산을 요청했습니다.`,
+            body: `${workerName}님이 ${periodText} 근무 ${reqIds.length}건의 중간정산을 요청했어요.\n사업장: ${businessName}`,
             data: {
               businessId: d.businessId,
               settlementRequestId: docRef.id,
@@ -403,8 +403,8 @@ export const callableApproveInterimSettlement = onCall(
           payload: {
             userId: workerId,
             type: "interimSettlementApproved",
-            title: "중간정산 승인됨",
-            body: `[${rd.businessName as string}] ${periodText} 중간정산이 승인되었습니다. ${transferText}에 이체될 예정입니다.`,
+            title: "중간정산 승인",
+            body: `${rd.businessName as string}에서 ${periodText} 중간정산을 승인했어요. ${transferText}에 이체될 예정이에요.`,
             data: {
               businessId: d.businessId,
               settlementRequestId: d.settlementRequestId,
@@ -566,8 +566,8 @@ export const callableProcessInterimSettlement = onCall(
             userId: workerId,
             type: "wageTransferred",
             category: "personal", // [Phase 2] 근무자에게 발송 → personal
-            title: "중간정산 완료",
-            body: `[${rd.businessName as string}] ${piPeriodText} 기간 중간정산이 완료되었습니다. 실수령액을 앱에서 확인하세요.`,
+            title: "중간정산 이체 완료",
+            body: `${rd.businessName as string} ${piPeriodText} 중간정산이 이체됐어요. 실수령액은 앱에서 확인해 보세요.`,
             data: {
               businessId: d.businessId,
               settlementRequestId: d.settlementRequestId,
@@ -644,13 +644,13 @@ export const callableRejectInterimSettlement = onCall(
         //   알림함 카드도 비었다 — 승인·완료 알림과 같은 모양으로 채운다(옛 최상위 필드는 그대로 둔다).
         payload: {
           userId: workerId,
-          title: "중간정산 반려됨",
-          body: `[${(reqPreData.businessName as string | undefined) || "사업장"}] ` +
+          title: "중간정산 반려",
+          body: `${(reqPreData.businessName as string | undefined) || "사업장"} ` +
             ((reqPreData.periodStart && reqPreData.periodEnd) ?
               `${srvKstMd(reqPreData.periodStart as admin.firestore.Timestamp)}~` +
               `${srvKstMd(reqPreData.periodEnd as admin.firestore.Timestamp)} ` : "") +
-            "중간정산 요청이 반려되었습니다." +
-            (rejectReason && rejectReason.trim() ? ` 사유: ${rejectReason.trim()}` : ""),
+            "중간정산 요청이 반려됐어요." +
+            (rejectReason && rejectReason.trim() ? `\n사유: ${rejectReason.trim()}` : ""),
           data: {
             businessId,
             settlementRequestId: requestId,
@@ -952,8 +952,8 @@ export const callableAdminDirectInterimSettlement = onCall(
             userId:   workerId,
             type:     "interimSettlementCompleted",
             category: "personal", // [Phase 2] 근무자에게 발송 → personal
-            title:    "중간정산이 완료되었습니다",
-            body:     `[${businessName ?? ""}] 중간정산 ${actualNetAmount.toLocaleString()}원이 처리되었습니다.`,
+            title:    "중간정산 완료",
+            body:     `${businessName ?? ""} 중간정산 ${actualNetAmount.toLocaleString()}원이 처리됐어요.`,
             isRead:   false,
             data: {
               businessId,

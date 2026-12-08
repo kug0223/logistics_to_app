@@ -424,7 +424,7 @@ void main() {
       final warnSeg = _between(s, 'String withdrawWarningLabel(', 'String withdrawBlockLabel(');
       expect(warnSeg, isNot(contains('PENDING_WAGES')));
       // 문구를 섞지 않는다 — 정산 개시 건과 계산 전 건은 할 일이 다르다.
-      expect(s, contains("'UNPAID_WAGES' => '미확정/미이체 급여 \$n건'"));
+      expect(s, contains("'UNPAID_WAGES' => '마감 또는 이체가 남은 급여 \$n건'"));
     });
 
     test('WPM-PAR-04 삭제 writer 는 preview 에 의존하지 않는다', () {

@@ -50,13 +50,13 @@ String withdrawWarningLabel(Map<String, dynamic> w) {
 String withdrawBlockLabel(Map<String, dynamic> b) {
   final n = _count(b);
   return switch (b['type'] as String? ?? '') {
-    'UNPAID_WAGES' => '미확정/미이체 급여 $n건',
+    'UNPAID_WAGES' => '마감 또는 이체가 남은 급여 $n건',
     'INTERIM_PENDING' => '중간정산 승인 대기 $n건',
     // [R7-P4.4E.11C.0C.0a.6] 승인된 돈인데 끝낼 사람이 남지 않는 경우 — '승인 대기'와 문구를 섞지 않는다.
     'INTERIM_SETTLEMENT_UNPROCESSED' => '승인된 중간정산 $n건 미이체 — 탈퇴 후 처리할 관리자가 없습니다',
     'CONFIRMED_WORKERS' => '확정 근무자 $n명이 있는 진행 중 공고',
     // [R7-P4.4E.11C.0C.0a.6.2] 출근은 했는데 급여 계산 전 — 'UNPAID_WAGES'와 해야 할 일이 다르다.
-    'WORKED_WAGE_UNCALCULATED' => '급여 계산 전 완료 근무 $n건 — 계산·확정 후 탈퇴 가능',
+    'WORKED_WAGE_UNCALCULATED' => '급여 계산 전 완료 근무 $n건 — 계산·마감·이체 후 탈퇴 가능',
     // 근로자 본인 — 지급이 끝나기 전에 계정이 사라지면 그 돈은 되살릴 수 없다.
     'PENDING_WAGES' => '받지 못한 급여 $n건 — 관리자에게 이체 요청 후 탈퇴 가능',
     'UNSIGNED_CONTRACT' => '미서명 계약서 $n건',

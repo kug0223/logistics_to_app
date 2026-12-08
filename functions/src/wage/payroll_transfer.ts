@@ -586,13 +586,13 @@ export const callableMarkTransferredBatch = onCall(
             const rawName = typeof n.workerName === "string" ? n.workerName.trim() : "";
             const knownName = rawName && rawName !== "이름 없음" && rawName !== n.userId ? rawName : "";
             const body = knownName ?
-              `[${n.businessName ?? ""}] ${knownName}님의 급여가 송금 처리되었습니다. 앱에서 확인하세요.` :
-              `[${n.businessName ?? ""}] 급여 이체 처리가 등록됐어요. 내역을 확인해 주세요.`;
+              `${knownName}님의 ${n.businessName ?? ""} 급여가 이체됐어요. 내역은 앱에서 확인해 보세요.` :
+              `${n.businessName ?? ""} 급여 이체가 등록됐어요. 내역은 앱에서 확인해 보세요.`;
             return srvPersistNotification(n.userId, {
               userId: n.userId,
               type: "wageTransferred",
               category: "personal", // [Phase 2] 근무자에게 발송 → personal
-              title: "급여 송금 완료",
+              title: "급여 이체 완료",
               body,
               isRead: false,
               data: {

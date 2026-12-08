@@ -619,7 +619,7 @@ export const callableConfirmApplication = onCall(
           userId: uid,
           type: "applicationConfirmed",
           title: "지원 확정",
-          body: `[${businessName}] ${selectedWorkType ?? ""} 지원이 확정되었습니다.`,
+          body: `${businessName}의 ${selectedWorkType ?? ""} 지원이 확정됐어요.`,
           data: {
             applicationId,
             businessId,

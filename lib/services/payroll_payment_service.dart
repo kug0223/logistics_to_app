@@ -769,7 +769,7 @@ class PayrollPaymentService {
 const Map<String, String> directSettlementExcludedReasonLabels = {
   'ALREADY_TRANSFERRED': '이미 이체됨',
   'SETTLEMENT_LOCKED': '정산 진행 중',
-  'NOT_CONFIRMED': '급여 미확정',
+  'NOT_CONFIRMED': '급여 마감 전',
   'NON_PAYABLE': '지급할 금액 없음',
   'OTHER_WORKER': '다른 근무자 기록',
   'OTHER_BUSINESS': '다른 사업장 기록',

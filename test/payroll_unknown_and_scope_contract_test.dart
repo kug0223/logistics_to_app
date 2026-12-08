@@ -109,7 +109,7 @@ void main() {
 
     test('U-6 개요 근무자 행과 상세가 건으로 말한다', () {
       // [UI-INTEGRATION.33] 천 단위 구분(대량 사업장) — 단위는 그대로 건.
-      expect(ov.contains(r"'확정 근무 ${FormatHelper.formatNumber(worker.workDays)}건'"), isTrue);
+      expect(ov.contains(r"'마감 근무 ${FormatHelper.formatNumber(worker.workDays)}건'"), isTrue);
       expect(ov.contains(r"'${worker.workDays}일 근무'"), isFalse);
       // [PAYROLL-DETAIL.32] 상세 건수는 개요(서버)와 같은 식 — 노쇼·결근 0원 제외(_payableCount). 단위는 여전히 건.
       expect(wd.contains(r"Text('$_payableCount건',"), isTrue);

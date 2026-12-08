@@ -490,8 +490,8 @@ class _PayrollWorkerDetailScreenState extends State<PayrollWorkerDetailScreen> {
     if (_records.isEmpty) {
       return AppEmptyState(
         icon: Icons.receipt_long_outlined,
-        title: '확정된 급여 내역이 없습니다',
-        subtitle: '${widget.year}년 ${widget.month}월 확정된 급여가 없습니다',
+        title: '마감된 급여 내역이 없습니다',
+        subtitle: '${widget.year}년 ${widget.month}월 마감된 급여가 없습니다',
       );
     }
 
@@ -855,7 +855,7 @@ class _PayslipIssueSheetState extends State<_PayslipIssueSheet> {
   Future<void> _generate() async {
     final filtered = _filteredRecords;
     if (filtered.isEmpty) {
-      ToastHelper.showWarning('해당 기간에 확정된 급여 내역이 없습니다');
+      ToastHelper.showWarning('해당 기간에 마감된 급여 내역이 없습니다');
       return;
     }
     final week = (_issueType == PayslipIssueType.weekly && _weeks.isNotEmpty)

@@ -270,7 +270,7 @@ void main() {
       _expectWhole(t, '4,115건'); // 이체 완료 = 12,345 − 8,230
       _expectWhole(t, '1,234명');
       _expectWhole(t, '205,925,891원');
-      _expectWhole(t, '확정 근무 32건');
+      _expectWhole(t, '마감 근무 32건');
     });
 
     testWidgets('LN-3 $tag 지급 현황(전체 미이체) — 미이체 요약 금액·인원이 넘치지 않는다', (t) async {

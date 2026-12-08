@@ -475,10 +475,10 @@ async function srvWithdrawInvitesByBusinessEnd(o: {
           if (uid) {
             const title = (fd["toTitle"] as string | undefined) ?? "근무";
             const body = o.reason === "BUSINESS_DEACTIVATED" ?
-              `사업장 운영이 중단되어 '${title}' 근무 초대가 취소되었습니다.` :
+              `사업장 운영이 중단되어 '${title}' 근무 초대가 취소됐어요.` :
               o.reason === "TO_DELETED" ?
-                `공고가 삭제되어 '${title}' 근무 초대가 취소되었습니다.` :
-                `사업장이 모집을 마감해 '${title}' 근무 초대가 취소되었습니다.`;
+                `공고가 삭제되어 '${title}' 근무 초대가 취소됐어요.` :
+                `사업장이 모집을 마감해 '${title}' 근무 초대가 취소됐어요.`;
             const wiJobRef = db.collection(NOTIF_JOB_COL).doc();
             tx.create(wiJobRef, srvNotificationJobDoc("direct", {
               sourceKind: "toInviteCanceled",
@@ -488,7 +488,7 @@ async function srvWithdrawInvitesByBusinessEnd(o: {
               payload: {
                 userId: uid,
                 type: "toInviteCanceled",
-                title: "초대가 취소되었습니다",
+                title: "근무 초대 취소",
                 body,
                 data: {businessId: fd["businessId"], action: "myApplications",
                   reason: o.reason},

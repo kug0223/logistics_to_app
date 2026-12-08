@@ -737,7 +737,7 @@ class _EditSheetState extends State<_EditSheet> {
                 TextField(
                   controller: _categoryCtrl,
                   decoration: InputDecoration(
-                    hintText: '예) 📋 공고 & 지원',
+                    hintText: '예) 공고 & 지원',
                     border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8)),
                     contentPadding: EdgeInsets.all(sp * 12),

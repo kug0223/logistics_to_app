@@ -491,8 +491,8 @@ class ConfirmCancelDialog extends StatelessWidget {
             if (currentNoShowCount == 2) ...[
               SizedBox(height: ResponsiveHelper.spacing(context, 8)),
               Text(
-                TextLayout.keepWords('⚠️ 이번 취소로 3회가 되면 취소한 때부터 24시간 동안 이용이 제한돼요.'), // [DU265]
-                semanticsLabel: '⚠️ 이번 취소로 3회가 되면 취소한 때부터 24시간 동안 이용이 제한돼요.',
+                TextLayout.keepWords('이번 취소로 3회가 되면 취소한 때부터 24시간 동안 이용이 제한돼요.'), // [DU265]
+                semanticsLabel: '이번 취소로 3회가 되면 취소한 때부터 24시간 동안 이용이 제한돼요.',
                 style: ResponsiveHelper.smallStyle(context).copyWith(
                   fontWeight: FontWeight.bold,
                   color: AppColors.errorDark, // [DU265] error(3.68)

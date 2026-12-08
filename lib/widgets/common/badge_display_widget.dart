@@ -465,10 +465,10 @@ class AllBadgesDialog extends StatelessWidget {
       BadgeType.specialty,
     ];
     final sectionTitles = {
-      BadgeType.trustScore: '🏆 신뢰도 배지',
-      BadgeType.experience: '⭐ 경험 배지',
-      BadgeType.attendance: '⏰ 근태 배지',
-      BadgeType.specialty:  '📦 전문 배지',
+      BadgeType.trustScore: '신뢰도 배지',
+      BadgeType.experience: '경험 배지',
+      BadgeType.attendance: '근태 배지',
+      BadgeType.specialty:  '전문 배지',
     };
 
     return Dialog(

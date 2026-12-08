@@ -694,7 +694,7 @@ extension _PayDashTabs on _PayrollPaymentDashboardScreenState {
                     : '$_selectedYear년 $_selectedMonth월 이체 기록 없음',
                 subtitle: _searchQuery.isNotEmpty
                     ? '다른 이름으로 검색해 보세요'
-                    : '확정된 급여가 없거나 모두 처리되었습니다',
+                    : '마감된 급여가 없거나 모두 처리되었습니다',
               )
             : RefreshIndicator(
                 onRefresh: _load,

@@ -243,8 +243,8 @@ export const callableApproveApplicationForReview = onCall(
       const approveDay   = approveWorkDateKST ? approveWorkDateKST.day   : 0;
       const approveDateSuffix = approveWorkDateTs ? `\n근무일: ${approveMonth}/${approveDay}` : "";
       const approveBody =
-        `${approveBusinessName ?? ""}의 ${approveWorkType ?? ""} 지원이 승인되었습니다.` +
-        ` 관리자가 곧 계약서를 발송할 예정입니다.${approveDateSuffix}`;
+        `${approveBusinessName ?? ""}의 ${approveWorkType ?? ""} 지원이 승인됐어요.` +
+        ` 근로계약서가 오면 서명해 주세요.${approveDateSuffix}`;
       {
         const aprJobRef = db.collection(NOTIF_JOB_COL).doc();
         tx.create(aprJobRef, srvNotificationJobDoc("direct", {
@@ -659,7 +659,7 @@ export const callableRejectApplication = onCall(
         const day = workDateKST ? workDateKST.day : 0;
         const rejectReasonSuffix = message ? `\n사유: ${message}` : "";
         const dateSuffix = workDateTs ? `\n근무일: ${month}/${day}` : "";
-        const rjBody = `${businessName ?? ""}의 ${selectedWorkType ?? ""} 지원이 거절되었습니다.${rejectReasonSuffix}${dateSuffix}`;
+        const rjBody = `${businessName ?? ""}의 ${selectedWorkType ?? ""} 지원이 거절됐어요.${rejectReasonSuffix}${dateSuffix}`;
         const raJobRef = db.collection(NOTIF_JOB_COL).doc();
         tx.create(raJobRef, srvNotificationJobDoc("direct", {
           sourceKind: "applicationRejected",

@@ -231,7 +231,7 @@ void main() {
     expect(_text(r.sheet, 1, 2), '은행명');
     expect(_text(r.sheet, 1, 3), '계좌번호');
     // 이름 ≠ 예금주. 개명하면 달라질 수 있고 그건 오류가 아니다.
-    expect(_text(r.sheet, 1, 4), '예금주(급여확정시)');
+    expect(_text(r.sheet, 1, 4), '예금주(마감 시)');
     expect(_text(r.sheet, 1, 5), '이체금액');
     expect(_text(r.sheet, 1, 6), '메모');
     expect(t.takeException(), isNull);

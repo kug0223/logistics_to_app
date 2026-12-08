@@ -117,7 +117,7 @@ async function srvNotifyContractSigned(args: {
   const payload = {
     type: "contractSigned",
     title: "계약서 서명 완료",
-    body: `${workerName}님이 근로계약서 서명을 완료했습니다.`,
+    body: `${workerName}님이 근로계약서 서명을 완료했어요.`,
     data: {contractId, applicationId, businessId, screen: "contractSigned"},
     category: "admin",
     isRead: false,
@@ -817,7 +817,7 @@ export const callableFinalizeEmployerSignature = onCall(
                   type: "contractSignRequested",
                   title: "근로계약서 서명 요청",
                   body:    notifBizName ?
-                    `[${notifBizName}] 근로계약서를 확인하고 서명해 주세요.` :
+                    `${notifBizName}에서 근로계약서를 보냈어요. 확인하고 서명해 주세요.` :
                     "근로계약서를 확인하고 서명해 주세요.",
                   isRead: false,
                   data: {
@@ -900,7 +900,7 @@ export const callableFinalizeEmployerSignature = onCall(
                   type: "contractSignRequested",
                   title: "근로계약서 서명 요청",
                   body:    notifBizName ?
-                    `[${notifBizName}] 근로계약서를 확인하고 서명해 주세요.` :
+                    `${notifBizName}에서 근로계약서를 보냈어요. 확인하고 서명해 주세요.` :
                     "근로계약서를 확인하고 서명해 주세요.",
                   isRead: false,
                   data: {

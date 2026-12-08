@@ -413,7 +413,7 @@ async function processWorkDetailExpiry(now: Timestamp): Promise<void> {
         const c = await srvCancelPendingForExpiredTypes(
           db.collection("applications").where("toId", "==", toId), expiredTypes, now,
           "WORK_DETAIL_EXPIRED",
-          (d) => `${d.businessName ?? "사업장"} 업무 상세가 마감되어 지원이 자동 취소되었습니다.`);
+          (d) => `${d.businessName ?? "사업장"} 모집이 마감되어 지원이 자동 취소됐어요.`);
         if (c.changed > 0) console.log(`    → ${toId} PENDING ${c.changed}건 AUTO_CANCELED`);
         if (c.failed > 0) {
           console.warn(`  ⚠️ [WorkDetail 마감] ${toId} 자동 취소 ${c.failed}건 실패 — 업무상세를 열어 두고 다음 실행에서 다시 본다`);
@@ -670,7 +670,7 @@ async function processSlotWorkDetailExpiry(now: Timestamp): Promise<void> {
           const c = await srvCancelPendingForExpiredTypes(
             db.collection("applications").where("toId", "==", toId).where("slotId", "==", slotDoc.id),
             expiredTypes, now, "SLOT_WORK_DETAIL_EXPIRED",
-            (d) => `${d.businessName ?? "사업장"} 슬롯 업무 상세가 마감되어 지원이 자동 취소되었습니다.`);
+            (d) => `${d.businessName ?? "사업장"} 모집이 마감되어 지원이 자동 취소됐어요.`);
           if (c.changed > 0) console.log(`    → [L003] ${toId}/${slotDoc.id} PENDING ${c.changed}건 → AUTO_CANCELED`);
           if (c.failed > 0) {
             console.warn(`  ⚠️ [슬롯 WorkDetail 마감] ${toId}/${slotDoc.id} 자동 취소 ${c.failed}건 실패 — 슬롯을 열어 두고 다음 실행에서 다시 본다`);
@@ -892,7 +892,7 @@ async function srvTOApplicationDeadlineExpiry(now: Timestamp): Promise<void> {
       }
       if (!pendingApps.empty) {
         const c = await srvExpiryCancelPending(pendingApps.docs, now, "TO_EXPIRED",
-          (d) => `${d.businessName ?? "사업장"} 공고가 마감되어 지원이 자동 취소되었습니다.`);
+          (d) => `${d.businessName ?? "사업장"} 공고가 마감되어 지원이 자동 취소됐어요.`);
         if (c.changed > 0) console.log(`    → ${doc.id} PENDING ${c.changed}건 AUTO_CANCELED`);
         if (c.failed > 0) {
           console.warn(`  ⚠️ [TO 마감] ${doc.id} 자동 취소 ${c.failed}건 실패 — 이번 실행에서는 닫지 않는다`);
@@ -1016,7 +1016,7 @@ async function srvContractPostingExpiry(now: Timestamp): Promise<void> {
             userId: creator,
             type: "toPostingExpired",
             title: "공고 게시 만료",
-            body: `'${d.title ?? "공고"}' 게시기간이 만료되었습니다. 다시 모집하려면 [다시 모집하기]를 사용하세요.`,
+            body: `'${d.title ?? "공고"}' 게시 기간이 끝났어요. 다시 모집하려면 [다시 모집하기]를 눌러 주세요.`,
             data: {
               toId: doc.id,
               businessId: d.businessId,

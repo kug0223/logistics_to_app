@@ -91,8 +91,8 @@ async function srvCancelContractVoidInTx(
             //   예전엔 applicationCanceled 를 빌려 써 지원자 명단(canManageTo)으로 갔다. 근로자용 contractVoided 와도 다르다.
             type: "contractVoidedAdmin",
             category: "admin",
-            title: "미서명 계약 무효 처리",
-            body: `${wName}님의 근무가 취소되어 서명 전 근로계약서가 무효 처리되었습니다.`,
+            title: "미서명 계약서 무효",
+            body: `${wName}님의 근무가 취소되어 서명 전 근로계약서가 무효 처리됐어요.`,
             data: {applicationId: app.id, contractId: c.id, businessId: appBiz, reason},
             isRead: false,
             createdAt: admin.firestore.FieldValue.serverTimestamp(),

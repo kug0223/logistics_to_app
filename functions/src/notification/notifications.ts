@@ -78,7 +78,7 @@ async function srvNotifRelationProof(p: {type: string; callerUid: string; recipi
       const inv = (await db.collection("member_invitations").doc(invId).get()).data();
       if (!(owns(inv, p.recipientUid, "targetUid") && inv?.["invitedBy"] === p.callerUid)) return {reason: "INVITATION_MISMATCH"};
       if (inv?.["status"] !== "pending") return {reason: "EVENT_STATE"};
-      return {reason: "OK", composed: {title: "관리자 초대", body: `${who}님이 ${biz}의 관리자로 초대했습니다.`,
+      return {reason: "OK", composed: {title: "관리자 초대", body: `${who}님이 ${biz}의 관리자로 초대했어요.`,
         data: {...base, invitationId: invId, action: "memberInvitation"}}};
     }
     const appId = str("applicationId"); if (!appId) return {reason: "NO_RELATION_ID"};
@@ -89,13 +89,13 @@ async function srvNotifRelationProof(p: {type: string; callerUid: string; recipi
     const d = {...base, applicationId: appId};
     switch (p.type) {
       case "applicationConfirmed": return {reason: "OK", composed: {title: "지원 승인",
-        body: `${biz}의 ${wt} 지원이 승인되었습니다. 관리자가 곧 계약서를 발송할 예정입니다.\n근무일: ${day}`, data: {...d, action: "applicationDetail"}}};
+        body: `${biz}의 ${wt} 지원이 승인됐어요. 근로계약서가 오면 서명해 주세요.\n근무일: ${day}`, data: {...d, action: "applicationDetail"}}};
       case "applicationRejected": return {reason: "OK", composed: {title: "지원 거절",
-        body: `${biz}의 ${wt} 지원이 거절되었습니다.${reasonLine}\n근무일: ${day}`, data: {...d, action: "applicationDetail"}}};
-      case "confirmationCanceled": return {reason: "OK", composed: {title: "확정 취소",
-        body: `${biz}의 ${wt} 확정이 취소되었습니다.${reasonLine}\n근무일: ${day}`, data: {...d, action: "applicationDetail"}}};
-      default: return {reason: "OK", composed: {title: "계약 종료 통보", // contractTerminating
-        body: `${biz}과의 계약이 ${srvNotifKstMd(app!["workEndDate"])}에 종료됩니다.`, data: {...d, screen: "mySchedule"}}};
+        body: `${biz}의 ${wt} 지원이 거절됐어요.${reasonLine}\n근무일: ${day}`, data: {...d, action: "applicationDetail"}}};
+      case "confirmationCanceled": return {reason: "OK", composed: {title: "확정 근무 취소",
+        body: `${biz}의 ${wt} 근무 확정이 취소됐어요.${reasonLine}\n근무일: ${day}`, data: {...d, action: "applicationDetail"}}};
+      default: return {reason: "OK", composed: {title: "계약 종료 안내", // contractTerminating
+        body: `${biz}과의 계약이 ${srvNotifKstMd(app!["workEndDate"])}에 종료돼요.`, data: {...d, screen: "mySchedule"}}};
     }
   }
   if (SRV_NOTIF_WORKER_TO_ADMIN.has(p.type)) { // 근로자 → 그 사업장 운영진: 발신자 자신의 업무 문서
@@ -106,14 +106,14 @@ async function srvNotifRelationProof(p: {type: string; callerUid: string; recipi
       if (!owns(rq, p.callerUid, "applicantUid")) return {reason: "REQUEST_MISMATCH"};
       const tt = SRV_SCHEDULE_TYPE_TEXT[String(rq!["requestType"] ?? "")] ?? "스케줄변경";
       const rr = typeof rq!["reason"] === "string" && (rq!["reason"] as string).trim() ? `\n사유: ${(rq!["reason"] as string).replace(/[\r\n]+/g, " ").trim().slice(0, 200)}` : "";
-      return {reason: "OK", composed: {title: `${tt} 요청`, body: `${who}님이 ${srvNotifKstMd(rq!["targetDate"])} ${tt}을(를) 요청했습니다.${rr}`,
+      return {reason: "OK", composed: {title: `${tt} 요청`, body: `${who}님이 ${srvNotifKstMd(rq!["targetDate"])} ${tt}을(를) 요청했어요.${rr}`,
         data: {...base, requestId: reqId, action: "scheduleChangeRequest"}}};
     }
     if (p.type === "memberInvitationRejected") {
       const q = await db.collection("member_invitations").where("targetUid", "==", p.callerUid)
         .where("businessId", "==", p.businessId).where("invitedBy", "==", p.recipientUid).where("status", "==", "rejected").limit(1).get();
       if (q.empty) return {reason: "INVITATION_MISMATCH"};
-      return {reason: "OK", composed: {title: "초대 거절됨", body: `${who}님이 ${biz} 관리자 초대를 거절했습니다.`, data: {...base, action: "memberManagement"}}};
+      return {reason: "OK", composed: {title: "관리자 초대 거절", body: `${who}님이 ${biz} 관리자 초대를 거절했어요.`, data: {...base, action: "memberManagement"}}};
     }
     const appId = str("applicationId"); if (!appId) return {reason: "NO_RELATION_ID"};
     const app = (await db.collection("applications").doc(appId).get()).data();
@@ -121,9 +121,9 @@ async function srvNotifRelationProof(p: {type: string; callerUid: string; recipi
     if (!srvNotifAppStateOk(p.type, app!)) return {reason: "EVENT_STATE"};
     const wt = String(app!["selectedWorkType"] ?? app!["workType"] ?? ""); const day = srvNotifKstMd(app!["workDate"]);
     if (p.type === "contractRequested") return {reason: "OK", composed: {title: "계약서 요청",
-      body: `${who}님이 ${biz} ${wt} 근무 계약서를 요청했습니다.\n근무일: ${day}`, data: {...base, applicationId: appId}}};
+      body: `${who}님이 ${biz} ${wt} 근무 계약서를 요청했어요.\n근무일: ${day}`, data: {...base, applicationId: appId}}};
     const wd = app!["workDate"] instanceof admin.firestore.Timestamp ? (app!["workDate"] as admin.firestore.Timestamp).toDate().toISOString() : "";
-    return {reason: "OK", composed: {title: "지원 취소", body: `${who}님이 ${wt} 지원을 취소했습니다.\n근무일: ${day}`,
+    return {reason: "OK", composed: {title: "지원 취소", body: `${who}님이 ${wt} 지원을 취소했어요.\n근무일: ${day}`,
       data: {...base, applicationId: appId, ...(app!["toId"] ? {toId: String(app!["toId"])} : {}), ...(app!["workDetailId"] ? {workDetailId: String(app!["workDetailId"])} : {}),
         ...(wt ? {workType: wt} : {}), ...(wd ? {workDate: wd} : {}), action: "applicantDetail"}}};
   }

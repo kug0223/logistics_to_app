@@ -584,7 +584,7 @@ async function srvNotifyIdCardAccessRequested(a: {
       userId: a.targetUserId,
       type: "idCardAccessRequested",
       title: "신분증 열람 요청",
-      body: `${a.businessName}에서 신분증 열람을 요청했습니다.\n사유: ${reasonText}`,
+      body: `${a.businessName}에서 신분증 열람을 요청했어요.\n사유: ${reasonText}`,
       data: {
         requestId: a.requestId,
         businessId: a.businessId,
@@ -798,10 +798,10 @@ export const callableRespondIdCardAccessRequest = onCall(
         const targetUserName = (data["targetUserName"] as string | undefined) ?? "";
         const requesterBusinessId = (data["requesterBusinessId"] as string | undefined) ?? "";
         const workerId = data["targetUserId"] as string;
-        const notifTitle = action === "approve" ? "신분증 열람 승인됨" : "신분증 열람 거절됨";
+        const notifTitle = action === "approve" ? "신분증 열람 승인" : "신분증 열람 거절";
         const notifBody = action === "approve"
-          ? `${targetUserName}님이 신분증 열람을 승인했습니다.\n7일간 열람 가능합니다.`
-          : `${targetUserName}님이 신분증 열람을 거절했습니다.${rejectionReason ? `\n사유: ${rejectionReason}` : ""}`;
+          ? `${targetUserName}님이 신분증 열람을 승인했어요.\n7일 동안 열람할 수 있어요.`
+          : `${targetUserName}님이 신분증 열람을 거절했어요.${rejectionReason ? `\n사유: ${rejectionReason}` : ""}`;
         const notifType = action === "approve" ? "idCardAccessApproved" : "idCardAccessRejected";
         const icJobRef = db.collection(NOTIF_JOB_COL).doc();
         tx.create(icJobRef, srvNotificationJobDoc("direct", {

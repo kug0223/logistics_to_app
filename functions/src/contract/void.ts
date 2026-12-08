@@ -515,8 +515,8 @@ async function srvNotifyContractVoided(a: {
     await srvPersistNotificationWithId(a.workerId, `contract_voided_${a.contractId}_${a.workerId}`, {
       userId: a.workerId,
       type: "contractVoided",
-      title: "계약서 무효 처리",
-      body: `${a.businessName}의 근로계약서가 무효 처리되었습니다. ` +
+      title: "근로계약서 무효",
+      body: `${a.businessName}의 근로계약서가 무효 처리됐어요. ` +
         "계약서 목록을 확인해 주세요.",
       data: {
         contractId: a.contractId,

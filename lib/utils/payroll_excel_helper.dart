@@ -99,7 +99,7 @@ class PayrollExcelHelper {
     //   달라 보이는 이유를 운영자가 알 수 있게 **머리글에 적는다.**
     final headers = [
       PersonLabel.fieldLabel, '근로자명(현재)', '은행명', '계좌번호',
-      '예금주(급여확정시)', '이체금액', '메모',
+      '예금주(마감 시)', '이체금액', '메모',
     ];
     for (int c = 0; c < headers.length; c++) {
       _cell(sheet, 1, c, headers[c], bold: true, bgHex: 'FFD6E4F0');

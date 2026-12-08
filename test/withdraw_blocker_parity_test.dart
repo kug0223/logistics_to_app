@@ -458,7 +458,7 @@ void main() {
 
     test('WBP-SET-03 서버가 막는 code 는 클라이언트가 설명할 수 있다', () {
       // [12-06 감사7 F7-10·11] 문구표 = withdraw_preview 한 벌 · 이동 경로(blockNavKey)는 설정 화면 그대로.
-      expect(_src('lib/utils/withdraw_preview.dart'), contains("'UNPAID_WAGES' => '미확정/미이체 급여 \$n건'"));
+      expect(_src('lib/utils/withdraw_preview.dart'), contains("'UNPAID_WAGES' => '마감 또는 이체가 남은 급여 \$n건'"));
       expect(_src('lib/screens/common/settings_screen.dart'), contains("'UNPAID_WAGES' => 'payroll_unpaid'"));
     });
   });

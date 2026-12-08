@@ -334,11 +334,11 @@ class _PayrollMonthScreenState extends State<PayrollMonthScreen> {
     if (pending > 0) {
       return (
         icon: Icons.hourglass_empty_rounded,
-        title: '확정 전 급여 ${FormatHelper.formatNumber(pending)}건이 있어요',
-        subtitle: '급여가 확정되면 이 목록에 나와요',
+        title: '마감 전 급여 ${FormatHelper.formatNumber(pending)}건이 있어요',
+        subtitle: '마감하면 이 목록에 나와요',
       );
     }
-    return null; // 원장을 끝까지 셌고 0 — 기존 '확정된 급여가 없습니다'
+    return null; // 원장을 끝까지 셌고 0 — 기존 '마감된 급여가 없습니다'(WORD2)
   }
 
   /// [PAYROLL-DETAIL.32] 동명이인 구분 — 같은 이름을 가진 사람들의 인력번호만 읽는다.
@@ -551,7 +551,7 @@ class _PayrollMonthScreenState extends State<PayrollMonthScreen> {
                                 : Icons.inbox_outlined,
                             title: _searchQuery.isNotEmpty
                                 ? '"$_searchQuery" 검색 결과 없음'
-                                : '확정된 급여가 없습니다',
+                                : '마감된 급여가 없습니다',
                           ))
                     : ListView.separated(
                         padding: EdgeInsets.all(
@@ -905,7 +905,7 @@ class _PayrollMonthScreenState extends State<PayrollMonthScreen> {
                               // [R7-P1-5 PAY-1] projection 의 workDays 는 확정·이체된
                               //   attendance 1건당 +1 이다(서버 srvPayrollContribution).
                               //   같은 날 두 근무를 확정받으면 2 가 되므로 날짜 수가 아니다.
-                              '확정 근무 ${FormatHelper.formatNumber(worker.workDays)}건',
+                              '마감 근무 ${FormatHelper.formatNumber(worker.workDays)}건',
                               style: ResponsiveHelper.tinyStyle(context,
                                   color: AppColors.grey500),
                             ),

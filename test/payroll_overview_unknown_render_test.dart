@@ -323,7 +323,7 @@ void main() {
     // 실패에 서버 재집계를 권하지 않는다.
     expect(findVisibleText('집계 데이터가 없습니다'), findsNothing);
     expect(findVisibleText('집계 데이터 복원'), findsNothing);
-    expect(findVisibleText('확정된 급여가 없습니다'), findsNothing);
+    expect(findVisibleText('마감된 급여가 없습니다'), findsNothing);
   });
 
   testWidgets('POV-5 근무자 행은 확정 근무 건수로 말한다', (tester) async {
@@ -336,7 +336,7 @@ void main() {
 
     expect(findVisibleText('김근로'), findsOneWidget); // [PAYROLL-DETAIL.32] 이름은 낱말 단위 표시 문자를 품는다
     // projection 의 workDays 는 확정·이체된 attendance 1건당 +1 이다.
-    expect(findVisibleText('확정 근무 2건'), findsOneWidget);
+    expect(findVisibleText('마감 근무 2건'), findsOneWidget);
     expect(findVisibleText('2일 근무'), findsNothing);
   });
 

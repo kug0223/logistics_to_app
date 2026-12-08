@@ -273,7 +273,7 @@ void main() {
     // 금액은 압축 표기(1.3억), 근무는 건 — 단위가 서로 바뀌지 않는다.
     expect(findVisibleText('확정 급여(실수령)'), findsWidgets);
     expect(findVisibleText('1.3억'), findsOneWidget);
-    expect(_label('급여 확정 근무'), findsOneWidget);
+    expect(_label('마감·이체 완료 근무'), findsOneWidget);
     expect(findVisibleText('1472건'), findsOneWidget);
     expect(_label('출근율'), findsOneWidget);
     expect(findVisibleText('97.4%'), findsOneWidget);
@@ -328,7 +328,7 @@ void main() {
     expect(findVisibleTextContaining('데이터가 없습니다'), findsNothing,
         reason: '실패를 "없음"으로 바꾸지 않는다');
     expect(findVisibleText('0건'), findsNothing);
-    expect(_label('급여 확정 근무'), findsNothing);
+    expect(_label('마감·이체 완료 근무'), findsNothing);
   });
 
   // ══════════════════════════════════════════════════════════
@@ -590,7 +590,7 @@ void main() {
         exceptions: const [], exceptionMonth: 10))));
     expect(findVisibleText('0원'), findsOneWidget, reason: '확정 근무 1건의 합 0원');
     expect(findVisibleText('0.0%'), findsNWidgets(2), reason: '출근율·노쇼율 분모 3');
-    expect(_label('급여 확정 근무'), findsOneWidget);
+    expect(_label('마감·이체 완료 근무'), findsOneWidget);
     expect(findVisibleText('전체 근태 (건)'), findsOneWidget);
     await _pump(tester, AdminMonthDetailScreen(businessIds: const ['biz1'], filterBusinessId: 'biz1', year: 2026, month: 10,
         businesses: const [BusinessOption(id: 'biz1', name: '강남 센터')], service: _FakeStats(detail: MonthDetailData(
@@ -601,7 +601,7 @@ void main() {
             WorkerMonthSummary(userId: 'b', userName: '합성 대기', personNo: 'P-008', totalDays: 1, presentDays: 1, lateDays: 0, absentDays: 0, totalWage: 0, records: []),
           ]))));
     expect(findVisibleText('0원'), findsOneWidget, reason: '월 확정 급여(실수령) — 확정 1건 0원');
-    expect(findVisibleText('확정 · 0원'), findsOneWidget);
-    expect(findVisibleText('미확정'), findsOneWidget, reason: '확정 근무가 없는 사람만');
+    expect(findVisibleText('마감 · 0원'), findsOneWidget);
+    expect(findVisibleText('마감 급여 없음'), findsOneWidget, reason: '마감·이체 근무가 없는 사람만');
   });
 }

@@ -496,8 +496,8 @@ async function srvNotifyWorkerContractExpiring(
         type: "workerContractExpiring",
         title: "계약 종료 예정",
         body: `${(app.businessName as string | undefined) ?? "사업장"} ` +
-          `근로계약은 ${srvKstMd(end.toDate())}까지입니다. ` +
-          "연장 여부가 결정되면 별도로 안내됩니다.",
+          `근로계약은 ${srvKstMd(end.toDate())}까지예요. ` +
+          "연장 여부가 정해지면 따로 알려 드릴게요.",
         data: {
           applicationId: doc.id,
           businessId: app.businessId,
@@ -590,8 +590,8 @@ async function srvNotifyWorkerContractEnded(
         // 하루도 끊기지 않고 이어지면 "종료되었습니다"는 오해다.
         //   새 약속은 이미 renewal/계약 알림이 전한다.
         if (startNum <= endNum + 1) continue;
-        body = `${bizName}의 기존 계약기간이 ${endMd}자로 종료되었습니다. ` +
-          `새 계약은 ${srvKstMd(newStart.toDate())}부터 시작됩니다.`;
+        body = `${bizName}의 기존 계약기간이 ${endMd}자로 종료됐어요. ` +
+          `새 계약은 ${srvKstMd(newStart.toDate())}부터 시작돼요.`;
       } else if (waiting.has(doc.id)) {
         // [R5-F] 알림은 그때 일어난 일의 기록이지 지금 상태가 아니다.
         //
@@ -603,11 +603,11 @@ async function srvNotifyWorkerContractEnded(
         //
         //   그래서 단정하지 않고, 현재 상태를 다시 보게 한다. 제안이 살아
         //   있으면 홈의 연장 제안 카드가 제안 문서를 근거로 계속 떠 있다.
-        body = `${bizName}의 기존 계약기간이 ${endMd}자로 종료되었습니다. ` +
-          "연장 제안이 있는 경우 현재 상태는 앱에서 확인할 수 있습니다.";
+        body = `${bizName}의 기존 계약기간이 ${endMd}자로 종료됐어요. ` +
+          "연장 제안이 있다면 현재 상태는 앱에서 확인할 수 있어요.";
       } else {
-        body = `${bizName}의 기존 계약기간이 ${endMd}자로 종료되었습니다. ` +
-          "새로운 근무 일정이 확정되면 다시 안내드립니다.";
+        body = `${bizName}의 기존 계약기간이 ${endMd}자로 종료됐어요. ` +
+          "새로운 근무 일정이 확정되면 다시 알려 드릴게요.";
       }
 
       await srvPersistNotificationWithId(uid, `worker_contract_ended_${doc.id}_${srvKstDateKey(end.toDate())}`, {
@@ -765,7 +765,7 @@ async function processContractRenewalChecks(now: Timestamp): Promise<void> {
             title: "계약 만료 임박",
             body: `${workerName}님의 계약이 ` +
               `${srvKstMd(expiryDate)}에 ` +
-              "만료됩니다. 연장 또는 종료를 선택해 주세요.",
+              "만료돼요. 연장 또는 종료를 선택해 주세요.",
             data: {
               applicationId: doc.id,
               businessId: app.businessId,
@@ -878,8 +878,8 @@ async function processContractRenewalChecks(now: Timestamp): Promise<void> {
         tx.set(notifRef, {
           userId: freshData.uid,
           type: "contractTerminating",
-          title: "계약 종료 완료",
-          body: `${freshData.businessName} 계약이 종료되었습니다. 이용해 주셔서 감사합니다.`,
+          title: "계약 종료",
+          body: `${freshData.businessName} 계약이 종료됐어요. 그동안 함께해 주셔서 감사해요.`,
           data: {applicationId: doc.id, businessId: freshData.businessId, screen: "mySchedule"},
           isRead: false,
           createdAt: now,
@@ -952,11 +952,11 @@ async function processContractRenewalChecks(now: Timestamp): Promise<void> {
             (aid, d) => ({
               userId: aid,
               type: "resignReminder",
-              title: "⏰ 퇴사 요청 미처리 알림",
+              title: "퇴사 요청 처리 대기",
               // [RETRO-MANUAL-REVIEW] 소급 요청은 자동 승인되지 않는다 — 자동 승인을 약속하지 않는다.
               body: srvIsRetroResignRequest(d) ?
-                `${d.applicantName ?? "근무자"}님의 소급 퇴사 요청은 자동 승인되지 않습니다. 관리자 수동 심사가 필요합니다.` :
-                `${d.applicantName ?? "근무자"}님의 퇴사 요청 후 1일이 지났습니다. 2일 내 미처리 시 자동 승인됩니다.`,
+                `${d.applicantName ?? "근무자"}님의 소급 퇴사 요청은 자동 승인되지 않아요. 직접 승인하거나 거절해 주세요.` :
+                `${d.applicantName ?? "근무자"}님의 퇴사 요청 후 1일이 지났어요. 2일 안에 처리하지 않으면 자동 승인돼요.`,
               data: {applicationId: d1Doc.id, businessId: d.businessId, screen: "fixedWorker"},
               isRead: false,
               createdAt: now,
@@ -1001,10 +1001,10 @@ async function processContractRenewalChecks(now: Timestamp): Promise<void> {
             (aid, d) => ({
               userId: aid,
               type: "resignReminder",
-              title: srvIsRetroResignRequest(d) ? "📋 퇴사 요청 수동 심사 필요" : "⚠️ 퇴사 요청 긴급 처리 필요",
+              title: srvIsRetroResignRequest(d) ? "퇴사 요청 직접 처리 필요" : "퇴사 요청 내일 자동 승인",
               body: srvIsRetroResignRequest(d) ?
-                `${d.applicantName ?? "근무자"}님의 소급 퇴사 요청은 자동 승인되지 않습니다. 승인 또는 거절해 주세요.` :
-                `${d.applicantName ?? "근무자"}님의 퇴사 요청이 내일 자동 승인됩니다. 지금 바로 처리해 주세요.`,
+                `${d.applicantName ?? "근무자"}님의 소급 퇴사 요청은 자동 승인되지 않아요. 승인하거나 거절해 주세요.` :
+                `${d.applicantName ?? "근무자"}님의 퇴사 요청이 내일 자동 승인돼요. 오늘 안에 처리해 주세요.`,
               data: {applicationId: d2Doc.id, businessId: d.businessId, screen: "fixedWorker"},
               isRead: false,
               createdAt: now,
@@ -1113,7 +1113,7 @@ async function processContractRenewalChecks(now: Timestamp): Promise<void> {
                 type: "terminationApproved",
                 category: "personal", // [12-06 FSM P7 N09] 양방향 type
                 title: "계약해지 자동 승인",
-                body: `${app.businessName} 계약해지 요청이 자동 승인되었습니다.`,
+                body: `${app.businessName} 계약해지 요청이 자동 승인됐어요.`,
                 // [E-1-A 수정] businessId 추가 — mySchedule 딥링크 라우팅 일관성 보장
                 data: {applicationId: doc.id, businessId: app.businessId, action: "terminationDetail"},
                 isRead: false,
@@ -1127,8 +1127,8 @@ async function processContractRenewalChecks(now: Timestamp): Promise<void> {
                 userId: adminId,
                 type: "terminationApproved",
                 category: "admin", // [12-06 FSM P7 N09] 관리자 사본
-                title: "계약해지 자동 승인됨",
-                body: `${app.applicantName ?? "근무자"}님의 계약해지 요청이 자동 승인되었습니다.`,
+                title: "계약해지 자동 승인",
+                body: `${app.applicantName ?? "근무자"}님의 계약해지 요청이 자동 승인됐어요.`,
                 // [FCM-01] screen: "fixedWorker" — FCM background 딥링크로 관리자 IntegratedWorkforceScreen 직접 이동
                 data: {applicationId: doc.id, businessId: app.businessId, screen: "fixedWorker"},
                 isRead: false,
@@ -1223,8 +1223,8 @@ async function srvProcessResignAutoApproveD3(
           {resignManualReviewNotifiedDate: retroToday},
           () => srvSchedulerEventNotificationId("resign_manual_review", d.id, retroToday),
           (aid, x) => ({
-            userId: aid, type: "resignReminder", title: "📋 퇴사 요청 수동 심사 필요",
-            body: `${x.applicantName ?? "근무자"}님의 소급 퇴사 요청은 자동 승인되지 않습니다. 승인 또는 거절해 주세요.`,
+            userId: aid, type: "resignReminder", title: "퇴사 요청 직접 처리 필요",
+            body: `${x.applicantName ?? "근무자"}님의 소급 퇴사 요청은 자동 승인되지 않아요. 승인하거나 거절해 주세요.`,
             data: {applicationId: d.id, businessId: x.businessId, screen: "fixedWorker", manualReview: true},
             isRead: false, createdAt: now,
           }));
@@ -1305,7 +1305,7 @@ async function srvProcessResignAutoApproveD3(
               type: "resignApproved",
               category: "personal", // [12-06 FSM P7 N09] 양방향 type
               title: "퇴사 요청 자동 승인",
-              body: `${fresh.businessName} 퇴사 요청이 자동 승인되었습니다.`,
+              body: `${fresh.businessName} 퇴사 요청이 자동 승인됐어요.`,
               data: {applicationId: doc.id, businessId: fresh.businessId, action: "resignDetail"},
               isRead: false,
               createdAt: now,
@@ -1318,8 +1318,8 @@ async function srvProcessResignAutoApproveD3(
               userId: adminId,
               type: "resignApproved",
               category: "admin", // [12-06 FSM P7 N09] 관리자 사본
-              title: "퇴사 요청 자동 승인됨",
-              body: `${fresh.applicantName ?? "근무자"}님의 퇴사 요청이 자동 승인되었습니다.`,
+              title: "퇴사 요청 자동 승인",
+              body: `${fresh.applicantName ?? "근무자"}님의 퇴사 요청이 자동 승인됐어요.`,
               // [E-1-B 수정] businessId 추가 — notification_screen resignApproved 케이스에서
               // initialBusinessId를 인자로 전달할 때 null이 되는 버그 방지
               // [FCM-01] screen: "fixedWorker" — FCM background 딥링크로 관리자 IntegratedWorkforceScreen 직접 이동

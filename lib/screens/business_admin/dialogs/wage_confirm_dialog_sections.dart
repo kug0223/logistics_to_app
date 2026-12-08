@@ -57,7 +57,7 @@ extension _WageConfirmSections on _WageConfirmDialogState {
                 children: [
                   // 제목
                   Text(
-                    needsReview ? '⚠️ 휴게시간 확인 필요' : '휴게시간 조정',
+                    needsReview ? '휴게시간 확인 필요' : '휴게시간 조정',
                     style: ResponsiveHelper.subtitleStyle(ctx2)
                         .copyWith(fontWeight: FontWeight.bold, color: needsReview ? AppColors.warningDark : null),
                   ),
@@ -438,7 +438,7 @@ extension _WageConfirmSections on _WageConfirmDialogState {
                           )
                         : Icon(Icons.undo, size: ResponsiveHelper.iconSize(context, 18)),
                     label: Text(
-                      '취소',
+                      WageStageText.cancelCalculate, // [F7-1 · 기기7] 작업 이름 = WageStageText(마감 탭 '마감 취소'와 짝)
                       style: ResponsiveHelper.bodyStyle(context).copyWith(
                         color: AppColors.textOnDark,
                         fontWeight: FontWeight.w600,

@@ -72,7 +72,7 @@ class _InterimSettlementRequestScreenState
   static const int _monthsToLoad = 3;
 
   /// [DU257] 안내 배너 문구 — 낱말 단위 줄바꿈을 위해 상수로 옮겼다(내용 같음).
-  static const _bannerText = '급여 확정된 근무일 중 정산받을 날짜를 선택하세요.\n'
+  static const _bannerText = '지급 예정인 근무일 중 정산받을 날짜를 선택하세요.\n'
       '관리자 승인 후 이체 예정일이 안내됩니다.';
 
   @override
@@ -246,7 +246,7 @@ class _InterimSettlementRequestScreenState
                   : AppEmptyState(
                       icon: Icons.account_balance_wallet_outlined,
                       title: '정산 가능한 출근기록이 없습니다',
-                      subtitle: '급여 확정된 근무일이 없거나\n이미 모두 정산 처리되었습니다.',
+                      subtitle: '지급 예정인 근무일이 없거나\n이미 모두 정산 처리되었습니다.',
                       action: TextButton(
                         onPressed: _loadConfirmedAttendances,
                         child: const Text('새로고침'),

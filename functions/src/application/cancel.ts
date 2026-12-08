@@ -105,8 +105,8 @@ async function srvNotifyConfirmationCanceled(a: {
       await srvPersistNotificationWithId(a.workerUid, canceledId, {
         userId: a.workerUid,
         type: "confirmationCanceled",
-        title: "확정 취소",
-        body: `${a.businessName}의 ${a.workType} 확정이 취소되었습니다.` +
+        title: "확정 근무 취소",
+        body: `${a.businessName}의 ${a.workType} 근무 확정이 취소됐어요.` +
           `${reasonLine}${dateLine}`,
         data: {
           applicationId: a.applicationId,
@@ -151,8 +151,8 @@ async function srvNotifyConfirmationCanceled(a: {
   const workerName = (workerSnap.data()?.name as string | undefined) ?? "근무자";
   const payload = {
     type: "confirmationCanceled",
-    title: "확정 취소",
-    body: `${workerName}님이 ${a.workType} 확정 근무를 취소했습니다.${dateLine}`,
+    title: "확정 근무 취소",
+    body: `${workerName}님이 ${a.workType} 확정 근무를 취소했어요.${dateLine}`,
     data: {
       applicationId: a.applicationId,
       businessId: a.businessId,
@@ -822,8 +822,8 @@ export const callableRespondToReconfirm = onCall(
           const results = await Promise.allSettled(
             [...new Set(adminUids)].map((adminUid) =>
               srvPersistNotificationWithId(adminUid, `reconfirm_declined_${applicationId}_${adminUid}`, {
-                title: "근무 취소 알림",
-                body: `${workerName}님이 ${dateStr} ${toTitle} 근무를 취소했습니다.`,
+                title: "근무 취소",
+                body: `${workerName}님이 ${dateStr} ${toTitle} 근무를 취소했어요.`,
                 type: "reconfirmDeclined",
                 data: {screen: "fixedWorker", applicationId, businessId},
                 createdAt: now,

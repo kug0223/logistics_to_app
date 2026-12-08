@@ -806,9 +806,9 @@ async function srvNotifyRetroactiveDeduction(a: {
       userId: a.userId,
       type: "retroactiveDeductionAlert",
       title: "4대보험 소급 공제 안내",
-      body: `${businessName} ${md} 근무 포함 이번 달 근무 횟수가 8회를 넘어 ` +
-        "4대보험이 첫 근무부터 적용됩니다. 이전 근무분 보험료 " +
-        `${won(a.retroactiveAmount)}원이 이번 급여에서 함께 공제됩니다.\n` +
+      body: `${businessName} ${md} 근무를 포함해 이번 달 근무가 8회를 넘어 ` +
+        "4대보험이 첫 근무부터 적용돼요. 이전 근무분 보험료 " +
+        `${won(a.retroactiveAmount)}원이 이번 급여에서 함께 공제돼요.\n` +
         `실수령액: ${won(a.netWage)}원`,
       data: {
         attendanceId: a.attendanceId,

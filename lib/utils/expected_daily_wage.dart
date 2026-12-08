@@ -239,7 +239,7 @@ class ExpectedWageText {
   static const String disclosure =
       '등록된 시급과 근무시간에서 무급 휴게를 뺀 세전 예상 금액이에요. '
       '별도 수당을 추가 계산하거나 공제를 차감하지 않았어요. '
-      '최종 급여는 실제 근무와 급여 확정 내역에 따라 달라져요.';
+      '최종 급여는 실제 근무와 마감 내역에 따라 달라져요.';
 
   static const String needsCheck = '예상 금액 확인 필요';
   static const String perWorkCheck = '업무별 예상 금액 확인';

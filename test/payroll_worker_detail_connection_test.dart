@@ -207,7 +207,7 @@ void main() {
   testWidgets('PD-9 빈 내역은 실패와 다르게 말한다 — 0원 합계를 만들지 않는다', (t) async {
     PayrollWorkerDetailScreenTestHooks.attendance = (_) async => [];
     await _pumpDetail(t);
-    expect(findVisibleText('확정된 급여 내역이 없습니다'), findsOneWidget);
+    expect(findVisibleText('마감된 급여 내역이 없습니다'), findsOneWidget);
     expect(findVisibleText('데이터를 불러오지 못했습니다'), findsNothing);
     expect(findVisibleText('다시 시도'), findsNothing);
   });

@@ -710,8 +710,8 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
           child: LayoutBuilder(builder: (context, c) {
             final cells = <Widget>[
                 Expanded(child: _StatCell(
-                  // [ADMIN-STATS-CLOSEOUT] 값은 급여 확정·이체 근무(MED-STAT) — 월 막대의 '전체 근태'와 단위가 다르다.
-                  label: '급여 확정 근무',
+                  // [ADMIN-STATS-CLOSEOUT] 값은 급여 마감·이체 완료 근무(MED-STAT · WORD2) — 월 막대의 '전체 근태'와 단위가 다르다.
+                  label: '마감·이체 완료 근무',
                   value: attOk ? '${data.totalWorkCount}건' : '확인 불가',
                   valueColor: attOk ? AppColors.grey900 : AppColors.textTertiary, // [DU329] '확인 불가' 값
                   delta: (attOk && prevAttOk && hasPrevCount)

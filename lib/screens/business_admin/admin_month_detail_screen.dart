@@ -1059,13 +1059,13 @@ class _WorkerRow extends StatelessWidget {
           softWrap: false,
           style: ResponsiveHelper.tinyStyle(context, color: AppColors.textSecondary));
 
-  // [ADMIN-STATS-CLOSEOUT] 금액 0 을 '미확정'이라 하지 않는다 — 확정 근무가 있으면 '확정 · 0원'.
+  // [ADMIN-STATS-CLOSEOUT] 금액 0 을 '마감 전'이라 하지 않는다 — 마감·이체 근무가 있으면 '마감 · 0원'(WORD2).
   Widget _wage(BuildContext context) => worker.totalWage > 0 || worker.hasSettledWage
-      ? Text(worker.totalWage > 0 ? _fmtWage(worker.totalWage) : '확정 · 0원',
+      ? Text(worker.totalWage > 0 ? _fmtWage(worker.totalWage) : '마감 · 0원',
           textAlign: TextAlign.right,
           softWrap: false,
           style: ResponsiveHelper.smallStyle(context).copyWith(fontWeight: FontWeight.w700))
-      : Text('미확정',
+      : Text('마감 급여 없음',
           textAlign: TextAlign.right,
           softWrap: false,
           style: ResponsiveHelper.tinyStyle(context, color: AppColors.textTertiary));

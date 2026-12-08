@@ -551,8 +551,8 @@ async function srvNotifyCommitmentEndedByBusiness(
         //   other 로 떨어지고 눌러도 아무 데도 가지 않는다(notification_type_locator_parity).
         //   사건도 같다: 사업장 쪽이 확정 근무를 취소했다.
         type: "confirmationCanceled",
-        title: "확정된 근무가 취소되었습니다",
-        body: `사업장 운영이 중단되어 ${dateLabel}'${title}' 근무가 취소되었습니다.`,
+        title: "확정 근무 취소",
+        body: `사업장 운영이 중단되어 ${dateLabel}'${title}' 근무가 취소됐어요.`,
         data: {applicationId: d.id, businessId: d.get("businessId"),
           action: "applicationDetail", reason: "BUSINESS_DEACTIVATED"},
         category: "personal",
@@ -602,8 +602,8 @@ async function srvNotifyPendingEndedByBusiness(
       await srvPersistNotificationWithId(uid, `biz_end_${d.id}`, {
         userId: uid,
         type: "applicationRejected",
-        title: "지원이 마감되었습니다",
-        body: `사업장 운영이 중단되어 ${dateLabel}'${title}' 지원이 마감되었습니다.`,
+        title: "지원 마감",
+        body: `사업장 운영이 중단되어 ${dateLabel}'${title}' 지원이 마감됐어요.`,
         data: {applicationId: d.id, businessId: d.get("businessId"),
           action: "applicationDetail", reason: "BUSINESS_DEACTIVATED"},
         category: "personal",

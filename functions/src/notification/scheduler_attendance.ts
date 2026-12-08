@@ -179,7 +179,7 @@ async function sendReconfirmNotifications(now: admin.firestore.Timestamp): Promi
         srvPersistNotificationInTx(tx, workerUid,
           srvSchedulerEventNotificationId("reconfirm_request", doc.id, `g${srvActivationGeneration(f)}`), {
             title: `${workDateLabel} 근무 확인`,
-            body: `${toTitle}(${startTime}) 근무 예정입니다. 출근하실 수 있으신가요?`,
+            body: `${toTitle}(${startTime}) 근무가 예정돼 있어요. 출근할 수 있는지 알려 주세요.`,
             type: "reconfirmRequest",
             data: {screen: "attendanceCheck", applicationId: doc.id},
             createdAt: serverNow,
@@ -250,8 +250,8 @@ async function sendReconfirmNotifications(now: admin.firestore.Timestamp): Promi
         recipients.forEach((u, i) => {
           if (blocked[i]) return;
           srvPersistNotificationInTx(tx, u, warnId, {
-            title: "출근 미확인 알림",
-            body: `${workerName}님이 ${dateStr} ${toTitle}(${startTime}) 출근 확인에 응답하지 않았습니다.`,
+            title: "출근 확인 미응답",
+            body: `${workerName}님이 ${dateStr} ${toTitle}(${startTime}) 출근 확인에 응답하지 않았어요.`,
             type: "reconfirmAdminWarning",
             data: {screen: "fixedWorker", applicationId: doc.id, businessId},
             createdAt: serverNow,
@@ -611,15 +611,15 @@ async function sendWorkReminders(now: Timestamp): Promise<void> {
             const d = jobs[0].data();
             notifBody =
               `${d.businessName}에서 내일 ${d.selectedWorkType} ` +
-              `근무가 있습니다.\n시간: ${d.startTime}~${d.endTime}`;
+              `근무가 있어요.\n시간: ${d.startTime}~${d.endTime}`;
             fcmBody = `${d.businessName} ${d.startTime} 출근`;
           } else {
             notifBody =
-              `내일 ${jobs.length}건의 근무가 예정되어 있습니다.\n` +
+              `내일 근무가 ${jobs.length}건 있어요.\n` +
               jobs
                 .map((j) => `• ${j.data().businessName} ${j.data().startTime}~${j.data().endTime}`)
                 .join("\n");
-            fcmBody = `내일 ${jobs.length}건의 근무가 예정되어 있습니다`;
+            fcmBody = `내일 근무가 ${jobs.length}건 있어요`;
           }
 
           // [STRUCT-02] Firestore 먼저 (알림 저장 + reminderSentDate 배치 통합) → FCM fire-and-forget
@@ -641,7 +641,7 @@ async function sendWorkReminders(now: Timestamp): Promise<void> {
               tx.set(notifRef, {
                 userId,
                 type: "workReminder",
-                title: "내일 근무 알림",
+                title: "내일 근무 안내",
                 body: notifBody,
                 data: { applicationId: jobs[0].id, action: "applicationDetail", businessId: jobs[0].data().businessId ?? "" },
                 isRead: false,
@@ -676,7 +676,7 @@ async function sendWorkReminders(now: Timestamp): Promise<void> {
               // sendEachForMulticast: 단일 HTTP 요청으로 멀티 디바이스 발송
               admin.messaging().sendEachForMulticast({
                 tokens,
-                notification: {title: "내일 근무 알림 📅", body: fcmBody},
+                notification: {title: "내일 근무 안내", body: fcmBody},
                 // [FCM-05 수정] screen 필드 추가 — 탭 시 _navigateByPayload가 mySchedule로 이동
                 // 기존엔 screen 없어 default → 알림 목록으로만 이동했음
                 // [12-06 감사6 N-06] 알림 문서 id — 앱이 푸시로 바로 열어도 그 문서를 읽음 처리한다.

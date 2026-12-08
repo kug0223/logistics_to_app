@@ -727,8 +727,8 @@ export const callableInviteWorker = onCall(
             payload: {
             userId:    targetUid,
             type:      "toInvite",
-            title:     "업무 초대가 도착했어요! 🎉",
-            body:      `${bizName}에서 '${toTitle}' 근무에 초대했습니다. 24시간 내 수락해주세요.`,
+            title:     "근무 초대",
+            body:      `${bizName}에서 '${toTitle}' 근무에 초대했어요. 24시간 안에 수락해 주세요.`,
             data:      {applicationId: newAppRef.id, businessId,
               action: "inviteDetail"},
             isRead:    false,

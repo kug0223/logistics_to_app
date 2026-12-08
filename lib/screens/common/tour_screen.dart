@@ -451,7 +451,7 @@ const _adminTourPages = [
     features: [
       TourFeature(Icons.flash_on_rounded, '빠른 공고 등록 & 공고 관리', AppColors.infoDark),
       TourFeature(Icons.description_outlined, '전자 계약서 자동 발송', AppColors.infoDark),
-      TourFeature(Icons.account_balance_wallet_outlined, '급여 확정 & 송금 관리', AppColors.infoDark),
+      TourFeature(Icons.account_balance_wallet_outlined, '급여 계산·마감·이체 관리', AppColors.infoDark),
     ],
   ),
   TourPage(
@@ -498,10 +498,10 @@ const _adminTourPages = [
     color: AppColors.successDark,
     bgColor: AppColors.successBg,
     tag: '급여 관리',
-    title: '급여 확정부터\n송금 관리까지',
-    description: '공제 설정 후 급여를 확정하면 임금명세서가\n자동으로 공개되고, 엑셀로 일괄 이체해요.',
+    title: '급여 계산부터\n마감·이체 관리까지',
+    description: '급여를 계산하고 마감하면 임금명세서가\n근무자에게 공개되고, 엑셀로 일괄 이체해요.',
     features: [
-      TourFeature(Icons.receipt_long_outlined, '급여 확정 & 임금명세서 공개', AppColors.successDark),
+      TourFeature(Icons.receipt_long_outlined, '급여 마감 & 임금명세서 공개', AppColors.successDark),
       TourFeature(Icons.restaurant_outlined, '석식/야식 공제 일괄 적용', AppColors.successDark),
       TourFeature(Icons.download_outlined, '은행 이체용 엑셀 내보내기', AppColors.successDark),
     ],

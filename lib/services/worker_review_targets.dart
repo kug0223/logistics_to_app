@@ -146,5 +146,5 @@ abstract final class WorkerReviewTargets {
   static String monthLabel(WorkerReviewTarget t) => '${t.year}년 ${t.month}월';
 
   /// 요청도 리뷰도 없을 때 안내.
-  static const String noRequestMessage = '아직 작성할 리뷰 요청이 없어요 · 급여 확정 뒤 요청이 오면 리뷰 관리에서 작성할 수 있어요';
+  static const String noRequestMessage = '아직 작성할 리뷰 요청이 없어요 · 리뷰 요청이 오면 리뷰 관리에서 작성할 수 있어요';
 }

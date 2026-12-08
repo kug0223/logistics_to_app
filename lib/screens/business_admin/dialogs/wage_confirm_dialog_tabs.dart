@@ -273,7 +273,7 @@ extension _WageConfirmTabs on _WageConfirmDialogState {
                             size: ResponsiveHelper.iconSize(context, 18),
                             color: AppColors.textOnDark),
                     label: Text(
-                      '마감 취소 (${_transferredSelectedIds.length}명)',
+                      '${WageStageText.cancelClose} (${_transferredSelectedIds.length}명)',
                       style: ResponsiveHelper.bodyStyle(context)
                           .copyWith(color: AppColors.textOnDark, fontWeight: FontWeight.bold),
                     ),

@@ -825,7 +825,7 @@ extension _AttStatusActions on _AttendanceStatusDialogState {
     }
 
     final skipMsg = wageFinalized.isNotEmpty
-        ? '\n\n⚠️ 급여 계산·마감·이체 완료 ${wageFinalized.length}명은 제외돼요.'
+        ? '\n\n급여 계산·마감·이체 완료 ${wageFinalized.length}명은 제외돼요.'
         : '';
     final names = resetTargets.map((a) => _getIdentifiedName(a.uid)).join(', ');
     final confirmed = await DialogHelper.showDangerConfirm(

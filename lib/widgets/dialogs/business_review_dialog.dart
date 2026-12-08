@@ -350,8 +350,8 @@ class _BusinessReviewDialogState extends State<BusinessReviewDialog> {
 
   String _getRatingText(int rating) {
     switch (rating) {
-      case 5: return '최고예요! ⭐';
-      case 4: return '좋아요 👍';
+      case 5: return '최고예요';
+      case 4: return '좋아요';
       case 3: return '보통이에요';
       case 2: return '아쉬워요';
       case 1: return '별로예요';

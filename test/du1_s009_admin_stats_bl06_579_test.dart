@@ -798,7 +798,7 @@ void main() {
               final ts = _ownTexts(cf.at(i));
               if (ts.isNotEmpty) byLabel[TextLayout.plain(ts.first.data ?? '')] = _deltasIn(t, cf.at(i));
             }
-            final dC = byLabel['급여 확정 근무'] ?? const <_DeltaObs>[];
+            final dC = byLabel['마감·이체 완료 근무'] ?? const <_DeltaObs>[];
             final dR = byLabel['출근율'] ?? const <_DeltaObs>[];
             final dN = byLabel['노쇼율'] ?? const <_DeltaObs>[];
             final w0 = dW.length == 1 ? dW.first : null;

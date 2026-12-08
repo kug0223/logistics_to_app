@@ -314,11 +314,11 @@ class _InsuranceRateSettingsScreenState
           ),
           if (!_stored.containsKey(_selectedYear)) ...[
             SizedBox(height: ResponsiveHelper.spacing(context, 8)),
-            // [.59] 저장값이 없는데 내장값을 저장값처럼 보였다. 서버 급여 확정은 저장값이 없으면 서버 내장값을 쓴다
+            // [.59] 저장값이 없는데 내장값을 저장값처럼 보였다. 서버 급여 계산은 저장값이 없으면 서버 내장값을 쓴다
             //   — 앱 내장값과 다를 수 있다(LOCAL 확인: 2026 서버 내장 4.5% / 앱 4.75%).
             Text(
               TextLayout.keepWords('저장된 $_selectedYear년 요율이 없습니다. 아래는 앱 내장 기본값입니다. '
-                  '저장값이 없으면 서버 급여 확정은 서버 내장값을 써서 금액이 다를 수 있습니다. 확인 후 저장해 주세요.'),
+                  '저장값이 없으면 서버 급여 계산은 서버 내장값을 써서 금액이 다를 수 있습니다. 확인 후 저장해 주세요.'),
               style: ResponsiveHelper.smallStyle(context, color: AppColors.warningDark),
             ),
           ],

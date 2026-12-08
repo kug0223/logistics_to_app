@@ -800,10 +800,10 @@ export const callableReviewUserDocument = onCall(
       {
         const label = documentType === "ID_CARD" ? "신분증" : "통장사본";
         const body = nextState === DOC_MANUAL_APPROVED ?
-          `${label} 확인이 완료되었습니다.` :
+          `${label} 확인이 완료됐어요.` :
           (nextState === DOC_MANUAL_REJECTED ?
-            `${label} 확인이 반려되었습니다. 다시 등록해주세요.` :
-            `${label}을(를) 다시 등록해주세요.`);
+            `${label} 확인이 반려됐어요. 다시 등록해 주세요.` :
+            `${label}을 다시 등록해 주세요.`);
         const rvJobRef = db.collection(NOTIF_JOB_COL).doc();
         tx.create(rvJobRef, srvNotificationJobDoc("direct", {
           sourceKind: "documentReviewed",
@@ -910,8 +910,8 @@ export const callableRequestDocumentCorrection = onCall(
           payload: {
             userId: targetUid,
             type: "documentReuploadRequested",
-            title: `${label}을(를) 다시 등록해주세요`,
-            body: `${bizName}에서 ${label} 재등록을 요청했습니다.`,
+            title: `${label} 재등록 요청`,
+            body: `${bizName}에서 ${label} 재등록을 요청했어요.`,
             data: {
               applicationId, businessId, documentType, requestId: reqId,
               action: "documentManagement",

@@ -503,7 +503,7 @@ extension _SettingsAccount on _SettingsScreenState {
       context,
       title: 'Application 마이그레이션',
       message: '기존 지원서에 누락된 workDetailId, toId, groupId를 채웁니다.\n\n'
-          '⚠️ 데이터가 많으면 시간이 걸릴 수 있습니다.\n'
+          '데이터가 많으면 시간이 걸릴 수 있습니다.\n'
           '계속하시겠습니까?',
       confirmText: '실행',
       cancelText: '취소',
@@ -539,9 +539,9 @@ extension _SettingsAccount on _SettingsScreenState {
         await DialogHelper.showInfo(
           context,
           title: '마이그레이션 완료',
-          message: '✅ 마이그레이션: $migrated개\n'
-              '⏭️ 스킵 (이미 있음): $skipped개\n'
-              '❌ 실패: $failed개',
+          message: '마이그레이션: $migrated개\n'
+              '건너뜀(이미 있음): $skipped개\n'
+              '실패: $failed개',
         );
       }
     }
@@ -557,7 +557,7 @@ extension _SettingsAccount on _SettingsScreenState {
       title: '총 근무시간 마이그레이션',
       message: '확정된 근태 기록을 기반으로 모든 사용자의\n'
           '총 근무시간(totalWorkHours)을 재계산합니다.\n\n'
-          '⚠️ 기존 값을 덮어씁니다.\n'
+          '기존 값을 덮어씁니다.\n'
           '계속하시겠습니까?',
       confirmText: '실행',
       cancelText: '취소',
@@ -590,8 +590,8 @@ extension _SettingsAccount on _SettingsScreenState {
       await DialogHelper.showInfo(
         context,
         title: '마이그레이션 완료',
-        message: '✅ 업데이트된 사용자: $updatedUsers명\n'
-            '📋 처리된 근태 기록: $scannedAttendances건',
+        message: '업데이트된 사용자: $updatedUsers명\n'
+            '처리된 근태 기록: $scannedAttendances건',
       );
     }
   }

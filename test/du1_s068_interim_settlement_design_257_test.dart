@@ -401,7 +401,7 @@ void main() {
               // [v1 보강] 앱바 제목·본문 첫 줄 사업장명(P9)
               info('제목', nth(rich((p) => p.startsWith('중간정산 요청') && !p.contains('건')), 0), kind: 'title', lines: true),
               info('사업장명', nth(rich((p) => p == _bizName), 0), kind: 'name', lines: true),
-              info('배너', nth(rich((p) => p.startsWith('급여 확정된 근무일 중')), 0), kind: 'aux', lines: true, deco: true),
+              info('배너', nth(rich((p) => p.startsWith('지급 예정인 근무일 중')), 0), kind: 'aux', lines: true, deco: true),
               info('배너 아이콘', glyph(Icons.info_outline, 0), kind: 'brandIcon'),
               info('입력 힌트', nth(rich((p) => p == '요청 사유 (선택사항)'), 0), kind: 'hint', lines: true),
               info('입력 아이콘', glyph(Icons.edit_note, 0), kind: 'icon2'),
