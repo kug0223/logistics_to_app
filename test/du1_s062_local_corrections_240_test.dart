@@ -468,7 +468,7 @@ void main() {
                 textInfo('E5 섹션 준비 중', richWhere('준비 중', tile: false)),
                 textInfo('E4 부제 모든 사업장', firstOf(rich((p) => p == '전체 사업장 현황 및 관리'))),
                 textInfo('E4 부제 사용자', firstOf(rich((p) => p == '회원 목록 조회 및 정보 관리'))),
-                textInfo('E4 부제 시스템 설정', firstOf(rich((p) => p == '신뢰도 규칙·배지·임금·공고 설정 관리'))),
+                textInfo('E4 부제 시스템 설정', firstOf(rich((p) => p == '리뷰 태그·임금·공고 설정 관리'))),
                 textInfo('E4 부제 설정', firstOf(rich((p) => p == '개인 설정 및 테마'))),
                 textInfo('준비 중 설명 공고 모니터링', firstOf(rich((p) => p == '전체 공고 현황 분석'))),
                 textInfo('E4 부제 준비 중(전체 통계)', richWhere('준비 중', tile: true, index: 1)),
@@ -556,7 +556,7 @@ void main() {
           final details = <Map<String, Object?>>[];
           if (sc == 'normal' && c.id == 'B320') {
             final order = <String, Finder? Function()>{
-              '시스템 설정 부제': () => firstOf(rich((p) => p == '신뢰도 규칙·배지·임금·공고 설정 관리')),
+              '시스템 설정 부제': () => firstOf(rich((p) => p == '리뷰 태그·임금·공고 설정 관리')),
               '설정 부제': () => firstOf(rich((p) => p == '개인 설정 및 테마')),
               '섹션 준비 중': () => richWhere('준비 중', tile: false),
               '전체 통계 제목': () => firstOf(rich((p) => p == '전체 통계')),

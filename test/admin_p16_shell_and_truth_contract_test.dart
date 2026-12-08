@@ -29,7 +29,7 @@ const _converted = <String>[
   'insurance_rate_settings_screen',
   'minimum_wage_settings_screen',
   'legal_terms_management_screen',
-  'badge_settings_screen',
+  // [BADGE1 · 2026-12-08] 'badge_settings_screen' — 화면 삭제(배지 수여 writer 0)로 목록에서 뺐다.
 ];
 
 /// P16-A 에서 남겼다가 **P1-7(P17-A)에서 전환한** super_admin 화면과 그 제약.
@@ -120,7 +120,7 @@ void main() {
 
   // ══════════════════════════════════════════════════════════
   group('P16-A super-admin — 전환한 묶음과 남긴 것의 근거', () {
-    test('A-1 전환한 6화면에 GradientScaffold 가 없다', () {
+    test('A-1 전환한 5화면에 GradientScaffold 가 없다(BADGE1: 배지 설정 화면 삭제)', () {
       for (final name in _converted) {
         final src = _superSrc(name);
         expect(src.contains('GradientScaffold('), isFalse, reason: name);

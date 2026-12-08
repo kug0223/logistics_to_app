@@ -10,7 +10,7 @@
 //
 //   폐기된 공식을 되살리지 않는다. 살아 있는 것만 남긴다:
 //     · SIM-G  관리자가 설정하는 신뢰도 **규칙**(TrustSettingsModel) — 그대로
-//     · SIM-H  기본 배지 구성(BadgeModel.defaultBadges) — 그대로
+//     · SIM-H  기본 배지 구성 — [BADGE1 · 2026-12-08] BadgeModel 삭제(배지 수여 writer 0)로 걷어 냄
 //     · SIM-K  재시작 프로그램의 쿨다운 — 점수 리셋 셀 2개만 걷어냄
 //     · SIM-L  이용 제한 — **현재 규칙으로 옮김**(아래 설명)
 //     · SIM-N  점수 폐기 뒤 노쇼를 실제로 막는 자리 (새로 추가)
@@ -89,111 +89,6 @@ void main() {
       expect(restored.restartProgram.cooldownDays, settings.restartProgram.cooldownDays);
       expect(restored.increaseRules.length, settings.increaseRules.length);
       expect(restored.decreaseRules.length, settings.decreaseRules.length);
-    });
-  });
-
-  // ═══════════════════════════════════════════════════════════
-
-  // ═══════════════════════════════════════════════════════════
-  // SIM-H: BadgeModel 시뮬레이션
-  // ═══════════════════════════════════════════════════════════
-  group('SIM-H. BadgeModel 시뮬레이션', () {
-    final badges = BadgeModel.defaultBadges();
-
-    test('H-01: defaultBadges() 비어있지 않음', () {
-      expect(badges, isNotEmpty);
-    });
-    test('H-02: 모든 배지 id 고유', () {
-      final ids = badges.map((b) => b.id).toList();
-      expect(ids.toSet().length, ids.length);
-    });
-    test('H-03: 레벨 배지 4종 존재', () {
-      final levelBadges = badges.where((b) => b.type == BadgeType.trustScore).toList();
-      expect(levelBadges.length, 4);
-    });
-    test('H-04: 경험 배지 5종 존재 (첫걸음~마스터)', () {
-      // [R7-FS-1 A] 2종이던 시절의 기대다. 초반 구간이 셋 늘어
-      // (첫걸음·성장 중·경험자) 사다리가 완만해졌다.
-      final expBadges =
-          badges.where((b) => b.type == BadgeType.experience).toList();
-      expect(expBadges.length, 5);
-      expect(expBadges.map((b) => b.name),
-          containsAll(['첫걸음', '성장 중', '경험자', '베테랑', '마스터']));
-      // 사다리는 단조 증가여야 한다 — 뒤 배지가 더 쉬우면 순서가 무너진다.
-      final values = expBadges.map((b) => b.conditionValue).toList();
-      for (var i = 1; i < values.length; i++) {
-        expect(values[i], greaterThan(values[i - 1]),
-            reason: '${expBadges[i].name} 이 앞 배지보다 쉽다');
-      }
-    });
-    test('H-05: 특별 배지는 행동 축마다 문턱이 다르다', () {
-      // [R7-FS-1 A] 예전 기대는 "업종 배지 전부 conditionValue=30" 이었다.
-      //   특별 배지가 업종(workType)에서 행동 축(야간·새벽·재고용·사업장
-      //   수·주말)으로 바뀌면서 문턱도 축마다 달라졌다. 한 값으로 묶는
-      //   대신 **모두 양수이고 과하지 않은지**를 본다.
-      final specBadges =
-          badges.where((b) => b.type == BadgeType.specialty).toList();
-      expect(specBadges, isNotEmpty);
-      for (final b in specBadges) {
-        expect(b.workType, isNull, reason: '${b.name} 은 업종 배지가 아니다');
-        expect(b.conditionValue, greaterThan(0),
-            reason: '${b.name} 문턱이 0이면 가입 즉시 달린다');
-        expect(b.conditionValue, lessThanOrEqualTo(30),
-            reason: '${b.name} 문턱이 닿을 수 없게 높다');
-      }
-    });
-    test('H-06: 골드 배지 복합 조건 — maxNoShowAllowed=0', () {
-      final gold = badges.firstWhere((b) => b.id == 'badge_gold');
-      expect(gold.maxNoShowAllowed, 0);
-      expect(gold.minWorkDaysRequired, 50);
-      expect(gold.conditionValue, 85);
-    });
-    test('H-07: 다이아 배지 복합 조건 — 평점 4.5 이상', () {
-      final dia = badges.firstWhere((b) => b.id == 'badge_diamond');
-      expect(dia.maxNoShowAllowed, 0);
-      expect(dia.minWorkDaysRequired, 100);
-      expect(dia.minRatingRequired, 4.5);
-      expect(dia.conditionValue, 95);
-    });
-    test('H-08: 실버 배지 — maxNoShowAllowed=1 (1회 허용)', () {
-      final silver = badges.firstWhere((b) => b.id == 'badge_silver');
-      expect(silver.maxNoShowAllowed, 1);
-    });
-    test('H-09: 브론즈 배지 — maxNoShowAllowed null (제한 없음)', () {
-      final bronze = badges.firstWhere((b) => b.id == 'badge_bronze');
-      expect(bronze.maxNoShowAllowed, isNull);
-    });
-    test('H-10: toMap/fromMap 왕복 직렬화 (복합 조건 포함)', () {
-      final gold = badges.firstWhere((b) => b.id == 'badge_gold');
-      final map = gold.toMap();
-      expect(map['maxNoShowAllowed'], 0);
-      expect(map['minWorkDaysRequired'], 50);
-      expect(map['conditionValue'], 85);
-      expect(map['benefit'], isNotNull);
-    });
-    test('H-11: fromMap 구 형식 (복합 조건 없음) → null 처리 안전', () {
-      final now = DateTime.now();
-      final oldMap = <String, dynamic>{
-        'name': '브론즈',
-        'icon': '🥉',
-        'type': 'trustScore',
-        'conditionType': 'minScore',
-        'conditionValue': 60,
-        'isActive': true,
-        'order': 1,
-        'createdAt': now,
-        // 복합 조건 필드 없음
-      };
-      // Timestamp 없으면 예외 발생 — Timestamp 모킹 불가, 구조 검증만
-      expect(oldMap['maxNoShowAllowed'], isNull);
-      expect(oldMap['minWorkDaysRequired'], isNull);
-    });
-    test('H-12: 배지 benefit 문자열 비어있지 않음', () {
-      for (final b in badges) {
-        if (b.benefit != null) {
-          expect(b.benefit!.isNotEmpty, isTrue, reason: '${b.name} benefit 비어있음');
-        }
-      }
     });
   });
 

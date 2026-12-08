@@ -22,7 +22,6 @@ import 'providers/user_provider.dart';
 import 'providers/theme_provider.dart';
 import 'providers/notification_provider.dart';
 import 'providers/network_provider.dart';
-import 'providers/badge_provider.dart';
 import 'business_scope/business_scope.dart';
 import 'permissions/admin_permissions.dart';
 import 'api/alfit_api.dart';
@@ -259,7 +258,6 @@ class MyApp extends StatelessWidget {
         Provider<AlfitApi>.value(value: AlfitApi.instance), // [A2 CALL] 서버 호출 창구(③ 에서 화면이 읽는다)
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider(create: (_) => NetworkProvider()),
-        ChangeNotifierProvider(create: (_) => BadgeProvider()),
       ],
       child: Consumer<ThemeProvider>(
         builder: (context, themeProvider, child) {

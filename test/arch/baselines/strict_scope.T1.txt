@@ -52,7 +52,6 @@ lib/models/ui/work_capacity_reading.dart
 lib/models/work_detail_input.dart
 lib/permissions/
 lib/presentation/
-lib/providers/badge_provider.dart
 lib/providers/network_provider.dart
 lib/providers/theme_provider.dart
 lib/providers/user_provider.dart

@@ -377,7 +377,7 @@ class AppColors {
   ];
 
   // --- 황금/노랑 ---
-  static const Color gold           = Color(0xFFFFD700);  // 순금 (신뢰도 점수 최고등급)
+  static const Color gold           = Color(0xFFFFD700);  // 순금
   static const Color amberLight     = Color(0xFFFFD54F);  // amber[300]
   static const Color amber          = Color(0xFFFFC107);  // amber[500]
   static const Color amberDark      = Color(0xFFFFA000);  // amber[700]

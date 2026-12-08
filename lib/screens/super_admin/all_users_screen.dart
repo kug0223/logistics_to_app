@@ -979,8 +979,8 @@ class _UserDetailSheet extends StatelessWidget {
 
                 SizedBox(height: ResponsiveHelper.spacing(context, 16)),
 
-                // 신뢰도 & 근무 통계
-                _sectionTitle(context, '신뢰도 & 근무'),
+                // 근무 통계 — [BADGE1] 신뢰도 점수는 폐기됐다(표시 = 근무·노쇼·지각·평점·리뷰)
+                _sectionTitle(context, '근무 통계'),
                 _statsGrid(context),
 
                 SizedBox(height: ResponsiveHelper.spacing(context, 16)),

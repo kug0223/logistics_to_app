@@ -33,7 +33,6 @@ import '../../utils/picker_cache_scope.dart';
 import '../../widgets/common/common_widgets.dart';
 import '../../widgets/contract/signature_pad_widget.dart';
 // restart_program_dialog, trust_score_info_dialog: [5A.2A] 신뢰도 UI 제거
-import '../../widgets/common/badge_display_widget.dart';
 
 // Screens
 import '../business_admin/contract_template_list_screen.dart';
@@ -1022,16 +1021,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
             ),
-
-            // 배지 영역 (보유 배지 있을 때만 표시)
-            if (user.badges.isNotEmpty) ...[
-              SizedBox(height: ResponsiveHelper.spacing(context, 12)),
-              BadgeDisplayWidget(
-                badgeIds: user.badges,
-                compact: true,
-                maxDisplay: 8,
-              ),
-            ],
+            // [BADGE1] 배지 영역 제거 — users.badges 를 주는 서버 writer 가 없어 언제나 비어 있었다.
           ],
         ],
       ),

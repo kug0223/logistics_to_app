@@ -596,11 +596,7 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
           ),
         SizedBox(height: ResponsiveHelper.spacing(context, 14)),
 
-        // 신뢰점수 분포
-        if (data.workerTrustScores.isNotEmpty) ...[
-          _buildTrustScoreSection(data),
-          SizedBox(height: ResponsiveHelper.spacing(context, 14)),
-        ],
+        // [BADGE1] 점수 분포 구역 제거 — 점수 체계 폐기([5A.2A]) 뒤 입력이 언제나 빈 맵이라 보이지 않던 구역.
 
         SizedBox(height: ResponsiveHelper.spacing(context, 32)),
       ],
@@ -1115,100 +1111,6 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
                     borderRadius: BorderRadius.circular(4),
                     backgroundColor: AppColors.grey100,
                     valueColor: AlwaysStoppedAnimation<Color>(color),
-                  ),
-                ],
-              ),
-            );
-          }),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTrustScoreSection(AnnualStatsData data) {
-    final scores = data.workerTrustScores.values.toList();
-    if (scores.isEmpty) return const SizedBox.shrink();
-
-    // 등급별 인원 집계
-    int excellent = 0, good = 0, average = 0, caution = 0, warning = 0;
-    for (final s in scores) {
-      if (s >= 90) { excellent++; }
-      else if (s >= 70) { good++; }
-      else if (s >= 50) { average++; }
-      else if (s >= 30) { caution++; }
-      else { warning++; }
-    }
-    final total = scores.length;
-    final avgScore = total == 0 ? 0 : (scores.reduce((a, b) => a + b) / total).round();
-
-    final grades = [
-      ('최우수', excellent, AppColors.success, '90~100'),
-      ('우수',   good,      AppColors.info,    '70~89'),
-      ('보통',   average,   AppColors.warning,  '50~69'),
-      ('주의',   caution,   AppColors.error,    '30~49'),
-      ('경고',   warning,   AppColors.grey500,  '0~29'),
-    ].where((g) => g.$2 > 0).toList();
-
-    return Container(
-      padding: EdgeInsets.all(ResponsiveHelper.spacing(context, 16)),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [BoxShadow(
-            color: AppColors.shadow04,
-            blurRadius: 8, offset: const Offset(0, 2))],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // [DU579] B(320·2.0) 오른쪽 160px 넘침(판정141 F141) — 같은 화면 월별 인건비 머리(STATS-TO-ATTENDANCE.27)와 같이 모자라면 평균이 다음 줄로 간다.
-          //   제목은 낱말 사이에서만 줄을 바꾼다(읽는 이름 원문 · _StatCell 라벨과 같은 꼴).
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: ResponsiveHelper.spacing(context, 8),
-            runSpacing: ResponsiveHelper.spacing(context, 4),
-            children: [
-            Text(TextLayout.keepWords('근로자 신뢰점수 분포'),
-                semanticsLabel: '근로자 신뢰점수 분포',
-                style: ResponsiveHelper.bodyStyle(context)
-                    .copyWith(fontWeight: FontWeight.bold)),
-            Text('평균 $avgScore점 · $total명',
-                style: ResponsiveHelper.tinyStyle(context,
-                    color: AppColors.textSecondary)), // [DU329] 평균 요약
-          ]),
-          SizedBox(height: ResponsiveHelper.spacing(context, 14)),
-          ...grades.map((g) {
-            final ratio = total == 0 ? 0.0 : g.$2 / total;
-            return Padding(
-              padding: EdgeInsets.only(
-                  bottom: ResponsiveHelper.spacing(context, 10)),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(children: [
-                    SizedBox(
-                      width: ResponsiveHelper.spacing(context, 48),
-                      child: Text(g.$1,
-                          style: ResponsiveHelper.smallStyle(context)),
-                    ),
-                    Text(g.$4,
-                        style: ResponsiveHelper.tinyStyle(context,
-                            color: AppColors.textTertiary)), // [DU329] 점수 범위
-                    const Spacer(),
-                    // [DU579] 인원수 글 = textPrimary(판정141 R3 (a) — 회색 '경고' 2.68 포함) · 등급/문턱/막대 그대로.
-                    Text('${g.$2}명 (${(ratio * 100).round()}%)',
-                        style: ResponsiveHelper.smallStyle(context,
-                                color: AppColors.textPrimary)
-                            .copyWith(fontWeight: FontWeight.w600)),
-                  ]),
-                  SizedBox(height: ResponsiveHelper.spacing(context, 4)),
-                  LinearProgressIndicator(
-                    value: ratio,
-                    minHeight: 6,
-                    borderRadius: BorderRadius.circular(4),
-                    backgroundColor: AppColors.grey100,
-                    valueColor: AlwaysStoppedAnimation<Color>(g.$3),
                   ),
                 ],
               ),

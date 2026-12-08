@@ -286,8 +286,6 @@ class AnnualStatsData {
   final List<WorkerException> exceptions;
   final int exceptionMonth; // 예외가 집계된 월
 
-  // 신뢰점수 분포 (userId → trustScore)
-  final Map<String, int> workerTrustScores;
 
   // 리뷰 통계 상태 — NO_DATA / SUPPRESSED / UNAVAILABLE / AVAILABLE
   final ReviewStatsState reviewStatsState;
@@ -318,7 +316,6 @@ class AnnualStatsData {
     required this.monthlyTrends,
     required this.exceptions,
     required this.exceptionMonth,
-    this.workerTrustScores = const {},
     this.reviewStatsState = ReviewStatsState.noData,
     this.attendanceStatsState = AttendanceStatsState.available,
     this.prevAttendanceStatsState = AttendanceStatsState.available,
@@ -641,7 +638,7 @@ class AdminStatsService {
     final exceptionMonth = _latestActiveMonth(monthlyTrends);
     final exceptionRecords = exceptionMonth > 0 ? trendMap[exceptionMonth]! : <AttendanceModel>[];
 
-    // 신뢰점수 분포 + 예외 이름 — getUsersBatch를 공유하여 중복 CF 호출 방지
+    // 예외 이름 — getUsersBatch를 공유하여 중복 CF 호출 방지 ([BADGE1] 언제나 비던 점수 분포 맵 제거)
     final workerGrouped = <String, Set<String>>{};
     for (final r in thisYearAtt) {
       if (r.businessId.isNotEmpty) {
@@ -649,8 +646,6 @@ class AdminStatsService {
       }
     }
     final fsService = FirestoreService();
-    // [5A.2A] trustScore 시스템 제거 — workerTrustScores는 빈 맵으로 유지 (AnnualStatsData 구조 보존)
-    final trustScores = <String, int>{};
     final nameMap = <String, String>{};
     await Future.wait(workerGrouped.entries.map((entry) async {
       try {
@@ -659,7 +654,6 @@ class AdminStatsService {
           entry.value.toList(), businessId: entry.key,
           purpose: FirestoreService.purposeWorkerDirectory);
         for (final e in userMap.entries) {
-          // trustScore 제거 — trustScores[e.key] = e.value.trustScore 삭제
           nameMap[e.key] = PersonName.worker(e.value.name);
         }
       } catch (e) {
@@ -694,7 +688,6 @@ class AdminStatsService {
       monthlyTrends: monthlyTrends,
       exceptions: exceptions,
       exceptionMonth: exceptionMonth,
-      workerTrustScores: trustScores,
       reviewStatsState: reviewStatsState,
       attendanceStatsState: attendanceStatsState,
       prevAttendanceStatsState: prevAttendanceStatsState,

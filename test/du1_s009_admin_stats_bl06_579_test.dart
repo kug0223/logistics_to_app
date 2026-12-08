@@ -4,6 +4,7 @@
 //   R3 신뢰점수 인원수 글 textPrimary · R4 전년 대비 금액 · 건수 칩 중립(grey200 면 · textSecondary 화살표/글) — 비율(출근율 · 노쇼율) 칩은 의미색 그대로.
 //   BL-20(일부): 신뢰점수 머리 Wrap(160px) · 데이터 없음 띠(104px) · 조회 실패 띠(127px). 월별 건수 12칸(62px)은 뗐다(README '판단 필요') →
 //     B NORMAL 은 그 한 자리(admin_stats_screen 월별 Row 줄) 넘침만 허용한다.
+//   [BADGE1 · 2026-12-08] R3 · BL-20 의 신뢰점수 부분은 구역 삭제(입력이 언제나 비던 죽은 화면)로 '등급 행 0' 확인으로 바꿨다.
 //   before = 지금 A(admin_stats 97de4551 · 월 상세 324bce86 · 내역 8ed98126) 기록 · strict = 후보(cand/ · mkcell 이 SHA 대조).
 //   하네스 = du1_s009_adminstats_color_546_test(e1b75087) 대역(가짜 Firebase · _AdminProvider · _FakeStats · 채널/HTTP 관찰 · 글꼴 · 칩 읽기) +
 //     stats_to_attendance_link_test SA-8 · SA-11c 흐름(내역 열기 → 근태 화면 대신 시험 대역 true → 다시 읽기 실패 → 뒤로) +
@@ -579,17 +580,15 @@ List<MonthlyTrend> _trends(bool withWage) => [
         MonthlyTrend(year: _y, month: i, workCount: withWage ? 80 + i : 0, totalWage: withWage ? 8000000 + i * 250000 : 0, workerCount: withWage ? 10 + i : 0),
     ];
 
-/// 업무 3(금액 서로 다름 · 내림차순 = 홀서빙 → 주방 보조 → 배송 분류) · 신뢰점수 5명(등급 5개 하나씩).
+/// 업무 3(금액 서로 다름 · 내림차순 = 홀서빙 → 주방 보조 → 배송 분류). [BADGE1] 점수 분포 구역 삭제 — 등급 이름(_grades)은 '0 행' 확인에만 쓴다.
 const _wtNames = ['홀서빙', '주방 보조', '배송 분류'];
 const _grades = ['최우수', '우수', '보통', '주의', '경고'];
-const _trTitle = '근로자 신뢰점수 분포';
-const _trAvg = '평균 59점 · 5명';
 const _staleAnnual = '최신 집계를 불러오지 못했어요. 아래 숫자는 정정 전 기준이에요.';
 const _staleList = '최신 내역을 불러오지 못했어요. 아래 목록은 정정 전 기준이에요.';
 
 AnnualStatsData? _dataOf(String id, {bool unavailable = false}) {
   switch (id) {
-    case 'NORMAL': // DU546 과 같다 — 전년 대비 4(확정 급여(실수령) · 급여 확정 근무 오름 · 출근율 내림 · 노쇼율 오름=줄어듦) · 지각/결근 2명 · 업무 3 · 등급 5
+    case 'NORMAL': // DU546 과 같다 — 전년 대비 4(확정 급여(실수령) · 급여 확정 근무 오름 · 출근율 내림 · 노쇼율 오름=줄어듦) · 지각/결근 2명 · 업무 3 · 등급 0(BADGE1)
       return AnnualStatsData(
         year: _y, totalWage: 128400000, totalWorkCount: 1472, totalWorkerCount: 63, prevYearTotalWage: 98000000, prevYearTotalWorkCount: 1200,
         attendanceRecordCount: 1500, attendanceRate: 94.0, prevYearAttendanceRate: 95.0, rehireRate: 72.5, avgRating: 4.6,
@@ -601,7 +600,6 @@ AnnualStatsData? _dataOf(String id, {bool unavailable = false}) {
           WorkerException(userId: 'w2', userName: '이늦음', businessName: _bizA, lateCount: 3, absentCount: 0),
         ],
         exceptionMonth: _m,
-        workerTrustScores: const {'w1': 95, 'w2': 80, 'w3': 60, 'w4': 40, 'w5': 20},
         reviewStatsState: ReviewStatsState.available,
       );
     case 'ZERO': // DU546 과 같다 — 정상 응답 · 그해 근태 0건 · 리뷰 없음
@@ -636,7 +634,7 @@ AnnualStatsData? _dataOf(String id, {bool unavailable = false}) {
 typedef _V = ({String id, double w, double h, double s});
 const _views = <_V>[(id: 'W', w: 390.0, h: 844.0, s: 1.0), (id: 'B', w: 320.0, h: 640.0, s: 2.0), (id: 'N', w: 320.0, h: 640.0, s: 1.0)];
 typedef _C = ({String id, int shots});
-const _cases = <_C>[(id: 'NORMAL', shots: 3), (id: 'ZERO', shots: 1), (id: 'ATTFAIL', shots: 1), (id: 'STALE', shots: 2), (id: 'MSTALE', shots: 1)];
+const _cases = <_C>[(id: 'NORMAL', shots: 2), (id: 'ZERO', shots: 1), (id: 'ATTFAIL', shots: 1), (id: 'STALE', shots: 2), (id: 'MSTALE', shots: 1)];
 
 final bool _before = Platform.environment['DU_BEFORE_OBSERVE'] == '579';
 final Map<String, String> _env = Platform.environment;
@@ -842,40 +840,24 @@ void main() {
             await t.ensureVisible(_txt(scr, '업무별 확정 급여(실수령)', onstage: false));
             await t.pump(const Duration(milliseconds: 50));
             await shot('2wage', 'stats-normal-wage');
-            // ③ BL-20 신뢰점수 머리(제목 · 평균) — 전문 · 끊김 · 카드 안.
-            await _bringBuilt(t, scr, _trTitle);
-            final tt = _txt(scr, _trTitle, onstage: false);
-            final tl = await _textLine(t, tt, _trTitle, screen);
-            await _bringBuilt(t, scr, _trAvg);
-            final at = _txt(scr, _trAvg, onstage: false);
-            final al = await _textLine(t, at, _trAvg, screen);
-            var hIn = false;
-            if (tl.n == 1 && al.n == 1) {
-              final card = t.getRect(find.ancestor(of: tt, matching: find.byType(Container)).first);
-              hIn = _inside(t.getRect(tt), card) && _inside(t.getRect(at), card);
+            // ③④ [BADGE1 · 2026-12-08] 점수 분포 구역(BL-20 머리 · R3 등급)은 삭제됐다 — 점수 체계 폐기 뒤 입력이 언제나 비어
+            //   보이지 않던 구역이다. 등급 행이 하나도 없음을 확인한다('3trust' 캡처도 뺐다 · NORMAL 캡처 3 → 2).
+            //   ListView 가 지연 생성이라 끝까지 내린 뒤, 머리('점수 분포') · 등급 이름 글이 0 인지 센다(없는 글을 _serOf 로 찾으면 scrollUntilVisible 이 던진다).
+            final trSc = find.descendant(
+                of: scr, matching: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down), skipOffstage: false);
+            for (var k = 0; k < 40; k++) {
+              await t.drag(trSc.first, const Offset(0, -600), warnIfMissed: false);
+              await t.pump(const Duration(milliseconds: 50));
             }
-            _out('D579 $tok att thead n=${tl.n} full=${tl.full} brk=${tl.brk} lines=${tl.lines} vis=${tl.vis} sem=${tl.sem} '
-                'an=${al.n} afull=${al.full} abrk=${al.brk} inb=$hIn');
-            if (!_before) chk('strict F141 신뢰점수 머리 — 제목 · 평균 전문 · 낱말 안 끊김 0 · 카드 안', tl.full && tl.brk == 0 && al.full && al.brk == 0 && hIn, '${tl.brk}/${al.brk} $hIn');
-            // ④ R3 신뢰점수 등급 — 인원수 글 · 막대(등급색 그대로) · 등급 이름 끊김(기록).
-            final tr = <_SerObs>[];
-            for (final g in _grades) {
-              final o = await _serOf(t, scr, g, (s) => s.contains('명 ('));
-              if (o != null) tr.add(o);
-            }
-            final trBars = tr.isEmpty ? '-' : tr.map((o) => o.bar).join('.');
-            final trKeep = trBars == [AppColors.success, AppColors.info, AppColors.warning, AppColors.error, AppColors.grey500].map(_hex).join('.');
-            final trPrim = tr.isNotEmpty && tr.every((o) => o.fg == _wT1);
-            final trFull = tr.isNotEmpty && tr.every((o) => o.full);
-            final trBrk = tr.fold<int>(0, (a, o) => a + o.brk);
-            final trLbrk = tr.fold<int>(0, (a, o) => a + o.lbrk);
-            final trCr = tr.isEmpty ? 0.0 : tr.map((o) => o.cr).reduce((a, b) => a < b ? a : b);
-            _out('D579 $tok att trust n=${tr.length} prim=$trPrim bars=$trBars barkeep=$trKeep full=$trFull brk=$trBrk lbrk=$trLbrk '
-                'cr=${trCr.toStringAsFixed(2)} ok45=${trCr >= 4.5}');
-            if (!_before) chk('strict R3 인원수 글 textPrimary · 등급 막대 그대로 · 전문 · 끊김 0', trPrim && trKeep && trFull && trBrk == 0, '$trBars $trFull $trBrk');
-            await t.ensureVisible(tt);
-            await t.pump(const Duration(milliseconds: 50));
-            await shot('3trust', 'stats-normal-trust');
+            final trLeft = find.descendant(
+                of: scr,
+                matching: find.byWidgetPredicate((w) => w is Text && (() {
+                      final p = TextLayout.plain(w.data ?? w.textSpan?.toPlainText() ?? '');
+                      return p.contains('점수 분포') || _grades.contains(p);
+                    })()),
+                skipOffstage: false).evaluate().length;
+            _out('D579 $tok att trust-removed left=$trLeft');
+            chk('BADGE1 점수 분포 등급 행 0', trLeft == 0, 'left $trLeft');
           }
 
           if (c.id == 'ZERO' || c.id == 'ATTFAIL') {

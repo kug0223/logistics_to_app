@@ -160,7 +160,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
                     (
                       icon: Icons.admin_panel_settings_outlined,
                       title: '시스템 설정',
-                      subtitle: '신뢰도 규칙·배지·임금·공고 설정 관리',
+                      subtitle: '리뷰 태그·임금·공고 설정 관리',
                       soon: false,
                       onTap: () => Navigator.push(
                             context,
@@ -471,7 +471,7 @@ class _AdminHomeScreenState extends State<AdminHomeScreen>
   }
 
   /// [DU240] 메뉴 설명 — 낱말 안에서는 끊지 않고, 가운뎃점(·) 뒤에서는 줄을 바꿀 수 있다
-  ///   ('신뢰도 규칙·배지·임금·공고'가 한 줄보다 길 때 글자 중간이 아니라 '·' 뒤에서 바뀐다).
+  ///   ('리뷰 태그·임금·공고'가 한 줄보다 길 때 글자 중간이 아니라 '·' 뒤에서 바뀐다).
   ///   화면 전용 문자는 TextLayout.plain 이 지우므로 semanticsLabel 은 원문 그대로다.
   static String _menuText(String s) =>
       s.split('·').map(TextLayout.keepWords).join('·${String.fromCharCode(0x200B)}');

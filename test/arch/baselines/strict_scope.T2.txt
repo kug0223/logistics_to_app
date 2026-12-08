@@ -90,8 +90,6 @@ lib/screens/common/notification_screen_reads.dart
 lib/screens/common/notification_screen_tap.dart
 lib/screens/common/profile_edit_screen.dart
 lib/screens/common/settings_screen_account.dart
-lib/screens/super_admin/badge_settings_reads.dart
-lib/screens/super_admin/badge_settings_screen.dart
 lib/screens/super_admin/insurance_rate_settings_screen.dart
 lib/screens/super_admin/review_tags_settings_reads.dart
 lib/screens/super_admin/system_settings_screen.dart
@@ -122,7 +120,6 @@ lib/widgets/common/app_page_actions.dart
 lib/widgets/common/app_page_scaffold.dart
 lib/widgets/common/app_search_bar.dart
 lib/widgets/common/app_tab_label.dart
-lib/widgets/common/badge_display_widget.dart
 lib/widgets/common/common_widgets.dart
 lib/widgets/common/count_chip.dart
 lib/widgets/common/defer_until_on_screen.dart
@@ -150,7 +147,6 @@ lib/screens/user/dialogs/my_requests_dialog.dart
 lib/screens/user/dialogs/my_requests_reads.dart
 lib/screens/user/income_detail_reads.dart
 lib/screens/user/income_detail_screen.dart
-lib/screens/user/my_activity_screen.dart
 lib/screens/user/my_schedule_reads.dart
 lib/screens/user/my_schedule_screen.dart
 lib/screens/user/renewal_proposal_reads.dart

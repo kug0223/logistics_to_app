@@ -283,12 +283,11 @@ void main() {
     expect(ctrl.offset, 600);
   });
 
-  test('KR-4 소스 — 7 화면 같은 꼴', () {
+  test('KR-4 소스 — 6 화면 같은 꼴(BADGE1: 배지 설정 화면 삭제)', () {
     const sa = 'lib/screens/super_admin/';
     final specs = <(String, String, String)>[
       ('all_users_screen.dart', 'Future<void> _loadAllUsers(', 'refreshing: refreshingKeep,'),
       ('all_businesses_screen.dart', 'Future<void> _loadAllBusinesses(', 'refreshing: refreshingKeep,'),
-      ('badge_settings_screen.dart', 'Future<void> _loadBadges(', 'refreshing: refreshingKeep,'),
       ('help_faq_management_screen.dart', 'Future<void> _load(', 'refreshing: refreshingKeep,'),
       ('insurance_rate_settings_screen.dart', 'Future<void> _load(', 'refreshing: refreshingKeep,'),
       ('legal_terms_management_screen.dart', 'Future<void> _loadTerms(', 'refreshing: refreshingKeep || _isMutating,'),

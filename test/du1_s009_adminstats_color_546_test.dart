@@ -335,14 +335,14 @@ List<MonthlyTrend> _trends(bool withWage) => [
         MonthlyTrend(year: _y, month: i, workCount: withWage ? 80 + i : 0, totalWage: withWage ? 8000000 + i * 250000 : 0, workerCount: withWage ? 10 + i : 0),
     ];
 
-/// 업무 3(금액 서로 다름 · 내림차순 = 홀서빙 → 주방 보조 → 배송 분류) · 신뢰점수 5명(등급 5개 하나씩).
+/// 업무 3(금액 서로 다름 · 내림차순 = 홀서빙 → 주방 보조 → 배송 분류). [BADGE1] 점수 분포 구역 삭제 — 등급 이름(_grades)은 '0 행' 확인에만 쓴다.
 const _wtNames = ['홀서빙', '주방 보조', '배송 분류'];
 const _grades = ['최우수', '우수', '보통', '주의', '경고'];
 const _kpiLabels = ['마감·이체 완료 근무', '출근율', '노쇼율', '재고용률'];
 
 AnnualStatsData? _dataOf(String id) {
   switch (id) {
-    case 'NORMAL': // 정상 집계 — 전년 대비 4(확정 급여(실수령) · 급여 확정 근무 오름 · 출근율 내림 · 노쇼율 오름=줄어듦) · 지각/결근 2명 · 업무 3 · 등급 5
+    case 'NORMAL': // 정상 집계 — 전년 대비 4(확정 급여(실수령) · 급여 확정 근무 오름 · 출근율 내림 · 노쇼율 오름=줄어듦) · 지각/결근 2명 · 업무 3 · 등급 0(BADGE1)
       return AnnualStatsData(
         year: _y, totalWage: 128400000, totalWorkCount: 1472, totalWorkerCount: 63, prevYearTotalWage: 98000000, prevYearTotalWorkCount: 1200,
         attendanceRecordCount: 1500, attendanceRate: 94.0, prevYearAttendanceRate: 95.0, rehireRate: 72.5, avgRating: 4.6,
@@ -354,7 +354,6 @@ AnnualStatsData? _dataOf(String id) {
           WorkerException(userId: 'w2', userName: '이늦음', businessName: _bizA, lateCount: 3, absentCount: 0),
         ],
         exceptionMonth: _m,
-        workerTrustScores: const {'w1': 95, 'w2': 80, 'w3': 60, 'w4': 40, 'w5': 20},
         reviewStatsState: ReviewStatsState.available,
       );
     case 'ZERO': // 정상 응답 · 그해 근태 0건 · 리뷰 없음
@@ -403,7 +402,7 @@ Map<String, List<String>> _kpiStrict() => {
 
 /// 상태별 개수 기대 [통계 칸 · 전년 대비 · 오름 · 내림 · 배지 · 지각 · 결근 · 실패 띠 · 데이터 없음 띠 · 업무 · 등급 · 실패 본문] — 두 모드 같다(표시 조건 그대로).
 const _counts = <String, List<int>>{
-  'NORMAL': [4, 4, 3, 1, 3, 2, 1, 0, 0, 3, 5, 0],
+  'NORMAL': [4, 4, 3, 1, 3, 2, 1, 0, 0, 3, 0, 0], // [BADGE1 · 2026-12-08] 등급 5 → 0: 점수 분포 구역 삭제(입력 필드도 삭제) — 등급 행이 하나도 없어야 한다
   'ZERO': [4, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0],
   'UNCONF': [4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   'ATTFAIL': [4, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0],

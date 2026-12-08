@@ -264,7 +264,6 @@ void main() {
       // [UI-INTEGRATION.33] 지급 현황 이체현황 두 카드의 금액 FittedBox 2개를 걷어냈다
       //   (12억대 금액을 줄이지 않고 쉼표 뒤 줄바꿈) — 목록에서 뺀다.
       const allowed = <String, int>{
-        'lib/widgets/common/badge_display_widget.dart': 1,
         'lib/widgets/dialogs/worker_detail_dialog_sections.dart': 1, // [R3-T2] T1 분할 part(_sections) 로 옮긴 같은 1 곳
       };
       final found = <String, int>{};

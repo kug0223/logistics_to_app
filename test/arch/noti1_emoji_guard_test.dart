@@ -31,10 +31,6 @@ bool hasEmoji(String s) {
 
 /// 이모지 = 데이터(화면 문구 아님)인 파일 — 정확한 리터럴 개수.
 const Map<String, int> _dataEmojiAllowlist = {
-  // 신뢰도·배지 아이콘 기본값(TrustRule.icon 저장 필드) — 후보: Material 아이콘 키로 이전
-  'lib/models/settings/trust_settings_model.dart': 19,
-  // 배지 아이콘 입력 기본값 '🏅' · 입력 예시 '예: 🥇'(아이콘 필드가 이모지 데이터) — 슈퍼관리자 전용
-  'lib/screens/super_admin/badge_settings_screen.dart': 2,
   // 업무 유형 아이콘 데이터(name/icon 맵)
   'lib/utils/constants.dart': 6,
   // workTypeIcon 기본값 '📋'(저장 필드)

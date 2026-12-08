@@ -13,7 +13,7 @@ import '../../utils/toast_helper.dart';
 import '../../utils/text_layout.dart';
 // trust_rules_settings_screen: [5A.2A] 신뢰도 규칙 메뉴 제거
 import 'review_tags_settings_screen.dart';
-import 'badge_settings_screen.dart';
+// badge_settings_screen: [BADGE1] 배지 관리 메뉴 제거(배지 수여 writer 0)
 import 'minimum_wage_settings_screen.dart';
 import 'insurance_rate_settings_screen.dart';
 import 'to_limit_settings_screen.dart';
@@ -24,7 +24,7 @@ import '../../permissions/admin_permissions.dart';
 
 /// 슈퍼관리자 시스템 설정 화면
 ///
-/// 신뢰도 규칙, 리뷰 태그, 배지 등 시스템 전반 설정 관리
+/// 리뷰 태그 · 노쇼 보류 · 임금 · 공고 등 시스템 전반 설정 관리
 class SystemSettingsScreen extends StatefulWidget {
   const SystemSettingsScreen({super.key});
 
@@ -86,7 +86,7 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
           // 설정 메뉴들
           _buildSettingSection(
             context,
-            title: '리뷰 & 배지',
+            title: '리뷰',
             items: [
               // [5A.2A] '신뢰도 규칙' 항목 제거 — 신뢰도 점수 시스템 폐기
               _SettingItem(
@@ -100,17 +100,7 @@ class _SystemSettingsScreenState extends State<SystemSettingsScreen> {
                   ),
                 ),
               ),
-              _SettingItem(
-                icon: Icons.emoji_events_outlined,
-                title: '배지 관리',
-                subtitle: '배지 추가/수정/활성화',
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const BadgeSettingsScreen(),
-                  ),
-                ),
-              ),
+              // [BADGE1] '배지 관리' 항목 제거 — 배지를 주는 서버 writer 가 없어 정의만 관리하는 죽은 메뉴였다
             ],
           ),
           

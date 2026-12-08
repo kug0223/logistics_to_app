@@ -59,7 +59,7 @@ class TooltipService {
   ///   key: TooltipService.firstApplication,
   ///   title: '첫 지원이시네요!',
   ///   message: '지원 후 관리자가 확정하면 알림이 와요.',
-  ///   tips: ['확정 후 무단 불참(노쇼)은 신뢰도에 큰 영향을 줘요!'],
+  ///   tips: ['확정 후 무단 불참(노쇼)이 쌓이면 지원이 제한될 수 있어요.'],
   /// );
   /// ```
   static Future<void> showOnce(
@@ -269,7 +269,7 @@ class TooltipContents {
       title: '첫 지원이시네요',
       message: '지원 후 관리자가 확정하면\n알림이 옵니다.',
       tips: [
-        '확정 후 무단 불참(노쇼)은 신뢰도에 큰 영향을 줘요!',
+        '확정 후 무단 불참(노쇼)이 쌓이면 지원이 제한될 수 있어요.',
         '불참이 예상되면 미리 연락해주세요.',
       ],
       icon: Icons.assignment_turned_in,

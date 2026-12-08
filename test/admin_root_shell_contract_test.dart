@@ -137,9 +137,8 @@ void main() {
       expect(s.contains("user?.name ?? '사용자'"), isTrue);
       expect(s.contains("'@\${user?.username ?? 'username'}'"), isTrue);
       expect(s.contains('CommonWidgets.getRoleName('), isTrue);
-      // 지원자 통계·배지도 그대로다.
+      // 지원자 통계도 그대로다. [BADGE1] 배지 표시(BadgeDisplayWidget)는 배지 수여 writer 0 으로 삭제했다.
       expect(s.contains("_miniStat(context, '근무',"), isTrue);
-      expect(s.contains('BadgeDisplayWidget('), isTrue);
     });
 
     test('RS-03d 빈 자리에 새 KPI·Quick Menu 를 넣지 않았다', () {
